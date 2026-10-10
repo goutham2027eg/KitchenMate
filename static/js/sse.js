@@ -1,0 +1,184 @@
+/**
+ * Kitchen Mate v2 - Server-Sent Events (SSE) Client
+ * Handles real-time multi-tab synchronization, connection status dot,
+ * live notifications, and automated expiry alerts.
+ */
+
+class SSEClient {
+  constructor() {
+    this.eventSource = null;
+    this.reconnectTimeout = null;
+    this.statusDot = null;
+    this.statusText = null;
+    this.init();
+  }
+
+  init() {
+    this.statusDot = document.getElementById('sseStatusDot');
+    this.statusText = document.getElementById('sseStatusText');
+    this.connect();
+  }
+
+  updateStatus(state) {
+    if (!this.statusDot) {
+      this.statusDot = document.getElementById('sseStatusDot');
+      this.statusText = document.getElementById('sseStatusText');
+    }
+    if (!this.statusDot) return;
+
+    if (state === 'connected') {
+      this.statusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse';
+      if (this.statusText) this.statusText.textContent = 'Live Sync';
+    } else if (state === 'connecting') {
+      this.statusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping';
+      if (this.statusText) this.statusText.textContent = 'Syncing...';
+    } else {
+      this.statusDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
+      if (this.statusText) this.statusText.textContent = 'Offline';
+    }
+  }
+
+  connect() {
+    if (this.eventSource) {
+      this.eventSource.close();
+    }
+
+    this.updateStatus('connecting');
+
+    try {
+      this.eventSource = new EventSource('/api/events');
+
+      this.eventSource.addEventListener('open', () => {
+        this.updateStatus('connected');
+        if (this.reconnectTimeout) {
+          clearTimeout(this.reconnectTimeout);
+          this.reconnectTimeout = null;
+        }
+      });
+
+      this.eventSource.addEventListener('connected', (e) => {
+        this.updateStatus('connected');
+      });
+
+      this.eventSource.addEventListener('inventory.added', (e) => {
+        const payload = JSON.parse(e.data);
+        window.dispatchEvent(new CustomEvent('kitchen:inventory_updated', { detail: payload.data }));
+        window.showToast?.(`Added "${payload.data.name}" to kitchen!`, 'success');
+      });
+
+      this.eventSource.addEventListener('inventory.updated', (e) => {
+        const payload = JSON.parse(e.data);
+        window.dispatchEvent(new CustomEvent('kitchen:inventory_updated', { detail: payload.data }));
+      });
+
+      this.eventSource.addEventListener('inventory.removed', (e) => {
+        const payload = JSON.parse(e.data);
+        window.dispatchEvent(new CustomEvent('kitchen:inventory_updated', { detail: payload.data }));
+      });
+
+      this.eventSource.addEventListener('expiry.alert', (e) => {
+        const payload = JSON.parse(e.data);
+        const data = payload.data || payload;
+        window.dispatchEvent(new CustomEvent('kitchen:expiry_alert', { detail: data }));
+        
+        const action = {
+          label: data.action_label || 'View Use First',
+          callback: () => { window.location.href = data.action_url || '/use-first'; }
+        };
+
+        window.showToast?.(data.message, data.type || 'warning', action);
+
+        // Update Maya / 3D companion context alert beacon
+        const beaconMsg = data.status === 'today' 
+          ? `🚨 ${data.item_name} expires today!` 
+          : (data.status === 'expired' ? `🚨 ${data.item_name} expired!` : `⚠️ ${data.item_name} expires soon`);
+        window.jarvisOrb?.showContextAlert?.(beaconMsg, data.action_label || 'View', data.action_url || '/use-first');
+        window.jarvisCompanion3D?.showContextAlert?.(beaconMsg, data.action_label || 'View', data.action_url || '/use-first');
+
+        // Optional voice announcement if character voice enabled
+        if (window.voiceManager && window.voiceManager.canAnnounce) {
+          window.voiceManager.speak(data.message);
+        }
+      });
+
+      this.eventSource.addEventListener('notification.new', (e) => {
+        const payload = JSON.parse(e.data);
+        const data = payload.data || payload;
+        const action = data.action_label ? {
+          label: data.action_label,
+          callback: () => { window.location.href = data.action_url || '/use-first'; }
+        } : null;
+        window.showToast?.(data.message, data.type || 'info', action);
+      });
+
+      this.eventSource.addEventListener('settings.updated', (e) => {
+        const payload = JSON.parse(e.data);
+        window.dispatchEvent(new CustomEvent('kitchen:settings_updated', { detail: payload.data }));
+      });
+
+      this.eventSource.addEventListener('jarvis_action', (e) => {
+        try {
+          const payload = JSON.parse(e.data);
+          window.dispatchEvent(new CustomEvent('jarvis-action-event', { detail: payload }));
+        } catch (err) {
+          console.error('Error handling jarvis_action SSE:', err);
+        }
+      });
+
+      this.eventSource.addEventListener('data.reset', () => {
+        window.location.reload();
+      });
+
+      this.eventSource.onerror = () => {
+        this.updateStatus('error');
+        this.eventSource.close();
+        if (!this.reconnectTimeout) {
+          this.reconnectTimeout = setTimeout(() => this.connect(), 5000);
+        }
+      };
+
+      // Proactively fetch and display active expiry alerts on connect
+      this.checkActiveExpiryAlerts();
+    } catch (err) {
+      this.updateStatus('error');
+      if (!this.reconnectTimeout) {
+        this.reconnectTimeout = setTimeout(() => this.connect(), 5000);
+      }
+    }
+  }
+
+  async checkActiveExpiryAlerts() {
+    try {
+      const res = await fetch('/api/expiry/alerts');
+      if (res.ok) {
+        const alerts = await res.json();
+        if (alerts && alerts.length > 0) {
+          // Show the most urgent alert as a toast popup
+          const topAlert = alerts[0];
+          const action = {
+            label: topAlert.action_label || 'View Use First',
+            callback: () => { window.location.href = topAlert.action_url || '/use-first'; }
+          };
+
+          setTimeout(() => {
+            window.showToast?.(topAlert.message, topAlert.type || 'danger', action);
+
+            // Show beacon on 3D Jarvis orb
+            const beaconMsg = topAlert.status === 'today'
+              ? `🚨 ${topAlert.item_name} expires today!`
+              : (topAlert.status === 'expired' ? `🚨 ${topAlert.item_name} expired!` : `⚠️ ${topAlert.item_name} expires soon`);
+            window.jarvisOrb?.showContextAlert?.(beaconMsg, topAlert.action_label || 'Cook Now', topAlert.action_url || '/food-rescue');
+            window.jarvisCompanion3D?.showContextAlert?.(beaconMsg, topAlert.action_label || 'Cook Now', topAlert.action_url || '/food-rescue');
+          }, 600);
+        }
+      }
+    } catch (err) {
+      console.debug('Active expiry check notice:', err);
+    }
+  }
+}
+
+// Instantiate globally on DOM load
+document.addEventListener('DOMContentLoaded', () => {
+  window.sseClient = new SSEClient();
+});

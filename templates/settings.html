@@ -1,0 +1,678 @@
+{% extends "base.html" %}
+
+{% block title %}Settings — Kitchen Mate{% endblock %}
+
+{% block content %}
+<div class="space-y-8 animate-fade-in max-w-3xl ambient-watermark-bg watermark-wellness">
+  
+  <div class="relative overflow-hidden rounded-3xl border border-[var(--border)] p-6 md:p-8 shadow-lg">
+    <div class="absolute inset-0 z-0">
+      <img src="/static/img/settings_wellness.jpg" alt="Health & Wellness Kitchen" class="w-full h-full object-cover filter brightness-[0.88] dark:brightness-[0.35] saturate-[1.15]">
+      <div class="absolute inset-0 bg-gradient-to-r from-[var(--surface)] via-[var(--surface)]/90 to-transparent dark:from-[var(--surface)] dark:via-[var(--surface)]/95 dark:to-[var(--surface)]/60"></div>
+    </div>
+
+    <div class="relative z-10 space-y-1">
+      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 text-xs font-extrabold uppercase tracking-wider mb-1 backdrop-blur-md border border-emerald-300/40">
+        <span>⚙️</span> Personalization & Wellness
+      </div>
+      <h2 class="text-3xl font-extrabold text-stone-900 dark:text-white tracking-tight font-heading">Settings & Health Profile</h2>
+      <p class="text-sm text-stone-700 dark:text-stone-300 font-medium mt-1">Customize your cooking companion, dietary preferences, allergens, and kitchen data.</p>
+    </div>
+  </div>
+
+  <!-- 1. My Cooking Buddy Customization Card -->
+  <div class="glass-card rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="text-xl">👩‍🍳</span>
+        <h3 class="font-extrabold text-lg text-stone-900 dark:text-white">My Cooking Buddy</h3>
+      </div>
+      <button onclick="openModal('editBuddyModal')" class="px-4 py-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-bold text-xs hover:bg-amber-200 transition-all">
+        Change Companion ✏️
+      </button>
+    </div>
+
+    <div class="flex items-center gap-5 p-4 rounded-2xl bg-stone-50 dark:bg-stone-800/50 border border-[var(--border)]">
+      <div class="w-20 h-20 rounded-full overflow-hidden border-4 border-amber-400 shadow-md flex-shrink-0 character-idle">
+        <img src="{% if user.buddy_gender == 'boy' %}/static/img/ravi.jpg{% else %}/static/img/maya.jpg{% endif %}" alt="{{ user.buddy_name }}" class="w-full h-full object-cover">
+      </div>
+      <div>
+        <div class="text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider">Active Companion</div>
+        <h4 class="text-2xl font-extrabold text-stone-900 dark:text-white mt-0.5">{{ user.buddy_name or 'Maya' }}</h4>
+        <p class="text-xs text-stone-500">Gender: <strong class="capitalize">{{ user.buddy_gender or 'girl' }}</strong> • Speaks with matched voice pitch</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Voice Personality & AI Voice Agent (Unified) -->
+  <div class="bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
+    <!-- Voice Personality Header -->
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="text-xl">🎙️</span>
+        <h3 class="font-extrabold text-lg text-stone-900 dark:text-white">Voice Personality & Natural Speech</h3>
+      </div>
+      <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300/40">
+        3-Layer TTS Pipeline
+      </span>
+    </div>
+    <p class="text-xs text-stone-500">Lifelike, youthful Indian voices (Maya from Chennai & Ravi from Bangalore) with natural Tanglish cadence and sub-800ms ultra-low latency.</p>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div>
+        <label class="block text-xs font-bold text-stone-700 dark:text-stone-300 uppercase mb-1">Voice Preset</label>
+        <select id="voicePresetSelect" class="w-full px-4 py-3 rounded-xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] text-sm font-semibold text-stone-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+          <option value="maya_young" {% if (user.voice_preset or 'maya_young') == 'maya_young' %}selected{% endif %}>👩‍🍳 Maya — Young (20, Chennai Girl)</option>
+          <option value="maya_warm" {% if user.voice_preset == 'maya_warm' %}selected{% endif %}>🌸 Maya — Warm & Friendly</option>
+          <option value="ravi_young" {% if user.voice_preset == 'ravi_young' %}selected{% endif %}>👨‍🍳 Ravi — Young (20, Bangalore Boy)</option>
+          <option value="ravi_casual" {% if user.voice_preset == 'ravi_casual' %}selected{% endif %}>⚡ Ravi — Casual & Witty</option>
+          <option value="custom" {% if user.voice_preset == 'custom' %}selected{% endif %}>🎛️ Custom Configuration</option>
+        </select>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-stone-700 dark:text-stone-300 uppercase mb-1">Companion Language</label>
+        <select id="prefLanguage" class="w-full px-4 py-3 rounded-xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] text-sm font-semibold text-stone-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+          <option value="tanglish" {% if (user.language or 'tanglish') == 'tanglish' %}selected{% endif %}>🇮🇳 Tanglish (Tamil + English)</option>
+          <option value="en" {% if user.language == 'en' %}selected{% endif %}>🇬🇧 English</option>
+          <option value="ta" {% if user.language == 'ta' %}selected{% endif %}>🇮🇳 தமிழ் (Tamil Script)</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Speed and Pitch Sliders -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2">
+      <!-- Speed Slider -->
+      <div class="space-y-2 p-4 rounded-2xl bg-stone-50 dark:bg-stone-800/50 border border-[var(--border)]">
+        <div class="flex items-center justify-between text-xs font-bold text-stone-700 dark:text-stone-300">
+          <span class="uppercase">Speaking Speed</span>
+          <span id="voiceSpeedVal" class="text-amber-600 dark:text-amber-400 font-extrabold">{{ user.voice_speed or 1.0 }}x</span>
+        </div>
+        <input type="range" id="voiceSpeedSlider" min="0.8" max="1.2" step="0.05" value="{{ user.voice_speed or 1.0 }}" 
+               class="w-full accent-amber-500 cursor-pointer" 
+               oninput="document.getElementById('voiceSpeedVal').textContent = parseFloat(this.value).toFixed(2) + 'x'">
+        <div class="flex justify-between text-[10px] text-stone-600 dark:text-stone-400 font-medium">
+          <span>0.8x (Relaxed)</span>
+          <span>1.0x (Standard)</span>
+          <span>1.2x (Fast Youth)</span>
+        </div>
+      </div>
+
+      <!-- Pitch Selector -->
+      <div class="space-y-2 p-4 rounded-2xl bg-stone-50 dark:bg-stone-800/50 border border-[var(--border)]">
+        <div class="text-xs font-bold text-stone-700 dark:text-stone-300 uppercase">
+          Voice Pitch
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          {% set current_pitch = user.voice_pitch or 'mid' %}
+          <label class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs font-bold cursor-pointer hover:border-amber-400">
+            <input type="radio" name="voicePitchRadio" value="low" class="text-amber-600" {% if current_pitch == 'low' %}checked{% endif %}>
+            <span>Low</span>
+          </label>
+          <label class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs font-bold cursor-pointer hover:border-amber-400">
+            <input type="radio" name="voicePitchRadio" value="mid" class="text-amber-600" {% if current_pitch == 'mid' %}checked{% endif %}>
+            <span>Mid</span>
+          </label>
+          <label class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs font-bold cursor-pointer hover:border-amber-400">
+            <input type="radio" name="voicePitchRadio" value="high" class="text-amber-600" {% if current_pitch == 'high' %}checked{% endif %}>
+            <span>High</span>
+          </label>
+        </div>
+        <div class="text-[10px] text-stone-600 dark:text-stone-400 font-medium">Natural youth pitch matching selected persona</div>
+      </div>
+    </div>
+
+    <!-- Test Voice & Status Row -->
+    <div class="flex items-center justify-between flex-wrap gap-3 pt-2">
+      <div class="flex items-center gap-2">
+        <button id="testVoiceBtn" type="button" onclick="testVoicePreview()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 font-extrabold text-xs shadow-sm transition-all hover:scale-105 active:scale-95">
+          <span id="testVoiceIcon">🔊</span>
+          <span id="testVoiceText">Test Voice Personality</span>
+        </button>
+        <span id="testVoiceStatus" class="text-xs text-stone-600 dark:text-stone-300 font-medium"></span>
+      </div>
+      <div class="text-[11px] text-stone-600 dark:text-stone-300 font-bold">
+        Fallback: <span class="text-emerald-700 dark:text-emerald-400">Cartesia Sonic → Google Cloud TTS → Gemini</span>
+      </div>
+    </div>
+
+    <!-- Divider Line -->
+    <hr class="border-[var(--border)] my-6">
+
+    <!-- JARVIS Full App Control Sub-Section -->
+    <div class="space-y-6">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">🤖</span>
+          <h3 class="font-extrabold text-lg text-stone-900 dark:text-white">JARVIS Full App Control</h3>
+        </div>
+        <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+          AI Voice Agent
+        </span>
+      </div>
+      <p class="text-xs text-stone-500">Allow your AI companion to navigate screens, manage pantry, cook recipes, and trigger kitchen timers via voice commands.</p>
+
+      <!-- JARVIS Mode Radio -->
+      <div class="space-y-2">
+        <label class="block text-xs font-bold text-stone-700 dark:text-stone-300 uppercase">Operating Mode:</label>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <label class="flex items-center gap-3 p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] cursor-pointer hover:border-indigo-400">
+            <input type="radio" name="jarvisModeRadio" value="full-control" class="w-4 h-4 text-indigo-600" {% if (user.jarvis_mode or 'full-control') == 'full-control' %}checked{% endif %}>
+            <div>
+              <div class="text-xs font-bold text-stone-900 dark:text-white">🚀 Full Control</div>
+              <div class="text-[10px] text-stone-500">Voice + Full app actions (Recommended)</div>
+            </div>
+          </label>
+          <label class="flex items-center gap-3 p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] cursor-pointer hover:border-indigo-400">
+            <input type="radio" name="jarvisModeRadio" value="voice-only" class="w-4 h-4 text-indigo-600" {% if user.jarvis_mode == 'voice-only' %}checked{% endif %}>
+            <div>
+              <div class="text-xs font-bold text-stone-900 dark:text-white">🎙️ Voice Only</div>
+              <div class="text-[10px] text-stone-500">Answers queries, no UI actions</div>
+            </div>
+          </label>
+          <label class="flex items-center gap-3 p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] cursor-pointer hover:border-indigo-400">
+            <input type="radio" name="jarvisModeRadio" value="off" class="w-4 h-4 text-indigo-600" {% if user.jarvis_mode == 'off' %}checked{% endif %}>
+            <div>
+              <div class="text-xs font-bold text-stone-900 dark:text-white">⛔ Disabled</div>
+              <div class="text-[10px] text-stone-500">Hide floating orb</div>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <!-- Allowed Tool Groups -->
+      <div class="space-y-2">
+        <label class="block text-xs font-bold text-stone-700 dark:text-stone-300 uppercase">Allowed AI Tool Groups:</label>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <label class="flex items-center gap-2 p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] text-xs cursor-pointer">
+            <input type="checkbox" id="jarvis_tool_pantry" value="pantry" class="jarvis-group-cb rounded text-indigo-600" checked>
+            <span>🍱 Pantry Actions</span>
+          </label>
+          <label class="flex items-center gap-2 p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] text-xs cursor-pointer">
+            <input type="checkbox" id="jarvis_tool_recipes" value="recipes" class="jarvis-group-cb rounded text-indigo-600" checked>
+            <span>📖 Recipe Steps & Timers</span>
+          </label>
+          <label class="flex items-center gap-2 p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] text-xs cursor-pointer">
+            <input type="checkbox" id="jarvis_tool_navigation" value="navigation" class="jarvis-group-cb rounded text-indigo-600" checked>
+            <span>🧭 App Navigation</span>
+          </label>
+          <label class="flex items-center gap-2 p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] text-xs cursor-pointer">
+            <input type="checkbox" id="jarvis_tool_health" value="health" class="jarvis-group-cb rounded text-indigo-600" checked>
+            <span>🛡️ Health & Allergies</span>
+          </label>
+          <label class="flex items-center gap-2 p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] text-xs cursor-pointer">
+            <input type="checkbox" id="jarvis_tool_products" value="products" class="jarvis-group-cb rounded text-indigo-600" checked>
+            <span>🔍 Product Lookups</span>
+          </label>
+          <label class="flex items-center gap-2 p-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] text-xs cursor-pointer">
+            <input type="checkbox" id="jarvis_tool_settings" value="settings" class="jarvis-group-cb rounded text-indigo-600" checked>
+            <span>⚙️ Settings & Theme</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Destructive Confirmation Level -->
+      <div class="space-y-1">
+        <label class="block text-xs font-bold text-stone-700 dark:text-stone-300 uppercase">Confirmation for Delete / Consuming:</label>
+        <select id="jarvisDestructiveConfirm" class="w-full sm:w-1/2 px-4 py-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] text-xs text-stone-900 dark:text-white focus:ring-2 focus:ring-indigo-500">
+          <option value="always" {% if (user.destructive_confirm_level or 'always') == 'always' %}selected{% endif %}>Always ask ("Are you sure?")</option>
+          <option value="session" {% if user.destructive_confirm_level == 'session' %}selected{% endif %}>Ask once per session</option>
+          <option value="never" {% if user.destructive_confirm_level == 'never' %}selected{% endif %}>Never ask (Instant execution)</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Health Profile & Dietary Safety -->
+  <div class="bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="text-xl">🛡️</span>
+        <h3 class="font-extrabold text-lg text-stone-900 dark:text-white">Personal Health & Allergy Profile</h3>
+      </div>
+      <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
+        AI Monitored
+      </span>
+    </div>
+    <p class="text-xs text-stone-500">Every looked-up food product and recipe is automatically screened against your personal allergens, conditions, and dietary choices.</p>
+
+    <!-- Diet Radio Group -->
+    <div class="space-y-2">
+      <label class="block text-xs font-bold text-stone-700 dark:text-stone-300 uppercase">Dietary Preference:</label>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5" id="dietRadioGroup">
+        {% set user_diet = (user.diet_mode or 'non-veg') | lower %}
+        <label class="flex items-center gap-2.5 p-3 rounded-2xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] cursor-pointer text-xs font-semibold text-stone-800 dark:text-stone-200 hover:border-amber-400">
+          <input type="radio" name="healthDietRadio" value="vegetarian" class="w-4 h-4 text-amber-600" {% if user_diet in ['veg', 'vegetarian'] %}checked{% endif %}>
+          <span>🥦 Vegetarian</span>
+        </label>
+        <label class="flex items-center gap-2.5 p-3 rounded-2xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] cursor-pointer text-xs font-semibold text-stone-800 dark:text-stone-200 hover:border-amber-400">
+          <input type="radio" name="healthDietRadio" value="vegan" class="w-4 h-4 text-amber-600" {% if user_diet == 'vegan' %}checked{% endif %}>
+          <span>🌱 Vegan</span>
+        </label>
+        <label class="flex items-center gap-2.5 p-3 rounded-2xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] cursor-pointer text-xs font-semibold text-stone-800 dark:text-stone-200 hover:border-amber-400">
+          <input type="radio" name="healthDietRadio" value="jain" class="w-4 h-4 text-amber-600" {% if user_diet == 'jain' %}checked{% endif %}>
+          <span>🪷 Jain</span>
+        </label>
+        <label class="flex items-center gap-2.5 p-3 rounded-2xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] cursor-pointer text-xs font-semibold text-stone-800 dark:text-stone-200 hover:border-amber-400">
+          <input type="radio" name="healthDietRadio" value="non-veg" class="w-4 h-4 text-amber-600" {% if user_diet in ['all', 'non-veg'] %}checked{% endif %}>
+          <span>🍗 Non-Veg</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Health Conditions Checkboxes -->
+    <div class="space-y-2">
+      <label class="block text-xs font-bold text-stone-700 dark:text-stone-300 uppercase">Health Conditions (For Sugar / Sodium / Fat Warnings):</label>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5" id="conditionsCheckboxGroup">
+        {% for cond in [
+          {'id': 'diabetes', 'label': '🩺 Diabetes / Prediabetes'},
+          {'id': 'hypertension', 'label': '❤️ Hypertension (High BP)'},
+          {'id': 'pregnant', 'label': '🤰 Pregnant / Lactating'},
+          {'id': 'heart disease', 'label': '🫀 Heart Disease'},
+          {'id': 'kidney', 'label': '🔬 Kidney Condition'}
+        ] %}
+        <label class="flex items-center gap-2 p-3 rounded-2xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] cursor-pointer text-xs font-semibold text-stone-800 dark:text-stone-200 hover:border-amber-400">
+          <input type="checkbox" value="{{ cond.id }}" class="condition-cb w-4 h-4 text-amber-600 rounded">
+          <span>{{ cond.label }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Registered Allergies Multi-Select Chips -->
+    <div class="space-y-2">
+      <label class="block text-xs font-bold text-stone-700 dark:text-stone-300 uppercase">Registered Food Allergens:</label>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="allergensCheckboxGroup">
+        {% set registered_allergies = user.allergies if user.allergies is iterable else [] %}
+        {% for allergen in ['Milk', 'Peanuts', 'Soy', 'Gluten', 'Nuts', 'Egg', 'Fish', 'Shellfish'] %}
+        <label class="flex items-center gap-2 p-3 rounded-xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] cursor-pointer text-xs font-semibold text-stone-800 dark:text-stone-200 hover:border-amber-400">
+          <input type="checkbox" value="{{ allergen | lower }}" class="allergen-cb w-4 h-4 text-amber-600 rounded" {% if allergen | lower in registered_allergies or allergen in registered_allergies or (allergen == 'Milk' and 'dairy' in registered_allergies) %}checked{% endif %}>
+          <span>{{ allergen }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <button onclick="saveAllPreferences()" class="w-full py-3.5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-sm shadow-md transition-all">
+      Save Health Profile & Preferences ✅
+    </button>
+  </div>
+
+  <!-- 4. Data Management -->
+  <div class="bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-6 md:p-8 shadow-sm space-y-4">
+    <div class="flex items-center gap-2">
+      <span class="text-xl">🗂️</span>
+      <h3 class="font-extrabold text-lg text-stone-900 dark:text-white">Data Management</h3>
+    </div>
+    <p class="text-xs text-stone-500">Kitchen Mate stores your session securely in your browser without requiring passwords or emails.</p>
+
+    <div class="flex flex-wrap items-center gap-3 pt-2">
+      <button onclick="exportUserData()" class="px-5 py-2.5 rounded-xl bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 text-stone-800 dark:text-stone-200 font-bold text-xs shadow-sm">
+        📥 Export My Data (JSON)
+      </button>
+      <button onclick="resetAllData()" class="px-5 py-2.5 rounded-xl bg-rose-100 dark:bg-rose-950/50 hover:bg-rose-200 text-rose-700 dark:text-rose-300 font-bold text-xs shadow-sm">
+        ⚠️ Reset Everything to Defaults
+      </button>
+    </div>
+  </div>
+
+</div>
+
+<!-- Edit Companion Modal -->
+<div id="editBuddyModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/70 backdrop-blur-sm">
+  <div class="bg-[var(--surface)] border border-[var(--border)] rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-5">
+    <div class="flex items-center justify-between">
+      <h3 class="font-extrabold text-lg text-stone-900 dark:text-white">Edit Cooking Buddy</h3>
+      <button onclick="closeModal('editBuddyModal')" class="text-stone-400 hover:text-stone-600 text-xl font-bold">&times;</button>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3">
+      <div id="editPickGirl" onclick="selectEditGender('girl')" class="cursor-pointer p-3 rounded-2xl border-2 border-amber-500 bg-amber-50/50 dark:bg-amber-950/20 text-center space-y-1">
+        <div class="w-14 h-14 mx-auto rounded-full overflow-hidden">
+          <img src="/static/img/maya.jpg" alt="Maya" class="w-full h-full object-cover">
+        </div>
+        <div class="font-bold text-xs">Girl (Maya)</div>
+      </div>
+
+      <div id="editPickBoy" onclick="selectEditGender('boy')" class="cursor-pointer p-3 rounded-2xl border border-[var(--border)] bg-stone-50 dark:bg-stone-800 text-center space-y-1">
+        <div class="w-14 h-14 mx-auto rounded-full overflow-hidden">
+          <img src="/static/img/ravi.jpg" alt="Ravi" class="w-full h-full object-cover">
+        </div>
+        <div class="font-bold text-xs">Boy (Ravi)</div>
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-xs font-bold text-stone-500 uppercase mb-1">Companion Custom Name</label>
+      <input type="text" id="editBuddyNameInput" value="{{ user.buddy_name or 'Maya' }}" class="w-full px-4 py-3 rounded-xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] text-sm font-bold text-stone-900 dark:text-white">
+    </div>
+
+    <div class="flex gap-2">
+      <button onclick="closeModal('editBuddyModal')" class="w-1/2 py-3 rounded-xl bg-stone-100 dark:bg-stone-800 font-bold text-sm text-stone-700 dark:text-stone-300">
+        Cancel
+      </button>
+      <button onclick="saveBuddyModal()" class="w-1/2 py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm shadow-md">
+        Save Changes
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  let modalSelectedGender = "{{ user.buddy_gender or 'girl' }}";
+
+  function selectEditGender(gender) {
+    modalSelectedGender = gender;
+    const girlCard = document.getElementById('editPickGirl');
+    const boyCard = document.getElementById('editPickBoy');
+
+    if (gender === 'girl') {
+      girlCard.className = 'cursor-pointer p-3 rounded-2xl border-2 border-amber-500 bg-amber-50/50 dark:bg-amber-950/20 text-center space-y-1';
+      boyCard.className = 'cursor-pointer p-3 rounded-2xl border border-[var(--border)] bg-stone-50 dark:bg-stone-800 text-center space-y-1';
+    } else {
+      boyCard.className = 'cursor-pointer p-3 rounded-2xl border-2 border-amber-500 bg-amber-50/50 dark:bg-amber-950/20 text-center space-y-1';
+      girlCard.className = 'cursor-pointer p-3 rounded-2xl border border-[var(--border)] bg-stone-50 dark:bg-stone-800 text-center space-y-1';
+    }
+  }
+
+  async function saveBuddyModal() {
+    const name = document.getElementById('editBuddyNameInput').value.trim() || (modalSelectedGender === 'girl' ? 'Maya' : 'Ravi');
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          buddy_gender: modalSelectedGender,
+          buddy_name: name
+        })
+      });
+      if (res.ok) {
+        closeModal('editBuddyModal');
+        window.location.reload();
+      }
+    } catch(e) {}
+  }
+
+  async function saveAllPreferences() {
+    const language = document.getElementById('prefLanguage')?.value || 'en';
+    const voice_preference = document.getElementById('prefVoice')?.value || 'auto';
+    const skill_level = document.getElementById('prefSkillLevel')?.value || 'beginner';
+    
+    // Diet from radio
+    const selectedDietRadio = document.querySelector('input[name="healthDietRadio"]:checked');
+    const diet_mode = selectedDietRadio ? selectedDietRadio.value : 'non-veg';
+
+    // Allergies
+    const allergies = [];
+    document.querySelectorAll('.allergen-cb:checked').forEach(cb => allergies.push(cb.value));
+
+    // Conditions
+    const conditions = [];
+    document.querySelectorAll('.condition-cb:checked').forEach(cb => conditions.push(cb.value));
+
+    try {
+      // 1. Save general settings
+      await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          language,
+          voice_preference,
+          diet_mode,
+          skill_level,
+          allergies
+        })
+      });
+
+      // 2. Save Health Profile
+      const hpRes = await fetch('/api/health-profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          allergies,
+          conditions,
+          diet: diet_mode
+        })
+      });
+
+      // 3. Save JARVIS Preferences
+      const selectedJarvisMode = document.querySelector('input[name="jarvisModeRadio"]:checked')?.value || 'full-control';
+      const allowedGroups = [];
+      document.querySelectorAll('.jarvis-group-cb:checked').forEach(cb => allowedGroups.push(cb.value));
+      const destructiveConfirm = document.getElementById('jarvisDestructiveConfirm')?.value || 'always';
+
+      await fetch('/api/jarvis/preferences', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jarvis_mode: selectedJarvisMode,
+          allowed_tool_groups: allowedGroups,
+          destructive_confirm_level: destructiveConfirm
+        })
+      });
+
+      // 4. Save Voice Personality Settings
+      const voicePreset = document.getElementById('voicePresetSelect')?.value || 'maya_young';
+      const voiceSpeed = parseFloat(document.getElementById('voiceSpeedSlider')?.value || '1.0');
+      const voicePitch = document.querySelector('input[name="voicePitchRadio"]:checked')?.value || 'mid';
+
+      await fetch('/api/voice/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          voice_preset: voicePreset,
+          voice_speed: voiceSpeed,
+          voice_pitch: voicePitch,
+          voice_provider: voicePreset.includes('maya') || voicePreset.includes('ravi') ? 'cartesia' : 'google'
+        })
+      });
+
+      if (hpRes.ok) {
+        window.showToast('Settings, Voice Personality & Health Profile saved!', 'success');
+      }
+    } catch(e) {
+      window.showToast('Error saving settings', 'danger');
+    }
+  }
+
+  // Audio Preview for Voice Personality
+  let previewAudio = null;
+  async function testVoicePreview() {
+    const btn = document.getElementById('testVoiceBtn');
+    const icon = document.getElementById('testVoiceIcon');
+    const text = document.getElementById('testVoiceText');
+    const status = document.getElementById('testVoiceStatus');
+
+    const preset = document.getElementById('voicePresetSelect')?.value || 'maya_young';
+    const speed = parseFloat(document.getElementById('voiceSpeedSlider')?.value || '1.0');
+    const pitch = document.querySelector('input[name="voicePitchRadio"]:checked')?.value || 'mid';
+
+    const sampleTexts = {
+      'maya_young': "Vanakkam! I'm Maya from Chennai. Seri, inniku enna cook pannalaam? Everything is ready!",
+      'maya_warm': "Hello! I'm Maya. Let me help you check your pantry and whip up something special.",
+      'ravi_young': "Machi! Ravi here from Bangalore. Solra da, enna pantry item add pannanum?",
+      'ravi_casual': "Hey machan! Ravi here. Relax-ah iru, I will handle your kitchen timers and recipes.",
+      'custom': "Hello, this is your customized smart kitchen assistant test sentence."
+    };
+    const sampleText = sampleTexts[preset] || sampleTexts['maya_young'];
+
+    try {
+      if (previewAudio) {
+        previewAudio.pause();
+        previewAudio = null;
+      }
+
+      icon.textContent = '⏳';
+      text.textContent = 'Synthesizing...';
+      if (status) status.textContent = 'Generating 20yo voice...';
+
+      const res = await fetch('/api/voice/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: sampleText,
+          preset: preset,
+          speed: speed,
+          pitch: pitch
+        })
+      });
+
+      if (res.ok) {
+        const blob = await res.blob();
+        const audioUrl = URL.createObjectURL(blob);
+        previewAudio = new Audio(audioUrl);
+        previewAudio.playbackRate = speed;
+
+        icon.textContent = '🔊';
+        text.textContent = 'Playing Preview...';
+        const provider = res.headers.get('X-TTS-Provider') || 'TTS';
+        if (status) status.textContent = `Playing via ${provider}`;
+
+        previewAudio.onended = () => {
+          icon.textContent = '🔊';
+          text.textContent = 'Test Voice Personality';
+          if (status) status.textContent = '';
+        };
+
+        previewAudio.onerror = () => {
+          fallbackSpeechSynthesis(sampleText, preset, speed, pitch);
+          icon.textContent = '🔊';
+          text.textContent = 'Test Voice Personality';
+          if (status) status.textContent = '';
+        };
+
+        await previewAudio.play();
+      } else {
+        fallbackSpeechSynthesis(sampleText, preset, speed, pitch);
+        icon.textContent = '🔊';
+        text.textContent = 'Test Voice Personality';
+        if (status) status.textContent = '';
+      }
+    } catch(err) {
+      fallbackSpeechSynthesis(sampleText, preset, speed, pitch);
+      icon.textContent = '🔊';
+      text.textContent = 'Test Voice Personality';
+      if (status) status.textContent = '';
+    }
+  }
+
+  function fallbackSpeechSynthesis(text, preset, speed, pitch) {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-IN';
+    u.rate = speed;
+    u.pitch = pitch === 'high' ? 1.2 : (pitch === 'low' ? 0.85 : 1.0);
+    window.speechSynthesis.speak(u);
+  }
+
+  // Load health profile, voice settings & JARVIS preferences on startup
+  async function loadHealthProfile() {
+    try {
+      // Load Voice Personality Settings
+      const vRes = await fetch('/api/voice/settings');
+      if (vRes.ok) {
+        const vData = await vRes.json();
+        if (vData.settings) {
+          const vs = vData.settings;
+          const sel = document.getElementById('voicePresetSelect');
+          if (sel && vs.voice_preset) sel.value = vs.voice_preset;
+
+          const sld = document.getElementById('voiceSpeedSlider');
+          if (sld && vs.voice_speed) {
+            sld.value = vs.voice_speed;
+            const spdVal = document.getElementById('voiceSpeedVal');
+            if (spdVal) spdVal.textContent = parseFloat(vs.voice_speed).toFixed(2) + 'x';
+          }
+
+          if (vs.voice_pitch) {
+            const pitchRadio = document.querySelector(`input[name="voicePitchRadio"][value="${vs.voice_pitch}"]`);
+            if (pitchRadio) pitchRadio.checked = true;
+          }
+        }
+      }
+
+      // Load JARVIS settings
+      const jRes = await fetch('/api/jarvis/preferences');
+      if (jRes.ok) {
+        const jData = await jRes.json();
+        if (jData.preferences) {
+          const pref = jData.preferences;
+          const modeRadio = document.querySelector(`input[name="jarvisModeRadio"][value="${pref.jarvis_mode}"]`);
+          if (modeRadio) modeRadio.checked = true;
+
+          const groups = pref.allowed_tool_groups || [];
+          document.querySelectorAll('.jarvis-group-cb').forEach(cb => {
+            cb.checked = groups.includes(cb.value);
+          });
+
+          const destSel = document.getElementById('jarvisDestructiveConfirm');
+          if (destSel && pref.destructive_confirm_level) {
+            destSel.value = pref.destructive_confirm_level;
+          }
+        }
+      }
+
+      const res = await fetch('/api/health-profile');
+      if (res.ok) {
+        const hp = await res.json();
+        
+        // Check diet radio
+        if (hp.diet) {
+          const radio = document.querySelector(`input[name="healthDietRadio"][value="${hp.diet}"]`);
+          if (radio) radio.checked = true;
+        }
+
+        // Check conditions
+        const conds = hp.conditions || [];
+        document.querySelectorAll('.condition-cb').forEach(cb => {
+          cb.checked = conds.includes(cb.value);
+        });
+
+        // Check allergies
+        const alls = (hp.allergies || []).map(a => a.toLowerCase());
+        document.querySelectorAll('.allergen-cb').forEach(cb => {
+          cb.checked = alls.includes(cb.value.toLowerCase());
+        });
+      }
+    } catch(e) {}
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    loadHealthProfile();
+  });
+  document.addEventListener('km:pageloaded', () => {
+    if (document.querySelector('input[name="healthDietRadio"]')) {
+      loadHealthProfile();
+    }
+  });
+
+  async function exportUserData() {
+    try {
+      const res = await fetch('/api/settings/export');
+      if (res.ok) {
+        const data = await res.json();
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `kitchen_mate_export_${new Date().toISOString().split('T')[0]}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        window.showToast('Data exported successfully!', 'success');
+      }
+    } catch(e) {}
+  }
+
+  async function resetAllData() {
+    if (!confirm('Are you sure you want to reset all inventory items, chat history, and preferences to defaults? This cannot be undone.')) return;
+    try {
+      const res = await fetch('/api/settings/reset', { method: 'POST' });
+      if (res.ok) {
+        localStorage.removeItem('km_onboarded');
+        window.location.reload();
+      }
+    } catch(e) {}
+  }
+</script>
+{% endblock %}

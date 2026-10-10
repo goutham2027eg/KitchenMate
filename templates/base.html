@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ user.theme or 'light' }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Kitchen Mate — Your AI Cooking Friend{% endblock %}</title>
+  <meta name="description" content="Voice-first AI cooking assistant that tracks kitchen inventory, scans package expiry, and guides step-by-step cooking.">
+  
+  <!-- Google Fonts Preconnect & Stylesheets -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500;1,9..144,600&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: ['class', '[data-theme="dark"]'],
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            display: ['Fraunces', 'Georgia', 'serif'],
+            heading: ['Fraunces', 'Georgia', 'serif'],
+          },
+          colors: {
+            brand: {
+              50: '#FFFBEB',
+              100: '#FEF3C7',
+              200: '#FDE68A',
+              300: '#FCD34D',
+              400: '#FBBF24',
+              500: '#F59E0B',
+              600: '#D97706',
+              700: '#B45309',
+              800: '#92400E',
+              900: '#78350F',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Custom CSS Design System -->
+  <link rel="stylesheet" href="/static/css/themes.css">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <link rel="stylesheet" href="/static/css/jarvis_actions.css">
+  <link rel="stylesheet" href="/static/css/jarvis_orb.css">
+  <link rel="stylesheet" href="/static/css/motion.css">
+  <link rel="stylesheet" href="/static/css/voice.css">
+  <link rel="stylesheet" href="/static/css/premium.css">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+
+  <script>
+    window.currentUser = {{ user | tojson | safe }};
+    window.csrfToken = "{{ csrf_token }}";
+  </script>
+</head>
+<body class="min-h-screen flex flex-col md:flex-row text-[var(--text)] transition-colors duration-200 relative" data-page="{{ active_page or 'assistant' }}">
+
+  <!-- Top Navigation Progress Indicator -->
+  <div id="kmTopProgressBar"></div>
+
+  <!-- Full Application Rich Background System -->
+  <div id="kmGlobalBackground" class="km-global-bg-container pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
+    <div class="km-global-bg-image km-bg-{{ active_page or 'assistant' }}"></div>
+    <div class="km-global-bg-overlay"></div>
+    <div class="km-global-bg-sunlight"></div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="z-50 relative"></div>
+
+  <!-- Include Onboarding Modal -->
+  {% include "onboarding.html" %}
+
+  <!-- Desktop Left Sidebar (240px) -->
+  <aside class="hidden md:flex flex-col w-64 bg-[var(--surface)] border-r border-[var(--border)] h-screen sticky top-0 px-5 py-6 justify-between shadow-sm z-30">
+    <div>
+      <!-- Brand Logo & Tagline -->
+      <a href="/" class="flex items-center gap-3 group mb-8">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-amber-600 to-amber-400 flex items-center justify-center text-white text-2xl shadow-md group-hover:scale-105 transition-transform">
+          🍳
+        </div>
+        <div>
+          <h1 class="font-extrabold text-xl leading-none text-stone-900 dark:text-white tracking-tight">Kitchen Mate</h1>
+          <p class="text-xs text-amber-600 dark:text-amber-400 font-medium mt-1">Your AI cooking friend</p>
+        </div>
+      </a>
+
+      <!-- Navigation Links (6 Sections) -->
+      <nav class="space-y-1.5">
+        <a href="/" class="flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all {% if active_page == 'assistant' %}bg-amber-100/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold shadow-sm{% else %}text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800/60{% endif %}">
+          <span class="text-lg">🤖</span>
+          <span>Assistant</span>
+        </a>
+
+        <a href="/kitchen" class="flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all {% if active_page == 'kitchen' %}bg-amber-100/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold shadow-sm{% else %}text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800/60{% endif %}">
+          <span class="text-lg">🍱</span>
+          <span>My Kitchen</span>
+        </a>
+
+        <a href="/use-first" class="flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all {% if active_page == 'use_first' %}bg-amber-100/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold shadow-sm{% else %}text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800/60{% endif %}">
+          <span class="text-lg">⏳</span>
+          <span>Use First</span>
+        </a>
+
+        <a href="/food-rescue" class="flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all {% if active_page == 'food_rescue' %}bg-amber-100/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold shadow-sm{% else %}text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800/60{% endif %}">
+          <span class="text-lg">🍲</span>
+          <span>Food Rescue</span>
+        </a>
+
+        <a href="/recipes" class="flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all {% if active_page == 'recipes' %}bg-amber-100/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold shadow-sm{% else %}text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800/60{% endif %}">
+          <span class="text-lg">📖</span>
+          <span>Family Recipes</span>
+        </a>
+
+        <a href="/settings" class="flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all {% if active_page == 'settings' %}bg-amber-100/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold shadow-sm{% else %}text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800/60{% endif %}">
+          <span class="text-lg">⚙️</span>
+          <span>Settings</span>
+        </a>
+      </nav>
+    </div>
+
+    <!-- Cooking Buddy Mini Profile & SSE Status -->
+    <div class="space-y-4 pt-4 border-t border-[var(--border)]">
+      <!-- Buddy Card -->
+      <a href="/settings" class="flex items-center gap-3 p-3 rounded-2xl bg-stone-50 dark:bg-stone-800/50 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors border border-[var(--border)]">
+        <div class="w-10 h-10 rounded-full overflow-hidden border-2 border-amber-400 shadow-sm flex-shrink-0">
+          <img src="{% if user.buddy_gender == 'boy' %}/static/img/ravi.jpg{% else %}/static/img/maya.jpg{% endif %}" alt="{{ user.buddy_name }}" class="w-full h-full object-cover">
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="font-bold text-xs text-stone-900 dark:text-stone-100 truncate">{{ user.buddy_name or 'Maya' }}</div>
+          <div class="text-[11px] text-amber-600 dark:text-amber-400 capitalize">Your {{ user.buddy_gender or 'girl' }} Buddy</div>
+        </div>
+        <span class="text-xs text-stone-400">✏️</span>
+      </a>
+
+      <!-- Connection Status & Theme Toggle -->
+      <div class="flex items-center justify-between px-2">
+        <div class="flex items-center gap-2">
+          <span id="sseStatusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span id="sseStatusText" class="text-xs font-medium text-stone-500">Live Sync</span>
+        </div>
+        <button id="themeToggleBtn" class="p-2 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:scale-110 transition-transform" title="Toggle Theme">
+          <span id="themeToggleIcon">🌙</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Mobile Top Header -->
+  <header class="md:hidden flex items-center justify-between px-4 py-3 bg-[var(--surface)] border-b border-[var(--border)] sticky top-0 z-30">
+    <a href="/" class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-600 to-amber-400 flex items-center justify-center text-white text-lg shadow-sm">
+        🍳
+      </div>
+      <div>
+        <h1 class="font-extrabold text-base leading-none text-stone-900 dark:text-white">Kitchen Mate</h1>
+        <p class="text-[10px] text-amber-600 dark:text-amber-400 font-medium">Your AI cooking friend</p>
+      </div>
+    </a>
+    <div class="flex items-center gap-2">
+      <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-stone-100 dark:bg-stone-800 text-xs">
+        <span id="sseStatusDotMobile" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+        <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">{{ user.buddy_name or 'Maya' }}</span>
+      </div>
+      <button onclick="document.getElementById('themeToggleBtn').click()" class="p-2 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-600 text-sm">
+        🌙
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content View Area -->
+  <main id="kmMainContent" class="flex-1 min-h-screen pb-20 md:pb-6 overflow-y-auto scroll-smooth">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 md:px-8 py-6">
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+  <!-- Mobile Bottom Navigation Bar (6 icons) -->
+  <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-[var(--surface)] border-t border-[var(--border)] px-2 py-2 flex items-center justify-around z-30 shadow-lg">
+    <a href="/" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'assistant' %}text-amber-600 font-bold{% else %}text-stone-500{% endif %}">
+      <span class="text-base">🤖</span>
+      <span class="text-[9px]">Assistant</span>
+    </a>
+    <a href="/kitchen" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'kitchen' %}text-amber-600 font-bold{% else %}text-stone-500{% endif %}">
+      <span class="text-base">🍱</span>
+      <span class="text-[9px]">Kitchen</span>
+    </a>
+    <a href="/use-first" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'use_first' %}text-amber-600 font-bold{% else %}text-stone-500{% endif %}">
+      <span class="text-base">⏳</span>
+      <span class="text-[9px]">Use First</span>
+    </a>
+    <a href="/food-rescue" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'food_rescue' %}text-amber-600 font-bold{% else %}text-stone-500{% endif %}">
+      <span class="text-base">🍲</span>
+      <span class="text-[9px]">Rescue</span>
+    </a>
+    <a href="/recipes" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'recipes' %}text-amber-600 font-bold{% else %}text-stone-500{% endif %}">
+      <span class="text-base">📖</span>
+      <span class="text-[9px]">Recipes</span>
+    </a>
+    <a href="/settings" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'settings' %}text-amber-600 font-bold{% else %}text-stone-500{% endif %}">
+      <span class="text-base">⚙️</span>
+      <span class="text-[9px]">Settings</span>
+    </a>
+  </nav>
+
+  <!-- Floating 3D JARVIS AI Companion (Everywhere) -->
+  <div id="jarvis-orb-container" class="z-50">
+    <!-- Slide-up Glass Interaction Panel (The AI Opened Itself) -->
+    <div id="jarvis-panel" class="jarvis-panel">
+      <div class="flex items-center justify-between border-b border-[var(--km-border-light)] pb-2.5">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-full overflow-hidden border-2 border-amber-400 shadow-md flex-shrink-0 relative">
+            <img src="{% if user.buddy_gender == 'boy' %}/static/img/ravi.jpg{% else %}/static/img/maya.jpg{% endif %}" alt="Avatar" class="w-full h-full object-cover">
+            <div class="absolute inset-0 bg-gradient-to-tr from-amber-500/20 to-transparent"></div>
+          </div>
+          <div>
+            <div class="font-extrabold text-xs text-stone-900 dark:text-white leading-none flex items-center gap-1.5">
+              <span>{{ user.buddy_name or 'Maya' }}</span>
+              <span class="px-1.5 py-0.5 text-[9px] font-bold rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30">3D AI</span>
+            </div>
+            <div class="text-[10px] text-amber-600 dark:text-amber-400 font-semibold mt-0.5">Kitchen Intelligence Companion</div>
+          </div>
+        </div>
+        <button onclick="window.jarvis?.controller?.closePanel()" class="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 text-xs px-2 py-0.5 rounded-lg bg-stone-100 dark:bg-stone-800 border border-[var(--km-border)] transition-colors">✕</button>
+      </div>
+      
+      <!-- Status & Transcript Display -->
+      <div class="space-y-2">
+        <div id="jarvis-status-text" class="text-xs text-amber-200 font-medium bg-stone-900/90 px-3.5 py-2 rounded-xl border border-amber-500/30 shadow-inner flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span>Tap to speak or select a kitchen quick action</span>
+        </div>
+        <div id="jarvis-transcript-text" class="text-[13px] text-stone-300 italic min-h-[40px] max-h-[75px] overflow-y-auto px-3 py-2 bg-stone-950/70 rounded-xl border border-stone-800">
+          Ready for your kitchen voice commands...
+        </div>
+      </div>
+
+      <!-- Quick Action Shortcuts -->
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <button onclick="window.jarvis?.do('list_inventory', {})" class="p-2.5 rounded-xl bg-stone-900/80 hover:bg-amber-950/40 border border-stone-800 hover:border-amber-500/40 text-stone-300 hover:text-white transition-all text-left flex items-center gap-2 shadow-sm">
+          <span class="text-base">🍱</span> <span class="font-medium">Check Pantry</span>
+        </button>
+        <button onclick="window.jarvis?.navigate('/recipes')" class="p-2.5 rounded-xl bg-stone-900/80 hover:bg-amber-950/40 border border-stone-800 hover:border-amber-500/40 text-stone-300 hover:text-white transition-all text-left flex items-center gap-2 shadow-sm">
+          <span class="text-base">📖</span> <span class="font-medium">Open Recipes</span>
+        </button>
+        <button onclick="window.jarvis?.do('suggest_recipes', {query: 'expiring'})" class="p-2.5 rounded-xl bg-stone-900/80 hover:bg-amber-950/40 border border-stone-800 hover:border-amber-500/40 text-stone-300 hover:text-white transition-all text-left flex items-center gap-2 shadow-sm">
+          <span class="text-base">🍲</span> <span class="font-medium">Rescue Food</span>
+        </button>
+        <button onclick="window.jarvis?.navigate('/kitchen')" class="p-2.5 rounded-xl bg-stone-900/80 hover:bg-amber-950/40 border border-stone-800 hover:border-amber-500/40 text-stone-300 hover:text-white transition-all text-left flex items-center gap-2 shadow-sm">
+          <span class="text-base">➕</span> <span class="font-medium">Add Stock</span>
+        </button>
+      </div>
+
+      <div class="flex items-center justify-between pt-2 border-t border-stone-800 text-[11px] text-stone-400">
+        <button id="jarvis-mic-toggle" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-stone-950 font-bold flex items-center gap-1.5 shadow-sm transition-all">
+          <span>🎙️</span> <span>Voice Control</span>
+        </button>
+        <a href="/settings" class="hover:text-amber-400 flex items-center gap-1 font-medium transition-colors">Settings ⚙️</a>
+      </div>
+    </div>
+
+    <!-- Quick Context Menu -->
+    <div id="jarvis-context-menu" class="jarvis-context-menu">
+      <button class="jarvis-menu-item" onclick="window.jarvis?.controller?.toggleListening()">
+        <span>🎙️</span> <span>Toggle Voice</span>
+      </button>
+      <button class="jarvis-menu-item" onclick="window.jarvis?.controller?.setQuietMode(30)">
+        <span>🤫</span> <span>Quiet Mode (30m)</span>
+      </button>
+      <button class="jarvis-menu-item" onclick="window.jarvis?.navigate('/settings')">
+        <span>⚙️</span> <span>JARVIS Settings</span>
+      </button>
+      <button class="jarvis-menu-item" onclick="document.getElementById('jarvis-orb-container').style.display='none'">
+        <span>👁️</span> <span>Hide for Session</span>
+      </button>
+    </div>
+
+    <!-- The Living 3D JARVIS AI Companion Entity -->
+    <button id="jarvis-orb-btn" class="jarvis-orb-btn jarvis-3d-companion state-idle" title="JARVIS Kitchen AI Companion (Click to interact)" aria-label="JARVIS 3D AI Companion">
+      <!-- 3D Three.js Living Core Canvas -->
+      <div class="jarvis-3d-canvas-wrap">
+        <canvas id="jarvis3dCanvas"></canvas>
+      </div>
+
+      <!-- Living 2D Fallback Core (Active if WebGL is unavailable) -->
+      <div class="jarvis-2d-core">
+        <div class="jarvis-2d-ring"></div>
+        <span class="text-xl">✨</span>
+      </div>
+
+      <!-- Environmental Depth Floor Shadow & Ambient Aura -->
+      <div class="jarvis-3d-shadow"></div>
+      <div class="jarvis-3d-aura"></div>
+
+      <!-- Context-Aware Expiry/Freshness Alert Beacon -->
+      <div id="jarvis-context-alert" class="jarvis-context-alert hidden">
+        <div class="alert-beacon-dot"></div>
+        <div class="alert-content">
+          <span class="alert-text" id="jarvis-alert-text">⚠️ Items expiring soon</span>
+          <button class="alert-action-btn" id="jarvis-alert-btn" onclick="event.stopPropagation(); window.jarvis?.do('suggest_recipes', {query: 'expiring'})">Find Recipes</button>
+        </div>
+      </div>
+
+      <!-- Floating State Badge -->
+      <div class="jarvis-3d-label" id="jarvis3dLabel">
+        <span class="jarvis-label-name">{{ user.buddy_name or 'Maya' }}</span>
+        <span class="jarvis-label-state" id="jarvisStateBadge">Ready</span>
+      </div>
+    </button>
+  </div>
+
+  <!-- Core Scripts -->
+  <script src="/static/js/app.js"></script>
+  <script src="/static/js/sse.js"></script>
+  <script src="/static/js/voice.js"></script>
+  <script src="/static/js/chat.js"></script>
+  <script src="/static/js/recipes.js"></script>
+  <script src="/static/js/product_lookup.js"></script>
+  <script src="/static/js/jarvis_actions.js"></script>
+  <script src="/static/js/jarvis_orb.js"></script>
+  <!-- Three.js 3D Engine, Kitchen Scene, and Floating 3D JARVIS Companion -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="/static/js/kitchen_3d.js"></script>
+  <script src="/static/js/jarvis_3d_companion.js"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

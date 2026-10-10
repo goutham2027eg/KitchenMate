@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+
+{% block title %}{{ recipe_id }} — Family Recipe Detail — Kitchen Mate{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto space-y-6 animate-fade-in pb-16 ambient-watermark-bg watermark-recipes">
+
+  <!-- Navigation & Emotional Quote Banner -->
+  <div class="flex items-center justify-between">
+    <a href="/recipes" class="inline-flex items-center gap-2 text-xs font-bold text-stone-500 hover:text-amber-600 transition-colors">
+      <span>←</span>
+      <span>Back to Family Recipes</span>
+    </a>
+
+    <div class="flex items-center gap-2">
+      <button id="shareWhatsAppBtn" class="px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all">
+        <span>📲</span>
+        <span>Share on WhatsApp</span>
+      </button>
+      <button id="deleteRecipeBtn" class="p-1.5 rounded-full text-stone-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors text-xs" title="Delete Recipe">
+        🗑️
+      </button>
+    </div>
+  </div>
+
+  <!-- Emotional Heritage Vault Header -->
+  <div class="p-4 rounded-2xl glass-card bg-amber-50/80 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60 flex items-center justify-between gap-3 text-amber-900 dark:text-amber-200">
+    <div class="flex items-center gap-3">
+      <span class="text-2xl">❤️</span>
+      <div>
+        <div id="recipeEmotionalQuote" class="text-xs font-extrabold uppercase tracking-wider">
+          Amma's Voice • Amma's Food • Forever
+        </div>
+        <div class="text-[11px] text-amber-700 dark:text-amber-400 font-medium">
+          Preserved in your Family Recipe Vault with voice recordings & secret tips.
+        </div>
+      </div>
+    </div>
+    <div id="recipeDateBadge" class="text-[11px] text-stone-500 font-mono hidden sm:block">
+      <!-- Date rendered dynamically -->
+    </div>
+  </div>
+
+  <!-- Main Hero Card -->
+  <div class="relative overflow-hidden rounded-3xl border border-[var(--border)] p-6 md:p-8 shadow-lg">
+    <div class="absolute inset-0 z-0">
+      <img id="recipeHeroImage" src="/static/img/hero_cooking.jpg" alt="Recipe Dish" class="w-full h-full object-cover filter brightness-[0.88] dark:brightness-[0.35] saturate-[1.15]">
+      <div class="absolute inset-0 bg-gradient-to-r from-[var(--surface)] via-[var(--surface)]/90 to-transparent dark:from-[var(--surface)] dark:via-[var(--surface)]/95 dark:to-[var(--surface)]/60"></div>
+    </div>
+
+    <div class="relative z-10 flex flex-col md:flex-row md:items-start justify-between gap-4">
+      <div class="space-y-2">
+        <div class="flex items-center gap-2">
+          <span id="recipeSourceBadge" class="px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-bold flex items-center gap-1.5 backdrop-blur-md">
+            <span>👩</span> <span id="sourcePersonText">Amma's Recipe</span>
+          </span>
+          <span id="recipeCategoryBadge" class="px-2.5 py-1 rounded-full bg-[var(--surface)]/90 text-stone-700 dark:text-stone-300 text-xs font-semibold backdrop-blur-md border border-[var(--border)]">
+            Indian
+          </span>
+          <span id="recipeOccasionBadge" class="px-2.5 py-1 rounded-full bg-[var(--surface)]/90 text-stone-700 dark:text-stone-300 text-xs font-semibold backdrop-blur-md border border-[var(--border)]">
+            Daily
+          </span>
+        </div>
+
+        <h1 id="recipeTitle" class="text-3xl font-extrabold text-stone-900 dark:text-white tracking-tight font-heading">
+          Loading Recipe...
+        </h1>
+        <p id="recipeDesc" class="text-sm text-stone-700 dark:text-stone-300 max-w-xl font-medium">
+          Passed down through generations and preserved with love.
+        </p>
+      </div>
+
+      <!-- Quick Audio Preview Trigger -->
+      <div class="flex items-center gap-2">
+        <button id="masterAudioPlayBtn" class="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-700 hover:to-amber-600 text-white font-bold text-xs shadow-md transition-all flex items-center gap-2 whitespace-nowrap hover:scale-105">
+          <span id="masterPlayIcon">▶</span>
+          <span id="masterPlayText">Play Spoken Recipe</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Metadata Grid (Cook Time, Serves, Difficulty, Health) -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+      <div class="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-[var(--border)] text-center">
+        <div class="text-xs text-stone-400 font-semibold">⏱️ Cook Time</div>
+        <div id="recipeTimeText" class="text-base font-extrabold text-stone-800 dark:text-stone-100 mt-0.5">20 mins</div>
+      </div>
+      <div class="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-[var(--border)] text-center">
+        <div class="text-xs text-stone-400 font-semibold">👥 Serves</div>
+        <div id="recipeServesText" class="text-base font-extrabold text-stone-800 dark:text-stone-100 mt-0.5">4 People</div>
+      </div>
+      <div class="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-[var(--border)] text-center">
+        <div class="text-xs text-stone-400 font-semibold">🔥 Difficulty</div>
+        <div id="recipeDifficultyText" class="text-base font-extrabold text-stone-800 dark:text-stone-100 mt-0.5 capitalize">Easy</div>
+      </div>
+      <div class="p-3.5 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-[var(--border)] text-center">
+        <div class="text-xs text-stone-400 font-semibold">🎙️ Voice Format</div>
+        <div class="text-base font-extrabold text-amber-600 dark:text-amber-400 mt-0.5">AI Preserved</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ingredients & Steps Two-Column Layout -->
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+    
+    <!-- Left Column: Ingredients Checklist -->
+    <div class="md:col-span-1 space-y-4">
+      <div class="bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-6 shadow-sm space-y-4">
+        <div class="flex items-center justify-between pb-3 border-b border-[var(--border)]">
+          <div class="flex items-center gap-2 font-bold text-sm text-stone-900 dark:text-white">
+            <span>🥗</span>
+            <span>Ingredients</span>
+          </div>
+          <span id="ingredientCount" class="text-xs text-stone-400 font-semibold">0 items</span>
+        </div>
+
+        <ul id="ingredientsList" class="space-y-2.5">
+          <!-- Rendered dynamically -->
+        </ul>
+      </div>
+
+      <!-- Family Tips & Secrets Card -->
+      <div class="bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-6 shadow-sm space-y-3">
+        <div class="flex items-center gap-2 font-bold text-sm text-stone-900 dark:text-white pb-2 border-b border-[var(--border)]">
+          <span>💡</span>
+          <span id="tipsHeading">Family Tips & Secrets</span>
+        </div>
+        <ul id="tipsList" class="space-y-2 text-xs text-stone-600 dark:text-stone-300">
+          <!-- Rendered dynamically -->
+        </ul>
+      </div>
+    </div>
+
+    <!-- Right Column: Step-by-Step Cooking Guide -->
+    <div class="md:col-span-2 space-y-4">
+      <div class="bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
+        <div class="flex items-center justify-between pb-4 border-b border-[var(--border)]">
+          <div class="flex items-center gap-2">
+            <span class="text-xl">👩‍🍳</span>
+            <h3 class="font-extrabold text-lg text-stone-900 dark:text-white">Step-by-Step Cooking Guide</h3>
+          </div>
+          <span id="stepCountBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">
+            0 Steps
+          </span>
+        </div>
+
+        <!-- Step List -->
+        <div id="stepsContainer" class="space-y-4">
+          <!-- Rendered dynamically -->
+        </div>
+
+        <!-- Assistant Voice Cooking Partner CTA -->
+        <div class="pt-4 border-t border-[var(--border)] flex items-center justify-between gap-3">
+          <div class="text-xs text-stone-500">
+            Want voice guidance step-by-step while your hands are busy cooking?
+          </div>
+          <a id="cookWithAssistantBtn" href="/" class="px-4 py-2 rounded-xl bg-amber-100 dark:bg-amber-950/50 hover:bg-amber-200 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-all">
+            <span>🎙️</span>
+            <span>Cook with Maya</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.currentRecipeId = {{ recipe_id }};
+</script>
+<script src="/static/js/recipes.js"></script>
+{% endblock %}

@@ -1,0 +1,806 @@
+/* Kitchen Mate v2 Core Styles, Micro-Interactions & Animation Engine */
+
+/* ========================================================= */
+/* 1. Global Page Transitions & Motion Defaults              */
+/* ========================================================= */
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  font-family: var(--font-main);
+  background-color: var(--km-bg);
+  color: var(--km-text);
+  overflow-x: hidden;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+body.modal-open {
+  overflow: hidden !important;
+  overscroll-behavior: contain;
+}
+
+/* Custom Sleek Scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(180, 160, 130, 0.3);
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  transition: background-color 0.2s ease;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(245, 158, 11, 0.65);
+}
+[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+}
+[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(245, 158, 11, 0.7);
+}
+
+/* Page Transition States */
+.pjax-transitioning-out {
+  opacity: 0;
+  transform: translateY(-5px) scale(0.996);
+  transition: opacity 120ms cubic-bezier(0.4, 0, 1, 1), transform 120ms cubic-bezier(0.4, 0, 1, 1);
+  pointer-events: none;
+}
+
+.page-transition {
+  animation: pageFadeIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes pageFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* View Transitions API Styling */
+::view-transition-old(root) {
+  animation: 120ms cubic-bezier(0.4, 0, 1, 1) both kmFadeOut;
+}
+::view-transition-new(root) {
+  animation: 200ms cubic-bezier(0.16, 1, 0.3, 1) both kmFadeIn;
+}
+
+@keyframes kmFadeOut {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-4px); }
+}
+@keyframes kmFadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Smooth Focus Glow & Tactile Feel */
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--km-primary, #E8890C) !important;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22) !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+button, .btn-action, a[class*="rounded-"] {
+  will-change: transform;
+}
+button:active:not(:disabled), .btn-action:active:not(:disabled) {
+  transform: scale(0.97) !important;
+}
+
+/* Floating Smooth Scroll to Top Button */
+.km-scroll-to-top {
+  position: fixed;
+  bottom: 84px;
+  right: 20px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--km-surface, #FFFFFF);
+  border: 1px solid var(--km-border, #E7E1D8);
+  color: var(--km-text, #1C1917);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  font-weight: 700;
+  cursor: pointer;
+  z-index: 45;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(12px) scale(0.9);
+  transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+              visibility 0.25s,
+              background-color 0.2s,
+              border-color 0.2s,
+              box-shadow 0.2s;
+}
+.km-scroll-to-top.visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+}
+.km-scroll-to-top:hover {
+  background: var(--km-primary-2, #F59E0B);
+  color: #FFFFFF;
+  border-color: var(--km-primary-2, #F59E0B);
+  box-shadow: 0 6px 20px rgba(245, 158, 11, 0.35);
+  transform: translateY(-2px) scale(1.06);
+}
+.km-scroll-to-top:active {
+  transform: translateY(0) scale(0.95);
+}
+@media (min-width: 768px) {
+  .km-scroll-to-top {
+    bottom: 28px;
+    right: 28px;
+  }
+}
+
+/* ========================================================= */
+/* 2. Card Redesign & Stagger Animations                     */
+/* ========================================================= */
+.kitchen-card {
+  background: var(--km-surface);
+  border: 1px solid var(--km-border);
+  border-radius: var(--km-radius-xl, 20px);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: var(--km-shadow-sm);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, border-color 0.25s ease;
+  animation: cardEnter 400ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Category Accent Top Border (3px) */
+.kitchen-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--card-accent, var(--km-primary));
+  z-index: 2;
+  transition: height 0.2s ease;
+}
+
+.kitchen-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--km-shadow-lg), var(--km-glow-amber);
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+.kitchen-card:hover::before {
+  height: 4px;
+}
+
+/* Category specific accent colors */
+.cat-accent-dairy { --card-accent: var(--cat-dairy); }
+.cat-accent-produce { --card-accent: var(--cat-produce); }
+.cat-accent-bakery { --card-accent: var(--cat-bakery); }
+.cat-accent-pantry { --card-accent: var(--cat-pantry); }
+.cat-accent-snacks { --card-accent: var(--cat-snacks); }
+.cat-accent-beverages { --card-accent: var(--cat-beverages); }
+.cat-accent-spices { --card-accent: var(--cat-spices); }
+.cat-accent-frozen { --card-accent: var(--cat-frozen); }
+.cat-accent-meat { --card-accent: var(--cat-meat); }
+.cat-accent-other { --card-accent: var(--cat-other); }
+
+/* Card Header with 64px gradient bg & 40px centered emoji */
+.card-banner-header {
+  height: 68px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(232, 137, 12, 0.05) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  border-bottom: 1px solid var(--km-border-light);
+}
+
+.card-banner-emoji {
+  font-size: 2.5rem;
+  line-height: 1;
+  filter: drop-shadow(0 2px 6px rgba(0,0,0,0.1));
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.kitchen-card:hover .card-banner-emoji {
+  transform: scale(1.12) rotate(4deg);
+}
+
+/* Product Name typography */
+.card-product-name {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--km-text);
+}
+
+/* Expiry Badge with Pulse */
+.expiry-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: var(--km-radius-pill);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.expiry-badge-urgent {
+  background: var(--km-danger-bg);
+  color: var(--km-danger);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  animation: badgePulse 2s infinite ease-in-out;
+}
+
+.expiry-badge-warning {
+  background: var(--km-warning-bg);
+  color: var(--km-warning);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.expiry-badge-safe {
+  background: var(--km-safe-bg);
+  color: var(--km-safe);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.expiry-badge-neutral {
+  background: var(--km-surface-2);
+  color: var(--km-text-muted);
+  border: 1px solid var(--km-border);
+}
+
+@keyframes badgePulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.04); opacity: 0.9; }
+}
+
+/* Card Progress Bar for Freshness Life Remaining */
+.card-progress-track {
+  height: 4px;
+  background: var(--km-surface-2);
+  border-radius: 999px;
+  overflow: hidden;
+  position: relative;
+  margin-top: 0.75rem;
+}
+
+.card-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--km-safe) 0%, var(--km-warning) 70%, var(--km-danger) 100%);
+  transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  width: 0%;
+}
+
+/* Hover Action Button Visibility */
+.card-delete-btn {
+  opacity: 0.4;
+  transition: opacity 0.2s ease, transform 0.2s ease, color 0.2s ease;
+}
+
+.kitchen-card:hover .card-delete-btn {
+  opacity: 1;
+}
+
+.card-delete-btn:hover {
+  transform: scale(1.15);
+  color: var(--km-danger);
+}
+
+/* Card Stagger Keyframes */
+@keyframes cardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Stagger indices up to 24 */
+.kitchen-card:nth-child(1) { animation-delay: 30ms; }
+.kitchen-card:nth-child(2) { animation-delay: 70ms; }
+.kitchen-card:nth-child(3) { animation-delay: 110ms; }
+.kitchen-card:nth-child(4) { animation-delay: 150ms; }
+.kitchen-card:nth-child(5) { animation-delay: 190ms; }
+.kitchen-card:nth-child(6) { animation-delay: 230ms; }
+.kitchen-card:nth-child(7) { animation-delay: 270ms; }
+.kitchen-card:nth-child(8) { animation-delay: 310ms; }
+.kitchen-card:nth-child(9) { animation-delay: 350ms; }
+.kitchen-card:nth-child(10) { animation-delay: 390ms; }
+.kitchen-card:nth-child(11) { animation-delay: 430ms; }
+.kitchen-card:nth-child(12) { animation-delay: 470ms; }
+
+/* ========================================================= */
+/* 3. Category Pills & Stats Cards Upgrades                  */
+/* ========================================================= */
+.category-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: var(--km-radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  background: var(--km-surface);
+  border: 1px solid var(--km-border);
+  color: var(--km-text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  user-select: none;
+}
+
+.category-pill:hover {
+  transform: translateY(-2px);
+  color: var(--km-text);
+  border-color: var(--km-primary);
+  box-shadow: var(--km-shadow-sm);
+}
+
+.category-pill.active {
+  background: var(--km-primary-grad);
+  color: #FFFFFF;
+  border-color: transparent;
+  box-shadow: 0 4px 14px rgba(232, 137, 12, 0.35);
+  transform: translateY(-1px);
+}
+
+.category-pill .pill-count {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.07);
+}
+
+.category-pill.active .pill-count {
+  background: rgba(255, 255, 255, 0.28);
+  color: #FFFFFF;
+}
+
+/* Stats Cards */
+.km-stat-card {
+  background: var(--km-surface);
+  border: 1px solid var(--km-border);
+  border-radius: var(--km-radius-xl, 20px);
+  padding: 1.25rem 1.35rem;
+  position: relative;
+  overflow: hidden;
+  box-shadow: var(--km-shadow-sm);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.km-stat-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--km-shadow-md), var(--km-glow-amber);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.km-stat-icon {
+  font-size: 2rem;
+  line-height: 1;
+  margin-bottom: 0.5rem;
+}
+
+.km-stat-label {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--km-text-muted);
+}
+
+.km-stat-number {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--km-text);
+  margin-top: 0.2rem;
+}
+
+.km-stat-helper {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--km-text-muted);
+  margin-top: 0.35rem;
+}
+
+.km-stat-progress-bar {
+  height: 3px;
+  background: var(--km-surface-2);
+  border-radius: 999px;
+  margin-top: 0.75rem;
+  overflow: hidden;
+}
+
+.km-stat-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--km-primary-grad);
+  transition: width 1s ease-out;
+}
+
+/* ========================================================= */
+/* 4. Hero Banners with Shimmer, Parallax & Particles       */
+/* ========================================================= */
+.hero-banner-container {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--km-radius-xl, 24px);
+  border: 1px solid var(--km-border);
+  box-shadow: var(--km-shadow-md);
+}
+
+.hero-banner-bg {
+  position: absolute;
+  inset: -10%;
+  width: 120%;
+  height: 120%;
+  object-fit: cover;
+  will-change: transform;
+  transition: transform 0.1s linear;
+}
+
+.shimmer-badge {
+  position: relative;
+  overflow: hidden;
+}
+
+.shimmer-badge::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: linear-gradient(
+    60deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.35) 50%,
+    transparent 70%
+  );
+  transform: rotate(25deg);
+  animation: shimmer 3s infinite linear;
+}
+
+@keyframes shimmer {
+  0% { transform: translateX(-100%) rotate(25deg); }
+  100% { transform: translateX(100%) rotate(25deg); }
+}
+
+.floating-particle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(245, 158, 11, 0.4);
+  pointer-events: none;
+  animation: particleFloat 4s ease-in-out infinite alternate;
+}
+
+@keyframes particleFloat {
+  0% { transform: translateY(0) scale(0.8); opacity: 0.2; }
+  50% { opacity: 0.8; }
+  100% { transform: translateY(-24px) scale(1.2); opacity: 0.3; }
+}
+
+/* ========================================================= */
+/* 5. Micro-Interactions (Ripple, Toast, Confetti, Skeleton) */
+/* ========================================================= */
+
+/* BONUS 1 — Ripple Effect */
+.ripple-target {
+  position: relative;
+  overflow: hidden;
+}
+
+.ripple {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(232, 137, 12, 0.28);
+  transform: scale(0);
+  animation: rippleAnim 600ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  pointer-events: none;
+}
+
+@keyframes rippleAnim {
+  to {
+    transform: scale(4);
+    opacity: 0;
+  }
+}
+
+/* BONUS 2 — Toast System */
+#toastContainer {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.toast, .toast-item {
+  pointer-events: auto;
+  min-width: 290px;
+  max-width: 420px;
+  padding: 12px 18px;
+  border-radius: var(--km-radius-md, 14px);
+  background: var(--km-surface);
+  border: 1px solid var(--km-border);
+  box-shadow: var(--km-shadow-lg), 0 0 20px rgba(0,0,0,0.06);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  animation: toastSlideIn 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+@keyframes toastSlideIn {
+  from {
+    transform: translateY(20px) scale(0.95);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+/* BONUS 3 — Confetti Particles */
+.confetti-particle {
+  position: fixed;
+  pointer-events: none;
+  z-index: 100000;
+  border-radius: 3px;
+  will-change: transform, opacity;
+}
+
+/* BONUS 4 — Skeleton Loaders */
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--km-surface-2) 0%,
+    rgba(255, 255, 255, 0.35) 50%,
+    var(--km-surface-2) 100%
+  );
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.5s infinite ease-in-out;
+  border-radius: var(--km-radius-md, 10px);
+}
+
+[data-theme="dark"] .skeleton {
+  background: linear-gradient(
+    90deg,
+    #292524 0%,
+    #38312A 50%,
+    #292524 100%
+  );
+  background-size: 200% 100%;
+}
+
+@keyframes skeletonShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* BONUS 6 — Hover Tooltips */
+.km-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  padding: 5px 10px;
+  background: #1C1917;
+  color: #FAF7F2;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  border-radius: 6px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  z-index: 1000;
+}
+
+[data-theme="dark"] .km-tooltip {
+  background: #FAF7F2;
+  color: #1C1917;
+}
+
+[data-tooltip]:hover .km-tooltip,
+.has-tooltip:hover .km-tooltip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ========================================================= */
+/* 6. Empty States & SVG Illustrations                       */
+/* ========================================================= */
+.empty-state-card {
+  background: var(--km-surface);
+  border: 1px dashed var(--km-border);
+  border-radius: var(--km-radius-xl, 24px);
+  padding: 3.5rem 2rem;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.empty-state-svg {
+  width: 180px;
+  height: 180px;
+  margin: 0 auto 1.5rem;
+  display: block;
+  animation: emptyFloat 3.5s ease-in-out infinite;
+}
+
+@keyframes emptyFloat {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-8px) rotate(1deg); }
+}
+
+.empty-state-title {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--km-text);
+}
+
+.empty-state-subtext {
+  font-size: 0.875rem;
+  color: var(--km-text-muted);
+  max-width: 420px;
+  margin: 0.5rem auto 1.5rem;
+  line-height: 1.5;
+}
+
+/* ========================================================= */
+/* 7. Right Sidebar Styles (My Kitchen)                      */
+/* ========================================================= */
+.kitchen-sidebar-panel {
+  background: var(--km-surface);
+  border: 1px solid var(--km-border);
+  border-radius: var(--km-radius-xl, 20px);
+  padding: 1.25rem;
+  box-shadow: var(--km-shadow-sm);
+}
+
+.sidebar-section-title {
+  font-family: var(--font-display);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--km-text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.85rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--km-border-light);
+}
+
+.activity-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px dashed var(--km-border-light);
+  font-size: 0.75rem;
+}
+
+.activity-item:last-child {
+  border-bottom: none;
+}
+
+.activity-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.875rem;
+  flex-shrink: 0;
+}
+
+/* ========================================================= */
+/* 8. Bespoke Backgrounds & Ambient Culinary Patterns        */
+/* ========================================================= */
+.culinary-pattern-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image: radial-gradient(circle at 15% 20%, rgba(245, 158, 11, 0.08) 0%, transparent 40%),
+                    radial-gradient(circle at 85% 30%, rgba(16, 185, 129, 0.07) 0%, transparent 45%),
+                    radial-gradient(circle at 50% 80%, rgba(225, 29, 72, 0.06) 0%, transparent 50%),
+                    radial-gradient(circle at 80% 85%, rgba(245, 158, 11, 0.07) 0%, transparent 40%),
+                    url("data:image/svg+xml,%3Csvg width='80' height='80' viewBox='0 0 80 80' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23d97706' fill-opacity='0.035' fill-rule='evenodd'%3E%3Cpath d='M11 18c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm48 25c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm-43-7c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm63 31c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM34 90c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm56-76c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3z' /%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: repeat;
+  opacity: 0.9;
+}
+
+[data-theme="dark"] .culinary-pattern-layer {
+  background-image: radial-gradient(circle at 15% 20%, rgba(245, 158, 11, 0.05) 0%, transparent 40%),
+                    radial-gradient(circle at 85% 30%, rgba(16, 185, 129, 0.04) 0%, transparent 45%),
+                    radial-gradient(circle at 50% 80%, rgba(225, 29, 72, 0.04) 0%, transparent 50%),
+                    url("data:image/svg+xml,%3Csvg width='80' height='80' viewBox='0 0 80 80' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23ffffff' fill-opacity='0.02' fill-rule='evenodd'%3E%3Cpath d='M11 18c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm48 25c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7z' /%3E%3C/g%3E%3C/svg%3E");
+  opacity: 0.7;
+}
+
+.glass-card {
+  background: var(--km-surface-glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: var(--km-shadow-sm);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+[data-theme="dark"] .glass-card {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.glass-card:hover {
+  box-shadow: var(--km-shadow-lg), var(--km-glow-amber);
+}
+
+.ambient-watermark-bg {
+  position: relative;
+}
+
+.watermark-pantry::before,
+.watermark-usefirst::before,
+.watermark-rescue::before,
+.watermark-recipes::before,
+.watermark-wellness::before {
+  display: none !important;
+}
+
+/* ========================================================= */
+/* 9. PREFERS-REDUCED-MOTION (Accessibility)                 */
+/* ========================================================= */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .card-progress-fill, .km-stat-progress-fill {
+    transition: none !important;
+  }
+  .empty-state-svg, .floating-particle, .shimmer-badge::after {
+    animation: none !important;
+  }
+  .hero-banner-bg {
+    transform: none !important;
+  }
+}

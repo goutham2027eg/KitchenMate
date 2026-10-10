@@ -1,0 +1,568 @@
+/* ========================================================= */
+/* Kitchen Mate PREMIUM — Consumer-Grade UI Enhancement      */
+/* Warm, friendly, animated, image-rich design system        */
+/* ========================================================= */
+
+/* ---- PROGRESS BAR ---- */
+#kmTopProgressBar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #F59E0B, #E8890C, #F87171);
+  width: 0%;
+  z-index: 9999;
+  transition: width 0.3s ease, opacity 0.4s ease;
+  opacity: 0;
+  border-radius: 0 2px 2px 0;
+}
+#kmTopProgressBar.active {
+  opacity: 1;
+}
+
+/* ---- SIDEBAR ENHANCEMENTS ---- */
+aside {
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+/* Active nav item glow effect */
+aside nav a {
+  position: relative;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+aside nav a::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%) scaleY(0);
+  width: 3px;
+  height: 60%;
+  border-radius: 0 3px 3px 0;
+  background: var(--km-primary);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+aside nav a:hover::after {
+  transform: translateY(-50%) scaleY(0.6);
+}
+
+/* ---- MAYA HERO SECTION ---- */
+.maya-avatar-container {
+  position: relative;
+  width: 200px;
+  height: 200px;
+  flex-shrink: 0;
+}
+.maya-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 4px solid #F59E0B;
+  box-shadow: 0 0 0 8px rgba(245, 158, 11, 0.12), 0 12px 40px rgba(0,0,0,0.15);
+  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.maya-avatar-img:hover { transform: scale(1.04); }
+.maya-glow-ring {
+  position: absolute;
+  inset: -12px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0%, rgba(245, 158, 11, 0.4) 25%, transparent 50%, rgba(232, 137, 12, 0.3) 75%, transparent 100%);
+  animation: mayaRingRotate 4s linear infinite;
+}
+@keyframes mayaRingRotate {
+  to { transform: rotate(360deg); }
+}
+
+/* ---- CHAT BUBBLES ---- */
+.chat-bubble-ai {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.07) 0%, rgba(255,251,235,1) 100%) !important;
+  border: 1px solid rgba(245, 158, 11, 0.18) !important;
+  border-radius: 20px 20px 20px 4px !important;
+  padding: 14px 18px !important;
+  box-shadow: 0 2px 8px rgba(232, 137, 12, 0.06) !important;
+  line-height: 1.65 !important;
+}
+[data-theme="dark"] .chat-bubble-ai {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.08) 0%, rgba(41,37,36,1) 100%) !important;
+  border-color: rgba(245, 158, 11, 0.12) !important;
+}
+.chat-bubble-user {
+  background: linear-gradient(135deg, #E8890C, #F59E0B) !important;
+  color: white !important;
+  border-radius: 20px 20px 4px 20px !important;
+  padding: 14px 18px !important;
+  box-shadow: 0 4px 12px rgba(232, 137, 12, 0.3) !important;
+  line-height: 1.65 !important;
+}
+
+/* ---- QUICK PROMPT CHIPS ---- */
+.quick-prompt-btn {
+  position: relative;
+  overflow: hidden;
+  transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+.quick-prompt-btn:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: 0 6px 20px rgba(232, 137, 12, 0.15) !important;
+  border-color: rgba(245, 158, 11, 0.35) !important;
+  background: linear-gradient(135deg, rgba(255,251,235,1), rgba(254,243,199,0.5)) !important;
+}
+[data-theme="dark"] .quick-prompt-btn:hover {
+  background: rgba(245, 158, 11, 0.08) !important;
+}
+
+/* ---- SEND BUTTON ---- */
+#chatSendBtn {
+  background: linear-gradient(135deg, #F59E0B, #E8890C) !important;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+#chatSendBtn::before {
+  content: '';
+  position: absolute;
+  top: 0; left: -100%; width: 100%; height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+  transition: left 0.4s ease;
+}
+#chatSendBtn:hover::before { left: 100%; }
+#chatSendBtn:hover {
+  transform: translateY(-1px) scale(1.02) !important;
+  box-shadow: 0 8px 20px rgba(232, 137, 12, 0.4) !important;
+}
+
+/* ---- STAT CARD ICONS ---- */
+.km-stat-card:hover .km-stat-icon {
+  transform: scale(1.12) rotate(5deg);
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ---- KITCHEN CARDS ---- */
+.kitchen-card:hover {
+  transform: translateY(-5px) !important;
+  box-shadow: 0 16px 40px rgba(120,90,50,0.12), 0 0 0 1px rgba(245,158,11,0.2) !important;
+}
+
+/* ---- CATEGORY PILLS ---- */
+.category-pill {
+  transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+.category-pill:hover {
+  transform: translateY(-3px) scale(1.04) !important;
+  box-shadow: 0 6px 16px rgba(245, 158, 11, 0.2) !important;
+}
+
+/* ---- GLASS CARD ---- */
+.glass-card {
+  background: rgba(255, 255, 255, 0.8) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  border: 1px solid rgba(245, 158, 11, 0.1) !important;
+  box-shadow: 0 4px 24px rgba(0,0,0,0.04), inset 0 1px 0 rgba(255,255,255,0.8) !important;
+}
+[data-theme="dark"] .glass-card {
+  background: rgba(28, 25, 23, 0.85) !important;
+  border-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+/* ---- HERO BANNER ---- */
+.hero-banner-container {
+  border-radius: 28px !important;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.1), 0 0 0 1px rgba(245,158,11,0.08) !important;
+}
+
+/* ---- MOBILE NAV ---- */
+nav.fixed.bottom-0 {
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 -4px 24px rgba(0,0,0,0.08) !important;
+}
+nav.fixed.bottom-0 a {
+  transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  border-radius: 12px;
+}
+nav.fixed.bottom-0 a:active { transform: scale(0.92); }
+nav.fixed.bottom-0 a.text-amber-600 { background: rgba(245,158,11,0.1); }
+
+/* ---- EMPTY STATE ---- */
+.empty-state-card {
+  background: linear-gradient(135deg, rgba(245,158,11,0.03) 0%, var(--km-surface) 100%) !important;
+  border-color: rgba(245, 158, 11, 0.25) !important;
+}
+
+/* ---- FLOATING PARTICLES ---- */
+.floating-particle {
+  background: radial-gradient(circle, rgba(245,158,11,0.5), rgba(232,137,12,0.2)) !important;
+  box-shadow: 0 0 6px rgba(245,158,11,0.3);
+  width: 7px !important; height: 7px !important;
+}
+
+/* ---- TOAST ---- */
+.toast, .toast-item {
+  border-radius: 16px !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+}
+
+/* ---- PAGE STAGGER ---- */
+.page-stagger > * {
+  opacity: 0;
+  transform: translateY(16px);
+  animation: staggerIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.page-stagger > *:nth-child(1) { animation-delay: 0ms; }
+.page-stagger > *:nth-child(2) { animation-delay: 60ms; }
+.page-stagger > *:nth-child(3) { animation-delay: 120ms; }
+.page-stagger > *:nth-child(4) { animation-delay: 180ms; }
+.page-stagger > *:nth-child(5) { animation-delay: 240ms; }
+.page-stagger > *:nth-child(6) { animation-delay: 300ms; }
+.page-stagger > *:nth-child(7) { animation-delay: 360ms; }
+.page-stagger > *:nth-child(8) { animation-delay: 420ms; }
+@keyframes staggerIn {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---- TYPING DOTS ---- */
+.typing-dots { display: inline-flex; gap: 4px; padding: 8px 4px; }
+.typing-dots span {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--km-primary);
+  animation: typingDot 1.2s ease-in-out infinite;
+}
+.typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+.typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes typingDot {
+  0%, 80%, 100% { transform: scale(0.7); opacity: 0.4; }
+  40% { transform: scale(1); opacity: 1; }
+}
+
+/* ---- PANTRY CHIPS ---- */
+.pantry-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 12px; border-radius: 999px;
+  font-size: 0.75rem; font-weight: 600;
+  background: linear-gradient(135deg, rgba(16,185,129,0.1) 0%, rgba(255,255,255,1) 100%);
+  border: 1px solid rgba(16,185,129,0.25);
+  color: #065F46;
+  transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+[data-theme="dark"] .pantry-chip {
+  background: rgba(16,185,129,0.1);
+  border-color: rgba(16,185,129,0.2);
+  color: #34D399;
+}
+.pantry-chip:hover { transform: scale(1.05); }
+
+/* ---- RESCUE RECIPE CARD ---- */
+.rescue-recipe-card {
+  background: var(--km-surface);
+  border: 1px solid var(--km-border);
+  border-radius: 20px; padding: 20px;
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  position: relative; overflow: hidden;
+}
+.rescue-recipe-card::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  background: linear-gradient(90deg, #F59E0B, #E8890C);
+  transform: scaleX(0); transform-origin: left; transition: transform 0.3s ease;
+}
+.rescue-recipe-card:hover::before { transform: scaleX(1); }
+.rescue-recipe-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 16px 40px rgba(0,0,0,0.1), 0 0 0 1px rgba(245,158,11,0.2);
+  border-color: rgba(245,158,11,0.3);
+}
+
+/* ---- COOK STEP ---- */
+.cook-step {
+  background: var(--km-surface); border: 1px solid var(--km-border);
+  border-radius: 16px; padding: 16px 20px;
+  display: flex; gap: 16px; align-items: flex-start;
+  transition: all 0.25s ease;
+}
+.cook-step:hover { border-color: rgba(245,158,11,0.3); box-shadow: 0 4px 16px rgba(232,137,12,0.08); }
+.cook-step.active {
+  background: linear-gradient(135deg, rgba(245,158,11,0.05) 0%, var(--km-surface) 100%);
+  border-color: rgba(245,158,11,0.4);
+  box-shadow: 0 4px 20px rgba(232,137,12,0.12);
+}
+.cook-step-number {
+  width: 36px; height: 36px; border-radius: 50%;
+  background: linear-gradient(135deg, #F59E0B, #E8890C);
+  color: white; font-weight: 800; font-size: 0.875rem;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; box-shadow: 0 4px 12px rgba(232,137,12,0.3);
+}
+
+/* ---- RECIPE FILTER TABS ---- */
+.recipe-filter-tab {
+  border-radius: 12px !important;
+  transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+.recipe-filter-tab:hover { transform: translateY(-2px) !important; }
+
+/* ---- SETTINGS SECTION CARD ---- */
+.settings-section-card {
+  border-radius: 24px; transition: box-shadow 0.25s ease;
+}
+.settings-section-card:hover { box-shadow: 0 4px 24px rgba(0,0,0,0.06); }
+
+/* ---- INPUT FOCUS RING ---- */
+input:focus, select:focus, textarea:focus {
+  border-color: var(--km-primary) !important;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18) !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+/* ---- SSE STATUS ---- */
+#sseStatusDot { box-shadow: 0 0 0 3px rgba(16,185,129,0.2); }
+#sseStatusDotMobile { box-shadow: 0 0 0 2px rgba(16,185,129,0.2); }
+
+/* ---- SCORE BARS ---- */
+.score-bar-track {
+  height: 6px; background: var(--km-surface-2); border-radius: 999px; overflow: hidden;
+}
+.score-bar-fill {
+  height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, #10B981, #34D399);
+  transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---- BUDDY AVATAR (3D Orb) ---- */
+#jarvis-orb-container { filter: drop-shadow(0 8px 24px rgba(232,137,12,0.3)); }
+
+/* ---- RECIPE CARD IMAGE ---- */
+.recipe-card-img-wrap {
+  overflow: hidden; border-radius: 14px 14px 0 0;
+}
+.recipe-card-img-wrap img {
+  transition: transform 0.5s ease;
+}
+.recipe-card-img-wrap:hover img {
+  transform: scale(1.06);
+}
+
+/* ---- HERO TITLE ---- */
+.hero-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  font-weight: 700; line-height: 1.15; letter-spacing: -0.02em;
+}
+
+/* ========================================================================== */
+/* KITCHEN MATE — FULL APPLICATION BACKGROUND IMAGE TRANSFORMATION            */
+/* Real food photography backgrounds across every page with Ken Burns motion  */
+/* ========================================================================== */
+
+body {
+  background: transparent !important;
+  min-height: 100vh;
+}
+
+.km-global-bg-container {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.km-global-bg-image {
+  position: absolute;
+  top: -5%;
+  left: -5%;
+  width: 110%;
+  height: 110%;
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+  filter: brightness(0.97) saturate(1.15);
+  animation: kmKenBurns 48s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+/* Page-specific background images */
+.km-global-bg-image.km-bg-assistant,
+.km-global-bg-image.km-bg-home,
+body[data-page="assistant"] .km-global-bg-image,
+body[data-page="home"] .km-global-bg-image {
+  background-image: url('/static/assets/backgrounds/bg_home.jpg');
+  background-position: center 25%;
+}
+
+.km-global-bg-image.km-bg-kitchen,
+body[data-page="kitchen"] .km-global-bg-image {
+  background-image: url('/static/assets/backgrounds/bg_kitchen.jpg');
+  background-position: center 30%;
+}
+
+.km-global-bg-image.km-bg-use_first,
+body[data-page="use_first"] .km-global-bg-image {
+  background-image: url('/static/assets/backgrounds/bg_usefirst.jpg');
+  background-position: center 25%;
+}
+
+.km-global-bg-image.km-bg-food_rescue,
+body[data-page="food_rescue"] .km-global-bg-image {
+  background-image: url('/static/assets/backgrounds/bg_rescue.jpg');
+  background-position: center 35%;
+}
+
+.km-global-bg-image.km-bg-recipes,
+body[data-page="recipes"] .km-global-bg-image {
+  background-image: url('/static/assets/backgrounds/bg_recipes.jpg');
+  background-position: center 25%;
+}
+
+.km-global-bg-image.km-bg-settings,
+body[data-page="settings"] .km-global-bg-image {
+  background-image: url('/static/assets/backgrounds/bg_settings.jpg');
+  background-position: center 30%;
+}
+
+/* Gentle, organic Ken Burns motion */
+@keyframes kmKenBurns {
+  0% { transform: scale(1) translate(0, 0); }
+  50% { transform: scale(1.035) translate(-0.8%, -0.6%); }
+  100% { transform: scale(1.015) translate(0.4%, 0.3%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .km-global-bg-image { animation: none !important; }
+}
+
+/* Soft warm cream / translucent ivory overlay for contrast & readability */
+.km-global-bg-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    135deg,
+    rgba(254, 251, 246, 0.75) 0%,
+    rgba(251, 247, 240, 0.58) 45%,
+    rgba(247, 241, 232, 0.78) 100%
+  );
+  backdrop-filter: blur(1.5px);
+  -webkit-backdrop-filter: blur(1.5px);
+  transition: background 0.4s ease;
+}
+
+[data-theme="dark"] .km-global-bg-overlay {
+  background: linear-gradient(
+    135deg,
+    rgba(18, 16, 14, 0.84) 0%,
+    rgba(24, 21, 18, 0.74) 45%,
+    rgba(18, 16, 14, 0.88) 100%
+  );
+  backdrop-filter: blur(2.5px);
+  -webkit-backdrop-filter: blur(2.5px);
+}
+
+[data-theme="sunset"] .km-global-bg-overlay {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 247, 237, 0.74) 0%,
+    rgba(254, 243, 199, 0.58) 50%,
+    rgba(255, 237, 213, 0.78) 100%
+  );
+}
+
+/* Natural ambient sunlight flare */
+.km-global-bg-sunlight {
+  position: absolute;
+  top: -15%;
+  right: -5%;
+  width: 65vw;
+  height: 65vh;
+  background: radial-gradient(
+    circle,
+    rgba(253, 230, 138, 0.25) 0%,
+    rgba(251, 191, 36, 0.1) 40%,
+    transparent 70%
+  );
+  mix-blend-mode: soft-light;
+  animation: sunlightPulse 20s ease-in-out infinite alternate;
+}
+
+@keyframes sunlightPulse {
+  0% { opacity: 0.55; transform: scale(1) translate(0, 0); }
+  50% { opacity: 0.85; transform: scale(1.06) translate(-1.5%, 1.5%); }
+  100% { opacity: 0.65; transform: scale(1.02) translate(1%, -1%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .km-global-bg-sunlight { animation: none !important; }
+}
+
+/* Translucent frosted glass sidebar allowing warm kitchen to glow behind */
+aside {
+  background: rgba(254, 252, 248, 0.86) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  border-right: 1px solid rgba(231, 225, 216, 0.75) !important;
+  box-shadow: 4px 0 28px rgba(120, 80, 40, 0.05) !important;
+}
+
+[data-theme="dark"] aside {
+  background: rgba(24, 21, 18, 0.88) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 4px 0 28px rgba(0, 0, 0, 0.4) !important;
+}
+
+/* Mobile header & bottom navigation frosted styling */
+header.md\:hidden {
+  background: rgba(254, 252, 248, 0.9) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  border-bottom: 1px solid rgba(231, 225, 216, 0.7) !important;
+}
+
+nav.md\:hidden.fixed.bottom-0 {
+  background: rgba(254, 252, 248, 0.9) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  border-top: 1px solid rgba(231, 225, 216, 0.7) !important;
+}
+
+[data-theme="dark"] header.md\:hidden,
+[data-theme="dark"] nav.md\:hidden.fixed.bottom-0 {
+  background: rgba(24, 21, 18, 0.9) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Card surfaces with crystal-clear readability over photographic backgrounds */
+.kitchen-card,
+.food-card,
+.km-stat-card,
+.kitchen-sidebar-panel,
+.glass-card,
+#textModeSection,
+.empty-state-card {
+  background: rgba(255, 255, 255, 0.88) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border: 1px solid rgba(231, 225, 216, 0.75) !important;
+  box-shadow: 0 8px 32px rgba(120, 80, 40, 0.06) !important;
+}
+
+[data-theme="dark"] .kitchen-card,
+[data-theme="dark"] .food-card,
+[data-theme="dark"] .km-stat-card,
+[data-theme="dark"] .kitchen-sidebar-panel,
+[data-theme="dark"] .glass-card,
+[data-theme="dark"] #textModeSection,
+[data-theme="dark"] .empty-state-card {
+  background: rgba(28, 25, 22, 0.88) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35) !important;
+}
+
+/* Main content wrapper relative z-index */
+#kmMainContent {
+  position: relative;
+  z-index: 10;
+}

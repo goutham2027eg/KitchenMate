@@ -1,0 +1,1043 @@
+/* ==========================================================================
+   Kitchen Mate v2 — Production Motion System & Animation Engine
+   High-performance, 60fps, GPU-accelerated motion tokens & utilities
+   ========================================================================== */
+
+:root {
+  /* Easing Curves */
+  --km-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --km-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --km-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --km-ease-bounce: cubic-bezier(0.68, -0.55, 0.265, 1.55);
+  --km-ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
+  --km-ease-in: cubic-bezier(0.32, 0, 0.67, 0);
+
+  /* Duration Tokens (Micro, Short, Medium, Long & Standard Aliases) */
+  --km-dur-micro: 100ms;
+  --km-dur-short: 200ms;
+  --km-dur-medium: 350ms;
+  --km-dur-long: 500ms;
+  --km-dur-instant: 100ms;
+  --km-dur-fast: 200ms;
+  --km-dur-base: 300ms;
+  --km-dur-slow: 500ms;
+  --km-dur-slower: 800ms;
+
+  /* Stagger Delays */
+  --km-stagger-1: 50ms;
+  --km-stagger-2: 75ms;
+  --km-stagger-3: 100ms;
+  --km-stagger-4: 150ms;
+  --km-stagger-5: 200ms;
+  --km-stagger-6: 250ms;
+  --km-stagger-7: 300ms;
+  --km-stagger-8: 350ms;
+  --km-stagger-9: 400ms;
+  --km-stagger-10: 450ms;
+  --km-stagger-11: 500ms;
+  --km-stagger-12: 550ms;
+}
+
+/* ==========================================================================
+   1. KEYFRAME ANIMATIONS (Targeting transform & opacity for 60fps)
+   ========================================================================== */
+
+@keyframes kmFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes kmFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes kmFadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes kmFadeInDown {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes kmFadeInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes kmFadeInRight {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes kmScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes kmPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes kmSlideInLeft {
+  from {
+    transform: translateX(-100%);
+    opacity: 0.8;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes kmSlideInRight {
+  from {
+    transform: translateX(100%);
+    opacity: 0.8;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes kmSlideUp {
+  from {
+    transform: translateY(100%);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes kmSlideDown {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes kmShake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-5px); }
+  40%, 80% { transform: translateX(5px); }
+}
+
+@keyframes kmPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+
+@keyframes kmPulseAmber {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(245, 158, 11, 0);
+  }
+}
+
+@keyframes kmPulseRed {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
+  }
+}
+
+@keyframes kmPulseGreen {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(16, 185, 129, 0);
+  }
+}
+
+@keyframes kmShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes kmBadgeBounce {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.35); }
+  70% { transform: scale(0.95); }
+  100% { transform: scale(1); }
+}
+
+@keyframes kmItemEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(20px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes kmItemExit {
+  0% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    max-height: 160px;
+    margin-bottom: 1rem;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.85) translateY(-12px);
+    max-height: 0;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-width: 0;
+  }
+}
+
+@keyframes kmHighlightFlash {
+  0% {
+    background-color: rgba(245, 158, 11, 0.35);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes kmSpinner {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes kmDotJump {
+  0%, 80%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-6px); }
+}
+
+@keyframes kmCheckStroke {
+  0% { stroke-dashoffset: 50; }
+  100% { stroke-dashoffset: 0; }
+}
+
+@keyframes kmTopBarLoading {
+  0% { width: 0%; opacity: 1; }
+  50% { width: 70%; opacity: 1; }
+  85% { width: 90%; opacity: 1; }
+  100% { width: 100%; opacity: 0; }
+}
+
+/* ==========================================================================
+   2. REUSABLE ANIMATION UTILITY CLASSES
+   ========================================================================== */
+
+.km-fade-in {
+  animation: kmFadeIn var(--km-dur-base) var(--km-ease-out) forwards;
+}
+
+.km-fade-in-up {
+  animation: kmFadeInUp var(--km-dur-base) var(--km-ease-out) backwards;
+}
+
+.km-fade-in-down {
+  animation: kmFadeInDown var(--km-dur-base) var(--km-ease-out) backwards;
+}
+
+.km-fade-in-left {
+  animation: kmFadeInLeft var(--km-dur-base) var(--km-ease-out) backwards;
+}
+
+.km-fade-in-right {
+  animation: kmFadeInRight var(--km-dur-base) var(--km-ease-out) backwards;
+}
+
+.km-scale-in {
+  animation: kmScaleIn var(--km-dur-base) var(--km-ease-spring) backwards;
+}
+
+.km-pop-in {
+  animation: kmPopIn var(--km-dur-slow) var(--km-ease-spring) backwards;
+}
+
+.km-slide-in-left {
+  animation: kmSlideInLeft var(--km-dur-base) var(--km-ease-out) forwards;
+}
+
+.km-slide-in-right {
+  animation: kmSlideInRight var(--km-dur-base) var(--km-ease-out) forwards;
+}
+
+.km-slide-up {
+  animation: kmSlideUp var(--km-dur-base) var(--km-ease-out) forwards;
+}
+
+.km-slide-down {
+  animation: kmSlideDown var(--km-dur-base) var(--km-ease-out) forwards;
+}
+
+.km-shake {
+  animation: kmShake 0.45s var(--km-ease-in-out);
+}
+
+.km-pulse {
+  animation: kmPulse 1.8s var(--km-ease-in-out) infinite;
+}
+
+.km-pulse-amber {
+  animation: kmPulseAmber 2s var(--km-ease-in-out) infinite;
+}
+
+.km-pulse-red {
+  animation: kmPulseRed 1.8s var(--km-ease-in-out) infinite;
+}
+
+.km-pulse-green {
+  animation: kmPulseGreen 2s var(--km-ease-in-out) infinite;
+}
+
+.km-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--km-surface-2) 0%,
+    rgba(255, 255, 255, 0.45) 50%,
+    var(--km-surface-2) 100%
+  );
+  background-size: 200% 100%;
+  animation: kmShimmer 1.8s infinite linear;
+}
+
+[data-theme="dark"] .km-shimmer {
+  background: linear-gradient(
+    90deg,
+    #292524 0%,
+    #3F3830 50%,
+    #292524 100%
+  );
+  background-size: 200% 100%;
+}
+
+/* Stagger & Delay Utilities */
+.animate-delay-1, .stagger-1, .stagger-item-1 { animation-delay: var(--km-stagger-1) !important; }
+.animate-delay-2, .stagger-2, .stagger-item-2 { animation-delay: var(--km-stagger-2) !important; }
+.animate-delay-3, .stagger-3, .stagger-item-3 { animation-delay: var(--km-stagger-3) !important; }
+.animate-delay-4, .stagger-4, .stagger-item-4 { animation-delay: var(--km-stagger-4) !important; }
+.animate-delay-5, .stagger-5, .stagger-item-5 { animation-delay: var(--km-stagger-5) !important; }
+.animate-delay-6, .stagger-6, .stagger-item-6 { animation-delay: var(--km-stagger-6) !important; }
+.animate-delay-7, .stagger-7, .stagger-item-7 { animation-delay: var(--km-stagger-7) !important; }
+.animate-delay-8, .stagger-8, .stagger-item-8 { animation-delay: var(--km-stagger-8) !important; }
+.animate-delay-9, .stagger-9, .stagger-item-9 { animation-delay: var(--km-stagger-9) !important; }
+.animate-delay-10, .stagger-10, .stagger-item-10 { animation-delay: var(--km-stagger-10) !important; }
+.animate-delay-11, .stagger-11, .stagger-item-11 { animation-delay: var(--km-stagger-11) !important; }
+.animate-delay-12, .stagger-12, .stagger-item-12 { animation-delay: var(--km-stagger-12) !important; }
+
+/* Stagger List & Cards Container */
+.stagger-list > *, .stagger-cards > * {
+  animation: kmFadeInUp var(--km-dur-base) var(--km-ease-out) backwards;
+}
+.stagger-list > *:nth-child(1), .stagger-cards > *:nth-child(1) { animation-delay: var(--km-stagger-1); }
+.stagger-list > *:nth-child(2), .stagger-cards > *:nth-child(2) { animation-delay: var(--km-stagger-2); }
+.stagger-list > *:nth-child(3), .stagger-cards > *:nth-child(3) { animation-delay: var(--km-stagger-3); }
+.stagger-list > *:nth-child(4), .stagger-cards > *:nth-child(4) { animation-delay: var(--km-stagger-4); }
+.stagger-list > *:nth-child(5), .stagger-cards > *:nth-child(5) { animation-delay: var(--km-stagger-5); }
+.stagger-list > *:nth-child(6), .stagger-cards > *:nth-child(6) { animation-delay: var(--km-stagger-6); }
+.stagger-list > *:nth-child(7), .stagger-cards > *:nth-child(7) { animation-delay: var(--km-stagger-7); }
+.stagger-list > *:nth-child(8), .stagger-cards > *:nth-child(8) { animation-delay: var(--km-stagger-8); }
+.stagger-list > *:nth-child(9), .stagger-cards > *:nth-child(9) { animation-delay: var(--km-stagger-9); }
+.stagger-list > *:nth-child(10), .stagger-cards > *:nth-child(10) { animation-delay: var(--km-stagger-10); }
+.stagger-list > *:nth-child(11), .stagger-cards > *:nth-child(11) { animation-delay: var(--km-stagger-11); }
+.stagger-list > *:nth-child(12), .stagger-cards > *:nth-child(12) { animation-delay: var(--km-stagger-12); }
+
+/* Page Level Transitions */
+.page-transition, .page-enter-active {
+  animation: kmFadeIn var(--km-dur-base) var(--km-ease-out) forwards;
+  will-change: opacity, transform;
+}
+
+.page-exit-active {
+  animation: kmFadeOut var(--km-dur-fast) var(--km-ease-in) forwards;
+  pointer-events: none;
+}
+
+/* Interactive Modifiers */
+.km-interactive {
+  transition: transform var(--km-dur-fast) var(--km-ease-spring),
+              box-shadow var(--km-dur-fast) var(--km-ease-out),
+              background-color var(--km-dur-fast) ease,
+              border-color var(--km-dur-fast) ease;
+  will-change: transform;
+}
+.km-interactive:hover {
+  transform: translateY(-2px) scale(1.01);
+}
+.km-interactive:active {
+  transform: translateY(0.5px) scale(0.98);
+}
+
+.km-card-interactive {
+  transition: transform var(--km-dur-fast) var(--km-ease-spring),
+              box-shadow var(--km-dur-fast) var(--km-ease-out),
+              border-color var(--km-dur-fast) ease;
+  will-change: transform, box-shadow;
+}
+.km-card-interactive:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--km-shadow-md), var(--km-glow-amber);
+}
+.km-card-interactive:active {
+  transform: translateY(0) scale(0.995);
+}
+
+.km-btn-pulse {
+  animation: kmPulseAmber 2.2s var(--km-ease-in-out) infinite;
+}
+
+.km-btn-press:active {
+  transform: scale(0.95);
+}
+
+.km-success-pop {
+  animation: kmPopIn var(--km-dur-medium) var(--km-ease-spring) forwards;
+}
+
+.km-error-shake {
+  animation: kmShake 0.4s var(--km-ease-in-out);
+}
+
+.km-focus-ring:focus-visible {
+  outline: 2px solid var(--km-primary, #F59E0B) !important;
+  outline-offset: 2px !important;
+}
+
+/* Viewport Scroll Reveal */
+.reveal-on-scroll {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.45s var(--km-ease-out), transform 0.45s var(--km-ease-out);
+  will-change: opacity, transform;
+}
+
+.reveal-on-scroll.is-revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Top Page Navigation Loading Indicator */
+#kmTopProgressBar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 3px;
+  width: 0%;
+  background: linear-gradient(90deg, #F59E0B, #E8890C, #10B981);
+  z-index: 99999;
+  pointer-events: none;
+  transition: width 0.25s var(--km-ease-out), opacity 0.3s ease;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.5);
+}
+
+/* ==========================================================================
+   3. NAVIGATION MOTION (Desktop Sliding Active State & Mobile Drawer)
+   ========================================================================== */
+
+/* Navigation Links Polish */
+nav a {
+  position: relative;
+  transition: background-color var(--km-dur-fast) ease, color var(--km-dur-fast) ease, transform var(--km-dur-fast) var(--km-ease-out);
+}
+
+nav a span:first-child {
+  display: inline-block;
+  transition: transform var(--km-dur-fast) var(--km-ease-spring);
+}
+
+nav a:hover span:first-child {
+  transform: scale(1.18);
+}
+
+nav a:active {
+  transform: scale(0.97);
+}
+
+/* Desktop Sidebar Active Glow & Indicator Bar */
+aside nav a.bg-amber-100\/70,
+aside nav a[class*="bg-amber-100"],
+aside nav a[class*="bg-amber-950"] {
+  position: relative;
+}
+
+aside nav a.bg-amber-100\/70::before,
+aside nav a[class*="bg-amber-100"]::before,
+aside nav a[class*="bg-amber-950"]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 15%;
+  bottom: 15%;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--km-primary, #E8890C);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.6);
+  animation: kmFadeIn var(--km-dur-fast) var(--km-ease-out);
+}
+
+/* Mobile Bottom Navigation Micro-bounce on tap */
+nav.md\:hidden a:active span:first-child {
+  transform: scale(0.85);
+}
+
+/* ==========================================================================
+   4. BUTTON MOTION (Elevation, Press Depth, Loading States)
+   ========================================================================== */
+
+button, a.btn-action, .btn-primary, .btn-secondary {
+  position: relative;
+  transition: transform var(--km-dur-fast) var(--km-ease-out),
+              box-shadow var(--km-dur-fast) var(--km-ease-out),
+              background-color var(--km-dur-fast) ease,
+              border-color var(--km-dur-fast) ease;
+  will-change: transform;
+}
+
+/* Hover lift */
+button:not(:disabled):hover, a.btn-action:hover {
+  transform: translateY(-1.5px);
+}
+
+/* Active press */
+button:not(:disabled):active, a.btn-action:active {
+  transform: translateY(0.5px) scale(0.975);
+}
+
+/* Disabled state */
+button:disabled {
+  opacity: 0.55 !important;
+  cursor: not-allowed !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+/* Focus Visible Accessibility */
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--km-primary, #F59E0B) !important;
+  outline-offset: 2px !important;
+}
+
+/* Button Loading Spinner / Dots */
+.btn-loading {
+  position: relative;
+  color: transparent !important;
+  pointer-events: none !important;
+}
+
+.btn-loading::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 9px);
+  left: calc(50% - 9px);
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #FFFFFF;
+  border-radius: 50%;
+  animation: kmSpinner 0.65s linear infinite;
+}
+
+/* ==========================================================================
+   5. CARD MOTION & HOVER DYNAMICS
+   ========================================================================== */
+
+.kitchen-card, .recipe-card, .glass-card, .km-stat-card {
+  transition: transform var(--km-dur-fast) var(--km-ease-spring),
+              box-shadow var(--km-dur-fast) var(--km-ease-out),
+              border-color var(--km-dur-fast) ease;
+  will-change: transform, box-shadow;
+}
+
+.kitchen-card:hover, .recipe-card:hover, .km-stat-card:hover {
+  transform: translateY(-4px) scale(1.008);
+  box-shadow: var(--km-shadow-lg), var(--km-glow-amber);
+}
+
+.kitchen-card:active, .recipe-card:active {
+  transform: translateY(-1px) scale(0.995);
+}
+
+/* Card image / icon micro zoom */
+.kitchen-card .card-banner-emoji,
+.recipe-card img,
+.km-stat-card .km-stat-icon {
+  transition: transform var(--km-dur-base) var(--km-ease-spring);
+}
+
+.kitchen-card:hover .card-banner-emoji {
+  transform: scale(1.15) rotate(4deg);
+}
+
+.km-stat-card:hover .km-stat-icon {
+  transform: scale(1.12);
+}
+
+/* Action button reveal on cards */
+.card-action-btn {
+  opacity: 0.6;
+  transform: scale(0.95);
+  transition: opacity var(--km-dur-fast) ease, transform var(--km-dur-fast) var(--km-ease-spring);
+}
+
+.kitchen-card:hover .card-action-btn,
+.recipe-card:hover .card-action-btn {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* ==========================================================================
+   6. INPUT & FORM MOTION
+   ========================================================================== */
+
+input[type="text"], input[type="number"], input[type="email"], select, textarea {
+  transition: border-color var(--km-dur-fast) ease,
+              box-shadow var(--km-dur-fast) var(--km-ease-out),
+              background-color var(--km-dur-fast) ease,
+              transform var(--km-dur-fast) var(--km-ease-out);
+}
+
+input[type="text"]:focus, input[type="number"]:focus, input[type="email"]:focus, select:focus, textarea:focus {
+  border-color: var(--km-primary, #F59E0B) !important;
+  box-shadow: 0 0 0 3.5px rgba(245, 158, 11, 0.22) !important;
+  transform: translateY(-0.5px);
+}
+
+/* Form Input Validation States */
+.input-valid {
+  border-color: var(--km-safe, #10B981) !important;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2) !important;
+}
+
+.input-invalid, .input-error {
+  border-color: var(--km-danger, #EF4444) !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2) !important;
+  animation: kmShake 0.4s var(--km-ease-in-out);
+}
+
+/* ==========================================================================
+   7. MODALS, SHEETS & BACKDROPS
+   ========================================================================== */
+
+.modal-backdrop, [id$="Modal"] {
+  transition: opacity var(--km-dur-base) var(--km-ease-smooth);
+}
+
+/* Modal panel physics */
+.modal-panel,
+[id$="Modal"] > div {
+  animation: kmModalEnter var(--km-dur-base) var(--km-ease-spring) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes kmModalEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.93) translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.modal-closing > div {
+  animation: kmModalExit var(--km-dur-fast) var(--km-ease-in) forwards !important;
+}
+
+@keyframes kmModalExit {
+  from {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.94) translateY(12px);
+  }
+}
+
+/* ==========================================================================
+   8. TOAST NOTIFICATIONS MOTION
+   ========================================================================== */
+
+.toast-item, .toast {
+  animation: kmToastEnter var(--km-dur-base) var(--km-ease-spring) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes kmToastEnter {
+  from {
+    opacity: 0;
+    transform: translateX(35px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.toast-exiting {
+  animation: kmToastExit var(--km-dur-fast) var(--km-ease-in) forwards !important;
+}
+
+@keyframes kmToastExit {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(35px) scale(0.9);
+  }
+}
+
+/* ==========================================================================
+   9. TABS & ACCORDION MOTION
+   ========================================================================== */
+
+.tab-btn, .category-pill, .recipe-filter-tab {
+  transition: all var(--km-dur-fast) var(--km-ease-spring);
+}
+
+.tab-btn.active, .category-pill.active, .recipe-filter-tab.active {
+  transform: translateY(-1px) scale(1.02);
+}
+
+.tab-pane-transition {
+  animation: kmFadeInUp var(--km-dur-base) var(--km-ease-out);
+}
+
+/* Accordion Smooth Expand */
+.accordion-content {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--km-dur-base) var(--km-ease-out);
+}
+
+.accordion-content.expanded {
+  grid-template-rows: 1fr;
+}
+
+.accordion-inner {
+  overflow: hidden;
+}
+
+.accordion-chevron {
+  transition: transform var(--km-dur-base) var(--km-ease-spring);
+}
+
+.accordion-expanded .accordion-chevron {
+  transform: rotate(180deg);
+}
+
+/* ==========================================================================
+   10. KITCHEN-SPECIFIC MOTION (Item Added, Removed, Expiry, Confetti)
+   ========================================================================== */
+
+.inventory-item-entering {
+  animation: kmItemEnter 0.45s var(--km-ease-spring) forwards;
+}
+
+.inventory-item-removing {
+  animation: kmItemExit 0.35s var(--km-ease-in) forwards;
+  pointer-events: none;
+}
+
+.inventory-item-highlight {
+  animation: kmHighlightFlash 1.2s ease-out;
+}
+
+.badge-pop {
+  animation: kmBadgeBounce 0.5s var(--km-ease-spring);
+}
+
+/* Expiry Critical Pulse */
+.expiry-critical {
+  animation: kmPulseRed 1.8s var(--km-ease-in-out) infinite;
+}
+
+.expiry-warning {
+  animation: kmPulseAmber 2.2s var(--km-ease-in-out) infinite;
+}
+
+/* SVG Animated Checkmark */
+.km-checkmark-svg {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: block;
+  stroke-width: 2.5;
+  stroke: #10B981;
+  stroke-miterlimit: 10;
+  animation: kmScaleIn 0.3s var(--km-ease-spring);
+}
+
+.km-checkmark-check {
+  transform-origin: 50% 50%;
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: kmCheckStroke 0.35s 0.15s var(--km-ease-out) forwards;
+}
+
+/* ==========================================================================
+   11. AI ORB ENHANCED STATES & MORPHING
+   ========================================================================== */
+
+.jarvis-orb-btn {
+  transition: transform 0.35s var(--km-ease-spring),
+              box-shadow 0.35s var(--km-ease-out),
+              border-color 0.35s var(--km-ease-out),
+              background 0.35s ease;
+}
+
+.jarvis-orb-core {
+  transition: background 0.35s ease, transform 0.35s var(--km-ease-spring);
+}
+
+/* Dynamic Orbiting Particles for Thinking State */
+.orb-orbit-particle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #FBBF24;
+  top: 50%;
+  left: 50%;
+  margin: -3px;
+  animation: orbOrbit 1.8s linear infinite;
+}
+
+@keyframes orbOrbit {
+  0% { transform: rotate(0deg) translateX(28px) rotate(0deg); }
+  100% { transform: rotate(360deg) translateX(28px) rotate(-360deg); }
+}
+
+/* ==========================================================================
+   12. DEBUG MODE HUD (?motion=debug)
+   ========================================================================== */
+
+.km-motion-debug-active * {
+  outline: 1px dashed rgba(245, 158, 11, 0.35) !important;
+}
+
+.km-motion-debug-active .kitchen-card,
+.km-motion-debug-active .jarvis-orb-btn,
+.km-motion-debug-active button {
+  outline: 1.5px solid #10B981 !important;
+}
+
+#kmMotionDebugHUD {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  z-index: 100000;
+  background: rgba(28, 25, 23, 0.92);
+  color: #FAF7F2;
+  border: 1px solid #F59E0B;
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-family: monospace;
+  font-size: 11px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   14. STRICT ANIMATION PRIORITY SYSTEM (P0 — P6)
+   ========================================================================== */
+
+/* Priority 0: Critical State Feedback (Error, Validation, Expiry, Destructive) */
+[data-priority="0"], .motion-p0-critical {
+  z-index: 9999 !important;
+}
+
+/* Priority Collision Rule: When P0 (Critical) or P1 (User Action) is active,
+   instantly suppress ambient particles, idle breathing, and decorative loops */
+html[data-active-priority="0"] .floating-particle,
+html[data-active-priority="0"] .culinary-pattern-layer,
+html[data-active-priority="0"] .shimmer-badge::after,
+html[data-active-priority="0"] .hero-banner-bg,
+html[data-active-priority="0"] .jarvis-orb-btn.state-idle,
+html[data-active-priority="1"] .floating-particle,
+html[data-active-priority="1"] .shimmer-badge::after {
+  opacity: 0.05 !important;
+  animation-play-state: paused !important;
+  transition: opacity 0.15s ease !important;
+}
+
+/* Immediate Interaction Interrupt: Any active user interaction stops ambient animations immediately */
+button:active, .jarvis-orb-btn:active, .kitchen-card:active, .category-pill:active {
+  animation-play-state: paused !important;
+}
+
+/* Interaction Escalation Classes */
+.escalation-minor {
+  animation: kmScaleIn var(--km-dur-fast) var(--km-ease-spring) forwards;
+}
+
+.escalation-normal {
+  animation: kmItemEnter var(--km-dur-base) var(--km-ease-spring) forwards;
+}
+
+.escalation-major {
+  animation: kmPopIn var(--km-dur-slow) var(--km-ease-spring) forwards;
+}
+
+.escalation-critical {
+  animation: kmShake 0.4s var(--km-ease-in-out), kmPulseRed 1.8s var(--km-ease-in-out) forwards !important;
+}
+
+/* ==========================================================================
+   15. 3D KITCHEN INTELLIGENCE INTERACTIVE SCENE
+   ========================================================================== */
+
+.kitchen-3d-container {
+  position: relative;
+  width: 100%;
+  height: 290px;
+  min-height: 250px;
+  border-radius: var(--km-radius-xl, 24px);
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 50%, rgba(245, 158, 11, 0.08) 0%, transparent 70%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+@media (max-width: 768px) {
+  .kitchen-3d-container {
+    height: 230px;
+  }
+}
+
+.kitchen-3d-canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  cursor: grab;
+  outline: none;
+}
+
+.kitchen-3d-canvas:active {
+  cursor: grabbing;
+}
+
+/* 3D Contextual Tooltip Card */
+.kitchen-3d-tooltip {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%) translateY(12px) scale(0.94);
+  background: var(--km-surface, #FFFFFF);
+  border: 1px solid var(--km-border, #E7E1D8);
+  box-shadow: var(--km-shadow-lg, 0 12px 32px rgba(0, 0, 0, 0.15)), var(--km-glow-amber);
+  border-radius: var(--km-radius-lg, 16px);
+  padding: 10px 16px;
+  min-width: 240px;
+  max-width: 320px;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--km-dur-fast) var(--km-ease-out),
+              transform var(--km-dur-fast) var(--km-ease-spring);
+  z-index: 20;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+[data-theme="dark"] .kitchen-3d-tooltip {
+  background: rgba(28, 25, 23, 0.92);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.kitchen-3d-tooltip.visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.kitchen-3d-container.webgl-unavailable {
+  display: none !important;
+}
+
+/* ==========================================================================
+   16. ACCESSIBILITY OVERRIDES (prefers-reduced-motion)
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .reveal-on-scroll {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .floating-particle, .shimmer-badge::after, .orb-waveform-bar, .orb-orbit-particle {
+    animation: none !important;
+  }
+  .kitchen-card:hover, .recipe-card:hover, button:hover {
+    transform: none !important;
+  }
+}
+
+

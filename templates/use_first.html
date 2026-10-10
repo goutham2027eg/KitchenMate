@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+
+{% block title %}Use First — Kitchen Mate{% endblock %}
+
+{% block content %}
+<div class="space-y-6 page-transition ambient-watermark-bg watermark-usefirst">
+  
+  <!-- Hero Banner with Parallax, Shimmer & Floating Amber Particles -->
+  <div class="hero-banner-container relative overflow-hidden rounded-3xl border border-[var(--km-border)] p-6 md:p-8 shadow-md">
+    <div class="absolute inset-0 z-0">
+      <img src="/static/img/use_first.jpg" alt="Fresh Produce" class="hero-banner-bg filter brightness-[0.92] dark:brightness-[0.35] saturate-[1.1]">
+      <div class="absolute inset-0 bg-gradient-to-r from-[var(--km-surface)] via-[var(--km-surface)]/90 to-transparent dark:from-[var(--km-surface)] dark:via-[var(--km-surface)]/95 dark:to-[var(--km-surface)]/60"></div>
+    </div>
+
+    <!-- Floating Particles -->
+    <div class="floating-particle" style="top: 25%; left: 18%; animation-delay: 0.3s;"></div>
+    <div class="floating-particle" style="top: 65%; left: 50%; animation-delay: 1.5s;"></div>
+    <div class="floating-particle" style="top: 35%; left: 80%; animation-delay: 2.4s;"></div>
+
+    <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div>
+        <div class="shimmer-badge inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-500/15 text-rose-800 dark:text-rose-300 text-xs font-bold uppercase tracking-wider mb-2 backdrop-blur-md border border-rose-300/40">
+          <span>⏳</span> Zero Waste Priority
+        </div>
+        <h2 class="text-3xl md:text-4xl font-extrabold text-stone-900 dark:text-white tracking-tight font-display">Use First Items</h2>
+        <p class="text-sm text-stone-700 dark:text-stone-300 font-medium mt-1 max-w-xl">Ingredients needing immediate attention before they spoil. Cook them today to save money and eliminate kitchen food waste!</p>
+      </div>
+
+      <a href="/food-rescue" class="flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-700 hover:to-amber-600 text-white font-bold text-sm shadow-md transition-all hover:scale-105 active:scale-95 whitespace-nowrap">
+        <span>🍲</span>
+        <span>Find Rescue Recipes</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- Priority Items Cards Grid -->
+  <div id="useFirstList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <!-- Populated via JS -->
+  </div>
+
+  <!-- Reusable Empty State with Custom Zero Waste Mascot Illustration -->
+  <div id="useFirstEmptyState" class="hidden empty-state-card text-center p-8 space-y-4">
+    <div class="w-36 h-36 mx-auto rounded-3xl overflow-hidden shadow-lg border-2 border-emerald-300/60 p-2 bg-white/80 dark:bg-stone-800/80 backdrop-blur-md">
+      <img src="/static/img/food_saving_hero.jpg" alt="Zero Waste Mascot" class="w-full h-full object-contain rounded-2xl">
+    </div>
+
+    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 text-xs font-bold uppercase tracking-wider mb-2">
+      <span>✨</span> 100% Fresh & Zero Waste Shield
+    </div>
+    <h3 class="empty-state-title">All Clear! No Items Expiring Soon 🎉</h3>
+    <p class="empty-state-subtext">Everything in your pantry and fridge has plenty of safe shelf life. Keep up the awesome kitchen tracking!</p>
+
+    <!-- Quick Action Cards Grid -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-lg mx-auto pt-2 text-left">
+      <a href="/kitchen" class="p-4 rounded-2xl bg-[var(--km-surface)] hover:bg-[var(--km-surface-2)] border border-[var(--km-border)] transition-all shadow-sm flex items-center gap-3">
+        <span class="text-2xl">🍱</span>
+        <div>
+          <div class="text-xs font-bold text-stone-900 dark:text-white">View Full Kitchen</div>
+          <div class="text-[11px] text-stone-500">Check all pantry ingredients</div>
+        </div>
+      </a>
+      <a href="/food-rescue" class="p-4 rounded-2xl bg-[var(--km-surface)] hover:bg-[var(--km-surface-2)] border border-[var(--km-border)] transition-all shadow-sm flex items-center gap-3">
+        <span class="text-2xl">🍲</span>
+        <div>
+          <div class="text-xs font-bold text-stone-900 dark:text-white">Cook with Pantry</div>
+          <div class="text-[11px] text-stone-500">Get creative recipe ideas</div>
+        </div>
+      </a>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  window.loadUseFirst = async function() {
+    const list = document.getElementById('useFirstList');
+    if (list) {
+      list.innerHTML = `
+        <div class="skeleton h-56 rounded-3xl"></div>
+        <div class="skeleton h-56 rounded-3xl"></div>
+      `;
+    }
+    try {
+      const res = await fetch('/api/use-first');
+      if (res.ok) {
+        const data = await res.json();
+        const items = data.urgent ? [...(data.urgent || []), ...(data.expired || [])] : (Array.isArray(data) ? data : []);
+        renderUseFirst(items);
+      }
+    } catch(e){}
+  };
+
+  window.renderUseFirst = function(items) {
+    const list = document.getElementById('useFirstList');
+    const empty = document.getElementById('useFirstEmptyState');
+
+    if (!items || items.length === 0) {
+      if (list) list.innerHTML = '';
+      if (empty) empty.classList.remove('hidden');
+      return;
+    }
+
+    if (empty) empty.classList.add('hidden');
+    if (list) list.innerHTML = '';
+
+    items.forEach((item, idx) => {
+      const card = document.createElement('div');
+      const catLower = (item.category || 'other').toLowerCase();
+      card.className = `kitchen-card cat-accent-${catLower} km-fade-in-up`;
+      card.style.animationDelay = `${Math.min(idx * 50, 350)}ms`;
+
+      const badgeClass = item.urgency === 'danger' ? 'expiry-badge-urgent' : (item.urgency === 'warning' ? 'expiry-badge-warning' : 'expiry-badge-safe');
+      const dateTypeLabel = item.date_type ? (item.date_type.replace('_', ' ').toUpperCase()) : '';
+      const expiryText = item.expiry_date ? `${item.expiry_date} (${dateTypeLabel || 'EXPIRY'})` : 'Expiry Unknown';
+
+      function getCategoryBannerImage(category) {
+        const cat = (category || '').toLowerCase();
+        if (cat.includes('produce') || cat.includes('veg')) return '/static/img/food_vegetables.jpg';
+        if (cat.includes('fruit')) return '/static/img/food_fruits.jpg';
+        if (cat.includes('dairy')) return '/static/img/food_dairy.jpg';
+        if (cat.includes('pantry') || cat.includes('grain') || cat.includes('rice') || cat.includes('spice')) return '/static/img/food_grains.jpg';
+        return '/static/img/pantry_groceries.jpg';
+      }
+
+      card.innerHTML = `
+        <div>
+          <!-- Header with Real Food Photo Banner & Centered/Badge Elements -->
+          <div class="relative h-28 overflow-hidden rounded-t-3xl">
+            <img src="${getCategoryBannerImage(item.category)}" alt="${item.category}" class="w-full h-full object-cover filter brightness-[0.88] dark:brightness-[0.6] group-hover:scale-105 transition-transform duration-500">
+            <div class="absolute inset-0 bg-gradient-to-t from-[var(--km-surface)]/95 via-transparent to-black/20"></div>
+            
+            <div class="absolute top-2.5 left-3 w-10 h-10 rounded-2xl bg-white/95 dark:bg-stone-900/95 backdrop-blur-md border border-white/40 shadow-md flex items-center justify-center text-xl">
+              ${item.emoji || '🍱'}
+            </div>
+            
+            <div class="absolute top-2.5 right-2.5">
+              <span class="expiry-badge ${badgeClass} shadow-md backdrop-blur-md">${item.badge_text}</span>
+            </div>
+          </div>
+
+          <!-- Body -->
+          <div class="p-4 space-y-2">
+            <div>
+              <h4 class="card-product-name">${item.name}</h4>
+              <div class="text-xs text-stone-500 mt-0.5">${item.quantity} ${item.unit} • ${item.category}</div>
+            </div>
+
+            <div class="text-xs font-semibold text-rose-600 dark:text-rose-400">
+              📅 ${expiryText}
+            </div>
+
+            <div class="text-xs font-medium text-stone-600 dark:text-stone-300 mt-1 flex items-center gap-1.5">
+              <span>💡</span>
+              <span>Use immediately today in your next meal to avoid food waste.</span>
+            </div>
+
+            <div class="card-progress-track">
+              <div class="card-progress-fill" style="width: 0%;" data-target-width="90%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Footer Actions -->
+        <div class="p-4 pt-2 border-t border-[var(--km-border-light)] flex items-center justify-between gap-2">
+          <button onclick="consumeUseFirstItem(${item.id}, event)" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-transform hover:scale-102">
+            <span>✓</span> <span>Eat Today</span>
+          </button>
+          <a href="/food-rescue" class="flex-1 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-transform hover:scale-102">
+            <span>🍲</span> <span>Rescue Recipe</span>
+          </a>
+        </div>
+      `;
+      if (list) list.appendChild(card);
+    });
+
+    setTimeout(() => {
+      document.querySelectorAll('.card-progress-fill').forEach(bar => {
+        bar.style.width = bar.getAttribute('data-target-width') || '85%';
+      });
+    }, 50);
+  };
+
+  window.consumeUseFirstItem = async function(id, event) {
+    if (event && window.burstConfetti) {
+      window.burstConfetti(event.clientX, event.clientY);
+    }
+    try {
+      const res = await fetch(`/api/inventory/${id}/consume`, { method: 'POST' });
+      if (res.ok) {
+        window.showToast('Marked as consumed! Food saved 🎉', 'success');
+        window.loadUseFirst();
+      }
+    } catch(e) {}
+  };
+
+  function initUseFirstPage() {
+    window.loadUseFirst();
+
+    window.addEventListener('scroll', () => {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const bannerBg = document.querySelector('.hero-banner-bg');
+      if (bannerBg) {
+        const scrolled = window.scrollY;
+        bannerBg.style.transform = `translateY(${scrolled * 0.25}px)`;
+      }
+    }, { passive: true });
+  }
+
+  document.addEventListener('DOMContentLoaded', initUseFirstPage);
+  document.addEventListener('km:pageloaded', () => {
+    if (document.getElementById('useFirstList')) initUseFirstPage();
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,272 @@
+{% extends "base.html" %}
+
+{% block title %}Food Rescue — Kitchen Mate{% endblock %}
+
+{% block content %}
+<div class="space-y-8 animate-fade-in ambient-watermark-bg watermark-rescue">
+  
+  <div class="relative overflow-hidden rounded-3xl border border-[var(--border)] p-6 md:p-8 shadow-lg">
+    <div class="absolute inset-0 z-0">
+      <img src="/static/img/food_rescue.jpg" alt="Food Rescue Sizzling Skillet" class="w-full h-full object-cover filter brightness-[0.88] dark:brightness-[0.35] saturate-[1.15]">
+      <div class="absolute inset-0 bg-gradient-to-r from-[var(--surface)] via-[var(--surface)]/90 to-transparent dark:from-[var(--surface)] dark:via-[var(--surface)]/95 dark:to-[var(--surface)]/60"></div>
+    </div>
+
+    <div class="relative z-10 space-y-1">
+      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 text-xs font-extrabold uppercase tracking-wider mb-2 backdrop-blur-md border border-emerald-300/40">
+        <span>🍲</span> Smart Recipe Matcher & Zero Waste
+      </div>
+      <h2 class="text-3xl font-extrabold text-stone-900 dark:text-white tracking-tight font-heading">Food Rescue Recipes</h2>
+      <p class="text-sm text-stone-700 dark:text-stone-300 font-medium mt-1">Delicious home-cooked Indian meals ranked by what ingredients you already have in stock.</p>
+    </div>
+  </div>
+
+  <!-- Available Ingredients Chips Bar -->
+  <div class="glass-card rounded-2xl p-4 shadow-sm space-y-2">
+    <div class="text-xs font-bold text-stone-500 uppercase">Available in Your Pantry:</div>
+    <div id="pantryChips" class="flex flex-wrap gap-2">
+      <!-- Loaded dynamically -->
+      <span class="text-xs text-stone-400 italic">Checking pantry ingredients...</span>
+    </div>
+  </div>
+
+  <!-- Hero Recommendation Card -->
+  <div id="heroRecipeSection" class="hidden relative overflow-hidden rounded-3xl bg-gradient-to-br from-amber-600 to-amber-700 text-white p-6 md:p-8 shadow-xl">
+    <div class="max-w-xl space-y-4">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-extrabold tracking-wide">
+        🏆 Top Pantry Match (<span id="heroMatchPercent">100%</span> Ingredients Ready)
+      </div>
+      <h3 id="heroRecipeTitle" class="text-2xl md:text-3xl font-extrabold">Comfort Dal Rice</h3>
+      <p id="heroRecipeDesc" class="text-sm text-amber-100 leading-relaxed">
+        Warm, comforting yellow lentil curry served over fluffy steamed rice with ghee and cumin.
+      </p>
+      <div class="flex items-center gap-4 text-xs text-amber-200">
+        <span id="heroCookTime">⏱️ 20 mins</span>
+        <span id="heroDifficulty">🟢 Easy</span>
+        <span>🇮🇳 Indian Classic</span>
+      </div>
+      <button id="heroViewRecipeBtn" class="px-6 py-3 rounded-xl bg-white text-amber-800 font-extrabold text-sm shadow-md hover:bg-amber-50 transition-transform hover:scale-102">
+        View Steps & Cook →
+      </button>
+    </div>
+  </div>
+
+  <!-- All Matched Recipes Grid -->
+  <div class="space-y-4">
+    <h3 class="font-extrabold text-lg text-stone-900 dark:text-white">All Tested Indian Recipes</h3>
+    <div id="allRecipesGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <!-- Populated via JS -->
+    </div>
+  </div>
+
+</div>
+
+<!-- Recipe Details Modal -->
+<div id="recipeDetailModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/70 backdrop-blur-sm">
+  <div class="bg-[var(--surface)] border border-[var(--border)] rounded-3xl max-w-lg w-full p-6 md:p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
+    <div class="flex items-start justify-between">
+      <div>
+        <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-bold mb-1">
+          <span id="modalRecipeCategory">Quick Bites</span>
+        </div>
+        <h3 id="modalRecipeTitle" class="text-2xl font-extrabold text-stone-900 dark:text-white">Recipe</h3>
+      </div>
+      <button onclick="closeModal('recipeDetailModal')" class="text-stone-400 hover:text-stone-600 text-2xl font-bold">&times;</button>
+    </div>
+
+    <p id="modalRecipeDesc" class="text-sm text-stone-600 dark:text-stone-300 leading-relaxed"></p>
+
+    <!-- Ingredients Checklist -->
+    <div class="space-y-2">
+      <h4 class="font-bold text-xs uppercase tracking-wider text-stone-500">Ingredients Needed:</h4>
+      <div id="modalRecipeIngredients" class="space-y-1.5 text-sm text-stone-800 dark:text-stone-200"></div>
+    </div>
+
+    <!-- Step-by-Step Guide -->
+    <div class="space-y-2">
+      <h4 class="font-bold text-xs uppercase tracking-wider text-stone-500">Cooking Steps:</h4>
+      <ol id="modalRecipeSteps" class="space-y-2.5 text-sm text-stone-700 dark:text-stone-300 list-decimal list-inside"></ol>
+    </div>
+
+    <!-- Start Cooking CTA -->
+    <div class="pt-3 border-t border-[var(--border)]">
+      <button id="modalStartCookingBtn" class="w-full py-3.5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-sm shadow-lg flex items-center justify-center gap-2">
+        <span>🎙️</span>
+        <span>Guide Me Step-by-Step with Voice</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  window.loadedFoodRescueRecipes = window.loadedFoodRescueRecipes || [];
+
+  window.loadFoodRescue = async function() {
+    const grid = document.getElementById('allRecipesGrid');
+    if (grid) {
+      grid.innerHTML = `
+        <div class="skeleton h-48 rounded-2xl"></div>
+        <div class="skeleton h-48 rounded-2xl"></div>
+      `;
+    }
+    try {
+      const res = await fetch('/api/food-rescue');
+      if (res.ok) {
+        window.loadedFoodRescueRecipes = await res.json();
+        renderFoodRescue();
+      }
+    } catch(e) {}
+  };
+
+  async function loadPantryChips() {
+    try {
+      const res = await fetch('/api/inventory');
+      if (res.ok) {
+        const items = await res.json();
+        const container = document.getElementById('pantryChips');
+        if (items.length === 0) {
+          container.innerHTML = '<span class="text-xs text-stone-400">No items registered in pantry yet.</span>';
+          return;
+        }
+        container.innerHTML = items.map(it => `
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 text-xs font-semibold">
+            <span>${it.emoji}</span>
+            <span>${it.name}</span>
+          </span>
+        `).join('');
+      }
+    } catch(e) {}
+  }
+
+  function getRecipeThumb(title) {
+    const t = (title || '').toLowerCase();
+    if (t.includes('upma') || t.includes('rava')) return '/static/img/recipe_vegetable_upma.jpg';
+    if (t.includes('tomato') && t.includes('rice')) return '/static/img/recipe_tomato_rice.jpg';
+    if (t.includes('biryani') || t.includes('pulao') || t.includes('fried rice')) return '/static/img/biryani.jpg';
+    if (t.includes('dosa') || t.includes('idli') || t.includes('breakfast')) return '/static/img/masala_dosa.jpg';
+    if (t.includes('paneer') || t.includes('curry') || t.includes('dal') || t.includes('sambar')) return '/static/img/paneer_curry.jpg';
+    return '/static/img/hero_cooking.jpg';
+  }
+
+  function renderFoodRescue() {
+    const loadedRecipes = window.loadedFoodRescueRecipes || [];
+    if (loadedRecipes.length === 0) return;
+
+    // Top Hero Match
+    const top = loadedRecipes[0];
+    const heroSection = document.getElementById('heroRecipeSection');
+    if (top && top.match_percentage > 0) {
+      heroSection.classList.remove('hidden');
+      document.getElementById('heroRecipeTitle').textContent = top.title;
+      document.getElementById('heroRecipeDesc').textContent = top.description;
+      document.getElementById('heroMatchPercent').textContent = `${top.match_percentage}%`;
+      document.getElementById('heroCookTime').textContent = `⏱️ ${top.cook_time} mins`;
+      document.getElementById('heroDifficulty').textContent = `🟢 ${top.difficulty}`;
+      document.getElementById('heroViewRecipeBtn').onclick = () => showRecipeModal(top);
+    } else {
+      heroSection.classList.add('hidden');
+    }
+
+    // Grid
+    const grid = document.getElementById('allRecipesGrid');
+    grid.innerHTML = '';
+
+    loadedRecipes.forEach((rec, idx) => {
+      const card = document.createElement('div');
+      card.className = 'food-card rounded-3xl overflow-hidden flex flex-col justify-between group card-hover-lift km-fade-in-up border border-[var(--km-border)] bg-[var(--km-surface)]';
+      card.style.animationDelay = `${Math.min(idx * 50, 350)}ms`;
+      
+      const thumb = getRecipeThumb(rec.title);
+      const matchBadge = rec.match_percentage >= 50 
+        ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">✅ ${rec.match_percentage}% Match</span>`
+        : `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-400">${rec.match_percentage}% Match</span>`;
+
+      card.innerHTML = `
+        <div>
+          <!-- Dish Photo Banner -->
+          <div class="relative h-40 overflow-hidden">
+            <img src="${thumb}" alt="${rec.title}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 filter brightness-[0.95] dark:brightness-[0.75]">
+            <div class="absolute inset-0 bg-gradient-to-t from-[var(--km-surface)] via-transparent to-black/30"></div>
+            <div class="absolute top-3 left-3">
+              <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md text-amber-300 border border-white/20">
+                ${rec.category}
+              </span>
+            </div>
+            <div class="absolute top-3 right-3">
+              ${matchBadge}
+            </div>
+          </div>
+
+          <div class="p-5 pt-3 space-y-2">
+            <h4 class="font-extrabold text-lg text-stone-900 dark:text-white font-heading">${rec.title}</h4>
+            <p class="text-xs text-stone-500 dark:text-stone-400 line-clamp-2 leading-relaxed">${rec.description}</p>
+          </div>
+        </div>
+
+        <div class="p-5 pt-0">
+          <div class="flex items-center justify-between pt-3 border-t border-[var(--km-border)] text-xs">
+            <span class="text-stone-500 font-medium">⏱️ ${rec.cook_time} mins • ${rec.difficulty}</span>
+            <button onclick="showRecipeModalById(${rec.id})" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold transition-all shadow-sm">
+              View Recipe →
+            </button>
+          </div>
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+  }
+
+  function showRecipeModalById(id) {
+    const rec = (window.loadedFoodRescueRecipes || []).find(r => r.id === id);
+    if (rec) showRecipeModal(rec);
+  }
+
+  function showRecipeModal(recipe) {
+    const modal = document.getElementById('recipeDetailModal');
+    if (!modal) return;
+
+    document.getElementById('modalRecipeTitle').textContent = recipe.title;
+    document.getElementById('modalRecipeCategory').textContent = recipe.category;
+    document.getElementById('modalRecipeDesc').textContent = recipe.description;
+
+    const ingContainer = document.getElementById('modalRecipeIngredients');
+    ingContainer.innerHTML = '';
+    (recipe.ingredients || []).forEach(ing => {
+      const row = document.createElement('div');
+      row.className = 'flex items-center justify-between py-1 border-b border-stone-100 dark:border-stone-800 text-xs';
+      row.innerHTML = `
+        <span class="font-medium text-stone-800 dark:text-stone-200">● ${ing.name}</span>
+        <span class="text-stone-500 font-semibold">${ing.qty}</span>
+      `;
+      ingContainer.appendChild(row);
+    });
+
+    const stepsContainer = document.getElementById('modalRecipeSteps');
+    stepsContainer.innerHTML = '';
+    (recipe.steps || []).forEach(step => {
+      const li = document.createElement('li');
+      li.className = 'leading-relaxed text-xs py-1';
+      li.textContent = step;
+      stepsContainer.appendChild(li);
+    });
+
+    document.getElementById('modalStartCookingBtn').onclick = () => {
+      window.location.href = `/?prompt=Guide me step by step through cooking ${encodeURIComponent(recipe.title)}`;
+    };
+
+    modal.classList.remove('hidden');
+  }
+
+  function initFoodRescuePage() {
+    window.loadFoodRescue();
+    loadPantryChips();
+  }
+
+  document.addEventListener('DOMContentLoaded', initFoodRescuePage);
+  document.addEventListener('km:pageloaded', () => {
+    if (document.getElementById('allRecipesGrid')) initFoodRescuePage();
+  });
+  window.addEventListener('kitchen:inventory_updated', () => {
+    if (document.getElementById('allRecipesGrid')) initFoodRescuePage();
+  });
+</script>
+{% endblock %}

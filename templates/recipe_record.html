@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+
+{% block title %}Record Family Recipe — Kitchen Mate{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto space-y-6 animate-fade-in pb-16">
+
+  <!-- Top Navigation & Emotional Heading -->
+  <div class="flex items-center justify-between">
+    <a href="/recipes" class="inline-flex items-center gap-2 text-xs font-bold text-stone-500 hover:text-amber-600 transition-colors">
+      <span>←</span>
+      <span>Back to Family Recipes</span>
+    </a>
+
+    <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-bold">
+      <span>🎙️</span> AI Voice Inheritance
+    </div>
+  </div>
+
+  <!-- Header Card -->
+  <div class="relative overflow-hidden rounded-3xl border border-[var(--border)] p-6 md:p-8 shadow-lg text-center ambient-watermark-bg watermark-recipes">
+    <div class="absolute inset-0 z-0">
+      <img src="/static/img/family_heritage.jpg" alt="Family Recipe Preservation" class="w-full h-full object-cover filter brightness-[0.88] dark:brightness-[0.35] saturate-[1.15]">
+      <div class="absolute inset-0 bg-gradient-to-t from-[var(--surface)] via-[var(--surface)]/90 to-[var(--surface)]/70 dark:from-[var(--surface)] dark:via-[var(--surface)]/95 dark:to-[var(--surface)]/70"></div>
+    </div>
+
+    <div class="relative z-10 space-y-2">
+      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 text-xs font-extrabold uppercase tracking-wider mb-1 backdrop-blur-md border border-amber-300/40">
+        <span>📖</span> Heritage Audio Vault
+      </div>
+      <h2 class="text-3xl font-extrabold text-stone-900 dark:text-white tracking-tight font-heading">Preserve a Family Recipe</h2>
+      <p class="text-sm text-stone-700 dark:text-stone-300 max-w-lg mx-auto font-medium">
+        Ask Amma, Appa, or Paati to speak naturally while cooking. Kitchen Mate AI will transcribe, extract ingredients, and structure the steps while preserving their voice forever.
+      </p>
+    </div>
+  </div>
+
+  <!-- Configuration Bar: Person Selector & Language Selector -->
+  <div class="glass-card rounded-3xl p-5 shadow-sm space-y-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      
+      <!-- Whose Recipe? -->
+      <div>
+        <label class="block text-xs font-bold text-stone-700 dark:text-stone-300 uppercase tracking-wider mb-1.5">
+          👩‍🍳 Whose Recipe is this?
+        </label>
+        <div class="grid grid-cols-4 gap-2">
+          <button type="button" class="person-choice-btn py-2.5 rounded-xl border border-amber-500 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 font-bold text-xs text-center transition-all shadow-sm" data-person="Amma">
+            👩 Amma
+          </button>
+          <button type="button" class="person-choice-btn py-2.5 rounded-xl border border-[var(--border)] bg-stone-50 dark:bg-stone-800 text-stone-600 dark:text-stone-300 font-medium text-xs text-center transition-all hover:border-amber-300" data-person="Paati">
+            👵 Paati
+          </button>
+          <button type="button" class="person-choice-btn py-2.5 rounded-xl border border-[var(--border)] bg-stone-50 dark:bg-stone-800 text-stone-600 dark:text-stone-300 font-medium text-xs text-center transition-all hover:border-amber-300" data-person="Appa">
+            👨 Appa
+          </button>
+          <button type="button" class="person-choice-btn py-2.5 rounded-xl border border-[var(--border)] bg-stone-50 dark:bg-stone-800 text-stone-600 dark:text-stone-300 font-medium text-xs text-center transition-all hover:border-amber-300" data-person="Self">
+            🧑 Self
+          </button>
+        </div>
+      </div>
+
+      <!-- Spoken Language -->
+      <div>
+        <label class="block text-xs font-bold text-stone-700 dark:text-stone-300 uppercase tracking-wider mb-1.5">
+          🗣️ Spoken Language
+        </label>
+        <select id="recordLanguageSelect" class="w-full px-4 py-2.5 rounded-xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] text-xs font-semibold text-stone-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+          <option value="en-IN">English / Indian English</option>
+          <option value="ta-IN">Tamil (தமிழ்)</option>
+          <option value="tanglish">Tanglish (Tamil + English Mix)</option>
+          <option value="hi-IN">Hindi (हिंदी)</option>
+          <option value="te-IN">Telugu (తెలుగు)</option>
+        </select>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Primary Recording Studio Card -->
+  <div class="bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-8 shadow-sm flex flex-col items-center justify-center text-center space-y-6 relative overflow-hidden">
+    
+    <!-- Big Circular 140px Record Button -->
+    <div class="relative">
+      <div id="recordPulseRing" class="hidden absolute -inset-4 rounded-full bg-rose-500/20 animate-ping"></div>
+      
+      <button id="masterRecordBtn" class="w-36 h-36 rounded-full flex flex-col items-center justify-center text-white text-4xl shadow-xl transition-all duration-300 bg-gradient-to-tr from-amber-600 to-amber-500 hover:scale-105 active:scale-95 focus:outline-none focus:ring-4 focus:ring-amber-400/50 cursor-pointer">
+        <span id="recordBtnIcon">🎙️</span>
+        <span id="recordBtnSubtext" class="text-[10px] font-bold uppercase tracking-wider mt-1 opacity-90">Tap to Start</span>
+      </button>
+    </div>
+
+    <!-- Live Timer Display -->
+    <div class="space-y-1">
+      <div id="recordingTimer" class="text-3xl font-extrabold tracking-tight font-mono text-stone-900 dark:text-white">
+        00:00
+      </div>
+      <div id="recordingStatusLabel" class="text-xs font-medium text-stone-400">
+        Ready to record Amma's voice
+      </div>
+    </div>
+
+    <!-- Live Streaming Transcript Display -->
+    <div class="w-full text-left space-y-2 pt-2 border-t border-[var(--border)]">
+      <div class="flex items-center justify-between text-xs font-bold text-stone-500 uppercase tracking-wider">
+        <span>📝 Live Spoken Transcript</span>
+        <span id="transcriptWordCount" class="text-[11px] text-amber-600 font-semibold">0 words</span>
+      </div>
+
+      <div id="liveTranscriptBox" class="w-full min-h-[120px] max-h-[220px] p-4 rounded-2xl bg-stone-50 dark:bg-stone-800/60 border border-[var(--border)] overflow-y-auto text-sm text-stone-800 dark:text-stone-200 leading-relaxed font-normal">
+        <span class="text-stone-400 italic">Spoken words will appear here in real-time as you record... (e.g. "Take 2 cups of toor dal, add a pinch of turmeric, boil in cooker...")</span>
+      </div>
+    </div>
+
+    <!-- Manual Text / Paste Fallback Toggle -->
+    <div class="w-full text-left pt-2">
+      <button type="button" id="toggleManualTextBtn" class="text-xs text-amber-600 hover:underline font-semibold flex items-center gap-1">
+        <span>✏️</span> Or paste / edit handwritten transcript manually
+      </button>
+      
+      <div id="manualTextContainer" class="hidden mt-2 space-y-2">
+        <textarea id="manualTranscriptInput" rows="4" placeholder="Paste full spoken or written recipe notes here..." class="w-full p-4 rounded-2xl bg-stone-50 dark:bg-stone-800 border border-[var(--border)] text-sm text-stone-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+      </div>
+    </div>
+
+    <!-- Bottom Action Button: Stop & Structure Recipe -->
+    <div class="w-full flex items-center justify-center gap-3 pt-4">
+      <button id="stopAndProcessBtn" disabled class="px-8 py-3.5 rounded-2xl bg-stone-300 dark:bg-stone-700 text-stone-500 dark:text-stone-400 font-bold text-sm transition-all flex items-center gap-2 cursor-not-allowed shadow-sm">
+        <span>✨</span>
+        <span>Stop & Structure Recipe</span>
+      </button>
+    </div>
+
+  </div>
+
+  <!-- Emotional Processing Overlay Modal -->
+  <div id="processingModal" class="hidden fixed inset-0 bg-stone-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+    <div class="bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-8 max-w-md w-full text-center space-y-5 shadow-2xl animate-fade-in">
+      
+      <!-- Heart Pulse Animation -->
+      <div class="relative w-20 h-20 mx-auto flex items-center justify-center">
+        <div class="absolute inset-0 rounded-full bg-rose-500/20 animate-ping"></div>
+        <div class="text-5xl animate-bounce">❤️</div>
+      </div>
+
+      <div class="space-y-2">
+        <h3 class="text-2xl font-extrabold text-stone-900 dark:text-white">Preserving Forever...</h3>
+        <p id="processingPersonText" class="text-xs text-amber-600 dark:text-amber-400 font-bold uppercase tracking-wider">
+          Amma's Voice • Amma's Food
+        </p>
+        <p class="text-xs text-stone-500 leading-relaxed">
+          AI is structuring ingredients, step-by-step cooking duration, and secret family techniques with love.
+        </p>
+      </div>
+
+      <!-- Animated Progress Bar -->
+      <div class="w-full bg-stone-100 dark:bg-stone-800 rounded-full h-2 overflow-hidden">
+        <div class="bg-gradient-to-r from-amber-500 to-rose-500 h-full w-3/4 animate-pulse rounded-full"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/recipes.js"></script>
+{% endblock %}
