@@ -84,35 +84,6 @@
     </div>
   </div>
 
-  <!-- Interactive Pantry Visual Intelligence Section -->
-  <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-    <!-- Chart 1: Stock by Category Donut -->
-    <div class="lg:col-span-5 lak-panel p-5">
-      <div class="flex items-center justify-between pb-3 border-b border-[var(--km-border-light)] mb-3">
-        <div>
-          <h3 class="font-bold text-xs text-[var(--km-text)] uppercase tracking-wider font-ui">Stock by Category</h3>
-          <p class="text-[11px] text-[var(--km-text-muted)]">Ingredient proportions in active storage</p>
-        </div>
-      </div>
-      <div style="min-height: 200px;">
-        <canvas id="chartKitchenPantryCategories"></canvas>
-      </div>
-    </div>
-
-    <!-- Chart 2: Expiry Urgency Spectrum Bar -->
-    <div class="lg:col-span-7 lak-panel p-5">
-      <div class="flex items-center justify-between pb-3 border-b border-[var(--km-border-light)] mb-3">
-        <div>
-          <h3 class="font-bold text-xs text-[var(--km-text)] uppercase tracking-wider font-ui">Freshness & Urgency Spectrum</h3>
-          <p class="text-[11px] text-[var(--km-text-muted)]">Safe shelf life vs expiring items needing attention</p>
-        </div>
-        <a href="/use-first" class="text-xs font-bold text-lime-400 dark:text-lime-300 hover:underline">Priority List &rsaquo;</a>
-      </div>
-      <div style="min-height: 200px;">
-        <canvas id="chartKitchenFreshnessSpectrum"></canvas>
-      </div>
-    </div>
-  </div>
 
   <!-- Search Bar & Dynamic Category Pills with Counts -->
   <div class="space-y-3">
@@ -382,51 +353,11 @@
       if (res.ok) {
         window.currentInventory = await res.json();
         renderInventory();
-        renderKitchenCharts();
         updateStats();
         loadSidebarData();
       }
     } catch(e) {}
   };
-
-  function renderKitchenCharts() {
-    if (!window.KMVisuals) return;
-    const items = window.currentInventory || [];
-    
-    const catMap = {};
-    const urgMap = { 'Safe (>3d)': 0, 'Soon (<=3d)': 0, 'Today': 0, 'Expired': 0, 'Unknown': 0 };
-    
-    items.forEach(it => {
-      const c = it.category || 'General';
-      catMap[c] = (catMap[c] || 0) + 1;
-      
-      const st = it.status;
-      if (st === 'safe') urgMap['Safe (>3d)']++;
-      else if (st === 'soon') urgMap['Soon (<=3d)']++;
-      else if (st === 'today') urgMap['Today']++;
-      else if (st === 'expired') urgMap['Expired']++;
-      else urgMap['Unknown']++;
-    });
-
-    KMVisuals.createDonutChart('chartKitchenPantryCategories', {
-      labels: Object.keys(catMap),
-      data: Object.values(catMap),
-      unit: 'items'
-    });
-
-    KMVisuals.createBarChart('chartKitchenFreshnessSpectrum', {
-      labels: Object.keys(urgMap),
-      data: Object.values(urgMap),
-      colors: [
-        '#10B981',
-        '#F59E0B',
-        '#F97316',
-        '#EF4444',
-        '#64748B'
-      ],
-      datasetLabel: 'Items'
-    });
-  }
 
   async function updateStats() {
     try {
