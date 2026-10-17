@@ -1,117 +1,91 @@
 <!-- Interactive Onboarding Modal (3-Screen Wizard) -->
-<div id="onboardingModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/70 backdrop-blur-sm animate-fade-in">
-  <div class="bg-[var(--surface)] border border-[var(--border)] rounded-3xl max-w-md w-full p-6 md:p-8 shadow-2xl relative overflow-hidden">
+<div id="onboardingModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
+  <div class="lak-card border border-[var(--lak-border)] rounded-3xl max-w-md w-full p-6 md:p-8 shadow-2xl relative overflow-hidden space-y-6">
     
     <!-- Step 1: Character Gender Selection -->
     <div id="onboardStep1" class="space-y-6 text-center">
-      <div class="inline-flex p-3 rounded-2xl bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 text-3xl">
-        👋
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] flex items-center justify-center">
+        <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+        </svg>
       </div>
       <div>
-        <h2 class="text-2xl font-extrabold text-stone-900 dark:text-white">Meet Your Cooking Buddy</h2>
-        <p class="text-sm text-stone-500 mt-1">Choose who will guide you in the kitchen with voice and smart recipes.</p>
+        <h2 class="text-2xl font-extrabold text-[var(--lak-text-primary)] font-heading">Meet Your Cooking Companion</h2>
+        <p class="text-xs text-[var(--lak-text-muted)] mt-1">Choose who will guide you in the kitchen with voice and smart culinary recipes.</p>
       </div>
 
       <!-- Character Choices -->
       <div class="grid grid-cols-2 gap-4">
         <!-- Maya (Girl) -->
-        <div class="onboard-gender-card cursor-pointer p-4 rounded-2xl border-2 border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/20 hover:scale-102 transition-all ring-4 ring-amber-500" data-gender="girl">
-          <div class="w-20 h-20 mx-auto rounded-full overflow-hidden mb-2">
+        <div class="onboard-gender-card cursor-pointer p-4 rounded-2xl border-2 border-[var(--lak-accent-emerald)] bg-[var(--lak-accent-emerald)]/10 hover:scale-[1.02] transition-all ring-4 ring-[var(--lak-accent-emerald)]/40 text-center space-y-1" data-gender="girl">
+          <div class="w-20 h-20 mx-auto rounded-full overflow-hidden mb-2 border-2 border-[var(--lak-accent-emerald)]">
             <img src="/static/img/maya.jpg" alt="Maya" class="w-full h-full object-cover">
           </div>
-          <div class="font-bold text-stone-900 dark:text-white">Maya</div>
-          <div class="text-xs text-amber-600 dark:text-amber-400 font-medium">Chef Girl (Sweet & Gentle)</div>
+          <div class="font-bold text-[var(--lak-text-primary)]">Maya</div>
+          <div class="text-[11px] text-[var(--lak-accent-emerald)] font-medium">Chef Girl (Sweet & Gentle)</div>
         </div>
 
         <!-- Ravi (Boy) -->
-        <div class="onboard-gender-card cursor-pointer p-4 rounded-2xl border border-[var(--border)] bg-stone-50 dark:bg-stone-800/40 hover:scale-102 transition-all" data-gender="boy">
-          <div class="w-20 h-20 mx-auto rounded-full overflow-hidden mb-2">
+        <div class="onboard-gender-card cursor-pointer p-4 rounded-2xl border border-[var(--lak-border)] bg-[var(--lak-bg-surface-elevated)] hover:scale-[1.02] transition-all text-center space-y-1" data-gender="boy">
+          <div class="w-20 h-20 mx-auto rounded-full overflow-hidden mb-2 border border-[var(--lak-border)]">
             <img src="/static/img/ravi.jpg" alt="Ravi" class="w-full h-full object-cover">
           </div>
-          <div class="font-bold text-stone-900 dark:text-white">Ravi</div>
-          <div class="text-xs text-stone-500 font-medium">Chef Boy (Enthusiastic)</div>
+          <div class="font-bold text-[var(--lak-text-primary)]">Ravi</div>
+          <div class="text-[11px] text-[var(--lak-text-muted)] font-medium">Chef Boy (Enthusiastic)</div>
         </div>
       </div>
 
-      <button id="onboardNextStep1" class="w-full py-3.5 px-6 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm shadow-lg shadow-amber-600/30 transition-all">
-        Continue to Name →
+      <button id="onboardNextStep1" class="w-full py-3.5 px-6 rounded-2xl lak-btn-primary font-bold text-sm shadow-xl transition-transform hover:scale-[1.02] active:scale-95 flex items-center justify-center gap-2">
+        <span>Continue to Name</span>
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
       </button>
     </div>
 
     <!-- Step 2: Character Name Input -->
     <div id="onboardStep2" class="hidden space-y-6 text-center">
-      <div class="inline-flex p-3 rounded-2xl bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 text-3xl">
-        ✨
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] flex items-center justify-center">
+        <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+        </svg>
       </div>
       <div>
-        <h2 class="text-2xl font-extrabold text-stone-900 dark:text-white">Name Your Companion</h2>
-        <p class="text-sm text-stone-500 mt-1">You can keep the default name or give them any custom nickname!</p>
+        <h2 class="text-2xl font-extrabold text-[var(--lak-text-primary)] font-heading">Name Your Companion</h2>
+        <p class="text-xs text-[var(--lak-text-muted)] mt-1">Keep the default name or assign a personalized custom callsign.</p>
       </div>
 
       <div class="space-y-2 text-left">
-        <label class="text-xs font-bold text-stone-700 dark:text-stone-300 uppercase tracking-wider">Companion Name</label>
-        <input type="text" id="onboardBuddyNameInput" value="Maya" placeholder="e.g. Maya, Priya, Chef Ravi..." class="w-full px-4 py-3.5 rounded-2xl border border-[var(--border)] bg-stone-50 dark:bg-stone-800 text-stone-900 dark:text-white text-base font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500">
+        <label class="text-xs font-bold text-[var(--lak-text-muted)] uppercase tracking-wider">Companion Name</label>
+        <input type="text" id="onboardBuddyNameInput" value="Maya" placeholder="e.g. Maya, Priya, Chef Ravi..." class="w-full px-4 py-3.5 rounded-2xl border border-[var(--lak-border)] bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-primary)] text-base font-semibold focus:border-[var(--lak-accent-emerald)] focus:outline-none">
       </div>
 
-      <button id="onboardNextStep2" class="w-full py-3.5 px-6 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm shadow-lg shadow-amber-600/30 transition-all">
-        Next: How should I help? →
-      </button>
-    </div>
-
-    <!-- Step 2.5: JARVIS Operating Mode Selection -->
-    <div id="onboardStepJarvis" class="hidden space-y-5 text-center">
-      <div class="inline-flex p-3 rounded-2xl bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-3xl">
-        🤖
-      </div>
-      <div>
-        <h2 class="text-2xl font-extrabold text-stone-900 dark:text-white">How should I help you?</h2>
-        <p class="text-xs text-stone-500 mt-1">Choose your AI companion's control level.</p>
-      </div>
-
-      <div class="space-y-2.5 text-left">
-        <label class="onboard-jarvis-card cursor-pointer flex items-center gap-3 p-3.5 rounded-2xl border-2 border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/20 ring-2 ring-indigo-500" data-mode="full-control">
-          <input type="radio" name="onboardJarvisRadio" value="full-control" class="w-4 h-4 text-indigo-600" checked>
-          <div>
-            <div class="font-bold text-xs text-stone-900 dark:text-white">🚀 Full Control (Recommended)</div>
-            <div class="text-[11px] text-stone-500">Voice chat + real kitchen actions (navigate, add items, cook)</div>
-          </div>
-        </label>
-        <label class="onboard-jarvis-card cursor-pointer flex items-center gap-3 p-3.5 rounded-2xl border border-[var(--border)] bg-stone-50 dark:bg-stone-800" data-mode="voice-only">
-          <input type="radio" name="onboardJarvisRadio" value="voice-only" class="w-4 h-4 text-indigo-600">
-          <div>
-            <div class="font-bold text-xs text-stone-900 dark:text-white">🎙️ Voice Only</div>
-            <div class="text-[11px] text-stone-500">Answers your cooking questions without touching UI</div>
-          </div>
-        </label>
-      </div>
-
-      <button id="onboardNextStepJarvis" class="w-full py-3.5 px-6 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-lg shadow-indigo-600/30 transition-all">
-        Continue →
+      <button id="onboardNextStep2" class="w-full py-3.5 px-6 rounded-2xl lak-btn-primary font-bold text-sm shadow-xl transition-transform hover:scale-[1.02] active:scale-95 flex items-center justify-center gap-2">
+        <span>Complete Setup</span>
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
       </button>
     </div>
 
     <!-- Step 3: Welcome & Wave -->
     <div id="onboardStep3" class="hidden space-y-6 text-center">
-      <div class="w-28 h-28 mx-auto rounded-full overflow-hidden border-4 border-amber-400 shadow-xl character-idle">
+      <div class="w-28 h-28 mx-auto rounded-full overflow-hidden border-2 border-[var(--lak-accent-emerald)] shadow-2xl">
         <img id="onboardStep3Avatar" src="/static/img/maya.jpg" alt="Avatar" class="w-full h-full object-cover">
       </div>
 
       <div>
-        <h2 class="text-2xl font-extrabold text-stone-900 dark:text-white">All Set!</h2>
-        <p id="onboardStep3Greeting" class="text-sm text-stone-600 dark:text-stone-300 mt-2 leading-relaxed">
-          "Hey! I'm Maya, your new kitchen companion. Let's cook something amazing!"
+        <h2 class="text-2xl font-extrabold text-[var(--lak-text-primary)] font-heading">All Set</h2>
+        <p id="onboardStep3Greeting" class="text-sm text-[var(--lak-text-secondary)] mt-2 leading-relaxed">
+          "Hey! I am Maya, your kitchen companion. Let us cook something amazing."
         </p>
       </div>
 
-      <div class="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 text-left space-y-1">
-        <div class="font-bold">🎉 What you can do:</div>
-        <div>• Tap the microphone to talk naturally</div>
-        <div>• Scan food packages to track expiry automatically</div>
-        <div>• Discover quick recipes using what's in your fridge</div>
+      <div class="p-4 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-xs text-[var(--lak-text-secondary)] text-left space-y-1.5">
+        <div class="font-bold text-[var(--lak-text-primary)]">Platform Capabilities:</div>
+        <div>&bull; Smart culinary companion with pantry-aware intelligence</div>
+        <div>&bull; Expiry tracking and smart replenishment cart sync</div>
+        <div>&bull; Zero-waste food rescue recipes customized to available stock</div>
       </div>
 
-      <button id="onboardFinishBtn" class="w-full py-3.5 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg shadow-emerald-600/30 transition-all">
-        Start Cooking Now 🚀
+      <button id="onboardFinishBtn" class="w-full py-3.5 px-6 rounded-2xl lak-btn-primary font-bold text-sm shadow-xl transition-transform hover:scale-[1.02] active:scale-95">
+        Start Cooking Now
       </button>
     </div>
 

@@ -8,7 +8,7 @@ writes audit logs, and emits real-time SSE UI events to the browser.
 import time
 import json
 from datetime import datetime, timedelta
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, Tuple
 from database import (
     get_db_connection,
     ensure_user_session,
@@ -29,6 +29,10 @@ from routes.products import get_or_create_health_profile
 # In-memory action rate limiter: { session_id: [timestamp1, timestamp2, ...] }
 _action_timestamps: Dict[str, list] = {}
 RATE_LIMIT_ACTIONS_PER_MINUTE = 20
+
+# In-memory idempotency cache: { f"{session_id}:{key}": (timestamp, result_dict) }
+_idempotency_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
+IDEMPOTENCY_TTL_SECONDS = 60.0
 
 class JarvisActionService:
     """Core Action Engine for JARVIS Full App Control."""
@@ -62,6 +66,20 @@ class JarvisActionService:
         args = args or {}
         session_id = session_id or "km_default_session"
         ensure_user_session(session_id)
+
+        # 0. Idempotency Check (prevents duplicate mutations on retried or rapidly triggered requests)
+        idempotency_key = str(args.get("idempotency_key") or args.get("request_id") or "").strip()
+        if idempotency_key:
+            now_t = time.time()
+            stale_keys = [k for k, v in _idempotency_cache.items() if now_t - v[0] > IDEMPOTENCY_TTL_SECONDS]
+            for sk in stale_keys:
+                _idempotency_cache.pop(sk, None)
+
+            cache_key = f"{session_id}:{idempotency_key}"
+            if cache_key in _idempotency_cache:
+                cached = dict(_idempotency_cache[cache_key][1])
+                cached["idempotent_replay"] = True
+                return cached
 
         # 1. Rate Limiting Check
         if self.is_rate_limited(session_id):
@@ -142,6 +160,10 @@ class JarvisActionService:
         action_id = log_jarvis_action(session_id, tool_name, args, res, success=res.get("success", True))
         if res.get("undo_state") and res.get("success"):
             save_jarvis_undo(session_id, action_id, res["undo_state"])
+
+        # 7. Record in Idempotency Cache
+        if idempotency_key and res.get("success"):
+            _idempotency_cache[f"{session_id}:{idempotency_key}"] = (time.time(), dict(res))
 
         return res
 
@@ -515,18 +537,28 @@ class JarvisActionService:
     # ----------------------------------------------------
     def _handle_navigate_to(self, args: dict, session_id: str) -> dict:
         target = str(args.get("page") or "").strip()
+        if target.lower() in ["go_back", "back"] or args.get("action") == "go_back":
+            return self._handle_go_back(args, session_id)
+
         route_map = {
             "kitchen": "/kitchen",
             "pantry": "/kitchen",
+            "inventory": "/kitchen",
+            "my kitchen": "/kitchen",
             "use first": "/use-first",
             "use_first": "/use-first",
             "expiring": "/use-first",
             "rescue": "/food-rescue",
             "food rescue": "/food-rescue",
+            "food donor": "/food-rescue",
+            "donor": "/food-rescue",
             "recipes": "/recipes",
             "family recipes": "/recipes",
             "record": "/recipe/record",
             "settings": "/settings",
+            "insights": "/insights",
+            "cart": "/cart",
+            "scan": "/scan",
             "assistant": "/",
             "home": "/"
         }
@@ -655,6 +687,17 @@ class JarvisActionService:
     def _handle_undo_last_action(self, args: dict, session_id: str) -> dict:
         last_action = get_last_undoable_action(session_id)
         if not last_action:
+            from database import apply_cart_undo
+            cart_undo = apply_cart_undo(session_id)
+            if cart_undo and cart_undo.get("success"):
+                return {
+                    "success": True,
+                    "message": cart_undo.get("message") or "Undid last cart change.",
+                    "ui_event": {
+                        "action": "refresh_shopping",
+                        "toast": "Undone: Cart change ↩️"
+                    }
+                }
             return {"success": False, "message": "No recent actions to undo."}
 
         action_id = last_action["action_id"]
@@ -696,5 +739,530 @@ class JarvisActionService:
             }
         }
 
+    # ----------------------------------------------------
+    # SMART REPLENISHMENT CART HANDLERS
+    # ----------------------------------------------------
+    def _handle_get_replenishment_cart(self, args: dict, session_id: str) -> dict:
+        from database import get_cart_items
+        from services.replenishment_service import replenishment_service
+
+        items = get_cart_items(session_id)
+        budget = replenishment_service.get_budget_summary(session_id)
+
+        if not items:
+            return {
+                "success": True,
+                "message": "Your shopping cart is currently empty. Would you like me to check for items expiring soon?",
+                "data": {"items": [], "budget": budget},
+                "ui_event": {"action": "navigate_to", "url": "/cart", "toast": "Cart is empty 🛒"}
+            }
+
+        names = [f"{it['name']} ({it['quantity']} {it['unit']})" for it in items[:5]]
+        auto_cnt = budget.get("auto_items_count", 0)
+        tot_cost = budget.get("total_cost", 0.0)
+        curr = budget.get("budget_currency", "₹")
+
+        msg = f"Your cart has {len(items)} item(s) (estimated {curr}{tot_cost:.2f}): {', '.join(names)}."
+        if auto_cnt > 0:
+            msg += f" {auto_cnt} item(s) were automatically suggested for replenishment."
+
+        return {
+            "success": True,
+            "message": msg,
+            "data": {"items": items, "budget": budget},
+            "ui_event": {"action": "navigate_to", "url": "/cart", "toast": f"Cart: {len(items)} items ({curr}{tot_cost:.2f})"}
+        }
+
+    def _handle_add_to_replenishment_cart(self, args: dict, session_id: str) -> dict:
+        name = str(args.get("name") or "").strip()
+        if not name:
+            return {"success": False, "message": "Item name is required."}
+
+        qty = float(args.get("quantity") or 1.0)
+        unit = str(args.get("unit") or "pcs").strip()
+        force = bool(args.get("force", False))
+
+        from database import add_cart_item
+        from services.replenishment_service import replenishment_service
+
+        if not force:
+            awareness = replenishment_service.check_pantry_awareness(session_id, name)
+            if awareness.get("has_usable_stock"):
+                return {
+                    "success": True,
+                    "pantry_warning": True,
+                    "message": awareness["warning_message"],
+                    "data": awareness,
+                    "ui_event": {
+                        "action": "pantry_awareness_warning",
+                        "awareness": awareness,
+                        "toast": f"⚠️ Already in kitchen: {name}"
+                    }
+                }
+
+        new_item = add_cart_item(session_id, name, qty, unit, origin="manual")
+        budget = replenishment_service.get_budget_summary(session_id)
+
+        return {
+            "success": True,
+            "message": f"Added {qty} {unit} of {name} to your cart.",
+            "data": new_item,
+            "ui_event": {
+                "action": "cart_updated",
+                "item": new_item,
+                "toast": f"Added {name} to Cart 🛒"
+            }
+        }
+
+    def _handle_remove_from_cart(self, args: dict, session_id: str) -> dict:
+        name = str(args.get("name") or "").strip().lower()
+        from database import get_cart_items, remove_cart_item
+
+        items = get_cart_items(session_id)
+        target = next((it for it in items if name in it["name"].lower() or it["name"].lower() in name), None)
+
+        if not target:
+            return {"success": False, "message": f"Could not find '{args.get('name')}' in your cart."}
+
+        remove_cart_item(session_id, target["id"], save_undo=True, description=f"Removed {target['name']} via voice")
+        return {
+            "success": True,
+            "message": f"Removed {target['name']} from your cart. You can say 'undo' if that was a mistake.",
+            "data": {"removed_id": target["id"], "removed_name": target["name"]},
+            "ui_event": {
+                "action": "cart_updated",
+                "toast": f"Removed {target['name']} from Cart 🛒"
+            }
+        }
+
+    def _handle_explain_cart_replacements(self, args: dict, session_id: str) -> dict:
+        from database import get_cart_items
+
+        items = get_cart_items(session_id)
+        auto_items = [it for it in items if it.get("origin") == "auto_expiry"]
+
+        if not auto_items:
+            return {
+                "success": True,
+                "message": "You don't have any automatic replacement suggestions in your cart right now. All items are fresh!",
+                "data": {"auto_items": []}
+            }
+
+        target_name = (args.get("item_name") or "").strip().lower()
+        if target_name:
+            matching = [it for it in auto_items if target_name in it["name"].lower()]
+            if matching:
+                it = matching[0]
+                reason = it.get("reason") or "approaching expiry"
+                return {
+                    "success": True,
+                    "message": f"I suggested replacing {it['name']} ({it['quantity']} {it['unit']}) because {reason}.",
+                    "data": {"item": it}
+                }
+
+        explanations = [f"{it['name']} ({it.get('reason', 'expires soon')})" for it in auto_items[:4]]
+        return {
+            "success": True,
+            "message": f"I suggested replacing {len(auto_items)} item(s) due to expiry: {'; '.join(explanations)}.",
+            "data": {"auto_items": auto_items}
+        }
+
+    def _handle_explain_restock_removals(self, args: dict, session_id: str) -> dict:
+        from database import get_last_cart_undo
+
+        last_undo = get_last_cart_undo(session_id)
+        if last_undo and "restock" in (last_undo.get("action_type") or ""):
+            desc = last_undo.get("description", "A replacement was removed after restocking.")
+            return {
+                "success": True,
+                "message": f"Yes! {desc}. If you want to put it back in your cart, just say 'undo'.",
+                "data": last_undo
+            }
+
+        return {
+            "success": True,
+            "message": "No replacement suggestions have been removed recently from restocking.",
+            "data": None
+        }
+
+    def _handle_get_cart_budget_status(self, args: dict, session_id: str) -> dict:
+        from services.replenishment_service import replenishment_service
+
+        budget = replenishment_service.get_budget_summary(session_id)
+        return {
+            "success": True,
+            "message": budget.get("status_message"),
+            "data": budget,
+            "ui_event": {
+                "action": "navigate_to",
+                "url": "/cart",
+                "toast": f"Budget: {budget.get('status_message')}"
+            }
+        }
+
+    def _handle_undo_cart_change(self, args: dict, session_id: str) -> dict:
+        from database import apply_cart_undo
+
+        res = apply_cart_undo(session_id)
+        if not res.get("success"):
+            return {"success": False, "message": "Nothing to undo in your cart."}
+
+        return {
+            "success": True,
+            "message": res.get("message"),
+            "data": res,
+            "ui_event": {
+                "action": "cart_updated",
+                "toast": f"↩️ Cart change restored!"
+            }
+        }
+
+    # ----------------------------------------------------
+    # KITCHEN APPLIANCE COMPLAINTS & MAINTENANCE HANDLERS
+    # ----------------------------------------------------
+    def _handle_add_complaint(self, args: dict, session_id: str) -> dict:
+        from database import add_complaint
+        text = str(args.get("complaint_text") or args.get("text") or "").strip()
+        if not text:
+            return {"success": False, "message": "Please provide the complaint or issue details."}
+
+        appliance = args.get("appliance")
+        urgency = args.get("urgency", "normal")
+        rec = add_complaint(session_id, text, appliance=appliance, urgency=urgency)
+
+        app_name = rec.get("appliance") or "Kitchen Appliance"
+        return {
+            "success": True,
+            "message": f"Recorded complaint #{rec['id']} for {app_name}: '{text}'.",
+            "data": rec,
+            "ui_event": {
+                "action": "complaint_added",
+                "complaint": rec,
+                "toast": f"⚠️ Logged Complaint: {app_name}"
+            }
+        }
+
+    def _handle_get_complaints(self, args: dict, session_id: str) -> dict:
+        from database import get_complaints
+        status = args.get("status")
+        complaints = get_complaints(session_id, status=status)
+        if not complaints:
+            return {
+                "success": True,
+                "message": "You have no active kitchen appliance complaints.",
+                "data": {"complaints": [], "count": 0}
+            }
+
+        summaries = [f"#{c['id']} {c.get('appliance', 'Appliance')}: {c['complaint_text']} ({c.get('status', 'open')})" for c in complaints]
+        return {
+            "success": True,
+            "message": f"You have {len(complaints)} recorded complaint(s): {'; '.join(summaries)}.",
+            "data": {"complaints": complaints, "count": len(complaints)}
+        }
+
+    def _handle_resolve_complaint(self, args: dict, session_id: str) -> dict:
+        from database import resolve_complaint
+        c_id = args.get("complaint_id") or args.get("id")
+        if not c_id:
+            return {"success": False, "message": "Complaint ID is required."}
+
+        ok = resolve_complaint(session_id, int(c_id))
+        if ok:
+            return {
+                "success": True,
+                "message": f"Complaint #{c_id} has been resolved.",
+                "ui_event": {"action": "complaint_resolved", "id": int(c_id), "toast": f"Resolved complaint #{c_id} ✅"}
+            }
+        return {"success": False, "message": f"Could not find complaint #{c_id} to resolve."}
+
+    # ----------------------------------------------------
+    # EXTENDED KITCHEN HANDLERS (JARVIS UPGRADE)
+    # ----------------------------------------------------
+    def _handle_check_pantry_expiry(self, args: dict, session_id: str) -> dict:
+        days = int(args.get("days") or args.get("days_threshold") or 3)
+        use_first = inventory_service.get_use_first_items(session_id)
+        urgent = use_first.get("urgent", [])
+        expired = use_first.get("expired", [])
+        upcoming = use_first.get("upcoming", [])
+
+        items_summary = []
+        for it in urgent:
+            rem = it.get("days_left", 0)
+            items_summary.append(f"{it['name']} ({rem} day{'s' if rem != 1 else ''} left)")
+
+        msg = f"You have {len(urgent)} urgent item(s) expiring within {days} days"
+        if items_summary:
+            msg += f": {', '.join(items_summary)}."
+        else:
+            msg += ". All your pantry items are fresh!"
+
+        if expired:
+            msg += f" Note: {len(expired)} item(s) already expired."
+
+        return {
+            "success": True,
+            "message": msg,
+            "data": {
+                "urgent_items": urgent,
+                "urgent_count": len(urgent),
+                "expired_items": expired,
+                "expired_count": len(expired),
+                "upcoming_items": upcoming,
+                "expiring_soon": urgent
+            },
+            "ui_event": {
+                "action": "pantry_expiry_checked",
+                "urgent_count": len(urgent),
+                "toast": f"Expiry check: {len(urgent)} expiring soon"
+            }
+        }
+
+    def _handle_get_kitchen_insights(self, args: dict, session_id: str) -> dict:
+        stats = inventory_service.get_stats(session_id)
+        use_first = inventory_service.get_use_first_items(session_id)
+        urgent = use_first.get("urgent", [])
+        expired = use_first.get("expired", [])
+        total_items = stats.get("total_items", 0)
+        at_risk = len(urgent) + len(expired)
+        fresh_pct = 100 if total_items == 0 else max(10, int(((total_items - at_risk) / max(1, total_items)) * 100))
+
+        from services.recipe_service import recipe_service
+        matched_recipes = recipe_service.match_recipes_for_user(session_id)
+        possible_meals = sum(1 for r in matched_recipes if r.get("can_cook_now") or r.get("match_percentage", 0) >= 50)
+
+        waste_risk = "Low" if len(urgent) <= 2 else ("Medium" if len(urgent) <= 4 else "High")
+        msg = f"Kitchen Status: {total_items} items in pantry, {fresh_pct}% freshness score. {len(urgent)} expiring soon, {possible_meals} meals possible. Food waste risk is {waste_risk}."
+
+        return {
+            "success": True,
+            "message": msg,
+            "data": {
+                "total_items": total_items,
+                "health_score": fresh_pct,
+                "freshness_pct": fresh_pct,
+                "urgent_count": len(urgent),
+                "expiring_count": len(urgent),
+                "expired_count": len(expired),
+                "possible_meals": possible_meals,
+                "waste_risk": waste_risk
+            },
+            "ui_event": {
+                "action": "kitchen_insights_summary",
+                "freshness_pct": fresh_pct,
+                "toast": f"Insights: {fresh_pct}% Freshness"
+            }
+        }
+
+    def _handle_filter_recipes_diet_allergies(self, args: dict, session_id: str) -> dict:
+        profile = get_or_create_health_profile(session_id)
+        diet_mode = (args.get("diet_mode") or args.get("dietary_preference") or profile.get("diet") or "vegetarian").lower()
+        allergens = [a.lower() for a in (args.get("allergens") or args.get("exclude_allergens") or profile.get("allergies") or [])]
+
+        all_matched = recipe_service.match_recipes_for_user(session_id)
+        filtered = []
+
+        meat_keywords = ["chicken", "mutton", "fish", "meat", "pork", "beef", "egg", "shrimp", "prawn", "seafood"]
+
+        for r in all_matched:
+            r_ings = [ing.get("name", "").lower() if isinstance(ing, dict) else str(ing).lower() for ing in (r.get("ingredients") or [])]
+            r_name = r.get("name", "").lower()
+            combined_text = " ".join(r_ings) + " " + r_name
+
+            # Check diet compatibility
+            if diet_mode in ["vegetarian", "veg"]:
+                if any(k in combined_text for k in meat_keywords):
+                    continue
+            elif diet_mode in ["vegan"]:
+                if any(k in combined_text for k in meat_keywords + ["milk", "curd", "paneer", "ghee", "butter", "cheese", "dairy"]):
+                    continue
+
+            # Check allergen conflicts
+            has_allergen = False
+            for alg in allergens:
+                if alg in combined_text:
+                    has_allergen = True
+                    break
+            if has_allergen:
+                continue
+
+            r_copy = dict(r)
+            r_copy["diet"] = diet_mode
+            filtered.append(r_copy)
+
+        top_names = [f"{r['name']} ({r.get('match_percentage', 0)}%)" for r in filtered[:3]]
+        msg = f"Found {len(filtered)} recipe(s) matching your {diet_mode} preference with zero allergen conflicts: {', '.join(top_names)}."
+
+        return {
+            "success": True,
+            "message": msg,
+            "data": {
+                "recipes": filtered,
+                "count": len(filtered),
+                "diet_mode": diet_mode,
+                "allergens_checked": allergens
+            },
+            "ui_event": {
+                "action": "recipes_filtered",
+                "count": len(filtered),
+                "toast": f"Filtered: {len(filtered)} safe recipes"
+            }
+        }
+
+    def _handle_calculate_ingredient_quantities(self, args: dict, session_id: str) -> dict:
+        r_id = args.get("recipe_id")
+        r_name = str(args.get("recipe_name") or "").strip().lower()
+        target_servings = float(args.get("target_servings") or 4.0)
+        base_servings = float(args.get("base_servings") or 2.0)
+        input_ingredients = args.get("ingredients")
+
+        if input_ingredients and isinstance(input_ingredients, list):
+            scale_ratio = target_servings / max(1.0, base_servings)
+            scaled = []
+            for ing in input_ingredients:
+                raw_qty = float(ing.get("quantity") or 1.0)
+                scaled.append({
+                    "name": ing.get("name"),
+                    "quantity": raw_qty * scale_ratio,
+                    "unit": ing.get("unit", "")
+                })
+            return {
+                "success": True,
+                "message": f"Scaled ingredients for {int(target_servings)} servings by {scale_ratio}x.",
+                "data": {
+                    "scale_factor": scale_ratio,
+                    "scale_ratio": scale_ratio,
+                    "target_servings": target_servings,
+                    "base_servings": base_servings,
+                    "scaled_ingredients": scaled
+                }
+            }
+
+        all_recipes = recipe_service.get_all_recipes(family_id=session_id)
+        target_recipe = None
+        if r_id:
+            target_recipe = next((r for r in all_recipes if r["id"] == int(r_id)), None)
+        elif r_name:
+            target_recipe = next((r for r in all_recipes if r_name in r["name"].lower() or r["name"].lower() in r_name), None)
+
+        if not target_recipe and all_recipes:
+            target_recipe = all_recipes[0]
+
+        if not target_recipe:
+            return {"success": False, "message": "Recipe not found to calculate quantities."}
+
+        base_servings = float(target_recipe.get("serves") or base_servings or 4.0)
+        scale_ratio = target_servings / max(1.0, base_servings)
+
+        scaled_ingredients = []
+        for ing in (target_recipe.get("ingredients") or []):
+            ing_dict = dict(ing) if isinstance(ing, dict) else {"name": str(ing), "quantity": "1"}
+            raw_qty = str(ing_dict.get("quantity") or "1")
+            
+            # Simple numeric scaling if starts with number
+            import re
+            m = re.match(r"^(\d+(?:\.\d+)?)\s*(.*)$", raw_qty.strip())
+            if m:
+                num = float(m.group(1)) * scale_ratio
+                unit_part = m.group(2)
+                display_qty = f"{round(num, 1) if num != int(num) else int(num)} {unit_part}".strip()
+            else:
+                display_qty = f"{raw_qty} (scaled for {target_servings} serves)"
+            ing_dict["scaled_quantity"] = display_qty
+            scaled_ingredients.append(ing_dict)
+
+        msg = f"Scaled {target_recipe['name']} from {int(base_servings)} to {int(target_servings)} servings."
+
+        return {
+            "success": True,
+            "message": msg,
+            "data": {
+                "recipe_name": target_recipe["name"],
+                "scale_factor": scale_ratio,
+                "scale_ratio": scale_ratio,
+                "target_servings": target_servings,
+                "base_servings": base_servings,
+                "scaled_ingredients": scaled_ingredients
+            },
+            "ui_event": {
+                "action": "quantities_scaled",
+                "recipe_name": target_recipe["name"],
+                "servings": target_servings,
+                "toast": f"Scaled {target_recipe['name']} to {int(target_servings)} serves"
+            }
+        }
+
+    def _handle_manage_family_recipes(self, args: dict, session_id: str) -> dict:
+        action = (args.get("action") or "list").lower()
+        query = str(args.get("query") or "").strip().lower()
+        source_person = str(args.get("source_person") or "").strip()
+
+        from database import get_family_recipes
+        recipes = get_family_recipes(session_id)
+
+        if source_person:
+            recipes = [r for r in recipes if source_person.lower() in (r.get("source_person") or "").lower()]
+
+        if query:
+            recipes = [r for r in recipes if query in (r.get("recipe_name") or r.get("title") or "").lower()]
+
+        summaries = [f"{r.get('recipe_name', r.get('title'))} (by {r.get('source_person', 'Amma')})" for r in recipes[:5]]
+        msg = f"Found {len(recipes)} family recipe(s)" + (f": {', '.join(summaries)}." if summaries else ".")
+
+        return {
+            "success": True,
+            "message": msg,
+            "data": {"recipes": recipes, "count": len(recipes)},
+            "ui_event": {
+                "action": "navigate_to",
+                "url": "/recipes",
+                "toast": f"Family Recipes: {len(recipes)} found"
+            }
+        }
+
+    def _handle_recommend_food_rescue(self, args: dict, session_id: str) -> dict:
+        target_ing = args.get("ingredient") or args.get("ingredient_name")
+        user_items = inventory_service.get_inventory(session_id)
+        focus_id = None
+        if target_ing and user_items:
+            for it in user_items:
+                if target_ing.lower() in it["name"].lower():
+                    focus_id = it["id"]
+                    break
+
+        try:
+            rescued = recipe_service.generate_pantry_rescue_recipe(session_id, focus_item_id=focus_id)
+            r_name = rescued.get("name") or rescued.get("recipe_name") or f"Rescue {target_ing or 'Pantry'}"
+            suggestions = [rescued]
+            recipe_id = rescued.get("id", 1)
+        except Exception:
+            r_name = f"Quick Stir-Fry with {target_ing or 'Pantry Items'}"
+            recipe_id = 999
+            suggestions = [{
+                "id": recipe_id,
+                "name": r_name,
+                "recipe_name": r_name,
+                "description": f"Zero-waste recipe using {target_ing or 'expiring ingredients'}.",
+                "servings": 2,
+                "cooking_time_minutes": 15
+            }]
+
+        msg = f"Here is an instant food rescue recipe: {r_name} to use up items before expiry!"
+
+        return {
+            "success": True,
+            "message": msg,
+            "data": {
+                "recipe": suggestions[0],
+                "suggestions": suggestions,
+                "ingredient": target_ing
+            },
+            "ui_event": {
+                "action": "navigate_to",
+                "url": f"/recipe/{recipe_id}",
+                "toast": f"🌱 Food Rescue: {r_name}"
+            }
+        }
+
 # Global singleton
 jarvis_action_service = JarvisActionService()
+

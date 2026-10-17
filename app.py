@@ -1,9 +1,10 @@
+import os
 import uuid
 import hmac
-from flask import Flask, render_template, session, jsonify, request
+from flask import Flask, render_template, session, jsonify, request, send_from_directory
 from flask_sock import Sock
 from config import Config
-from database import init_db, ensure_user_session
+from database import init_db, ensure_user_session, get_db_connection, get_cart_items, get_cart_settings
 from services.scheduler_service import scheduler_service
 
 from routes.chat import chat_bp
@@ -13,15 +14,13 @@ from routes.scan import scan_bp
 from routes.events import events_bp
 from routes.settings import settings_bp
 from routes.products import products_bp
-from routes.voice import voice_bp, register_voice_websocket
+from routes.cart import cart_bp
+from routes.insights import insights_bp
 
 def create_app():
     """Application factory for Kitchen Mate v2."""
     app = Flask(__name__, template_folder="templates", static_folder="static")
     app.config.from_object(Config)
-
-    # Initialize Flask-Sock for Real-Time Gemini Voice Assistant WebSocket bridge
-    sock = Sock(app)
 
     # Initialize SQLite Database & Seed Data
     init_db()
@@ -34,10 +33,8 @@ def create_app():
     app.register_blueprint(events_bp)
     app.register_blueprint(settings_bp)
     app.register_blueprint(products_bp)
-    app.register_blueprint(voice_bp)
-
-    # Register WebSocket endpoints
-    register_voice_websocket(sock)
+    app.register_blueprint(cart_bp)
+    app.register_blueprint(insights_bp)
 
     # Start background scheduler for expiry tracking
     scheduler_service.start()
@@ -54,9 +51,9 @@ def create_app():
         # Ensure user profile exists in database
         ensure_user_session(session["session_id"])
 
-        # Phase 19: CSRF protection on state-changing requests (exempt API voice/jarvis endpoints)
+        # Phase 19: CSRF protection on state-changing requests
         if request.method in ["POST", "PUT", "PATCH", "DELETE"]:
-            if request.path.startswith(("/api/voice", "/api/jarvis", "/api/events")):
+            if request.path.startswith(("/api/jarvis", "/api/events", "/api/food-rescue")):
                 return None
             csrf_required = (not app.config.get("TESTING")) or app.config.get("ENABLE_CSRF", False)
             if csrf_required:
@@ -74,8 +71,28 @@ def create_app():
                     return jsonify({"error": "CSRF token missing or invalid"}), 400
 
     @app.context_processor
-    def inject_csrf_token():
-        return dict(csrf_token=session.get("csrf_token", ""))
+    def inject_global_data():
+        session_id = session.get("session_id")
+        cart_count = 0
+        if session_id:
+            try:
+                conn = get_db_connection()
+                cur = conn.cursor()
+                cur.execute("SELECT COUNT(*) FROM shopping_list WHERE session_id = ? AND is_checked = 0", (session_id,))
+                row = cur.fetchone()
+                cart_count = row[0] if row else 0
+                conn.close()
+            except Exception:
+                cart_count = 0
+        return dict(
+            csrf_token=session.get("csrf_token", ""),
+            cart_count=cart_count
+        )
+
+    # Favicon Endpoint
+    @app.route("/favicon.ico")
+    def favicon():
+        return send_from_directory(os.path.join(app.root_path, "static", "img"), "maya.svg", mimetype="image/svg+xml")
 
     # Health Check Endpoint
     @app.route("/health", methods=["GET"])
@@ -89,6 +106,7 @@ def create_app():
 
     # Frontend Page Routes (6 Core Sections)
     @app.route("/")
+    @app.route("/assistant")
     def index():
         session_id = session.get("session_id")
         user = ensure_user_session(session_id)
@@ -111,6 +129,27 @@ def create_app():
         session_id = session.get("session_id")
         user = ensure_user_session(session_id)
         return render_template("food_rescue.html", active_page="food_rescue", user=user)
+
+    @app.route("/cart")
+    def cart_view():
+        session_id = session.get("session_id")
+        user = ensure_user_session(session_id)
+        try:
+            from services.replenishment_service import replenishment_service
+            replenishment_service.check_and_add_expiry_replacements(session_id)
+            items = get_cart_items(session_id)
+            budget = replenishment_service.get_budget_summary(session_id)
+            settings = get_cart_settings(session_id)
+        except Exception:
+            items, budget, settings = [], {}, {}
+        return render_template(
+            "cart.html",
+            active_page="cart",
+            user=user,
+            cart_items=items,
+            budget=budget,
+            cart_settings=settings
+        )
 
     @app.route("/settings")
     def settings_view():
@@ -146,4 +185,4 @@ def create_app():
 app = create_app()
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=Config.DEBUG)
+    app.run(host="0.0.0.0", port=5000, debug=Config.DEBUG, threaded=True)

@@ -1,59 +1,175 @@
 {% extends "base.html" %}
 
-{% block title %}Food Rescue — Kitchen Mate{% endblock %}
+{% block title %}Food Rescue Recipes — Living AI Kitchen{% endblock %}
 
 {% block content %}
 <div class="space-y-8 animate-fade-in ambient-watermark-bg watermark-rescue">
   
-  <div class="relative overflow-hidden rounded-3xl border border-[var(--border)] p-6 md:p-8 shadow-lg">
+  <!-- Page Header Hero Banner -->
+  <div class="relative overflow-hidden rounded-3xl border border-[var(--lak-border)] p-6 md:p-8 shadow-2xl lak-card">
     <div class="absolute inset-0 z-0">
-      <img src="/static/img/food_rescue.jpg" alt="Food Rescue Sizzling Skillet" class="w-full h-full object-cover filter brightness-[0.88] dark:brightness-[0.35] saturate-[1.15]">
-      <div class="absolute inset-0 bg-gradient-to-r from-[var(--surface)] via-[var(--surface)]/90 to-transparent dark:from-[var(--surface)] dark:via-[var(--surface)]/95 dark:to-[var(--surface)]/60"></div>
+      <img src="/static/img/heritage_spices_cooking.jpg" alt="Food Rescue Sizzling Skillet" class="w-full h-full object-cover filter brightness-[0.45] saturate-[1.1]">
+      <div class="absolute inset-0 bg-gradient-to-r from-[var(--lak-bg-surface)] via-[var(--lak-bg-surface)]/90 to-transparent"></div>
     </div>
 
-    <div class="relative z-10 space-y-1">
-      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 text-xs font-extrabold uppercase tracking-wider mb-2 backdrop-blur-md border border-emerald-300/40">
-        <span>🍲</span> Smart Recipe Matcher & Zero Waste
+    <div class="relative z-10 space-y-2 max-w-2xl">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] text-xs font-bold uppercase tracking-wider border border-[var(--lak-accent-emerald)]/30 backdrop-blur-md">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+        </svg>
+        <span>Zero Waste Intelligence & Pantry Matcher</span>
       </div>
-      <h2 class="text-3xl font-extrabold text-stone-900 dark:text-white tracking-tight font-heading">Food Rescue Recipes</h2>
-      <p class="text-sm text-stone-700 dark:text-stone-300 font-medium mt-1">Delicious home-cooked Indian meals ranked by what ingredients you already have in stock.</p>
-    </div>
-  </div>
-
-  <!-- Available Ingredients Chips Bar -->
-  <div class="glass-card rounded-2xl p-4 shadow-sm space-y-2">
-    <div class="text-xs font-bold text-stone-500 uppercase">Available in Your Pantry:</div>
-    <div id="pantryChips" class="flex flex-wrap gap-2">
-      <!-- Loaded dynamically -->
-      <span class="text-xs text-stone-400 italic">Checking pantry ingredients...</span>
-    </div>
-  </div>
-
-  <!-- Hero Recommendation Card -->
-  <div id="heroRecipeSection" class="hidden relative overflow-hidden rounded-3xl bg-gradient-to-br from-amber-600 to-amber-700 text-white p-6 md:p-8 shadow-xl">
-    <div class="max-w-xl space-y-4">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-extrabold tracking-wide">
-        🏆 Top Pantry Match (<span id="heroMatchPercent">100%</span> Ingredients Ready)
-      </div>
-      <h3 id="heroRecipeTitle" class="text-2xl md:text-3xl font-extrabold">Comfort Dal Rice</h3>
-      <p id="heroRecipeDesc" class="text-sm text-amber-100 leading-relaxed">
-        Warm, comforting yellow lentil curry served over fluffy steamed rice with ghee and cumin.
+      <h2 class="text-3xl md:text-4xl font-extrabold text-[var(--lak-text-primary)] tracking-tight font-heading">Food Rescue Recipes</h2>
+      <p class="text-sm text-[var(--lak-text-secondary)] font-medium leading-relaxed">
+        Personalized culinary recipes ranked by ingredients available in your pantry to eliminate food waste completely.
       </p>
-      <div class="flex items-center gap-4 text-xs text-amber-200">
-        <span id="heroCookTime">⏱️ 20 mins</span>
-        <span id="heroDifficulty">🟢 Easy</span>
-        <span>🇮🇳 Indian Classic</span>
+    </div>
+  </div>
+
+  <!-- Available Ingredients Chips Bar & Quick AI Generator -->
+  <div class="lak-card rounded-2xl p-5 shadow-sm space-y-3 border border-[var(--lak-border)]">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div class="text-xs font-bold text-[var(--lak-text-muted)] uppercase tracking-wider flex items-center gap-2">
+        <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+        </svg>
+        <span>Available in Your Pantry</span>
       </div>
-      <button id="heroViewRecipeBtn" class="px-6 py-3 rounded-xl bg-white text-amber-800 font-extrabold text-sm shadow-md hover:bg-amber-50 transition-transform hover:scale-102">
-        View Steps & Cook →
+      <button id="btnTopAiRescue" onclick="generateAiRescueRecipe()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold lak-btn-primary shadow-sm transition-transform hover:scale-[1.02] active:scale-95">
+        <span id="btnTopRescueSpinner" class="hidden animate-spin">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"/>
+          </svg>
+        </span>
+        <span>Craft AI Rescue Recipe</span>
+      </button>
+    </div>
+    <div id="pantryChips" class="flex flex-wrap gap-2 pt-1">
+      <span class="text-xs text-[var(--lak-text-muted)] italic">Scanning pantry inventory...</span>
+    </div>
+  </div>
+
+  <!-- Zero-Waste Intelligence & Food Saved Visualizer -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <!-- Card 1: Zero-Waste Efficiency Score & Food Saved vs Wasted -->
+    <div class="lg:col-span-5 lak-panel rounded-3xl p-6 border border-[var(--lak-border)] space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="space-y-0.5">
+          <div class="flex items-center gap-2 text-sm font-bold text-[var(--lak-text-primary)]">
+            <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            </svg>
+            <span>Zero-Waste Impact & Savings</span>
+          </div>
+          <div class="text-xs text-[var(--lak-text-muted)]">Verified food saved vs recorded waste</div>
+        </div>
+      </div>
+      <div class="space-y-4 py-2">
+        <div id="rescueZeroWasteGauge" class="flex justify-center"></div>
+        <div class="grid grid-cols-2 gap-3 text-center pt-2">
+          <div class="p-3.5 rounded-2xl bg-[var(--lak-accent-emerald)]/10 border border-[var(--lak-accent-emerald)]/20">
+            <div class="text-[10px] font-bold text-[var(--lak-accent-emerald)] uppercase tracking-wider">Food Saved</div>
+            <div id="rescueFoodSavedCount" class="text-2xl font-black text-[var(--lak-text-primary)] mt-0.5">0</div>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/20">
+            <div class="text-[10px] font-bold text-rose-400 uppercase tracking-wider">Food Wasted</div>
+            <div id="rescueWasteCount" class="text-2xl font-black text-rose-400 mt-0.5">0</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 2: Waste by Category & Financial Loss -->
+    <div class="lg:col-span-7 lak-panel rounded-3xl p-6 border border-[var(--lak-border)] space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="space-y-0.5">
+          <div class="flex items-center gap-2 text-sm font-bold text-[var(--lak-text-primary)]">
+            <svg class="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
+            </svg>
+            <span>Recorded Waste Loss by Category (INR)</span>
+          </div>
+          <div class="text-xs text-[var(--lak-text-muted)]">Priority categories to consume promptly to prevent financial loss</div>
+        </div>
+      </div>
+      <div class="km-chart-body" style="min-height: 190px;">
+        <canvas id="chartRescueWasteCategories"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Food Rescue Callout / Zero-Waste Engine Banner -->
+  <div id="aiRescueHeroBanner" class="relative overflow-hidden rounded-3xl p-6 md:p-8 border border-[var(--lak-accent-emerald)]/30 shadow-xl bg-gradient-to-r from-[var(--lak-bg-surface-elevated)] via-[var(--lak-bg-surface)] to-[var(--lak-bg-surface-elevated)]">
+    <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative z-10">
+      <div class="space-y-2 max-w-xl">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] text-xs font-bold border border-[var(--lak-accent-emerald)]/30">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+          </svg>
+          <span>Chef Maya AI Zero-Waste Engine</span>
+        </div>
+        <h3 class="text-xl md:text-2xl font-extrabold text-[var(--lak-text-primary)] font-heading">Expiring pantry ingredients to rescue?</h3>
+        <p class="text-xs md:text-sm text-[var(--lak-text-secondary)] leading-relaxed">
+          Maya generates custom recipes tailored to your current on-hand pantry stock, preventing spoilage and maximizing kitchen efficiency.
+        </p>
+      </div>
+      <button id="btnGenerateAiRescue" onclick="generateAiRescueRecipe()" class="px-6 py-3.5 rounded-2xl lak-btn-primary font-bold text-sm shadow-xl flex items-center gap-2.5 transition-transform hover:scale-[1.02] active:scale-95 whitespace-nowrap">
+        <span id="btnRescueSpinner" class="hidden animate-spin">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>
+          </svg>
+        </span>
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+        </svg>
+        <span>Generate Zero-Waste Recipe</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Hero Recommendation Card (Top Match) -->
+  <div id="heroRecipeSection" class="hidden relative overflow-hidden rounded-3xl lak-panel border border-[var(--lak-accent-emerald)]/40 p-6 md:p-8 shadow-2xl">
+    <div class="max-w-xl space-y-4">
+      <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[var(--lak-accent-emerald)]/20 text-[var(--lak-accent-emerald)] text-xs font-bold tracking-wide border border-[var(--lak-accent-emerald)]/30">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/>
+        </svg>
+        <span>Top Pantry Match (<span id="heroMatchPercent">100%</span> Ingredients Ready)</span>
+      </div>
+      <h3 id="heroRecipeTitle" class="text-2xl md:text-3xl font-extrabold text-[var(--lak-text-primary)] font-heading">Comfort Dal Rice</h3>
+      <p id="heroRecipeDesc" class="text-sm text-[var(--lak-text-secondary)] leading-relaxed">
+        Warm yellow lentil curry served over fluffy steamed rice tempered with cumin and mustard seeds.
+      </p>
+      <div class="flex items-center gap-4 text-xs text-[var(--lak-text-muted)]">
+        <span id="heroCookTime" class="flex items-center gap-1">
+          <svg class="w-3.5 h-3.5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          20 mins
+        </span>
+        <span id="heroDifficulty" class="flex items-center gap-1">
+          <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          Easy
+        </span>
+        <span id="heroSourceTag" class="text-[var(--lak-accent-emerald)] font-semibold">Indian Classic</span>
+      </div>
+      <button id="heroViewRecipeBtn" class="px-6 py-3 rounded-xl lak-btn-primary font-bold text-sm shadow-md transition-transform hover:scale-[1.02] active:scale-95 flex items-center gap-2">
+        <span>View Steps & Cook</span>
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
       </button>
     </div>
   </div>
 
   <!-- All Matched Recipes Grid -->
   <div class="space-y-4">
-    <h3 class="font-extrabold text-lg text-stone-900 dark:text-white">All Tested Indian Recipes</h3>
-    <div id="allRecipesGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <svg class="w-5 h-5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+        </svg>
+        <h3 class="font-extrabold text-lg text-[var(--lak-text-primary)] font-heading">Tested Indian Culinary Recipes</h3>
+      </div>
+      <span id="recipesCountBadge" class="text-xs text-[var(--lak-text-muted)] font-medium"></span>
+    </div>
+    <div id="allRecipesGrid" class="grid grid-cols-1 md:grid-cols-2 gap-5">
       <!-- Populated via JS -->
     </div>
   </div>
@@ -61,36 +177,50 @@
 </div>
 
 <!-- Recipe Details Modal -->
-<div id="recipeDetailModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/70 backdrop-blur-sm">
-  <div class="bg-[var(--surface)] border border-[var(--border)] rounded-3xl max-w-lg w-full p-6 md:p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
+<div id="recipeDetailModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+  <div class="lak-card border border-[var(--lak-border)] rounded-3xl max-w-lg w-full p-6 md:p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
     <div class="flex items-start justify-between">
       <div>
-        <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-bold mb-1">
+        <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] text-xs font-bold mb-1 border border-[var(--lak-accent-emerald)]/20">
           <span id="modalRecipeCategory">Quick Bites</span>
         </div>
-        <h3 id="modalRecipeTitle" class="text-2xl font-extrabold text-stone-900 dark:text-white">Recipe</h3>
+        <h3 id="modalRecipeTitle" class="text-2xl font-extrabold text-[var(--lak-text-primary)] font-heading">Recipe</h3>
       </div>
-      <button onclick="closeModal('recipeDetailModal')" class="text-stone-400 hover:text-stone-600 text-2xl font-bold">&times;</button>
+      <button onclick="closeModal('recipeDetailModal')" class="text-[var(--lak-text-muted)] hover:text-[var(--lak-text-primary)] text-2xl font-bold transition-colors">&times;</button>
     </div>
 
-    <p id="modalRecipeDesc" class="text-sm text-stone-600 dark:text-stone-300 leading-relaxed"></p>
+    <p id="modalRecipeDesc" class="text-sm text-[var(--lak-text-secondary)] leading-relaxed"></p>
 
     <!-- Ingredients Checklist -->
     <div class="space-y-2">
-      <h4 class="font-bold text-xs uppercase tracking-wider text-stone-500">Ingredients Needed:</h4>
-      <div id="modalRecipeIngredients" class="space-y-1.5 text-sm text-stone-800 dark:text-stone-200"></div>
+      <h4 class="font-bold text-xs uppercase tracking-wider text-[var(--lak-text-muted)] flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+        Ingredients Needed:
+      </h4>
+      <div id="modalRecipeIngredients" class="space-y-1.5 text-sm text-[var(--lak-text-primary)]"></div>
     </div>
 
     <!-- Step-by-Step Guide -->
     <div class="space-y-2">
-      <h4 class="font-bold text-xs uppercase tracking-wider text-stone-500">Cooking Steps:</h4>
-      <ol id="modalRecipeSteps" class="space-y-2.5 text-sm text-stone-700 dark:text-stone-300 list-decimal list-inside"></ol>
+      <h4 class="font-bold text-xs uppercase tracking-wider text-[var(--lak-text-muted)] flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+        Cooking Steps:
+      </h4>
+      <ol id="modalRecipeSteps" class="space-y-3 text-sm text-[var(--lak-text-secondary)] list-decimal list-inside"></ol>
+    </div>
+
+    <!-- Chef / Zero-Waste Tips -->
+    <div id="modalRecipeTipsSection" class="hidden space-y-2">
+      <h4 class="font-bold text-xs uppercase tracking-wider text-[var(--lak-text-muted)]">Zero-Waste Culinary Tips:</h4>
+      <div id="modalRecipeTips" class="text-xs text-[var(--lak-accent-emerald)] bg-[var(--lak-accent-emerald)]/10 p-3 rounded-2xl border border-[var(--lak-accent-emerald)]/20 space-y-1"></div>
     </div>
 
     <!-- Start Cooking CTA -->
-    <div class="pt-3 border-t border-[var(--border)]">
-      <button id="modalStartCookingBtn" class="w-full py-3.5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-sm shadow-lg flex items-center justify-center gap-2">
-        <span>🎙️</span>
+    <div class="pt-3 border-t border-[var(--lak-border)]">
+      <button id="modalStartCookingBtn" class="w-full py-3.5 rounded-2xl lak-btn-primary font-bold text-sm shadow-lg flex items-center justify-center gap-2">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
+        </svg>
         <span>Guide Me Step-by-Step with Voice</span>
       </button>
     </div>
@@ -109,12 +239,66 @@
       `;
     }
     try {
-      const res = await fetch('/api/food-rescue');
-      if (res.ok) {
-        window.loadedFoodRescueRecipes = await res.json();
+      const [rescueRes, statsRes, wasteRes] = await Promise.all([
+        fetch('/api/food-rescue').catch(() => null),
+        fetch('/api/stats').catch(() => null),
+        fetch('/api/stats/waste').catch(() => null)
+      ]);
+
+      if (rescueRes && rescueRes.ok) {
+        window.loadedFoodRescueRecipes = await rescueRes.json();
         renderFoodRescue();
       }
-    } catch(e) {}
+
+      // Render Zero-Waste Impact & Waste Loss Visualizations
+      if (statsRes && statsRes.ok && window.KMVisuals) {
+        const stats = await statsRes.json();
+        const saved = stats.food_saved || stats.consumed_count || 0;
+        const wasted = stats.wasted_count || 0;
+        const total = saved + wasted;
+        const efficiencyPct = total > 0 ? Math.round((saved / total) * 100) : 100;
+
+        const elSaved = document.getElementById('rescueFoodSavedCount');
+        if (elSaved) elSaved.textContent = saved;
+
+        const elWasted = document.getElementById('rescueWasteCount');
+        if (elWasted) elWasted.textContent = wasted;
+
+        KMVisuals.renderGauge('rescueZeroWasteGauge', {
+          value: saved,
+          max: Math.max(1, total),
+          label: 'Zero-Waste Rescue Ratio',
+          statusText: `${efficiencyPct}% Saved`,
+          colorClass: efficiencyPct >= 75 ? 'km-gauge-fill-positive' : (efficiencyPct >= 50 ? 'km-gauge-fill-warning' : 'km-gauge-fill-urgent'),
+          subtext: `${saved} meals saved from waste (${wasted} wasted)`
+        });
+      }
+
+      if (wasteRes && wasteRes.ok && window.KMVisuals) {
+        const wasteData = await wasteRes.json();
+        const catList = wasteData.category_summary || [];
+        if (catList.length > 0) {
+          KMVisuals.createBarChart('chartRescueWasteCategories', {
+            labels: catList.map(c => c.category || 'General'),
+            data: catList.map(c => Number(c.total_loss || 0)),
+            colors: KMVisuals.PALETTE.urgent,
+            datasetLabel: 'Recorded Waste Loss (INR)',
+            horizontal: true,
+            yPrefix: '₹'
+          });
+        } else {
+          const body = document.getElementById('chartRescueWasteCategories')?.parentElement;
+          if (body) {
+            body.innerHTML = `
+              <div class="km-chart-empty">
+                <span class="km-chart-empty-text">Zero Waste. No recorded spoiled food in pantry history.</span>
+              </div>`;
+          }
+        }
+      }
+    } catch(e) {
+      console.error('Failed to load food rescue recipes & analytics:', e);
+    }
   };
 
   async function loadPantryChips() {
@@ -123,44 +307,146 @@
       if (res.ok) {
         const items = await res.json();
         const container = document.getElementById('pantryChips');
-        if (items.length === 0) {
-          container.innerHTML = '<span class="text-xs text-stone-400">No items registered in pantry yet.</span>';
+        if (!container) return;
+        if (!items || items.length === 0) {
+          container.innerHTML = '<span class="text-xs text-[var(--lak-text-muted)] italic">No pantry items registered yet. Add items in My Kitchen to calculate matches.</span>';
           return;
         }
-        container.innerHTML = items.map(it => `
-          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 text-xs font-semibold">
-            <span>${it.emoji}</span>
-            <span>${it.name}</span>
-          </span>
-        `).join('');
+        container.innerHTML = items.map(it => {
+          const isExp = it.status === 'expired' || it.status === 'today';
+          const badgeClass = isExp 
+            ? 'bg-rose-500/15 text-rose-300 border border-rose-500/40' 
+            : 'bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-secondary)] border border-[var(--lak-border)]';
+          const alertBadge = it.status === 'expired' 
+            ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-rose-500 text-white uppercase ml-1">Expired</span>' 
+            : (it.status === 'today' ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500 text-white uppercase ml-1">Today</span>' : '');
+
+          return `
+            <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold ${badgeClass}">
+              <span>${it.name}</span>
+              ${alertBadge}
+              <button onclick="generateAiRescueRecipe(${it.id})" title="Craft AI Rescue Recipe for ${it.name}" class="ml-1 text-[11px] font-bold text-[var(--lak-accent-emerald)] hover:underline">
+                Rescue
+              </button>
+            </div>
+          `;
+        }).join('');
       }
-    } catch(e) {}
+    } catch(e) {
+      console.error('Failed to load pantry chips:', e);
+    }
   }
+
+  window.generateAiRescueRecipe = async function(itemId = null) {
+    const btn = document.getElementById('btnGenerateAiRescue');
+    const topBtn = document.getElementById('btnTopAiRescue');
+
+    const origBtnHtml = btn ? btn.innerHTML : '';
+    const origTopBtnHtml = topBtn ? topBtn.innerHTML : '';
+
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<span class="animate-spin inline-block mr-1"><svg class="w-3.5 h-3.5 inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"/></svg></span><span>Maya is crafting recipe...</span>';
+    }
+    if (topBtn) {
+      topBtn.disabled = true;
+      topBtn.innerHTML = '<span class="animate-spin inline-block mr-1"><svg class="w-3.5 h-3.5 inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"/></svg></span><span>Creating...</span>';
+    }
+
+    if (window.showToast) {
+      window.showToast('Chef Maya is crafting a personalized zero-waste recipe...', 'info');
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 7000);
+
+    try {
+      const res = await fetch('/api/food-rescue/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item_id: itemId }),
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+      const data = await res.json();
+      if (res.ok && data.recipe) {
+        if (window.showToast) {
+          window.showToast(`Created: ${data.recipe.title || data.recipe.recipe_name || 'Rescue Recipe'}`, 'success');
+        }
+        await window.loadFoodRescue();
+        showRecipeModal(data.recipe);
+      } else {
+        if (window.showToast) {
+          window.showToast(data.error || 'Failed to craft recipe.', 'error');
+        }
+      }
+    } catch (e) {
+      console.error('AI Rescue generation failed:', e);
+      if (e.name === 'AbortError') {
+        if (window.showToast) {
+          window.showToast('Recipe generation timed out. Refreshing recipe list...', 'warning');
+        }
+      } else if (window.showToast) {
+        window.showToast('Network error while generating recipe.', 'error');
+      }
+      await window.loadFoodRescue();
+    } finally {
+      clearTimeout(timeoutId);
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = origBtnHtml;
+      }
+      if (topBtn) {
+        topBtn.disabled = false;
+        topBtn.innerHTML = origTopBtnHtml;
+      }
+    }
+  };
 
   function getRecipeThumb(title) {
     const t = (title || '').toLowerCase();
+    if (t.includes('cookie') || t.includes('chocolate') || t.includes('pudding') || t.includes('shake') || t.includes('dessert')) return '/static/img/food_saving_hero.jpg';
+    if (t.includes('chaat') || t.includes('lays') || t.includes('snack') || t.includes('bhel') || t.includes('crunch')) return '/static/img/food_rescue.jpg';
     if (t.includes('upma') || t.includes('rava')) return '/static/img/recipe_vegetable_upma.jpg';
     if (t.includes('tomato') && t.includes('rice')) return '/static/img/recipe_tomato_rice.jpg';
     if (t.includes('biryani') || t.includes('pulao') || t.includes('fried rice')) return '/static/img/biryani.jpg';
     if (t.includes('dosa') || t.includes('idli') || t.includes('breakfast')) return '/static/img/masala_dosa.jpg';
-    if (t.includes('paneer') || t.includes('curry') || t.includes('dal') || t.includes('sambar')) return '/static/img/paneer_curry.jpg';
+    if (t.includes('paneer') || t.includes('curry') || t.includes('dal') || t.includes('sambar') || t.includes('rasam')) return '/static/img/paneer_curry.jpg';
+    if (t.includes('chai') || t.includes('tea') || t.includes('milk') || t.includes('latte')) return '/static/img/food_dairy.jpg';
     return '/static/img/hero_cooking.jpg';
   }
 
   function renderFoodRescue() {
     const loadedRecipes = window.loadedFoodRescueRecipes || [];
-    if (loadedRecipes.length === 0) return;
+    const countBadge = document.getElementById('recipesCountBadge');
+    if (countBadge) {
+      countBadge.textContent = `${loadedRecipes.length} recipes ranked`;
+    }
+
+    if (loadedRecipes.length === 0) {
+      const grid = document.getElementById('allRecipesGrid');
+      if (grid) {
+        grid.innerHTML = '<div class="col-span-full p-8 text-center text-sm text-[var(--lak-text-muted)]">No recipes found. Click "Generate Zero-Waste Recipe" above to craft one.</div>';
+      }
+      return;
+    }
 
     // Top Hero Match
     const top = loadedRecipes[0];
     const heroSection = document.getElementById('heroRecipeSection');
     if (top && top.match_percentage > 0) {
       heroSection.classList.remove('hidden');
-      document.getElementById('heroRecipeTitle').textContent = top.title;
-      document.getElementById('heroRecipeDesc').textContent = top.description;
+      document.getElementById('heroRecipeTitle').textContent = top.title || top.name || top.recipe_name;
+      document.getElementById('heroRecipeDesc').textContent = top.description || 'Delicious home-cooked recipe ready to make.';
       document.getElementById('heroMatchPercent').textContent = `${top.match_percentage}%`;
-      document.getElementById('heroCookTime').textContent = `⏱️ ${top.cook_time} mins`;
-      document.getElementById('heroDifficulty').textContent = `🟢 ${top.difficulty}`;
+      document.getElementById('heroCookTime').innerHTML = `<svg class="w-3.5 h-3.5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> ${top.cook_time || top.cooking_time_minutes || 20} mins`;
+      document.getElementById('heroDifficulty').innerHTML = `<svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> ${top.difficulty || 'Easy'}`;
+      
+      const sourceTag = document.getElementById('heroSourceTag');
+      if (sourceTag) {
+        sourceTag.textContent = top.source_person === 'Maya AI Rescue' ? 'Chef Maya AI Rescue' : (top.source_person ? `Preserved by ${top.source_person}` : 'Indian Classic');
+      }
+
       document.getElementById('heroViewRecipeBtn').onclick = () => showRecipeModal(top);
     } else {
       heroSection.classList.add('hidden');
@@ -172,24 +458,38 @@
 
     loadedRecipes.forEach((rec, idx) => {
       const card = document.createElement('div');
-      card.className = 'food-card rounded-3xl overflow-hidden flex flex-col justify-between group card-hover-lift km-fade-in-up border border-[var(--km-border)] bg-[var(--km-surface)]';
+      card.className = 'lak-card rounded-3xl overflow-hidden flex flex-col justify-between group border border-[var(--lak-border)] shadow-sm hover:border-[var(--lak-accent-emerald)]/40 transition-all duration-300';
       card.style.animationDelay = `${Math.min(idx * 50, 350)}ms`;
       
-      const thumb = getRecipeThumb(rec.title);
-      const matchBadge = rec.match_percentage >= 50 
-        ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">✅ ${rec.match_percentage}% Match</span>`
-        : `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-400">${rec.match_percentage}% Match</span>`;
+      const recipeTitle = rec.title || rec.name || rec.recipe_name || 'Recipe';
+      const thumb = getRecipeThumb(recipeTitle);
+      
+      let matchBadge;
+      if (rec.match_percentage === 100) {
+        matchBadge = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-[var(--lak-accent-emerald)] text-[var(--lak-bg-base)] shadow-sm">100% Match</span>`;
+      } else if (rec.match_percentage >= 50) {
+        matchBadge = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] border border-[var(--lak-accent-emerald)]/30">${rec.match_percentage}% Match</span>`;
+      } else {
+        matchBadge = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-muted)] border border-[var(--lak-border)]">${rec.match_percentage}% Match</span>`;
+      }
+
+      const availableSnippet = (rec.available_items && rec.available_items.length > 0)
+        ? `<div class="text-[11px] text-[var(--lak-accent-emerald)] font-medium">Ready: ${rec.available_items.slice(0, 3).join(', ')}${rec.available_items.length > 3 ? ' +' + (rec.available_items.length - 3) + ' more' : ''}</div>`
+        : '';
+
+      const isAiRecipe = rec.source_person === 'Maya AI Rescue';
 
       card.innerHTML = `
         <div>
           <!-- Dish Photo Banner -->
-          <div class="relative h-40 overflow-hidden">
-            <img src="${thumb}" alt="${rec.title}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 filter brightness-[0.95] dark:brightness-[0.75]">
-            <div class="absolute inset-0 bg-gradient-to-t from-[var(--km-surface)] via-transparent to-black/30"></div>
-            <div class="absolute top-3 left-3">
-              <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md text-amber-300 border border-white/20">
-                ${rec.category}
+          <div class="relative h-44 overflow-hidden">
+            <img src="${thumb}" alt="${recipeTitle}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 filter brightness-[0.75]">
+            <div class="absolute inset-0 bg-gradient-to-t from-[var(--lak-bg-surface)] via-transparent to-black/40"></div>
+            <div class="absolute top-3 left-3 flex items-center gap-1.5">
+              <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md text-[var(--lak-text-primary)] border border-white/10">
+                ${rec.category || 'Food Rescue'}
               </span>
+              ${isAiRecipe ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--lak-accent-emerald)] text-[var(--lak-bg-base)] shadow">AI RESCUE</span>' : ''}
             </div>
             <div class="absolute top-3 right-3">
               ${matchBadge}
@@ -197,16 +497,20 @@
           </div>
 
           <div class="p-5 pt-3 space-y-2">
-            <h4 class="font-extrabold text-lg text-stone-900 dark:text-white font-heading">${rec.title}</h4>
-            <p class="text-xs text-stone-500 dark:text-stone-400 line-clamp-2 leading-relaxed">${rec.description}</p>
+            <h4 class="font-extrabold text-lg text-[var(--lak-text-primary)] font-heading">${recipeTitle}</h4>
+            <p class="text-xs text-[var(--lak-text-muted)] line-clamp-2 leading-relaxed">${rec.description || ''}</p>
+            ${availableSnippet}
           </div>
         </div>
 
         <div class="p-5 pt-0">
-          <div class="flex items-center justify-between pt-3 border-t border-[var(--km-border)] text-xs">
-            <span class="text-stone-500 font-medium">⏱️ ${rec.cook_time} mins • ${rec.difficulty}</span>
-            <button onclick="showRecipeModalById(${rec.id})" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold transition-all shadow-sm">
-              View Recipe →
+          <div class="flex items-center justify-between pt-3 border-t border-[var(--lak-border)] text-xs">
+            <span class="text-[var(--lak-text-muted)] font-medium flex items-center gap-1">
+              <svg class="w-3.5 h-3.5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              ${rec.cook_time || rec.cooking_time_minutes || 20} mins &bull; ${rec.difficulty || 'Easy'}
+            </span>
+            <button onclick="showRecipeModalById(${rec.id})" class="px-4 py-2 rounded-xl lak-btn-primary font-bold transition-all shadow-sm">
+              View Recipe
             </button>
           </div>
         </div>
@@ -224,33 +528,82 @@
     const modal = document.getElementById('recipeDetailModal');
     if (!modal) return;
 
-    document.getElementById('modalRecipeTitle').textContent = recipe.title;
-    document.getElementById('modalRecipeCategory').textContent = recipe.category;
-    document.getElementById('modalRecipeDesc').textContent = recipe.description;
+    const title = recipe.title || recipe.name || recipe.recipe_name || 'Recipe';
+    document.getElementById('modalRecipeTitle').textContent = title;
+    document.getElementById('modalRecipeCategory').textContent = recipe.category || 'Zero-Waste Rescue';
+    document.getElementById('modalRecipeDesc').textContent = recipe.description || '';
 
+    // Render Ingredients cleanly (handling both object and string shapes)
     const ingContainer = document.getElementById('modalRecipeIngredients');
     ingContainer.innerHTML = '';
-    (recipe.ingredients || []).forEach(ing => {
-      const row = document.createElement('div');
-      row.className = 'flex items-center justify-between py-1 border-b border-stone-100 dark:border-stone-800 text-xs';
-      row.innerHTML = `
-        <span class="font-medium text-stone-800 dark:text-stone-200">● ${ing.name}</span>
-        <span class="text-stone-500 font-semibold">${ing.qty}</span>
-      `;
-      ingContainer.appendChild(row);
-    });
+    const ingredients = recipe.ingredients || [];
+    if (ingredients.length === 0) {
+      ingContainer.innerHTML = '<div class="text-xs text-[var(--lak-text-muted)] italic">Standard homestyle ingredients.</div>';
+    } else {
+      ingredients.forEach(ing => {
+        const isObj = typeof ing === 'object' && ing !== null;
+        const name = isObj ? (ing.name || ing.ingredient || '') : String(ing);
+        const qty = isObj ? (ing.qty || ing.quantity || (ing.unit ? (ing.amount || '') + ' ' + ing.unit : '') || '') : '';
+        const notes = isObj && ing.notes ? `<span class="text-[11px] text-[var(--lak-accent-emerald)] block">${ing.notes}</span>` : '';
 
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between py-1.5 border-b border-[var(--lak-border)] text-xs';
+        row.innerHTML = `
+          <div>
+            <span class="font-medium text-[var(--lak-text-primary)]">&bull; ${name}</span>
+            ${notes}
+          </div>
+          <span class="text-[var(--lak-text-muted)] font-semibold text-right">${qty}</span>
+        `;
+        ingContainer.appendChild(row);
+      });
+    }
+
+    // Render Steps cleanly (handling both objects and strings)
     const stepsContainer = document.getElementById('modalRecipeSteps');
     stepsContainer.innerHTML = '';
-    (recipe.steps || []).forEach(step => {
-      const li = document.createElement('li');
-      li.className = 'leading-relaxed text-xs py-1';
-      li.textContent = step;
-      stepsContainer.appendChild(li);
-    });
+    const steps = recipe.steps || [];
+    if (steps.length === 0) {
+      stepsContainer.innerHTML = '<li class="text-xs text-[var(--lak-text-muted)] italic">Cook over medium flame until fragrant.</li>';
+    } else {
+      steps.forEach((step, idx) => {
+        const isObj = typeof step === 'object' && step !== null;
+        const instruction = isObj ? (step.instruction || step.step || step.text || '') : String(step);
+        const duration = (isObj && step.duration_minutes) 
+          ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-muted)] ml-1.5">${step.duration_minutes}m</span>` 
+          : '';
+        const tip = (isObj && step.tips)
+          ? `<div class="mt-1 text-[11px] p-2 rounded-xl bg-[var(--lak-accent-emerald)]/10 text-[var(--lak-accent-emerald)] border border-[var(--lak-accent-emerald)]/20"><strong>Chef Tip:</strong> ${step.tips}</div>`
+          : '';
 
+        const li = document.createElement('li');
+        li.className = 'leading-relaxed text-xs py-1.5';
+        li.innerHTML = `
+          <span>${instruction}</span>
+          ${duration}
+          ${tip}
+        `;
+        stepsContainer.appendChild(li);
+      });
+    }
+
+    // Render Tips if available
+    const tipsSection = document.getElementById('modalRecipeTipsSection');
+    const tipsContainer = document.getElementById('modalRecipeTips');
+    const tips = recipe.tips_list || recipe.tips || [];
+    if (tipsSection && tipsContainer) {
+      const tipsArray = Array.isArray(tips) ? tips : [tips];
+      if (tipsArray.length > 0 && tipsArray[0]) {
+        tipsSection.classList.remove('hidden');
+        tipsContainer.innerHTML = tipsArray.map(t => `<div>&bull; ${t}</div>`).join('');
+      } else {
+        tipsSection.classList.add('hidden');
+      }
+    }
+
+    // Guide Me Step-by-Step with Voice CTA
     document.getElementById('modalStartCookingBtn').onclick = () => {
-      window.location.href = `/?prompt=Guide me step by step through cooking ${encodeURIComponent(recipe.title)}`;
+      window.location.href = `/?prompt=${encodeURIComponent('Guide me step by step through cooking ' + title)}`;
     };
 
     modal.classList.remove('hidden');

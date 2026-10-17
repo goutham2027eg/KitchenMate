@@ -1,0 +1,640 @@
+{% extends "base.html" %}
+
+{% block title %}Kitchen Insights & Analytics — Living AI Kitchen{% endblock %}
+
+{% block content %}
+<div class="space-y-8 animate-fade-in pb-16 ambient-watermark-bg watermark-wellness">
+
+  <!-- Hero Header Banner with Living AI Kitchen Emerald Ambient Styling -->
+  <div class="relative overflow-hidden rounded-3xl border border-[var(--lak-border)] p-6 md:p-8 shadow-2xl lak-card">
+    <div class="absolute inset-0 z-0">
+      <img src="/static/img/kitchen_cinematic_hero.jpg" alt="Culinary Intelligence" class="w-full h-full object-cover filter brightness-[0.45] saturate-[1.1]">
+      <div class="absolute inset-0 bg-gradient-to-r from-[var(--lak-bg-surface)] via-[var(--lak-bg-surface)]/90 to-transparent"></div>
+    </div>
+
+    <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+      <div class="space-y-2">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider backdrop-blur-md border border-[var(--lak-accent-emerald)]/30 bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)]">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
+          </svg>
+          <span>Central Kitchen Intelligence</span>
+        </div>
+        <h2 class="text-3xl md:text-4xl font-extrabold text-[var(--lak-text-primary)] tracking-tight font-heading">
+          Kitchen Insights
+        </h2>
+        <p class="text-sm text-[var(--lak-text-secondary)] font-medium max-w-xl leading-relaxed">
+          Unified real-time telemetry across pantry stock, zero-waste prevention, grocery budgeting, and family culinary heritage.
+        </p>
+      </div>
+
+      <!-- Filters: Date Range + Category Filter -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        <!-- Date Range Filter Buttons -->
+        <div class="inline-flex p-1 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)]" id="dateRangeFilterGroup">
+          <button type="button" class="km-filter-btn active" data-range="all">All Time</button>
+          <button type="button" class="km-filter-btn" data-range="30d">Last 30 Days</button>
+          <button type="button" class="km-filter-btn" data-range="7d">Last 7 Days</button>
+        </div>
+
+        <!-- Category Dropdown -->
+        <select id="insightsCategoryFilter" class="px-3.5 py-2 rounded-2xl text-xs font-bold bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-[var(--lak-text-primary)] focus:outline-none focus:border-[var(--lak-accent-emerald)] shadow-sm">
+          <option value="all">All Categories</option>
+          <option value="Dairy">Dairy</option>
+          <option value="Produce">Produce</option>
+          <option value="Bakery">Bakery</option>
+          <option value="Pantry">Pantry</option>
+          <option value="Snacks">Snacks</option>
+          <option value="Beverages">Beverages</option>
+          <option value="Spices">Spices</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 1: High-Level Cross-Module KPI Cards -->
+  <div class="km-kpi-grid">
+    <!-- KPI 1: Active Stock -->
+    <a href="/kitchen" class="km-kpi-card group cursor-pointer" title="Click to view My Kitchen pantry">
+      <div class="km-kpi-top">
+        <span class="km-kpi-label">Pantry Inventory</span>
+        <div class="km-kpi-icon-bubble group-hover:scale-110 transition-transform">
+          <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+          </svg>
+        </div>
+      </div>
+      <div class="km-kpi-value-row">
+        <div class="km-kpi-val" id="kpiActiveStock">--</div>
+        <span class="text-xs text-[var(--lak-text-muted)] font-medium">items</span>
+      </div>
+      <div class="km-kpi-subtext">
+        <span id="kpiFreshnessBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)]">100% Fresh</span>
+        <span>&bull; Total ₹<span id="kpiPantryCost">0</span></span>
+      </div>
+    </a>
+
+    <!-- KPI 2: Verified Food Saved -->
+    <a href="/food-rescue" class="km-kpi-card km-kpi-card-positive group cursor-pointer" title="Click to open Food Rescue">
+      <div class="km-kpi-top">
+        <span class="km-kpi-label text-[var(--lak-accent-emerald)]">Verified Food Saved</span>
+        <div class="km-kpi-icon-bubble text-[var(--lak-accent-emerald)] bg-[var(--lak-accent-emerald)]/15 group-hover:scale-110 transition-transform">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+        </div>
+      </div>
+      <div class="km-kpi-value-row">
+        <div class="km-kpi-val text-[var(--lak-accent-emerald)]" id="kpiFoodSavedCount">--</div>
+        <span class="text-xs text-[var(--lak-text-muted)] font-medium">meals saved</span>
+      </div>
+      <div class="km-kpi-subtext text-[var(--lak-accent-emerald)]">
+        <span>₹<span id="kpiFoodSavedCost">0</span> verified savings</span>
+      </div>
+    </a>
+
+    <!-- KPI 3: Recorded Food Waste Loss -->
+    <a href="/kitchen" class="km-kpi-card km-kpi-card-urgent group cursor-pointer" title="Click to check pantry items">
+      <div class="km-kpi-top">
+        <span class="km-kpi-label text-rose-400">Recorded Waste Loss</span>
+        <div class="km-kpi-icon-bubble text-rose-400 bg-rose-500/15 group-hover:scale-110 transition-transform">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+        </div>
+      </div>
+      <div class="km-kpi-value-row">
+        <div class="km-kpi-val text-rose-400">₹<span id="kpiWasteCost">0</span></div>
+        <span class="text-xs text-rose-400/80 font-medium">(<span id="kpiWasteCount">0</span> items)</span>
+      </div>
+      <div class="km-kpi-subtext text-[var(--lak-text-muted)]">
+        <span>Efficiency Ratio: <strong class="text-[var(--lak-text-primary)]" id="kpiEfficiency">100%</strong></span>
+      </div>
+    </a>
+
+    <!-- KPI 4: Smart Cart Budget -->
+    <a href="/cart" class="km-kpi-card km-kpi-card-warning group cursor-pointer" title="Click to manage Smart Cart">
+      <div class="km-kpi-top">
+        <span class="km-kpi-label text-amber-400">Cart & Budget</span>
+        <div class="km-kpi-icon-bubble text-amber-400 bg-amber-500/15 group-hover:scale-110 transition-transform">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
+          </svg>
+        </div>
+      </div>
+      <div class="km-kpi-value-row">
+        <div class="km-kpi-val text-[var(--lak-text-primary)]">₹<span id="kpiCartTotal">0</span></div>
+        <span class="text-xs text-[var(--lak-text-muted)] font-medium" id="kpiBudgetLimit">no limit</span>
+      </div>
+      <div class="km-kpi-subtext">
+        <span id="kpiBudgetStatusBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-muted)] border border-[var(--lak-border)]">Within Budget</span>
+      </div>
+    </a>
+
+    <!-- KPI 5: Family Recipes Preserved -->
+    <a href="/recipes" class="km-kpi-card km-kpi-card-insight group cursor-pointer" title="Click to view Family Recipe Vault">
+      <div class="km-kpi-top">
+        <span class="km-kpi-label text-purple-400">Heritage Vault</span>
+        <div class="km-kpi-icon-bubble text-purple-400 bg-purple-500/15 group-hover:scale-110 transition-transform">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+          </svg>
+        </div>
+      </div>
+      <div class="km-kpi-value-row">
+        <div class="km-kpi-val text-purple-400" id="kpiTotalRecipes">--</div>
+        <span class="text-xs text-purple-400/80 font-medium">recipes</span>
+      </div>
+      <div class="km-kpi-subtext text-purple-300">
+        <span>Amma, Paati & Appa's Voice</span>
+      </div>
+    </a>
+  </div>
+
+  <!-- Row 2: Charts Grid (Pantry Distribution Donut & Expiry Spectrum Stacked Bar) -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <!-- Chart 1: Pantry Category Distribution (Donut) -->
+    <div class="lg:col-span-5 lak-panel rounded-3xl p-6 border border-[var(--lak-border)] space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2 text-sm font-bold text-[var(--lak-text-primary)]">
+            <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 10 10h-10z"/>
+            </svg>
+            <span>Pantry Stock by Category</span>
+          </div>
+          <div class="text-xs text-[var(--lak-text-muted)]">Distribution of active ingredients on your shelves</div>
+        </div>
+        <a href="/kitchen" class="text-xs font-bold text-[var(--lak-accent-emerald)] hover:underline">View Pantry &rarr;</a>
+      </div>
+      <div class="km-chart-body" style="min-height: 250px;">
+        <canvas id="chartPantryDistribution"></canvas>
+      </div>
+    </div>
+
+    <!-- Chart 2: Expiry Urgency Spectrum -->
+    <div class="lg:col-span-7 lak-panel rounded-3xl p-6 border border-[var(--lak-border)] space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2 text-sm font-bold text-[var(--lak-text-primary)]">
+            <svg class="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+            </svg>
+            <span>Freshness & Expiry Urgency Spectrum</span>
+          </div>
+          <div class="text-xs text-[var(--lak-text-muted)]">Priorities: Safe vs Cook Soon vs Expires Today vs Expired</div>
+        </div>
+        <a href="/use-first" class="text-xs font-bold text-rose-400 hover:underline">Use First Items &rarr;</a>
+      </div>
+      <div class="km-chart-body" style="min-height: 250px;">
+        <canvas id="chartUrgencySpectrum"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 3: Food Waste Financial Impact & Smart Cart Category Spending -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <!-- Chart 3: Food Waste Financial Loss by Category -->
+    <div class="lg:col-span-6 lak-panel rounded-3xl p-6 border border-[var(--lak-border)] space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2 text-sm font-bold text-[var(--lak-text-primary)]">
+            <svg class="w-4 h-4 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
+            </svg>
+            <span>Recorded Food Waste by Category (INR Loss)</span>
+          </div>
+          <div class="text-xs text-[var(--lak-text-muted)]">Categories with the highest financial loss from spoilage</div>
+        </div>
+        <a href="/food-rescue" class="text-xs font-bold text-[var(--lak-accent-emerald)] hover:underline">Rescue Meals &rarr;</a>
+      </div>
+      <div class="km-chart-body" style="min-height: 240px;">
+        <canvas id="chartWasteByCategory"></canvas>
+      </div>
+    </div>
+
+    <!-- Chart 4: Cart Category Spending Breakdown -->
+    <div class="lg:col-span-6 lak-panel rounded-3xl p-6 border border-[var(--lak-border)] space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2 text-sm font-bold text-[var(--lak-text-primary)]">
+            <svg class="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
+            </svg>
+            <span>Shopping List Spending by Category</span>
+          </div>
+          <div class="text-xs text-[var(--lak-text-muted)]">Verified benchmarks vs estimated restock costs</div>
+        </div>
+        <a href="/cart" class="text-xs font-bold text-amber-400 hover:underline">Open Cart &rarr;</a>
+      </div>
+      <div class="km-chart-body" style="min-height: 240px;">
+        <canvas id="chartCartSpending"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 4: Family Recipes Vault Breakdown & Assistant Activity -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <!-- Chart 5: Heritage Recipes Distribution -->
+    <div class="lg:col-span-6 lak-panel rounded-3xl p-6 border border-[var(--lak-border)] space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2 text-sm font-bold text-[var(--lak-text-primary)]">
+            <svg class="w-4 h-4 text-purple-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+            </svg>
+            <span>Heritage Recipes by Contributor</span>
+          </div>
+          <div class="text-xs text-[var(--lak-text-muted)]">Paati, Amma, and Appa's recorded heritage collection</div>
+        </div>
+        <a href="/recipes" class="text-xs font-bold text-purple-400 hover:underline">Vault &rarr;</a>
+      </div>
+      <div class="km-chart-body" style="min-height: 220px;">
+        <canvas id="chartRecipesByPerson"></canvas>
+      </div>
+    </div>
+
+    <!-- Chart 6: Maya Companion Intelligence Activity -->
+    <div class="lg:col-span-6 lak-panel rounded-3xl p-6 border border-[var(--lak-border)] space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2 text-sm font-bold text-[var(--lak-text-primary)]">
+            <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+            </svg>
+            <span>{{ user.buddy_name or 'Maya' }} Assistant Tool Usage</span>
+          </div>
+          <div class="text-xs text-[var(--lak-text-muted)]">Voice turns, navigation, pantry checks & recipe assistance</div>
+        </div>
+        <a href="/settings" class="text-xs font-bold text-[var(--lak-accent-emerald)] hover:underline">Voice Config &rarr;</a>
+      </div>
+      <div class="km-chart-body" style="min-height: 220px;">
+        <canvas id="chartAssistantTools"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 5: Calendar Activity Heatmap & Recent Events Timeline -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <!-- Calendar Heatmap Card -->
+    <div class="lg:col-span-7 lak-panel rounded-3xl p-6 border border-[var(--lak-border)] space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2 text-sm font-bold text-[var(--lak-text-primary)]">
+            <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>
+            <span>Kitchen Activity Log Heatmap</span>
+          </div>
+          <div class="text-xs text-[var(--lak-text-muted)]">Daily stock updates, meals cooked & zero-waste events</div>
+        </div>
+      </div>
+      <div id="heatmapContainer" class="py-2">
+        <!-- Rendered via KMVisuals -->
+      </div>
+    </div>
+
+    <!-- Live Activity Timeline Card -->
+    <div class="lg:col-span-5 lak-panel rounded-3xl p-6 border border-[var(--lak-border)] space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2 text-sm font-bold text-[var(--lak-text-primary)]">
+            <svg class="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+            </svg>
+            <span>Recent Kitchen Events</span>
+          </div>
+          <div class="text-xs text-[var(--lak-text-muted)]">Chronological ledger of stock, waste and savings</div>
+        </div>
+      </div>
+      <div id="timelineContainer" class="max-h-[320px] overflow-y-auto pr-1">
+        <!-- Rendered via KMVisuals -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 6: Interactive Drill-Down Table with Original Page Links -->
+  <div class="lak-card rounded-3xl p-6 border border-[var(--lak-border)] space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2 text-sm font-bold text-[var(--lak-text-primary)]">
+          <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <span>Cross-Module Inventory & Action Drill-Down</span>
+        </div>
+        <div class="text-xs text-[var(--lak-text-muted)]">Review items, freshness indicators, and jump straight to the source page</div>
+      </div>
+      <div class="flex items-center gap-2">
+        <input type="text" id="drillDownSearchInput" placeholder="Filter items..."
+               class="px-3.5 py-1.5 rounded-xl text-xs bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-[var(--lak-text-primary)] focus:border-[var(--lak-accent-emerald)] focus:outline-none">
+      </div>
+    </div>
+    <div id="drillDownTableContainer">
+      <!-- Rendered via KMVisuals -->
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  let currentRange = 'all';
+  let currentCategory = 'all';
+  let cachedInventory = [];
+
+  async function loadInsightsData() {
+    try {
+      const res = await fetch(`/api/insights/data?range=${encodeURIComponent(currentRange)}&category=${encodeURIComponent(currentCategory)}`);
+      if (!res.ok) throw new Error('Failed to fetch insights data');
+      const data = await res.json();
+      renderAllVisualizations(data);
+    } catch (err) {
+      console.error('Error loading kitchen insights:', err);
+    }
+  }
+
+  function renderAllVisualizations(data) {
+    const kpis = data.kpis || {};
+
+    // 1. Update KPI Cards
+    const elStock = document.getElementById('kpiActiveStock');
+    if (elStock) elStock.textContent = kpis.total_active_stock || 0;
+
+    const elPantryCost = document.getElementById('kpiPantryCost');
+    if (elPantryCost) elPantryCost.textContent = (kpis.total_pantry_cost || 0).toFixed(0);
+
+    const elFreshness = document.getElementById('kpiFreshnessBadge');
+    if (elFreshness) {
+      elFreshness.textContent = `${kpis.freshness_pct || 100}% Fresh`;
+      if ((kpis.freshness_pct || 100) < 70) {
+        elFreshness.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300';
+      } else {
+        elFreshness.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)]';
+      }
+    }
+
+    const elFoodSaved = document.getElementById('kpiFoodSavedCount');
+    if (elFoodSaved) elFoodSaved.textContent = kpis.food_saved_count || 0;
+
+    const elFoodSavedCost = document.getElementById('kpiFoodSavedCost');
+    if (elFoodSavedCost) elFoodSavedCost.textContent = (kpis.food_saved_cost || 0).toFixed(0);
+
+    const elWasteCost = document.getElementById('kpiWasteCost');
+    if (elWasteCost) elWasteCost.textContent = (kpis.waste_cost || 0).toFixed(0);
+
+    const elWasteCount = document.getElementById('kpiWasteCount');
+    if (elWasteCount) elWasteCount.textContent = kpis.waste_count || 0;
+
+    const elEfficiency = document.getElementById('kpiEfficiency');
+    if (elEfficiency) elEfficiency.textContent = `${kpis.efficiency_pct || 100}%`;
+
+    const cartSummary = data.cart_budget?.summary || {};
+    const elCartTotal = document.getElementById('kpiCartTotal');
+    if (elCartTotal) elCartTotal.textContent = (cartSummary.total_cost || 0).toFixed(2);
+
+    const elBudgetLimit = document.getElementById('kpiBudgetLimit');
+    if (elBudgetLimit) {
+      if (cartSummary.budget_limit && cartSummary.budget_limit > 0) {
+        elBudgetLimit.textContent = `of ₹${cartSummary.budget_limit} limit`;
+      } else {
+        elBudgetLimit.textContent = 'no limit configured';
+      }
+    }
+
+    const elBudgetBadge = document.getElementById('kpiBudgetStatusBadge');
+    if (elBudgetBadge) {
+      if (cartSummary.is_over_budget) {
+        elBudgetBadge.textContent = 'Over Budget';
+        elBudgetBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300';
+      } else if (cartSummary.budget_limit > 0) {
+        elBudgetBadge.textContent = 'Within Budget';
+        elBudgetBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)]';
+      } else {
+        elBudgetBadge.textContent = 'No Limit Set';
+        elBudgetBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-muted)] border border-[var(--lak-border)]';
+      }
+    }
+
+    const elRecipes = document.getElementById('kpiTotalRecipes');
+    if (elRecipes) elRecipes.textContent = kpis.total_recipes || 0;
+
+    // 2. Chart 1: Pantry Stock by Category (Donut)
+    const pDist = data.pantry_distribution || {};
+    KMVisuals.createDonutChart('chartPantryDistribution', {
+      labels: pDist.categories || [],
+      data: pDist.counts || [],
+      unit: 'items'
+    });
+
+    // 3. Chart 2: Expiry Urgency Spectrum (Stacked Bar)
+    const urg = data.urgency_spectrum || {};
+    KMVisuals.createBarChart('chartUrgencySpectrum', {
+      labels: ['Fresh (>3d)', 'Cook Soon (<=3d)', 'Expires Today', 'Expired', 'Unknown Date'],
+      data: [urg.safe || 0, urg.soon || 0, urg.today || 0, urg.expired || 0, urg.unknown || 0],
+      colors: [
+        KMVisuals.PALETTE.positive,
+        KMVisuals.PALETTE.warning,
+        '#F97316',
+        KMVisuals.PALETTE.urgent,
+        '#78716C'
+      ],
+      datasetLabel: 'Pantry Items'
+    });
+
+    // 4. Chart 3: Food Waste by Category
+    const wasteByCat = data.waste_intelligence?.by_category || [];
+    if (wasteByCat.length > 0) {
+      KMVisuals.createBarChart('chartWasteByCategory', {
+        labels: wasteByCat.map(w => w.category || 'General'),
+        data: wasteByCat.map(w => Number(w.total_loss || 0)),
+        colors: KMVisuals.PALETTE.urgent,
+        datasetLabel: 'Total Loss (INR)',
+        horizontal: true,
+        yPrefix: '₹'
+      });
+    } else {
+      const container = document.getElementById('chartWasteByCategory')?.parentElement;
+      if (container) {
+        container.innerHTML = `
+          <div class="km-chart-empty">
+            <span class="km-chart-empty-text">Zero Waste. No recorded food waste yet.</span>
+          </div>`;
+      }
+    }
+
+    // 5. Chart 4: Cart Category Spending Breakdown
+    const cartSpending = data.cart_budget?.category_spending || [];
+    if (cartSpending.length > 0) {
+      KMVisuals.createBarChart('chartCartSpending', {
+        labels: cartSpending.map(c => c.category || 'General'),
+        datasets: [
+          {
+            label: 'Verified Price (INR)',
+            data: cartSpending.map(c => Number(c.verified_cost || 0)),
+            backgroundColor: KMVisuals.PALETTE.positive
+          },
+          {
+            label: 'Estimated Price (INR)',
+            data: cartSpending.map(c => Number(c.estimated_cost || 0)),
+            backgroundColor: KMVisuals.PALETTE.warning
+          }
+        ],
+        stacked: true,
+        yPrefix: '₹'
+      });
+    } else {
+      const container = document.getElementById('chartCartSpending')?.parentElement;
+      if (container) {
+        container.innerHTML = `
+          <div class="km-chart-empty">
+            <span class="km-chart-empty-text">Smart cart has no active items</span>
+          </div>`;
+      }
+    }
+
+    // 6. Chart 5: Recipes by Person
+    const rPerson = data.recipe_vault?.by_person || {};
+    const rLabels = Object.keys(rPerson);
+    const rCounts = Object.values(rPerson);
+    KMVisuals.createDonutChart('chartRecipesByPerson', {
+      labels: rLabels,
+      data: rCounts,
+      colors: [KMVisuals.PALETTE.insight, KMVisuals.PALETTE.warning, KMVisuals.PALETTE.positive, KMVisuals.PALETTE.teal],
+      unit: 'recipes'
+    });
+
+    // 7. Chart 6: Assistant Tool Usage
+    const tools = data.assistant_activity?.tool_usage || [];
+    if (tools.length > 0) {
+      KMVisuals.createBarChart('chartAssistantTools', {
+        labels: tools.map(t => (t.tool_name || '').replace(/_/g, ' ')),
+        data: tools.map(t => Number(t.count || 0)),
+        colors: KMVisuals.PALETTE.insight,
+        datasetLabel: 'Invocations'
+      });
+    } else {
+      const container = document.getElementById('chartAssistantTools')?.parentElement;
+      if (container) {
+        container.innerHTML = `
+          <div class="km-chart-empty">
+            <span class="km-chart-empty-text">Assistant actions ready. Talk with Maya to see tool usage.</span>
+          </div>`;
+      }
+    }
+
+    // 8. Calendar Heatmap
+    KMVisuals.renderCalendarHeatmap('heatmapContainer', data.activity_heatmap || {}, {
+      days: 35,
+      title: 'Activity Intensity (Last 5 Weeks)'
+    });
+
+    // 9. Timeline Widget
+    KMVisuals.renderTimeline('timelineContainer', data.recent_timeline || []);
+
+    // 10. Load and Render Drill-Down Table
+    loadDrillDownTable();
+  }
+
+  async function loadDrillDownTable() {
+    try {
+      const res = await fetch('/api/inventory');
+      if (!res.ok) return;
+      cachedInventory = await res.json();
+      renderDrillDownTable(cachedInventory);
+    } catch (e) {
+      console.warn('Drill down load notice:', e);
+    }
+  }
+
+  function renderDrillDownTable(items) {
+    const q = (document.getElementById('drillDownSearchInput')?.value || '').toLowerCase().trim();
+    let filtered = items;
+    if (q) {
+      filtered = items.filter(it => (it.name || '').toLowerCase().includes(q) || (it.category || '').toLowerCase().includes(q));
+    }
+    if (currentCategory !== 'all') {
+      filtered = filtered.filter(it => (it.category || '').toLowerCase() === currentCategory.toLowerCase());
+    }
+
+    KMVisuals.renderStatusTable('drillDownTableContainer', {
+      columns: [
+        {
+          header: 'Item',
+          render: (row) => `
+            <div class="flex items-center gap-2">
+              <div>
+                <strong class="text-[var(--lak-text-primary)]">${row.name}</strong>
+                <div class="text-[11px] text-[var(--lak-text-muted)]">${row.quantity} ${row.unit}</div>
+              </div>
+            </div>`
+        },
+        {
+          header: 'Category',
+          render: (row) => `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-secondary)] border border-[var(--lak-border)]">${row.category || 'General'}</span>`
+        },
+        {
+          header: 'Freshness Status',
+          render: (row) => {
+            let cls = 'bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)]';
+            if (row.urgency === 'danger') cls = 'bg-rose-500/15 text-rose-300';
+            else if (row.urgency === 'warning') cls = 'bg-amber-500/15 text-amber-300';
+            return `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${cls}">${row.badge_text || 'Active'}</span>`;
+          }
+        },
+        {
+          header: 'Expiry Date',
+          render: (row) => row.expiry_date ? `<span class="font-mono text-xs text-[var(--lak-text-secondary)]">${row.expiry_date}</span>` : '<span class="text-[var(--lak-text-muted)] italic text-xs">Unknown</span>'
+        },
+        {
+          header: 'Direct Action',
+          render: (row) => {
+            if (row.status === 'today' || row.status === 'soon') {
+              return `<a href="/use-first" class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 font-bold text-[11px]">Use First &rarr;</a>`;
+            }
+            return `<a href="/kitchen" class="px-2.5 py-1 rounded-lg bg-[var(--lak-bg-surface-elevated)] hover:bg-[var(--lak-bg-surface)] text-[var(--lak-text-secondary)] font-bold text-[11px]">Manage &rarr;</a>`;
+          }
+        }
+      ],
+      rows: filtered.slice(0, 15),
+      emptyMessage: 'No matching ingredients found.'
+    });
+  }
+
+  // Event Listeners for Filters
+  document.addEventListener('DOMContentLoaded', () => {
+    // Wire range buttons
+    document.querySelectorAll('#dateRangeFilterGroup .km-filter-btn').forEach(btn => {
+      btn.addEventListener('click', function() {
+        document.querySelectorAll('#dateRangeFilterGroup .km-filter-btn').forEach(b => b.classList.remove('active'));
+        this.classList.add('active');
+        currentRange = this.dataset.range || 'all';
+        loadInsightsData();
+      });
+    });
+
+    // Wire category select
+    const catSelect = document.getElementById('insightsCategoryFilter');
+    if (catSelect) {
+      catSelect.addEventListener('change', function() {
+        currentCategory = this.value || 'all';
+        loadInsightsData();
+      });
+    }
+
+    // Wire search input in drill-down
+    const searchInput = document.getElementById('drillDownSearchInput');
+    if (searchInput) {
+      searchInput.addEventListener('input', () => {
+        renderDrillDownTable(cachedInventory);
+      });
+    }
+
+    loadInsightsData();
+  });
+
+})();
+</script>
+{% endblock %}

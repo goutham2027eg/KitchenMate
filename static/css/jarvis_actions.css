@@ -90,3 +90,223 @@
         transform: translateY(0);
     }
 }
+
+/* ========================================================= */
+/* MAYA'S LIVE ACTIONS Right Panel & Timeline                */
+/* Inspired by JARVIS / Gemini Live HUD                      */
+/* ========================================================= */
+
+.maya-live-actions-panel {
+    background: rgba(18, 19, 24, 0.92);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1px solid rgba(245, 158, 11, 0.22);
+    border-radius: 1.5rem;
+    padding: 1.25rem;
+    box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    height: 100%;
+}
+
+.maya-live-actions-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.maya-action-item {
+    background: rgba(26, 28, 35, 0.75);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 1rem;
+    padding: 0.75rem 0.9rem;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    transition: all 0.25s ease;
+    animation: mayaActionFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.maya-action-item:hover {
+    background: rgba(35, 38, 48, 0.85);
+    border-color: rgba(245, 158, 11, 0.25);
+    transform: translateY(-1px);
+}
+
+.maya-action-icon-wrap {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.maya-action-icon-completed {
+    background: rgba(16, 185, 129, 0.2);
+    border: 1.5px solid #10b981;
+    color: #10b981;
+}
+
+.maya-action-icon-pending {
+    background: rgba(6, 182, 212, 0.2);
+    border: 1.5px solid #06b6d4;
+    color: #06b6d4;
+    animation: mayaSpin 1.2s linear infinite;
+}
+
+.maya-action-icon-warning {
+    background: rgba(245, 158, 11, 0.2);
+    border: 1.5px solid #f59e0b;
+    color: #f59e0b;
+}
+
+.maya-action-text-title {
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: #f8fafc;
+    line-height: 1.2;
+}
+
+.maya-action-text-sub {
+    font-size: 0.6875rem;
+    color: #94a3b8;
+    margin-top: 2px;
+    line-height: 1.3;
+}
+
+.maya-action-time {
+    font-size: 0.625rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    color: #64748b;
+    margin-left: auto;
+    flex-shrink: 0;
+    padding-top: 2px;
+}
+
+/* Interactive Confirmation Needed Card */
+.maya-confirmation-card {
+    background: linear-gradient(145deg, rgba(38, 28, 16, 0.9), rgba(24, 20, 16, 0.95));
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    border-radius: 1.125rem;
+    padding: 1rem;
+    box-shadow: 0 10px 25px -5px rgba(245, 158, 11, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    animation: mayaActionFadeIn 0.3s ease-out;
+}
+
+.maya-confirmation-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: #fbbf24;
+    font-size: 0.8125rem;
+    font-weight: 800;
+}
+
+.maya-confirmation-body {
+    font-size: 0.75rem;
+    color: #e2e8f0;
+    line-height: 1.45;
+}
+
+.maya-confirmation-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+}
+
+.maya-btn-confirm-primary {
+    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    color: #1c1917;
+    font-size: 0.75rem;
+    font-weight: 800;
+    padding: 0.65rem 0.9rem;
+    border-radius: 0.75rem;
+    border: none;
+    cursor: pointer;
+    text-align: center;
+    box-shadow: 0 4px 12px rgba(217, 119, 6, 0.35);
+    transition: all 0.2s ease;
+}
+
+.maya-btn-confirm-primary:hover {
+    filter: brightness(1.1);
+    transform: translateY(-1px);
+}
+
+.maya-btn-confirm-secondary {
+    background: rgba(38, 38, 48, 0.7);
+    color: #cbd5e1;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.6rem 0.9rem;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.2s ease;
+}
+
+.maya-btn-confirm-secondary:hover {
+    background: rgba(50, 50, 65, 0.85);
+    color: #fff;
+}
+
+/* Auto-listening toggle card */
+.maya-auto-listen-card {
+    background: rgba(22, 24, 30, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 1rem;
+    padding: 0.75rem 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.maya-auto-listen-card:hover {
+    border-color: rgba(16, 185, 129, 0.3);
+}
+
+.maya-auto-listen-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: rgba(16, 185, 129, 0.15);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    color: #10b981;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    flex-shrink: 0;
+}
+
+@keyframes mayaActionFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes mayaSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+

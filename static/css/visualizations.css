@@ -1,0 +1,531 @@
+/* Kitchen Mate v2 — Unified Interactive Visualization System Styles */
+
+/* 1. CHART CARDS & CONTAINERS */
+.km-chart-card {
+  background: var(--km-surface, #ffffff);
+  border: 1px solid var(--km-border, #e7e1d8);
+  border-radius: 1.5rem;
+  padding: 1.25rem 1.5rem;
+  box-shadow: 0 4px 20px -2px rgba(120, 90, 50, 0.05);
+  position: relative;
+  overflow: hidden;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  display: flex;
+  flex-direction: column;
+}
+
+[data-theme="dark"] .km-chart-card {
+  background: var(--km-surface, #1c1917);
+  border-color: var(--km-border, #38312a);
+  box-shadow: 0 6px 24px -2px rgba(0, 0, 0, 0.45);
+}
+
+.km-chart-card:hover {
+  box-shadow: 0 10px 30px -4px rgba(120, 90, 50, 0.09);
+  border-color: rgba(245, 158, 11, 0.35);
+  transform: translateY(-2px);
+}
+
+.km-chart-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+
+.km-chart-title {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--km-text, #1c1917);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  letter-spacing: -0.01em;
+}
+
+[data-theme="dark"] .km-chart-title {
+  color: #faf7f2;
+}
+
+.km-chart-subtitle {
+  font-size: 0.75rem;
+  color: var(--km-text-muted, #78716c);
+  margin-top: 0.25rem;
+  font-weight: 500;
+}
+
+[data-theme="dark"] .km-chart-subtitle {
+  color: #a8a29e;
+}
+
+.km-chart-body {
+  position: relative;
+  flex: 1;
+  min-height: 200px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.km-chart-body canvas {
+  width: 100% !important;
+  height: 100% !important;
+  max-height: 280px;
+}
+
+/* 2. KPI CARDS */
+.km-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+}
+
+.km-kpi-card {
+  background: var(--km-surface, #ffffff);
+  border: 1px solid var(--km-border, #e7e1d8);
+  border-radius: 1.25rem;
+  padding: 1.15rem 1.25rem;
+  box-shadow: 0 2px 10px rgba(120, 90, 50, 0.04);
+  position: relative;
+  overflow: hidden;
+  transition: all 0.2s ease;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+[data-theme="dark"] .km-kpi-card {
+  background: var(--km-surface, #1c1917);
+  border-color: var(--km-border, #38312a);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+.km-kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(120, 90, 50, 0.08);
+}
+
+.km-kpi-card-positive {
+  border-left: 4px solid #10b981;
+}
+
+.km-kpi-card-warning {
+  border-left: 4px solid #f59e0b;
+}
+
+.km-kpi-card-urgent {
+  border-left: 4px solid #ef4444;
+}
+
+.km-kpi-card-insight {
+  border-left: 4px solid #8b5cf6;
+}
+
+.km-kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+
+.km-kpi-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--km-text-muted, #78716c);
+}
+
+[data-theme="dark"] .km-kpi-label {
+  color: #a8a29e;
+}
+
+.km-kpi-icon-bubble {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  background: var(--km-surface-2, #f5f0e8);
+}
+
+[data-theme="dark"] .km-kpi-icon-bubble {
+  background: #292524;
+}
+
+.km-kpi-value-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0.25rem 0;
+}
+
+.km-kpi-val {
+  font-size: 1.85rem;
+  font-weight: 800;
+  color: var(--km-text, #1c1917);
+  line-height: 1.1;
+  font-feature-settings: "tnum";
+}
+
+[data-theme="dark"] .km-kpi-val {
+  color: #faf7f2;
+}
+
+.km-kpi-subtext {
+  font-size: 0.75rem;
+  color: var(--km-text-muted, #78716c);
+  margin-top: 0.35rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+[data-theme="dark"] .km-kpi-subtext {
+  color: #a8a29e;
+}
+
+/* 3. GAUGES & PROGRESS METERS */
+.km-gauge-container {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.km-gauge-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.km-gauge-track {
+  width: 100%;
+  height: 0.65rem;
+  background: var(--km-surface-2, #f5f0e8);
+  border-radius: 999px;
+  overflow: hidden;
+  position: relative;
+  border: 1px solid var(--km-border, #e7e1d8);
+}
+
+[data-theme="dark"] .km-gauge-track {
+  background: #292524;
+  border-color: #38312a;
+}
+
+.km-gauge-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.km-gauge-fill-positive {
+  background: linear-gradient(90deg, #10b981 0%, #34d399 100%);
+}
+
+.km-gauge-fill-warning {
+  background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 100%);
+}
+
+.km-gauge-fill-urgent {
+  background: linear-gradient(90deg, #ef4444 0%, #f87171 100%);
+}
+
+.km-gauge-fill-insight {
+  background: linear-gradient(90deg, #8b5cf6 0%, #06b6d4 100%);
+}
+
+/* Circular ring meter */
+.km-ring-wrap {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.km-ring-svg {
+  transform: rotate(-90deg);
+  width: 100%;
+  height: 100%;
+}
+
+.km-ring-bg {
+  fill: none;
+  stroke: var(--km-surface-2, #f5f0e8);
+  stroke-width: 7;
+}
+
+[data-theme="dark"] .km-ring-bg {
+  stroke: #292524;
+}
+
+.km-ring-bar {
+  fill: none;
+  stroke-width: 7;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.8s ease;
+}
+
+.km-ring-center-text {
+  position: absolute;
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--km-text, #1c1917);
+}
+
+[data-theme="dark"] .km-ring-center-text {
+  color: #faf7f2;
+}
+
+/* 4. CALENDAR HEATMAP WIDGET */
+.km-heatmap-wrap {
+  width: 100%;
+  overflow-x: auto;
+  padding-bottom: 0.5rem;
+}
+
+.km-heatmap-grid {
+  display: grid;
+  grid-template-rows: repeat(7, 14px);
+  grid-auto-flow: column;
+  grid-auto-columns: 14px;
+  gap: 3px;
+  margin-top: 0.5rem;
+}
+
+.km-heatmap-cell {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--km-surface-2, #f5f0e8);
+  transition: transform 0.15s ease, outline 0.15s ease;
+  cursor: pointer;
+  position: relative;
+}
+
+[data-theme="dark"] .km-heatmap-cell {
+  background: #292524;
+}
+
+.km-heatmap-cell:hover {
+  transform: scale(1.35);
+  z-index: 5;
+  outline: 1.5px solid var(--km-primary, #f59e0b);
+}
+
+.km-heatmap-l0 { background: var(--km-surface-2, #f5f0e8); }
+.km-heatmap-l1 { background: #bbf7d0; }
+.km-heatmap-l2 { background: #86efac; }
+.km-heatmap-l3 { background: #4ade80; }
+.km-heatmap-l4 { background: #16a34a; }
+
+[data-theme="dark"] .km-heatmap-l0 { background: #292524; }
+[data-theme="dark"] .km-heatmap-l1 { background: #064e3b; }
+[data-theme="dark"] .km-heatmap-l2 { background: #065f46; }
+[data-theme="dark"] .km-heatmap-l3 { background: #059669; }
+[data-theme="dark"] .km-heatmap-l4 { background: #34d399; }
+
+/* 5. TIMELINE WIDGET */
+.km-timeline {
+  position: relative;
+  padding-left: 1.5rem;
+}
+
+.km-timeline::before {
+  content: '';
+  position: absolute;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  left: 0.45rem;
+  width: 2px;
+  background: var(--km-border, #e7e1d8);
+}
+
+[data-theme="dark"] .km-timeline::before {
+  background: #38312a;
+}
+
+.km-timeline-item {
+  position: relative;
+  margin-bottom: 1.25rem;
+}
+
+.km-timeline-item:last-child {
+  margin-bottom: 0;
+}
+
+.km-timeline-dot {
+  position: absolute;
+  left: -1.5rem;
+  top: 0.2rem;
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 999px;
+  border: 2px solid var(--km-surface, #ffffff);
+  box-shadow: 0 0 0 2px var(--km-border, #e7e1d8);
+}
+
+[data-theme="dark"] .km-timeline-dot {
+  border-color: #1c1917;
+  box-shadow: 0 0 0 2px #38312a;
+}
+
+.km-timeline-dot-positive { background: #10b981; }
+.km-timeline-dot-warning  { background: #f59e0b; }
+.km-timeline-dot-urgent   { background: #ef4444; }
+.km-timeline-dot-insight  { background: #8b5cf6; }
+
+.km-timeline-content {
+  font-size: 0.8rem;
+  color: var(--km-text, #1c1917);
+}
+
+[data-theme="dark"] .km-timeline-content {
+  color: #faf7f2;
+}
+
+.km-timeline-time {
+  font-size: 0.7rem;
+  color: var(--km-text-muted, #78716c);
+  margin-top: 0.15rem;
+}
+
+[data-theme="dark"] .km-timeline-time {
+  color: #a8a29e;
+}
+
+/* 6. INTERACTIVE STATUS TABLE */
+.km-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 1rem;
+  border: 1px solid var(--km-border, #e7e1d8);
+}
+
+[data-theme="dark"] .km-table-wrap {
+  border-color: #38312a;
+}
+
+.km-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.825rem;
+  text-align: left;
+}
+
+.km-table th {
+  padding: 0.75rem 1rem;
+  background: var(--km-surface-2, #f5f0e8);
+  color: var(--km-text-muted, #78716c);
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--km-border, #e7e1d8);
+}
+
+[data-theme="dark"] .km-table th {
+  background: #292524;
+  color: #a8a29e;
+  border-color: #38312a;
+}
+
+.km-table td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--km-border, #e7e1d8);
+  color: var(--km-text, #1c1917);
+  vertical-align: middle;
+}
+
+[data-theme="dark"] .km-table td {
+  border-color: #38312a;
+  color: #faf7f2;
+}
+
+.km-table tr:last-child td {
+  border-bottom: none;
+}
+
+.km-table tr:hover td {
+  background: rgba(245, 158, 11, 0.04);
+}
+
+[data-theme="dark"] .km-table tr:hover td {
+  background: rgba(245, 158, 11, 0.08);
+}
+
+/* 7. SPARKLINES */
+.km-sparkline-wrap {
+  display: inline-block;
+  vertical-align: middle;
+  height: 24px;
+}
+
+/* 8. EMPTY & LOADING STATES FOR VISUALIZATIONS */
+.km-chart-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 2rem 1rem;
+  color: var(--km-text-muted, #78716c);
+  gap: 0.5rem;
+  width: 100%;
+  height: 100%;
+}
+
+.km-chart-empty-icon {
+  font-size: 2rem;
+  opacity: 0.6;
+}
+
+.km-chart-empty-text {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+/* 9. FILTER PILLS & BUTTONS */
+.km-filter-btn {
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border: 1px solid var(--km-border, #e7e1d8);
+  background: var(--km-surface, #ffffff);
+  color: var(--km-text-muted, #78716c);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+[data-theme="dark"] .km-filter-btn {
+  background: var(--km-surface, #1c1917);
+  border-color: var(--km-border, #38312a);
+  color: #a8a29e;
+}
+
+.km-filter-btn:hover {
+  border-color: #f59e0b;
+  color: var(--km-text, #1c1917);
+}
+
+[data-theme="dark"] .km-filter-btn:hover {
+  color: #faf7f2;
+}
+
+.km-filter-btn.active {
+  background: #f59e0b;
+  color: #ffffff;
+  border-color: #f59e0b;
+  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.3);
+}

@@ -13,7 +13,9 @@ JARVIS_TOOL_GROUPS = {
         "update_inventory_item",
         "list_inventory",
         "search_inventory",
-        "consume_inventory_item"
+        "consume_inventory_item",
+        "check_pantry_expiry",
+        "get_kitchen_insights"
     ],
     "recipes": [
         "find_recipes_by_ingredients",
@@ -23,7 +25,11 @@ JARVIS_TOOL_GROUPS = {
         "previous_recipe_step",
         "set_recipe_timer",
         "cancel_recipe_timer",
-        "mark_recipe_complete"
+        "mark_recipe_complete",
+        "filter_recipes_diet_allergies",
+        "calculate_ingredient_quantities",
+        "manage_family_recipes",
+        "recommend_food_rescue"
     ],
     "products": [
         "lookup_product_ingredients",
@@ -53,6 +59,20 @@ JARVIS_TOOL_GROUPS = {
         "cancel_quiet_mode",
         "set_jarvis_mode",
         "undo_last_action"
+    ],
+    "cart": [
+        "get_replenishment_cart",
+        "add_to_replenishment_cart",
+        "remove_from_cart",
+        "explain_cart_replacements",
+        "explain_restock_removals",
+        "get_cart_budget_status",
+        "undo_cart_change"
+    ],
+    "complaints": [
+        "add_complaint",
+        "get_complaints",
+        "resolve_complaint"
     ]
 }
 
@@ -508,6 +528,241 @@ JARVIS_TOOLS_REGISTRY: List[Dict[str, Any]] = [
         "requires_confirmation": False,
         "description": "Reverts the last destructive or mutating action performed by the AI (such as an item delete or consume).",
         "parameters": {"type": "object", "properties": {}, "required": []}
+    },
+    # ----------------------------------------------------
+    # SMART REPLENISHMENT CART TOOLS
+    # ----------------------------------------------------
+    {
+        "name": "get_replenishment_cart",
+        "group": "cart",
+        "side_effects": "read",
+        "requires_confirmation": False,
+        "description": "Retrieves current items in the shopping cart, including auto-replacement suggestions, estimated total, and budget protector limit status.",
+        "parameters": {"type": "object", "properties": {}, "required": []}
+    },
+    {
+        "name": "add_to_replenishment_cart",
+        "group": "cart",
+        "side_effects": "write",
+        "requires_confirmation": False,
+        "description": "Adds an item to the shopping cart, verifying existing usable pantry inventory and warning if stock already exists.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "Name of grocery item to add (e.g. 'Tomatoes', 'Milk', 'Eggs')."},
+                "quantity": {"type": "number", "description": "Numeric quantity. Default is 1.0."},
+                "unit": {"type": "string", "description": "Unit of measurement (e.g. 'kg', 'pcs', 'L', 'pack'). Default is 'pcs'."},
+                "force": {"type": "boolean", "description": "Set to true to bypass pantry stock warning if user insists on buying."}
+            },
+            "required": ["name"]
+        }
+    },
+    {
+        "name": "remove_from_cart",
+        "group": "cart",
+        "side_effects": "destructive",
+        "requires_confirmation": False,
+        "description": "Removes an item from the shopping cart with full undo tracking.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "Name of the cart item to remove."}
+            },
+            "required": ["name"]
+        }
+    },
+    {
+        "name": "explain_cart_replacements",
+        "group": "cart",
+        "side_effects": "read",
+        "requires_confirmation": False,
+        "description": "Explains why specific replacement items were automatically added to the cart based on confirmed expiry dates.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "item_name": {"type": "string", "description": "Optional specific item to inquire about (e.g. 'Milk')."}
+            },
+            "required": []
+        }
+    },
+    {
+        "name": "explain_restock_removals",
+        "group": "cart",
+        "side_effects": "read",
+        "requires_confirmation": False,
+        "description": "Explains which replacement suggestions were removed or reduced from the cart after recent pantry restocking.",
+        "parameters": {"type": "object", "properties": {}, "required": []}
+    },
+    {
+        "name": "get_cart_budget_status",
+        "group": "cart",
+        "side_effects": "read",
+        "requires_confirmation": False,
+        "description": "Checks whether the current cart total is within or exceeds the user's grocery budget.",
+        "parameters": {"type": "object", "properties": {}, "required": []}
+    },
+    {
+        "name": "undo_cart_change",
+        "group": "cart",
+        "side_effects": "write",
+        "requires_confirmation": False,
+        "description": "Restores the most recently removed or modified cart item (such as an item removed automatically upon restocking).",
+        "parameters": {"type": "object", "properties": {}, "required": []}
+    },
+    {
+        "name": "navigate_to",
+        "group": "navigation",
+        "side_effects": "read",
+        "requires_confirmation": False,
+        "description": "Navigates to a specific screen in Kitchen Mate such as inventory, food rescue/donor, recipes, cart, insights, or settings.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "page": {"type": "string", "description": "Target page URL or name: /kitchen, /food-rescue, /recipes, /cart, /use-first, /insights, /settings, /assistant"}
+            },
+            "required": ["page"]
+        }
+    },
+    {
+        "name": "go_back",
+        "group": "navigation",
+        "side_effects": "read",
+        "requires_confirmation": False,
+        "description": "Navigates back to the previous application screen using history.",
+        "parameters": {"type": "object", "properties": {}, "required": []}
+    },
+    # ----------------------------------------------------
+    # COMPLAINTS & APPLIANCE MAINTENANCE TOOLS
+    # ----------------------------------------------------
+    {
+        "name": "add_complaint",
+        "group": "complaints",
+        "side_effects": "write",
+        "requires_confirmation": False,
+        "description": "Records a kitchen appliance complaint, broken equipment issue, or repair note.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "complaint_text": {"type": "string", "description": "The exact issue or complaint description (e.g. 'the refrigerator is noisy', 'the mixer is not working')."},
+                "appliance": {"type": "string", "description": "The target appliance or equipment name (e.g. 'Refrigerator', 'Mixer'). Optional."},
+                "urgency": {"type": "string", "description": "Urgency level: 'normal', 'high', 'low'. Default is 'normal'."}
+            },
+            "required": ["complaint_text"]
+        }
+    },
+    {
+        "name": "get_complaints",
+        "group": "complaints",
+        "side_effects": "read",
+        "requires_confirmation": False,
+        "description": "Lists all recorded kitchen appliance complaints and maintenance notes.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "status": {"type": "string", "description": "Filter by status: 'open', 'resolved', or null for all."}
+            },
+            "required": []
+        }
+    },
+    {
+        "name": "resolve_complaint",
+        "group": "complaints",
+        "side_effects": "write",
+        "requires_confirmation": False,
+        "description": "Marks a kitchen appliance complaint as fixed or resolved.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "complaint_id": {"type": "integer", "description": "Numeric ID of the complaint to resolve."}
+            },
+            "required": ["complaint_id"]
+        }
+    },
+    # ----------------------------------------------------
+    # EXTENDED KITCHEN TOOLS (JARVIS UPGRADE)
+    # ----------------------------------------------------
+    {
+        "name": "check_pantry_expiry",
+        "group": "pantry",
+        "side_effects": "read",
+        "requires_confirmation": False,
+        "description": "Checks pantry items nearing expiration (e.g. <= 3 days) or already expired to prioritize cooking.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "days": {"type": "integer", "description": "Threshold days to evaluate (default 3)."}
+            },
+            "required": []
+        }
+    },
+    {
+        "name": "get_kitchen_insights",
+        "group": "pantry",
+        "side_effects": "read",
+        "requires_confirmation": False,
+        "description": "Returns kitchen health metrics: overall freshness percentage, items at risk, waste reduction index, and possible meals.",
+        "parameters": {"type": "object", "properties": {}, "required": []}
+    },
+    {
+        "name": "filter_recipes_diet_allergies",
+        "group": "recipes",
+        "side_effects": "read",
+        "requires_confirmation": False,
+        "description": "Filters recipes matching available pantry items against user dietary mode (veg, vegan, non-veg) and active registered allergens.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "diet_mode": {"type": "string", "description": "Dietary mode: 'vegetarian', 'vegan', 'jain', 'non-veg'."},
+                "allergens": {"type": "array", "items": {"type": "string"}, "description": "List of allergen names to exclude."}
+            },
+            "required": []
+        }
+    },
+    {
+        "name": "calculate_ingredient_quantities",
+        "group": "recipes",
+        "side_effects": "read",
+        "requires_confirmation": False,
+        "description": "Scales and recalculates ingredient quantities for a recipe based on target serving size (e.g. 2, 4, 6 persons).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "recipe_id": {"type": "integer", "description": "Numeric ID of the recipe."},
+                "recipe_name": {"type": "string", "description": "Recipe name if ID is not known."},
+                "target_servings": {"type": "number", "description": "Desired number of servings (e.g. 2, 6, 8). Default is 4."}
+            },
+            "required": ["target_servings"]
+        }
+    },
+    {
+        "name": "manage_family_recipes",
+        "group": "recipes",
+        "side_effects": "read",
+        "requires_confirmation": False,
+        "description": "Lists or searches family heritage recipes recorded from Amma, Paati, or Appa.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "description": "'list', 'search', 'get_details'."},
+                "query": {"type": "string", "description": "Search keyword or dish name."},
+                "source_person": {"type": "string", "description": "Filter by family elder (e.g. 'Amma', 'Paati', 'Appa')."}
+            },
+            "required": []
+        }
+    },
+    {
+        "name": "recommend_food_rescue",
+        "group": "recipes",
+        "side_effects": "read",
+        "requires_confirmation": False,
+        "description": "Provides instant zero-waste cooking suggestions, freezing hacks, or quick culinary transformations for expiring ingredients.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "ingredient": {"type": "string", "description": "Specific ingredient to rescue (e.g. 'Spinach', 'Milk', 'Tomatoes')."}
+            },
+            "required": []
+        }
     }
 ]
 

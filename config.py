@@ -19,24 +19,56 @@ class Config:
     SESSION_COOKIE_SECURE = os.environ.get("FLASK_ENV") == "production"
     PERMANENT_SESSION_LIFETIME = 60 * 60 * 24 * 365  # 1 year session lifetime
     
-    # AI APIs
+    # Low-Memory Mode (Optimized for Windows 4 GB RAM)
+    LOW_MEMORY_MODE = os.environ.get("LOW_MEMORY_MODE", "true").lower() in ("true", "1", "yes")
+
+    # Optional Local Conversational AI (Zero-cost, local model via llama.cpp or Ollama)
+    LOCAL_LLM_ENABLED = os.environ.get("LOCAL_LLM_ENABLED", "true").lower() in ("true", "1", "yes")
+    LOCAL_LLM_URL = os.environ.get("LOCAL_LLM_URL", "http://127.0.0.1:11434/api/generate")
+    LOCAL_LLM_MODEL = os.environ.get("LOCAL_LLM_MODEL", "qwen2.5:3b")
+    LOCAL_LLM_TIMEOUT = float(os.environ.get("LOCAL_LLM_TIMEOUT", "5.5"))
+
+    # Remote AI APIs (Optional — Zero API keys required for local offline features)
     GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
-    GROQ_MODEL = os.environ.get("GROQ_MODEL", "qwen/qwen3.8-27b")
+    GROQ_MODEL = os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile")
     
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-    GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
+    GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-1.5-flash")
+    GEMINI_TTS_MODEL = os.environ.get("GEMINI_TTS_MODEL", "gemini-1.5-flash")
     
     # Ultra-Low Latency Natural TTS APIs (Cartesia Sonic + Google Cloud TTS fallback)
     CARTESIA_API_KEY = os.environ.get("CARTESIA_API_KEY", "").strip()
     GOOGLE_TTS_API_KEY = os.environ.get("GOOGLE_TTS_API_KEY", "").strip()
     
     VOICE_PRESETS = {
+        "maya_local": {
+            "display_name": "Maya — Free Local Voice (Offline / Windows Speech)",
+            "provider": "browser",
+            "voice_id": "auto_female_local",
+            "fallback_provider": "browser",
+            "fallback_voice_id": "auto",
+            "gender": "female",
+            "pitch": "mid",
+            "speed": 1.0,
+            "sample_rate": 22050
+        },
+        "maya_gemini": {
+            "display_name": "Maya — Natural Voice (Gemini Aoede)",
+            "provider": "gemini",
+            "voice_id": "Aoede",
+            "fallback_provider": "google",
+            "fallback_voice_id": "en-IN-Wavenet-D",
+            "gender": "female",
+            "pitch": "mid",
+            "speed": 1.0,
+            "sample_rate": 24000
+        },
         "maya_young": {
             "display_name": "Maya — Young (20, Chennai)",
             "provider": "cartesia",
             "voice_id": "79a125e8-cd45-4c13-8a67-188112f4dd22",
-            "fallback_provider": "google",
-            "fallback_voice_id": "en-IN-Wavenet-D",
+            "fallback_provider": "gemini",
+            "fallback_voice_id": "Aoede",
             "gender": "female",
             "pitch": "mid",
             "speed": 1.05,

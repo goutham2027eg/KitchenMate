@@ -148,3 +148,91 @@ def test_contrast_primary():
     # Primary text #1C1917 on warm cream #FDFBF7
     ratio = contrast_ratio("#1C1917", "#FDFBF7")
     assert ratio >= 10.0
+
+def test_kitchen_insights_view(client):
+    """11. Test that GET /insights renders the Central Kitchen Insights page."""
+    res = client.get("/insights")
+    assert res.status_code == 200
+    html = res.get_data(as_text=True)
+    assert "Kitchen Insights" in html
+    assert "chartPantryDistribution" in html
+    assert "chartUrgencySpectrum" in html
+    assert "chartWasteByCategory" in html
+    assert "chartCartSpending" in html
+    assert "chartRecipesByPerson" in html
+    assert "chartAssistantTools" in html
+    assert "heatmapContainer" in html
+    assert "timelineContainer" in html
+    assert "drillDownTableContainer" in html
+
+def test_kitchen_insights_api(client):
+    """12. Test that GET /api/insights/data returns complete aggregated metrics."""
+    res = client.get("/api/insights/data")
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["success"] is True
+    assert "kpis" in data
+    assert "total_active_items" in data["kpis"]
+    assert "freshness_score" in data["kpis"]
+    assert "pantry_distribution" in data
+    assert "freshness_distribution" in data
+    assert "waste_breakdown" in data
+    assert "cart_spending" in data
+    assert "recipe_stats" in data
+    assert "maya_stats" in data
+    assert "activity_heatmap" in data
+    assert "timeline" in data
+    assert "drilldown_items" in data
+
+def test_kitchen_insights_api_filters(client):
+    """13. Test that /api/insights/data responds to date_range and category filters."""
+    res_7d = client.get("/api/insights/data?date_range=7d")
+    assert res_7d.status_code == 200
+    data_7d = res_7d.get_json()
+    assert data_7d["filters"]["date_range"] == "7d"
+
+    res_cat = client.get("/api/insights/data?category=Vegetables")
+    assert res_cat.status_code == 200
+    data_cat = res_cat.get_json()
+    assert data_cat["filters"]["category"] == "Vegetables"
+
+def test_visualization_assets_registered(client):
+    """14. Test that visualizations.css and visualizations.js exist and base.html links them."""
+    assert os.path.exists(os.path.join("static", "css", "visualizations.css"))
+    assert os.path.exists(os.path.join("static", "js", "visualizations.js"))
+    res = client.get("/")
+    assert res.status_code == 200
+    html = res.get_data(as_text=True)
+    assert "visualizations.css" in html
+    assert "visualizations.js" in html
+    assert "/insights" in html
+
+
+def test_maya_voice_engine_assets_and_settings(client):
+    """15. Test that maya_voice.js exists, is referenced in base.html, and settings displays voice diagnostic controls."""
+    maya_voice_path = os.path.join("static", "js", "maya_voice.js")
+    assert os.path.exists(maya_voice_path)
+
+    with open(maya_voice_path, "r", encoding="utf-8") as f:
+      content = f.read()
+    assert "class MayaVoiceEngine" in content
+    assert "rate: 0.95" in content
+    assert "pitch: 1.05" in content
+    assert "isFemaleVoice" in content
+    assert "getVoiceForText" in content
+
+    # Check base.html includes maya_voice.js
+    res_home = client.get("/")
+    assert res_home.status_code == 200
+    html_home = res_home.get_data(as_text=True)
+    assert "/static/js/maya_voice.js" in html_home
+
+    # Check settings page has voice diagnostic badge and test button
+    res_set = client.get("/settings")
+    assert res_set.status_code == 200
+    html_set = res_set.get_data(as_text=True)
+    assert "detectedVoiceBadge" in html_set
+    assert "detectedVoiceName" in html_set
+    assert "testVoiceBtn" in html_set
+
+

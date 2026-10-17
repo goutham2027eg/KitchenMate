@@ -76,6 +76,13 @@ class SchedulerService:
 
             conn.commit()
             conn.close()
+
+            # Automatic Expiry-based Smart Replenishment Cart check
+            try:
+                from services.replenishment_service import replenishment_service
+                replenishment_service.check_and_add_expiry_replacements()
+            except Exception as e_rep:
+                print(f"[SchedulerService] Replenishment scan notice: {e_rep}")
         except Exception as e:
             print(f"[SchedulerService] Reminder dispatch error: {e}")
 

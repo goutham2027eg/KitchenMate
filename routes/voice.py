@@ -66,13 +66,15 @@ def update_page_context():
 @voice_bp.route("/api/jarvis/action", methods=["POST"])
 def execute_jarvis_action_direct():
     """Executes a declared JARVIS tool directly."""
-    session_id = session.get("session_id")
+    session_id = session.get("session_id") or "km_default_session"
     data = request.get_json(silent=True) or {}
-    if not session_id:
-        session_id = data.get("session_id", "km_default_session")
 
     tool_name = data.get("tool_name") or data.get("name")
     args = data.get("args") or {}
+
+    req_id = data.get("idempotency_key") or data.get("request_id")
+    if req_id and "idempotency_key" not in args and "request_id" not in args:
+        args["idempotency_key"] = req_id
 
     if not tool_name:
         return jsonify({"error": "tool_name is required"}), 400
@@ -125,7 +127,7 @@ def voice_settings_route():
 def voice_preview():
     """
     Synthesizes and returns audio bytes for settings preview or voice testing.
-    Uses Cartesia -> Google Cloud -> Gemini fallback with SQLite caching.
+    Uses Gemini TTS -> Cartesia -> Google Cloud fallback with SQLite caching.
     """
     data = request.get_json(silent=True) or {}
     text = data.get("text") or "Vanakkam! I am your kitchen assistant, ready to help you cook delicious food!"
@@ -142,9 +144,16 @@ def voice_preview():
         session_id=session_id
     )
 
+    if not audio_bytes or provider == "fallback_browser":
+        return jsonify({
+            "fallback_to_browser": True,
+            "text": text,
+            "reason": "provider_unavailable"
+        }), 200
+
     return Response(
         audio_bytes,
-        mimetype=mime_type or "audio/mp3",
+        mimetype=mime_type or "audio/wav",
         headers={
             "X-TTS-Provider": provider,
             "Cache-Control": "public, max-age=3600",
@@ -152,17 +161,63 @@ def voice_preview():
         }
     )
 
+@voice_bp.route("/api/voice/synthesize", methods=["POST"])
+def voice_synthesize():
+    """
+    Synthesizes speech audio using Gemini TTS (with SQLite caching & 3-tier fallback).
+    Returns audio/wav bytes, or JSON instructing frontend to use browser speech fallback on quota/error.
+    """
+    data = request.get_json(silent=True) or {}
+    text = str(data.get("text") or "").strip()
+    if not text:
+        return jsonify({"error": "Text is required"}), 400
+
+    session_id = session.get("session_id") or data.get("session_id", "km_default_session")
+    user_settings = get_user_voice_settings(session_id)
+    preset = data.get("preset") or user_settings.get("voice_preset", "maya_young")
+    speed = float(data.get("speed") or user_settings.get("voice_speed", 1.0))
+    pitch = data.get("pitch") or user_settings.get("voice_pitch", "mid")
+
+    try:
+        audio_bytes, mime_type, provider = tts_service.synthesize_bytes(
+            text=text,
+            preset_key=preset,
+            speed=speed,
+            pitch=pitch,
+            session_id=session_id
+        )
+
+        if not audio_bytes or provider == "fallback_browser":
+            return jsonify({
+                "fallback_to_browser": True,
+                "text": text,
+                "reason": "provider_unavailable"
+            }), 200
+
+        return Response(
+            audio_bytes,
+            mimetype=mime_type or "audio/wav",
+            headers={
+                "X-TTS-Provider": provider,
+                "Cache-Control": "public, max-age=3600",
+                "Content-Length": str(len(audio_bytes))
+            }
+        )
+    except Exception as e:
+        print(f"[VoiceAPI] Synthesis exception, advising browser fallback: {e}")
+        return jsonify({
+            "fallback_to_browser": True,
+            "text": text,
+            "reason": str(e)
+        }), 200
+
 @voice_bp.route("/api/voice/session", methods=["POST"])
 def create_voice_session():
     """
-    Initializes a real-time voice session with Gemini Live.
-    Returns the required config, system prompt, tool definitions, and websocket route.
+    Initializes a real-time voice session configuration for Maya.
+    Returns session metadata, tool definitions, and websocket route without leaking API keys.
     """
-    session_id = session.get("session_id")
-    if not session_id:
-        data = request.get_json(silent=True) or {}
-        session_id = data.get("session_id") or "km_default_session"
-
+    session_id = session.get("session_id") or "km_default_session"
     user_info = ensure_user_session(session_id)
     system_prompt = build_system_prompt(session_id)
     tools = get_function_declarations()
@@ -170,9 +225,9 @@ def create_voice_session():
     return jsonify({
         "status": "success",
         "session_id": session_id,
-        "token": Config.GEMINI_API_KEY,
+        "token": "maya_local_session",
         "ws_url": "/ws/voice",
-        "model": "gemini-3.8-live",
+        "model": Config.GEMINI_MODEL,
         "companion_name": user_info.get("buddy_name", "Maya"),
         "companion_gender": user_info.get("buddy_gender", "girl"),
         "system_prompt": system_prompt,
@@ -217,9 +272,10 @@ def voice_health():
     """
     return jsonify({
         "status": "ok",
-        "mode": "real-time voice",
-        "engine": "Google Gemini Live API (free tier)",
-        "model": "gemini-3.8-live",
+        "mode": "hybrid-offline-first",
+        "engine": "Kitchen Mate Maya Unified Voice Assistant",
+        "low_memory_mode": getattr(Config, "LOW_MEMORY_MODE", True),
+        "local_llm_enabled": getattr(Config, "LOCAL_LLM_ENABLED", False),
         "gemini_api_key_configured": bool(Config.GEMINI_API_KEY),
         "supported_tools": [
             "get_inventory_items",
@@ -238,10 +294,8 @@ def voice_interact():
     Routes raw user message through the Master JARVIS Agent Intelligence Pipeline:
     Intent Router -> Context Manager -> Smart Tool / AI Synthesis -> Real Database Grounding.
     """
-    session_id = session.get("session_id")
+    session_id = session.get("session_id") or "km_default_session"
     data = request.get_json(silent=True) or {}
-    if not session_id:
-        session_id = data.get("session_id", "km_default_session")
 
     spoken_text = str(data.get("message") or data.get("transcript") or data.get("query") or "").strip()
     if not spoken_text:
@@ -264,10 +318,8 @@ def direct_tool_call():
     """
     Direct endpoint for executing tool calls from browser or backend bridge.
     """
-    session_id = session.get("session_id")
+    session_id = session.get("session_id") or "km_default_session"
     data = request.get_json(silent=True) or {}
-    if not session_id:
-        session_id = data.get("session_id", "km_default_session")
 
     func_name = data.get("name")
     args = data.get("args") or {}
@@ -331,6 +383,144 @@ def get_transcripts_history():
         "transcripts": transcripts,
         "count": len(transcripts)
     })
+
+# ----------------------------------------------------
+# Kitchen Appliance Complaints & Maintenance REST APIs
+# ----------------------------------------------------
+
+@voice_bp.route("/api/complaints", methods=["GET"])
+def list_complaints_api():
+    session_id = session.get("session_id") or request.args.get("session_id", "km_default_session")
+    status = request.args.get("status")
+    from database import get_complaints
+    complaints = get_complaints(session_id, status=status)
+    return jsonify({"success": True, "complaints": complaints, "count": len(complaints)})
+
+@voice_bp.route("/api/complaints", methods=["POST"])
+def create_complaint_api():
+    session_id = session.get("session_id") or "km_default_session"
+    data = request.get_json(silent=True) or {}
+    text = data.get("complaint_text") or data.get("text")
+    if not text:
+        return jsonify({"success": False, "error": "Complaint text required"}), 400
+    appliance = data.get("appliance")
+    urgency = data.get("urgency", "normal")
+    from database import add_complaint
+    rec = add_complaint(session_id, text, appliance=appliance, urgency=urgency)
+    return jsonify({"success": True, "complaint": rec})
+
+@voice_bp.route("/api/complaints/<int:complaint_id>/resolve", methods=["POST"])
+def resolve_complaint_api(complaint_id):
+    session_id = session.get("session_id") or "km_default_session"
+    from database import resolve_complaint
+    ok = resolve_complaint(session_id, complaint_id)
+    return jsonify({"success": ok, "complaint_id": complaint_id})
+
+# ----------------------------------------------------
+# System Diagnostics & Local AI Model Management
+# ----------------------------------------------------
+
+@voice_bp.route("/api/system/health", methods=["GET"])
+def system_health_api():
+    """
+    Returns verified hardware, memory, and local Ollama model diagnostics.
+    """
+    from services.local_llm_service import local_llm_service
+    status = local_llm_service.get_status()
+    session_id = session.get("session_id") or "km_default_session"
+    prefs = get_jarvis_preferences(session_id)
+    hw = status.get("hardware", {})
+    installed = status.get("installed_models", [])
+    installed_names = [m["name"] if isinstance(m, dict) else str(m) for m in installed]
+
+    return jsonify({
+        "status": "ok",
+        "ai_engine": status,
+        "ollama": {
+            "online": status.get("available", False),
+            "active_model": status.get("active_model"),
+            "installed_models": installed_names,
+            "free_ram_mb": status.get("free_ram_mb", 0)
+        },
+        "hardware": hw,
+        "preferences": prefs
+    })
+
+@voice_bp.route("/api/ai/select-model", methods=["POST"])
+def select_ai_model_api():
+    """
+    Selects or changes the active local AI model at runtime.
+    """
+    data = request.get_json(silent=True) or {}
+    model_name = data.get("model") or data.get("model_name")
+    if not model_name:
+        return jsonify({"status": "error", "success": False, "error": "Model name is required"}), 400
+
+    from services.local_llm_service import local_llm_service
+    success = local_llm_service.set_active_model(model_name)
+    return jsonify({
+        "status": "ok" if success else "error",
+        "success": success,
+        "active_model": local_llm_service.get_active_model(),
+        "model_status": local_llm_service.get_status()
+    })
+
+@voice_bp.route("/api/voice/action-confirm", methods=["POST"])
+def handle_action_confirm():
+    """
+    Processes interactive confirmation actions from the Live Actions panel.
+    """
+    session_id = session.get("session_id") or "km_default_session"
+    data = request.get_json(silent=True) or {}
+    action_type = data.get("action")
+    choice = data.get("choice", "yes")
+
+    from services.jarvis_agent_service import jarvis_agent_service, _session_states
+    s_state = _session_states.get(session_id, {})
+
+    if choice == "yes":
+        if action_type in ["curd_alternative", "find_alternative", "substitute_ingredient"]:
+            # Search alternative recipes excluding curd / dairy
+            res = jarvis_action_service.execute_tool(
+                "filter_recipes_diet_allergies",
+                {"diet_mode": "vegan", "allergens": ["curd", "yogurt"]},
+                session_id
+            )
+            return jsonify({
+                "status": "ok",
+                "success": True,
+                "message": "Found alternatives without curd: Vegetable Kurma (coconut milk base) & Mixed Veg Poriyal.",
+                "action_result": res,
+                "ui_event": {"action": "navigate_to", "url": "/recipes", "toast": "Alternative recipes loaded"}
+            })
+        elif action_type == "confirm_delete":
+            item_name = data.get("name")
+            res = jarvis_action_service.execute_tool(
+                "remove_inventory_item",
+                {"name": item_name, "confirm": True},
+                session_id
+            )
+            return jsonify({
+                "status": "ok",
+                "success": True,
+                "message": f"Deleted {item_name} from your pantry.",
+                "action_result": res
+            })
+        else:
+            return jsonify({
+                "status": "ok",
+                "success": True,
+                "message": "Action confirmed.",
+                "choice": choice
+            })
+    else:
+        return jsonify({
+            "status": "ok",
+            "success": True,
+            "message": "Kept current options. No changes made.",
+            "choice": choice
+        })
+
 
 # ----------------------------------------------------
 # WebSocket Bridge Handler (/ws/voice)

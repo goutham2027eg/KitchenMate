@@ -1,0 +1,689 @@
+/**
+ * Kitchen Mate v2 — Smart Replenishment Cart Frontend Controller
+ * Connects pantry inventory, expiry tracking, shopping cart, and grocery budget
+ * with real-time SSE multi-tab synchronization and undo support.
+ */
+
+let cartState = {
+  items: [],
+  budget: {},
+  settings: {},
+  can_undo: false,
+  pendingItemForOverride: null,
+  pantryCheckTimeout: null
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+  if (document.getElementById("autoReplenishList") || window.location.pathname.startsWith("/cart")) {
+    loadCartData();
+  }
+  setupSSEListeners();
+});
+
+window.addEventListener("km:pageloaded", (e) => {
+  if (document.getElementById("autoReplenishList") || window.location.pathname.startsWith("/cart")) {
+    loadCartData();
+  }
+});
+
+window.loadCartData = loadCartData;
+
+// ----------------------------------------------------
+// 1. DATA LOADING & RENDERING
+// ----------------------------------------------------
+
+async function loadCartData() {
+  try {
+    const res = await fetch("/api/cart", {
+      headers: { "Accept": "application/json" }
+    });
+    if (!res.ok) throw new Error("Failed to load cart");
+    const data = await res.json();
+
+    cartState.items = data.items || [];
+    cartState.budget = data.budget || {};
+    cartState.settings = data.settings || {};
+    cartState.can_undo = Boolean(data.can_undo);
+
+    renderCartView();
+  } catch (err) {
+    console.error("[SmartCart] Error loading cart:", err);
+  }
+}
+
+function renderCartView() {
+  const { items, budget, settings, can_undo } = cartState;
+
+  // 0. Update Navbar Badge everywhere
+  if (typeof window.updateNavCartBadge === 'function') {
+    window.updateNavCartBadge(items.length);
+  } else {
+    const navBadge = document.getElementById("navCartBadge");
+    if (navBadge) {
+      if (items.length > 0) {
+        navBadge.textContent = items.length;
+        navBadge.classList.remove("hidden");
+      } else {
+        navBadge.classList.add("hidden");
+      }
+    }
+  }
+
+  // If not on cart page, exit early safely
+  if (!document.getElementById("autoReplenishList") && !document.getElementById("cartTotalDisplay")) {
+    return;
+  }
+
+  // 1. Budget Protector Rendering
+  renderBudgetWidget(budget, settings);
+
+  // 2. Undo Banner
+  const undoBanner = document.getElementById("cartUndoBanner");
+  if (undoBanner) {
+    if (can_undo && cartState.last_undo_description) {
+      document.getElementById("cartUndoMessage").textContent = cartState.last_undo_description;
+      undoBanner.classList.remove("hidden");
+    } else {
+      undoBanner.classList.add("hidden");
+    }
+  }
+
+  // 3. Separate Auto Replacements vs Manual Items
+  const autoItems = items.filter(it => it.origin === "auto_expiry");
+  const manualItems = items.filter(it => it.origin !== "auto_expiry");
+
+  // Update Badges
+  const autoBadge = document.getElementById("autoReplenishBadge");
+  if (autoBadge) autoBadge.textContent = autoItems.length;
+
+  const manualBadge = document.getElementById("manualItemsBadge");
+  if (manualBadge) manualBadge.textContent = manualItems.length;
+
+  const navBadge = document.getElementById("navCartBadge");
+  if (navBadge) {
+    if (items.length > 0) {
+      navBadge.textContent = items.length;
+      navBadge.classList.remove("hidden");
+    } else {
+      navBadge.classList.add("hidden");
+    }
+  }
+
+  // 4. Render Lists
+  renderAutoReplacements(autoItems);
+  renderManualItems(manualItems);
+
+  // 5. Empty State
+  const emptyState = document.getElementById("emptyCartState");
+  if (emptyState) {
+    if (items.length === 0) {
+      emptyState.classList.remove("hidden");
+    } else {
+      emptyState.classList.add("hidden");
+    }
+  }
+
+  // 6. Interactive Visualizations
+  renderCartVisualizations();
+}
+
+function renderCartVisualizations() {
+  if (!window.KMVisuals) return;
+  const items = cartState.items || [];
+  const budget = cartState.budget || {};
+
+  // Category spending
+  const catSpendMap = {};
+  items.forEach(it => {
+    const c = it.category || 'General';
+    const price = parseFloat(it.estimated_price) || 0;
+    const qty = parseFloat(it.quantity) || 1;
+    const cost = price * qty;
+    catSpendMap[c] = (catSpendMap[c] || 0) + cost;
+  });
+
+  const catLabels = Object.keys(catSpendMap);
+  const catValues = Object.values(catSpendMap).map(v => Math.round(v * 100) / 100);
+
+  KMVisuals.createDonutChart('chartCartCategorySpending', {
+    labels: catLabels,
+    data: catValues,
+    unit: '₹'
+  });
+
+  // Price Quality: Verified vs Estimated vs Unpriced
+  const verified = parseFloat(budget.verified_cost) || 0;
+  const estimated = parseFloat(budget.estimated_cost) || 0;
+  const unpriced = parseInt(budget.unpriced_items_count) || 0;
+
+  KMVisuals.createBarChart('chartCartPriceQuality', {
+    labels: ['Verified Benchmarks (₹)', 'Estimated Prices (₹)', 'Unpriced Items (Count)'],
+    data: [verified, estimated, unpriced],
+    colors: [
+      KMVisuals.PALETTE.positive,
+      KMVisuals.PALETTE.warning,
+      '#78716C'
+    ],
+    datasetLabel: 'Amount'
+  });
+}
+
+function renderBudgetWidget(budget, settings) {
+  const currency = budget.budget_currency || "₹";
+  const total = (budget.total_cost || 0).toFixed(2);
+  const limit = budget.budget_limit || 0;
+  const verified = (budget.verified_cost || 0).toFixed(2);
+  const estimated = (budget.estimated_cost || 0).toFixed(2);
+  const unpriced = budget.unpriced_items_count || 0;
+  const usedPct = budget.budget_used_percentage || 0;
+
+  // Text Totals
+  const totalDisplay = document.getElementById("cartTotalDisplay");
+  if (totalDisplay) totalDisplay.textContent = `${currency}${total}`;
+
+  const limitDisplay = document.getElementById("cartBudgetLimitDisplay");
+  if (limitDisplay) {
+    limitDisplay.textContent = limit > 0 ? `of ${currency}${limit.toFixed(2)} budget limit` : "No budget limit configured";
+  }
+
+  const verifiedDisplay = document.getElementById("verifiedCostDisplay");
+  if (verifiedDisplay) verifiedDisplay.textContent = `${currency}${verified}`;
+
+  const estDisplay = document.getElementById("estimatedCostDisplay");
+  if (estDisplay) estDisplay.textContent = `${currency}${estimated}`;
+
+  const unpricedDisplay = document.getElementById("unpricedCountDisplay");
+  if (unpricedDisplay) {
+    unpricedDisplay.textContent = unpriced > 0 ? `• ${unpriced} unpriced item(s)` : "";
+  }
+
+  // Progress Bar
+  const progressBar = document.getElementById("budgetProgressBar");
+  const percentageDisplay = document.getElementById("budgetPercentageDisplay");
+  const budgetMessage = document.getElementById("budgetMessageDisplay");
+  const statusPill = document.getElementById("budgetStatusPill");
+  const overAlert = document.getElementById("overBudgetAlert");
+  const overAlertText = document.getElementById("overBudgetAlertText");
+
+  if (limit > 0) {
+    const visualPct = Math.min(100, usedPct);
+    if (progressBar) progressBar.style.width = `${visualPct}%`;
+    if (percentageDisplay) percentageDisplay.textContent = `${usedPct}%`;
+
+    if (budget.is_over_budget) {
+      if (progressBar) progressBar.className = "h-full bg-rose-500 rounded-full transition-all duration-500";
+      if (statusPill) {
+        statusPill.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300";
+        statusPill.textContent = "Over Budget";
+      }
+      if (overAlert) {
+        overAlert.classList.remove("hidden");
+        overAlertText.textContent = budget.status_message;
+      }
+    } else if (usedPct >= 85) {
+      if (progressBar) progressBar.className = "h-full bg-amber-500 rounded-full transition-all duration-500";
+      if (statusPill) {
+        statusPill.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300";
+        statusPill.textContent = "Near Budget";
+      }
+      if (overAlert) overAlert.classList.add("hidden");
+    } else {
+      if (progressBar) progressBar.className = "h-full bg-emerald-500 rounded-full transition-all duration-500";
+      if (statusPill) {
+        statusPill.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300";
+        statusPill.textContent = "Within Budget";
+      }
+      if (overAlert) overAlert.classList.add("hidden");
+    }
+
+    if (budgetMessage) budgetMessage.textContent = budget.status_message;
+  } else {
+    if (progressBar) progressBar.style.width = `0%`;
+    if (percentageDisplay) percentageDisplay.textContent = `N/A`;
+    if (statusPill) {
+      statusPill.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-400";
+      statusPill.textContent = "Budget Not Set";
+    }
+    if (budgetMessage) budgetMessage.textContent = "Set a grocery budget in Settings to enable the Budget Protector.";
+    if (overAlert) overAlert.classList.add("hidden");
+  }
+}
+
+function renderAutoReplacements(items) {
+  const container = document.getElementById("autoReplenishList");
+  if (!container) return;
+
+  if (items.length === 0) {
+    container.innerHTML = `
+      <div class="col-span-full p-6 rounded-2xl border border-[var(--km-border)] bg-[var(--km-surface)]/60 text-center">
+        <span class="text-2xl mb-1 block">✨</span>
+        <div class="font-bold text-xs text-stone-800 dark:text-stone-200">All pantry items are fresh!</div>
+        <div class="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">No automatic replacement suggestions needed right now.</div>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = items.map(item => {
+    const isExpired = item.reason && item.reason.toLowerCase().includes("expired");
+    const badgeBg = isExpired 
+      ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-300/40" 
+      : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300/40";
+    const badgeLabel = isExpired ? "⚠️ Safe Replacement (Expired)" : "✨ Smart Auto-Replenish";
+    const priceDisplay = item.estimated_price > 0 ? `₹${item.estimated_price.toFixed(2)}` : "Price unlisted";
+    const priceTagClass = item.price_type === "verified" ? "text-emerald-600 dark:text-emerald-400 font-bold" : "text-amber-600 dark:text-amber-400";
+
+    return `
+      <div class="rounded-2xl border border-amber-300/60 dark:border-amber-800/60 bg-[var(--km-surface)] p-4 shadow-sm hover:shadow-md transition-all space-y-3 relative overflow-hidden group">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/60 flex items-center justify-center text-xl flex-shrink-0">
+              🛒
+            </div>
+            <div>
+              <div class="font-bold text-sm text-stone-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                <span>${escapeHtml(item.name)}</span>
+                <span class="px-2 py-0.5 text-[9px] font-bold rounded-full border ${badgeBg}">${badgeLabel}</span>
+              </div>
+              <div class="text-[11px] text-stone-600 dark:text-stone-400 mt-0.5">
+                ${escapeHtml(item.reason || "Expiry replacement suggestion")}
+              </div>
+            </div>
+          </div>
+          <button onclick="deleteCartItem(${item.id})" class="text-stone-400 hover:text-rose-500 text-xs p-1" title="Dismiss suggestion">✕</button>
+        </div>
+
+        <div class="flex items-center justify-between pt-2 border-t border-[var(--km-border)] text-xs">
+          <div class="flex items-center gap-2 bg-stone-100 dark:bg-stone-800/70 px-2.5 py-1 rounded-xl border border-[var(--km-border)]">
+            <button onclick="adjustQuantity(${item.id}, ${item.quantity - 1}, '${item.unit}')" class="text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold px-1">−</button>
+            <span class="font-bold text-stone-900 dark:text-white">${item.quantity} ${escapeHtml(item.unit)}</span>
+            <button onclick="adjustQuantity(${item.id}, ${item.quantity + 1}, '${item.unit}')" class="text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold px-1">+</button>
+          </div>
+
+          <div class="text-right">
+            <span class="text-xs ${priceTagClass}">${priceDisplay}</span>
+            <span class="text-[10px] text-stone-400 block">${item.price_type === 'verified' ? 'Verified price' : 'Est. benchmark'}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function renderManualItems(items) {
+  const container = document.getElementById("manualItemsList");
+  if (!container) return;
+
+  if (items.length === 0) {
+    container.innerHTML = `
+      <div class="col-span-full p-6 rounded-2xl border border-[var(--km-border)] bg-[var(--km-surface)]/60 text-center">
+        <span class="text-2xl mb-1 block">📝</span>
+        <div class="font-bold text-xs text-stone-800 dark:text-stone-200">No custom items yet</div>
+        <div class="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">Click "+ Add Item" above to add your grocery essentials.</div>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = items.map(item => {
+    const isChecked = Boolean(item.is_checked);
+    const checkedClass = isChecked ? "opacity-60 line-through text-stone-400" : "text-stone-900 dark:text-white";
+    const priceDisplay = item.estimated_price > 0 ? `₹${item.estimated_price.toFixed(2)}` : "Price unlisted";
+
+    return `
+      <div class="rounded-2xl border border-[var(--km-border)] bg-[var(--km-surface)] p-4 shadow-sm hover:shadow-md transition-all space-y-3 relative group">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <input type="checkbox" ${isChecked ? "checked" : ""} onchange="toggleCartItemChecked(${item.id})"
+                   class="w-4 h-4 accent-amber-600 rounded cursor-pointer">
+            <div>
+              <div class="font-bold text-sm ${checkedClass}">
+                ${escapeHtml(item.name)}
+              </div>
+              <div class="text-[11px] text-stone-400">
+                ${item.category || "General"} • Manual
+              </div>
+            </div>
+          </div>
+          <button onclick="deleteCartItem(${item.id})" class="text-stone-400 hover:text-rose-500 text-xs p-1" title="Remove item">✕</button>
+        </div>
+
+        <div class="flex items-center justify-between pt-2 border-t border-[var(--km-border)] text-xs">
+          <div class="flex items-center gap-2 bg-stone-100 dark:bg-stone-800/70 px-2.5 py-1 rounded-xl border border-[var(--km-border)]">
+            <button onclick="adjustQuantity(${item.id}, ${item.quantity - 1}, '${item.unit}')" class="text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold px-1">−</button>
+            <span class="font-bold text-stone-900 dark:text-white">${item.quantity} ${escapeHtml(item.unit)}</span>
+            <button onclick="adjustQuantity(${item.id}, ${item.quantity + 1}, '${item.unit}')" class="text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold px-1">+</button>
+          </div>
+
+          <div class="text-right">
+            <span class="text-xs font-semibold text-stone-700 dark:text-stone-300">${priceDisplay}</span>
+            <span class="text-[10px] text-stone-400 block">${item.price_type === 'verified' ? 'Verified price' : 'Estimated price'}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+// ----------------------------------------------------
+// 2. USER ACTIONS (ADD, EDIT, DELETE, TOGGLE)
+// ----------------------------------------------------
+
+async function adjustQuantity(itemId, newQty, unit) {
+  if (newQty <= 0) {
+    if (confirm("Remove this item from your cart?")) {
+      deleteCartItem(itemId);
+    }
+    return;
+  }
+  try {
+    const res = await fetch(`/api/cart/${itemId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ quantity: newQty })
+    });
+    if (res.ok) {
+      loadCartData();
+    }
+  } catch (err) {
+    console.error("[SmartCart] Error updating quantity:", err);
+  }
+}
+
+async function toggleCartItemChecked(itemId) {
+  try {
+    const res = await fetch(`/api/cart/${itemId}/toggle`, { method: "POST" });
+    if (res.ok) {
+      loadCartData();
+    }
+  } catch (err) {
+    console.error("[SmartCart] Error toggling item:", err);
+  }
+}
+
+async function deleteCartItem(itemId) {
+  try {
+    const res = await fetch(`/api/cart/${itemId}`, { method: "DELETE" });
+    const data = await res.json();
+    if (res.ok) {
+      showToast("Removed from cart 🛒", "info");
+      loadCartData();
+    }
+  } catch (err) {
+    console.error("[SmartCart] Error deleting item:", err);
+  }
+}
+
+async function clearAllCartItems() {
+  if (!confirm("Clear all items in your cart? You can undo this action.")) return;
+  try {
+    const res = await fetch("/api/cart/clear", { method: "POST" });
+    if (res.ok) {
+      showToast("Cart cleared (Undo available) 🗑️", "info");
+      loadCartData();
+    }
+  } catch (err) {
+    console.error("[SmartCart] Error clearing cart:", err);
+  }
+}
+
+async function applyCartUndoAction() {
+  try {
+    const res = await fetch("/api/cart/undo", { method: "POST" });
+    const data = await res.json();
+    if (res.ok) {
+      showToast(data.message || "Action undone! ↩️", "success");
+      dismissCartUndoBanner();
+      loadCartData();
+    } else {
+      showToast(data.message || "Nothing to undo.", "warning");
+    }
+  } catch (err) {
+    console.error("[SmartCart] Error applying undo:", err);
+  }
+}
+
+function dismissCartUndoBanner() {
+  const banner = document.getElementById("cartUndoBanner");
+  if (banner) banner.classList.add("hidden");
+}
+
+function dismissCartAmbiguityBanner() {
+  const banner = document.getElementById("cartAmbiguityBanner");
+  if (banner) banner.classList.add("hidden");
+}
+
+// ----------------------------------------------------
+// 3. PANTRY AWARENESS & ADD MODAL
+// ----------------------------------------------------
+
+function openAddCartModal() {
+  document.getElementById("addCartName").value = "";
+  document.getElementById("addCartQty").value = "1";
+  document.getElementById("addCartPrice").value = "";
+  document.getElementById("inlinePantryAlert").classList.add("hidden");
+  document.getElementById("addCartModal").classList.remove("hidden");
+  setTimeout(() => document.getElementById("addCartName").focus(), 50);
+}
+
+function closeAddCartModal() {
+  document.getElementById("addCartModal").classList.add("hidden");
+  cartState.pendingItemForOverride = null;
+}
+
+function debouncePantryAwarenessCheck(val) {
+  clearTimeout(cartState.pantryCheckTimeout);
+  const trimmed = (val || "").trim();
+  if (trimmed.length < 2) {
+    document.getElementById("inlinePantryAlert").classList.add("hidden");
+    return;
+  }
+
+  cartState.pantryCheckTimeout = setTimeout(async () => {
+    try {
+      const res = await fetch("/api/cart/check-pantry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: trimmed })
+      });
+      const data = await res.json();
+      const alertBox = document.getElementById("inlinePantryAlert");
+      const alertText = document.getElementById("inlinePantryAlertText");
+
+      if (data.has_usable_stock) {
+        alertText.textContent = data.warning_message;
+        alertBox.classList.remove("hidden");
+      } else {
+        alertBox.classList.add("hidden");
+      }
+    } catch (e) {
+      // Non-blocking
+    }
+  }, 250);
+}
+
+async function submitAddCartForm(e) {
+  e.preventDefault();
+  const name = document.getElementById("addCartName").value.trim();
+  const qty = parseFloat(document.getElementById("addCartQty").value) || 1.0;
+  const unit = document.getElementById("addCartUnit").value;
+  const priceVal = document.getElementById("addCartPrice").value;
+  const price = priceVal ? parseFloat(priceVal) : null;
+
+  try {
+    const res = await fetch("/api/cart", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, quantity: qty, unit, price, force: false })
+    });
+    const data = await res.json();
+
+    if (data.pantry_warning) {
+      // Trigger confirmation dialog
+      cartState.pendingItemForOverride = data.pending_item;
+      closeAddCartModal();
+      openPantryConfirmModal(data.message);
+      return;
+    }
+
+    if (res.ok) {
+      showToast(`Added ${name} to cart 🛒`, "success");
+      closeAddCartModal();
+      loadCartData();
+    } else {
+      showToast(data.error || "Failed to add item", "danger");
+    }
+  } catch (err) {
+    console.error("[SmartCart] Error adding item:", err);
+  }
+}
+
+function openPantryConfirmModal(message) {
+  document.getElementById("pantryConfirmMessageText").textContent = message;
+  document.getElementById("pantryConfirmModal").classList.remove("hidden");
+}
+
+function closePantryConfirmModal() {
+  document.getElementById("pantryConfirmModal").classList.add("hidden");
+}
+
+async function confirmKeepInCart() {
+  if (!cartState.pendingItemForOverride) return;
+  const item = cartState.pendingItemForOverride;
+
+  try {
+    const res = await fetch("/api/cart", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...item, force: true })
+    });
+    if (res.ok) {
+      showToast(`Added ${item.name} to cart anyway 🛒`, "info");
+      closePantryConfirmModal();
+      loadCartData();
+    }
+  } catch (err) {
+    console.error("[SmartCart] Error forcing add:", err);
+  }
+}
+
+function cancelAddToCart() {
+  closePantryConfirmModal();
+  showToast("Kept your existing pantry stock.", "info");
+}
+
+// ----------------------------------------------------
+// 4. SETTINGS MODAL
+// ----------------------------------------------------
+
+function openCartSettingsModal() {
+  const { settings } = cartState;
+  document.getElementById("settingAutoReplenishToggle").checked = Boolean(settings.auto_replenish_enabled);
+  document.getElementById("settingThresholdDays").value = settings.threshold_days || 1;
+  document.getElementById("settingBudgetLimit").value = settings.budget_limit || 0;
+  document.getElementById("cartSettingsModal").classList.remove("hidden");
+}
+
+function closeCartSettingsModal() {
+  document.getElementById("cartSettingsModal").classList.add("hidden");
+}
+
+async function submitCartSettings(e) {
+  e.preventDefault();
+  const autoRep = document.getElementById("settingAutoReplenishToggle").checked;
+  const thresh = parseInt(document.getElementById("settingThresholdDays").value) || 1;
+  const budget = parseFloat(document.getElementById("settingBudgetLimit").value) || 0;
+
+  try {
+    const res = await fetch("/api/cart/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        auto_replenish_enabled: autoRep,
+        threshold_days: thresh,
+        budget_limit: budget
+      })
+    });
+    if (res.ok) {
+      showToast("Cart & budget settings saved ⚙️", "success");
+      closeCartSettingsModal();
+      loadCartData();
+    }
+  } catch (err) {
+    console.error("[SmartCart] Error saving settings:", err);
+  }
+}
+
+async function triggerAutoReplenishScan() {
+  try {
+    showToast("Scanning pantry for expiring items...", "info");
+    const res = await fetch("/api/cart/run-auto-replenish", { method: "POST" });
+    const data = await res.json();
+    if (res.ok) {
+      showToast(data.message, data.count > 0 ? "success" : "info");
+      loadCartData();
+    }
+  } catch (err) {
+    console.error("[SmartCart] Error running replenish scan:", err);
+  }
+}
+
+// ----------------------------------------------------
+// 5. REAL-TIME MULTI-TAB SSE SYNCHRONIZATION
+// ----------------------------------------------------
+
+function setupSSEListeners() {
+  window.addEventListener("cart:updated", () => loadCartData());
+  if (typeof window.eventSource !== "undefined" && window.eventSource) {
+    window.eventSource.addEventListener("cart.updated", () => loadCartData());
+    window.eventSource.addEventListener("cart.item_added", (e) => {
+      loadCartData();
+      try {
+        const payload = JSON.parse(e.data);
+        if (payload.toast) showToast(payload.toast, "info");
+      } catch (err) {}
+    });
+    window.eventSource.addEventListener("cart.sync_restocked", (e) => {
+      loadCartData();
+      try {
+        const payload = JSON.parse(e.data);
+        if (payload.message) {
+          cartState.last_undo_description = payload.message;
+          const undoBanner = document.getElementById("cartUndoBanner");
+          if (undoBanner) {
+            document.getElementById("cartUndoMessage").textContent = payload.message;
+            undoBanner.classList.remove("hidden");
+          }
+          showToast(payload.message, "info");
+        }
+      } catch (err) {}
+    });
+    window.eventSource.addEventListener("cart.ambiguity_detected", (e) => {
+      try {
+        const payload = JSON.parse(e.data);
+        const banner = document.getElementById("cartAmbiguityBanner");
+        if (banner) {
+          document.getElementById("cartAmbiguityMessage").textContent = payload.message;
+          const confirmBtn = document.getElementById("cartAmbiguityConfirmBtn");
+          if (confirmBtn && payload.cart_item) {
+            confirmBtn.onclick = () => {
+              deleteCartItem(payload.cart_item.id);
+              dismissCartAmbiguityBanner();
+            };
+          }
+          banner.classList.remove("hidden");
+        }
+      } catch (err) {}
+    });
+  }
+}
+
+function escapeHtml(str) {
+  if (!str) return "";
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}

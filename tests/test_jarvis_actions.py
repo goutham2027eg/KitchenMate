@@ -239,13 +239,13 @@ def test_12_full_control_mode_allows_read(client):
     )
     assert result["success"] is True
 
-def test_13_orb_renders_on_all_pages(client):
-    """13. test_orb_renders_on_all_pages — base.html includes orb div"""
+def test_13_voice_orb_removed_from_pages(client):
+    """13. test_voice_orb_removed_from_pages — base.html has removed voice orb div"""
     res = client.get('/kitchen')
     assert res.status_code == 200
     html = res.get_data(as_text=True)
-    assert 'id="jarvis-orb-container"' in html
-    assert 'id="jarvis-orb-btn"' in html
+    assert 'id="jarvis-orb-container"' not in html
+    assert 'id="jarvis-orb-btn"' not in html
 
 def test_14_action_toast_shown(client):
     """14. test_action_toast_shown — API action returns valid ui_event and toast level"""

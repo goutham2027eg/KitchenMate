@@ -780,8 +780,15 @@ button:active:not(:disabled), .btn-action:active:not(:disabled) {
 .watermark-usefirst::before,
 .watermark-rescue::before,
 .watermark-recipes::before,
-.watermark-wellness::before {
+.watermark-wellness::before,
+.watermark-cart::before {
   display: none !important;
+}
+
+.km-bg-cart {
+  background-image: url('/static/img/kitchen_hero.jpg');
+  background-size: cover;
+  background-position: center;
 }
 
 /* ========================================================= */

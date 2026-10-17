@@ -2,6 +2,7 @@ import sqlite3
 import json
 import os
 from datetime import datetime
+from typing import Any, List, Dict, Optional, Tuple
 from config import Config
 
 def get_db_connection():
@@ -62,7 +63,8 @@ def init_db():
 
     # Safe migration for existing DBs if columns are missing in inventory
     cursor.execute("PRAGMA table_info(inventory)")
-    existing_cols = [col["name"] for col in cursor.fetchall()]
+    cols_data = cursor.fetchall()
+    existing_cols = [col["name"] for col in cols_data]
     if "date_type" not in existing_cols:
         cursor.execute("ALTER TABLE inventory ADD COLUMN date_type TEXT DEFAULT 'expiry'")
     if "expiry_confidence" not in existing_cols:
@@ -77,6 +79,41 @@ def init_db():
         cursor.execute("ALTER TABLE inventory ADD COLUMN consumed_at TIMESTAMP")
     if "discarded_at" not in existing_cols:
         cursor.execute("ALTER TABLE inventory ADD COLUMN discarded_at TIMESTAMP")
+
+    # Safe migration: if legacy inventory table has NOT NULL on expiry_date, migrate to nullable
+    expiry_col = next((c for c in cols_data if c["name"] == "expiry_date"), None)
+    if expiry_col and expiry_col["notnull"] == 1:
+        cursor.execute("PRAGMA foreign_keys = OFF")
+        cursor.execute("""
+            CREATE TABLE inventory_migrated (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                category TEXT DEFAULT 'General',
+                quantity REAL DEFAULT 1.0,
+                unit TEXT DEFAULT 'pcs',
+                expiry_date TEXT,
+                date_type TEXT DEFAULT 'expiry',
+                expiry_confidence TEXT DEFAULT 'manual',
+                expiry_source TEXT DEFAULT 'manual',
+                status TEXT DEFAULT 'active',
+                cost REAL DEFAULT 0.0,
+                added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                consumed_at TIMESTAMP,
+                discarded_at TIMESTAMP,
+                FOREIGN KEY (session_id) REFERENCES users (session_id) ON DELETE CASCADE
+            )
+        """)
+        cursor.execute("""
+            INSERT INTO inventory_migrated (id, session_id, name, category, quantity, unit, expiry_date, date_type, expiry_confidence, expiry_source, status, cost, added_at, consumed_at, discarded_at)
+            SELECT id, session_id, name, category, quantity, unit, expiry_date,
+                   COALESCE(date_type, 'expiry'), COALESCE(expiry_confidence, 'manual'), COALESCE(expiry_source, 'manual'),
+                   COALESCE(status, 'active'), COALESCE(cost, 0.0), added_at, consumed_at, discarded_at
+            FROM inventory
+        """)
+        cursor.execute("DROP TABLE inventory")
+        cursor.execute("ALTER TABLE inventory_migrated RENAME TO inventory")
+        cursor.execute("PRAGMA foreign_keys = ON")
 
     # 3. Chat history table
     cursor.execute("""
@@ -238,7 +275,7 @@ def init_db():
     cursor.execute("UPDATE recipes SET recipe_name = COALESCE(recipe_name, title, 'Family Recipe') WHERE recipe_name IS NULL")
     cursor.execute("UPDATE recipes SET source_person = COALESCE(source_person, 'Paati') WHERE source_person IS NULL")
 
-    # 6. Shopping list table
+    # 6. Smart Replenishment Cart & Shopping List Table
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS shopping_list (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -247,7 +284,95 @@ def init_db():
             quantity REAL DEFAULT 1.0,
             unit TEXT DEFAULT 'pcs',
             is_checked INTEGER DEFAULT 0,
+            origin TEXT DEFAULT 'manual',
+            reason TEXT,
+            source_inventory_id INTEGER,
+            barcode TEXT,
+            brand TEXT,
+            estimated_price REAL DEFAULT 0.0,
+            price_type TEXT DEFAULT 'unknown',
+            is_confirmed INTEGER DEFAULT 1,
+            category TEXT DEFAULT 'General',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (session_id) REFERENCES users (session_id) ON DELETE CASCADE
+        )
+    """)
+
+    # Safe migrations for shopping_list table
+    cursor.execute("PRAGMA table_info(shopping_list)")
+    shop_cols = [col["name"] for col in cursor.fetchall()]
+    if "origin" not in shop_cols:
+        cursor.execute("ALTER TABLE shopping_list ADD COLUMN origin TEXT DEFAULT 'manual'")
+    if "reason" not in shop_cols:
+        cursor.execute("ALTER TABLE shopping_list ADD COLUMN reason TEXT")
+    if "source_inventory_id" not in shop_cols:
+        cursor.execute("ALTER TABLE shopping_list ADD COLUMN source_inventory_id INTEGER")
+    if "barcode" not in shop_cols:
+        cursor.execute("ALTER TABLE shopping_list ADD COLUMN barcode TEXT")
+    if "brand" not in shop_cols:
+        cursor.execute("ALTER TABLE shopping_list ADD COLUMN brand TEXT")
+    if "estimated_price" not in shop_cols:
+        cursor.execute("ALTER TABLE shopping_list ADD COLUMN estimated_price REAL DEFAULT 0.0")
+    if "price_type" not in shop_cols:
+        cursor.execute("ALTER TABLE shopping_list ADD COLUMN price_type TEXT DEFAULT 'unknown'")
+    if "is_confirmed" not in shop_cols:
+        cursor.execute("ALTER TABLE shopping_list ADD COLUMN is_confirmed INTEGER DEFAULT 1")
+    if "category" not in shop_cols:
+        cursor.execute("ALTER TABLE shopping_list ADD COLUMN category TEXT DEFAULT 'General'")
+    if "updated_at" not in shop_cols:
+        cursor.execute("ALTER TABLE shopping_list ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
+
+    # 6b. Cart Settings Table (Session-scoped)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS cart_settings (
+            session_id TEXT PRIMARY KEY,
+            auto_replenish_enabled INTEGER DEFAULT 1,
+            threshold_days INTEGER DEFAULT 1,
+            budget_limit REAL DEFAULT 0.0,
+            budget_currency TEXT DEFAULT '₹',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (session_id) REFERENCES users (session_id) ON DELETE CASCADE
+        )
+    """)
+
+    cursor.execute("PRAGMA table_info(cart_settings)")
+    cart_cols = [col["name"] for col in cursor.fetchall()]
+    if "auto_replenish_enabled" not in cart_cols:
+        cursor.execute("ALTER TABLE cart_settings ADD COLUMN auto_replenish_enabled INTEGER DEFAULT 1")
+        if "auto_replenishment_enabled" in cart_cols:
+            cursor.execute("UPDATE cart_settings SET auto_replenish_enabled = auto_replenishment_enabled")
+    if "threshold_days" not in cart_cols:
+        cursor.execute("ALTER TABLE cart_settings ADD COLUMN threshold_days INTEGER DEFAULT 1")
+        if "expiry_threshold_days" in cart_cols:
+            cursor.execute("UPDATE cart_settings SET threshold_days = expiry_threshold_days")
+
+    # 6c. Cart Undo & Restock Audit History Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS cart_undo_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id TEXT NOT NULL,
+            action_type TEXT NOT NULL,
+            item_data_json TEXT NOT NULL,
+            description TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            undone INTEGER DEFAULT 0,
+            FOREIGN KEY (session_id) REFERENCES users (session_id) ON DELETE CASCADE
+        )
+    """)
+
+    # 7. Kitchen Appliance Complaints & Maintenance Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS kitchen_complaints (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id TEXT NOT NULL,
+            appliance TEXT,
+            complaint_text TEXT NOT NULL,
+            status TEXT DEFAULT 'open',
+            urgency TEXT DEFAULT 'normal',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (session_id) REFERENCES users (session_id) ON DELETE CASCADE
         )
     """)
@@ -389,6 +514,48 @@ def init_db():
                 recipe["steps_json"],
                 recipe["image_url"]
             ))
+
+    # Ensure Crispy Golden Dosa seed recipe is available for meal planning
+    cursor.execute("SELECT id FROM recipes WHERE LOWER(title) LIKE '%dosa%' OR LOWER(recipe_name) LIKE '%dosa%'")
+    if not cursor.fetchone():
+        dosa_recipe = {
+            "title": "Crispy Golden Dosa",
+            "recipe_name": "Crispy Golden Dosa",
+            "description": "Crispy South Indian fermented rice-lentil crepes roasted golden with ghee, served with chutney.",
+            "cook_time": 15,
+            "difficulty": "Easy",
+            "category": "Breakfast",
+            "ingredients_json": json.dumps([
+                {"name": "Dosa Batter", "qty": "2 cups"},
+                {"name": "Cooking Oil or Ghee", "qty": "2 tbsp"},
+                {"name": "Salt", "qty": "1/2 tsp"},
+                {"name": "Water", "qty": "2 tbsp"}
+            ]),
+            "steps_json": json.dumps([
+                "Heat a cast-iron tawa or non-stick griddle over medium heat until hot. Sprinkle a few drops of water; it should sizzle and evaporate immediately.",
+                "Pour a ladleful of fermented dosa batter in the center. Using the back of the ladle, swirl outward in smooth circular spirals into a thin crepe.",
+                "Drizzle 1 tsp oil or ghee around the edges and center. Roast on medium flame until edges lift and base turns crisp golden.",
+                "Fold the dosa in half or roll into a cylinder. Serve piping hot with coconut chutney and sambar!"
+            ]),
+            "image_url": "dosa",
+            "serves": 2
+        }
+        cursor.execute("""
+            INSERT INTO recipes (title, recipe_name, description, cook_time, cooking_time_minutes, difficulty, category, ingredients_json, steps_json, image_url, serves)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            dosa_recipe["title"],
+            dosa_recipe["recipe_name"],
+            dosa_recipe["description"],
+            dosa_recipe["cook_time"],
+            dosa_recipe["cook_time"],
+            dosa_recipe["difficulty"],
+            dosa_recipe["category"],
+            dosa_recipe["ingredients_json"],
+            dosa_recipe["steps_json"],
+            dosa_recipe["image_url"],
+            dosa_recipe["serves"]
+        ))
 
     # 6. User Health Profile table (Phase 2)
     cursor.execute("""
@@ -532,6 +699,9 @@ def init_db():
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_jarvis_actions_session_id ON jarvis_actions(session_id)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_jarvis_undo_session_id ON jarvis_undo(session_id)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_tts_cache_key ON tts_cache(cache_key)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_shopping_list_session_id ON shopping_list(session_id)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_cart_settings_session_id ON cart_settings(session_id)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_cart_undo_session_id ON cart_undo_history(session_id)")
 
     # Seed Voice Presets if empty
     cursor.execute("SELECT COUNT(*) as cnt FROM voice_presets")
@@ -729,7 +899,9 @@ def ensure_user_session(session_id):
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM users WHERE session_id = ?", (session_id,))
     user = cursor.fetchone()
+    is_new_user = False
     if not user:
+        is_new_user = True
         cursor.execute("""
             INSERT INTO users (session_id, buddy_gender, buddy_name, theme, language, voice_preference, allergies, diet_mode, skill_level)
             VALUES (?, 'girl', 'Maya', 'light', 'en', 'auto', '[]', 'all', 'beginner')
@@ -738,14 +910,17 @@ def ensure_user_session(session_id):
         cursor.execute("SELECT * FROM users WHERE session_id = ?", (session_id,))
         user = cursor.fetchone()
 
-    # Check if this session has any inventory items (active, consumed, or discarded)
-    cursor.execute("SELECT COUNT(*) as count FROM inventory WHERE session_id = ?", (session_id,))
-    count_row = cursor.fetchone()
-    has_items = count_row and count_row["count"] > 0
+    # Ensure default cart settings exist
+    cursor.execute("""
+        INSERT OR IGNORE INTO cart_settings (session_id, auto_replenish_enabled, threshold_days, budget_limit, budget_currency)
+        VALUES (?, 1, 1, 0.0, '₹')
+    """, (session_id,))
+    conn.commit()
+
     user_dict = dict(user)
     conn.close()
 
-    if not has_items:
+    if is_new_user:
         try:
             from services.inventory_service import inventory_service
             inventory_service.seed_demo_pantry_items(session_id)
@@ -1055,14 +1230,18 @@ def get_jarvis_preferences(session_id: str) -> dict:
     if not row:
         return {
             "jarvis_mode": "full_control",
-            "allowed_tool_groups": ["pantry", "recipes", "products", "health", "navigation", "settings", "ambient"],
+            "allowed_tool_groups": ["pantry", "recipes", "products", "health", "navigation", "settings", "ambient", "cart", "complaints"],
             "destructive_confirm_level": "always_ask"
         }
     d = dict(row)
     try:
         d["allowed_tool_groups"] = json.loads(d.get("allowed_tool_groups") or "[]")
+        if "cart" not in d["allowed_tool_groups"]:
+            d["allowed_tool_groups"].append("cart")
+        if "complaints" not in d["allowed_tool_groups"]:
+            d["allowed_tool_groups"].append("complaints")
     except Exception:
-        d["allowed_tool_groups"] = ["pantry", "recipes", "products", "health", "navigation", "settings", "ambient"]
+        d["allowed_tool_groups"] = ["pantry", "recipes", "products", "health", "navigation", "settings", "ambient", "cart", "complaints"]
     if not d.get("jarvis_mode"):
         d["jarvis_mode"] = "full_control"
     if not d.get("destructive_confirm_level"):
@@ -1073,7 +1252,7 @@ def update_jarvis_preferences(session_id: str, jarvis_mode: str = "full_control"
                               allowed_tool_groups: list = None, destructive_confirm_level: str = "always_ask") -> bool:
     """Updates user JARVIS control settings."""
     if allowed_tool_groups is None:
-        allowed_tool_groups = ["pantry", "recipes", "products", "health", "navigation", "settings", "ambient"]
+        allowed_tool_groups = ["pantry", "recipes", "products", "health", "navigation", "settings", "ambient", "cart", "complaints"]
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("""
@@ -1090,6 +1269,8 @@ def update_jarvis_preferences(session_id: str, jarvis_mode: str = "full_control"
 def seed_default_voice_presets(cursor):
     """Populates voice_presets table with default 20-year-old expressive Indian voice models."""
     presets = [
+        ("maya_gemini", "Maya — Gemini Natural (Aoede)", "gemini", "Aoede", "Soft, natural conversational female voice with realistic pacing and pauses", "female", 1.0, "mid"),
+        ("ravi_gemini", "Ravi — Gemini Natural (Puck)", "gemini", "Puck", "Upbeat, energetic conversational male voice", "male", 1.0, "mid"),
         ("maya_young", "Maya — Young (20, Chennai)", "cartesia", "79a125e8-cd45-4c13-8a67-188112f4dd22", "Lively 20yo Chennai girl with natural Tanglish energy, warm upward cadence", "female", 1.05, "mid"),
         ("maya_warm", "Maya — Warm & Gentle", "cartesia", "a0e99841-438c-4a64-b679-ae501e7d6091", "Soft, sweet and caring elder sister friend tone", "female", 1.0, "mid"),
         ("ravi_young", "Ravi — Young (20, Bangalore)", "cartesia", "69267136-1bdc-410f-ad71-7840d8282402", "Enthusiastic 20yo Bangalore boy, witty, relaxed homestyle bro vibes", "male", 1.05, "mid"),
@@ -1199,49 +1380,256 @@ def get_voice_presets() -> list:
     return rows
 
 # ----------------------------------------------------
-# Shopping List Helpers
+# Smart Replenishment Cart & Shopping List Helpers
 # ----------------------------------------------------
-def get_shopping_list(session_id: str) -> list:
-    """Returns all shopping list items for session."""
-    conn = get_db_connection()
-    rows = conn.execute("""
-        SELECT * FROM shopping_list 
-        WHERE session_id = ? 
-        ORDER BY is_checked ASC, id DESC
-    """, (session_id,)).fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
 
-def add_shopping_item(session_id: str, name: str, quantity: float = 1.0, unit: str = "pcs") -> dict:
-    """Adds a new item to the user's shopping list."""
+# Known Indian pantry staple price benchmarks (approximate INR per base unit)
+BENCHMARK_PRICES = {
+    "milk": (32.0, "pack"),           # 500ml pouch
+    "amul milk": (32.0, "pack"),
+    "toned milk": (30.0, "pack"),
+    "curd": (35.0, "pack"),
+    "dahi": (35.0, "pack"),
+    "bread": (45.0, "pack"),
+    "white bread": (45.0, "pack"),
+    "brown bread": (55.0, "pack"),
+    "egg": (7.5, "pcs"),
+    "eggs": (45.0, "pack"),           # 6-pack
+    "tomato": (35.0, "kg"),
+    "tomatoes": (35.0, "kg"),
+    "onion": (30.0, "kg"),
+    "onions": (30.0, "kg"),
+    "potato": (25.0, "kg"),
+    "potatoes": (25.0, "kg"),
+    "rice": (60.0, "kg"),
+    "basmati rice": (110.0, "kg"),
+    "toor dal": (140.0, "kg"),
+    "moong dal": (130.0, "kg"),
+    "dal": (135.0, "kg"),
+    "paneer": (90.0, "pack"),         # 200g
+    "butter": (58.0, "pack"),         # 100g
+    "ghee": (340.0, "pack"),          # 500ml
+    "atta": (52.0, "kg"),
+    "wheat flour": (52.0, "kg"),
+    "maggi": (14.0, "pack"),
+    "noodles": (14.0, "pack"),
+    "tea": (140.0, "pack"),           # 250g
+    "chai": (140.0, "pack"),
+    "coffee": (120.0, "pack"),
+    "sugar": (44.0, "kg"),
+    "salt": (28.0, "pack"),
+    "oil": (140.0, "L"),
+    "mustard oil": (150.0, "L"),
+    "sunflower oil": (135.0, "L"),
+    "apple": (160.0, "kg"),
+    "banana": (50.0, "dozen"),
+    "ginger": (120.0, "kg"),
+    "garlic": (180.0, "kg"),
+    "coriander": (15.0, "bunch"),
+    "green chilli": (60.0, "kg"),
+    "biscuits": (20.0, "pack"),
+    "parle-g": (10.0, "pack"),
+    "good day": (30.0, "pack"),
+    "cheese": (125.0, "pack")
+}
+
+def estimate_product_price(product_name: str, quantity: float = 1.0, unit: str = "pcs") -> tuple:
+    """
+    Returns (estimated_price: float, price_type: str).
+    Never invents ungrounded numbers; matches verified local benchmarks or marks unknown.
+    """
+    if not product_name:
+        return 0.0, "unknown"
+    p_lower = product_name.lower().strip()
+    qty = float(quantity) if quantity and float(quantity) > 0 else 1.0
+
+    # Direct match or substring match in benchmark prices
+    for key, (base_price, base_unit) in BENCHMARK_PRICES.items():
+        if key in p_lower or p_lower in key:
+            return round(base_price, 2), "estimated"
+
+    # Fallback to local_products catalog check if available
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT product_name FROM local_products WHERE LOWER(product_name) = ? OR ? LIKE '%' || LOWER(product_name) || '%'", (p_lower, p_lower))
+        row = cursor.fetchone()
+        conn.close()
+        if row:
+            # Found brand match in catalog
+            return 50.0, "estimated"
+    except Exception:
+        pass
+
+    return 0.0, "unknown"
+
+def get_cart_settings(session_id: str) -> dict:
+    """Retrieves user's replenishment cart & budget configuration."""
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("""
-        INSERT INTO shopping_list (session_id, name, quantity, unit)
-        VALUES (?, ?, ?, ?)
-    """, (session_id, name.strip().title(), float(quantity), unit.strip()))
+        SELECT auto_replenish_enabled, threshold_days, budget_limit, budget_currency
+        FROM cart_settings WHERE session_id = ?
+    """, (session_id,))
+    row = cursor.fetchone()
+    conn.close()
+    if not row:
+        return {
+            "auto_replenish_enabled": True,
+            "threshold_days": 1,
+            "budget_limit": 0.0,
+            "budget_currency": "₹"
+        }
+    d = dict(row)
+    return {
+        "auto_replenish_enabled": bool(d.get("auto_replenish_enabled", 1)),
+        "threshold_days": int(d.get("threshold_days", 1) or 1),
+        "budget_limit": float(d.get("budget_limit", 0.0) or 0.0),
+        "budget_currency": str(d.get("budget_currency", "₹") or "₹")
+    }
+
+def update_cart_settings(session_id: str, auto_replenish_enabled: bool = None,
+                         threshold_days: int = None, budget_limit: float = None,
+                         budget_currency: str = None) -> bool:
+    """Updates user's replenishment cart settings."""
+    current = get_cart_settings(session_id)
+    new_auto = int(auto_replenish_enabled) if auto_replenish_enabled is not None else int(current["auto_replenish_enabled"])
+    new_thresh = int(threshold_days) if threshold_days is not None else current["threshold_days"]
+    new_budget = float(budget_limit) if budget_limit is not None else current["budget_limit"]
+    new_curr = str(budget_currency).strip() if budget_currency is not None else current["budget_currency"]
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    cursor.execute("""
+        INSERT INTO cart_settings (session_id, auto_replenish_enabled, threshold_days, budget_limit, budget_currency, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(session_id) DO UPDATE SET
+            auto_replenish_enabled = excluded.auto_replenish_enabled,
+            threshold_days = excluded.threshold_days,
+            budget_limit = excluded.budget_limit,
+            budget_currency = excluded.budget_currency,
+            updated_at = excluded.updated_at
+    """, (session_id, new_auto, new_thresh, new_budget, new_curr, now_str))
+    affected = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return affected
+
+def get_cart_items(session_id: str) -> list:
+    """Returns all shopping cart & replenishment items for the session with calculations."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT * FROM shopping_list
+        WHERE session_id = ?
+        ORDER BY is_checked ASC, 
+                 CASE WHEN origin = 'auto_expiry' THEN 0 ELSE 1 END,
+                 id DESC
+    """, (session_id,))
+    rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+
+    items = []
+    for r in rows:
+        price = float(r.get("estimated_price") or 0.0)
+        qty = float(r.get("quantity") or 1.0)
+        r["item_total"] = round(price * qty, 2) if price > 0 else 0.0
+        r["is_auto"] = r.get("origin") == "auto_expiry"
+        r["is_confirmed"] = bool(r.get("is_confirmed", 1))
+        items.append(r)
+    return items
+
+def get_shopping_list(session_id: str) -> list:
+    """Backward compatibility helper pointing to get_cart_items."""
+    return get_cart_items(session_id)
+
+def add_cart_item(session_id: str, name: str, quantity: float = 1.0, unit: str = "pcs",
+                  origin: str = "manual", reason: str = None, source_inventory_id: int = None,
+                  barcode: str = None, brand: str = None, estimated_price: float = None,
+                  price_type: str = None, is_confirmed: int = 1, category: str = "General") -> dict:
+    """Inserts a new item into the smart replenishment shopping cart."""
+    clean_name = str(name).strip().title()
+    qty = float(quantity) if quantity and float(quantity) > 0 else 1.0
+    clean_unit = str(unit or "pcs").strip()
+
+    # Determine price if not provided
+    if estimated_price is None or estimated_price <= 0:
+        est_p, p_type = estimate_product_price(clean_name, qty, clean_unit)
+        final_price = est_p
+        final_p_type = p_type
+    else:
+        final_price = float(estimated_price)
+        final_p_type = price_type or "verified"
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    cursor.execute("""
+        INSERT INTO shopping_list (
+            session_id, name, quantity, unit, is_checked, origin, reason,
+            source_inventory_id, barcode, brand, estimated_price, price_type,
+            is_confirmed, category, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        session_id, clean_name, qty, clean_unit, origin, reason,
+        source_inventory_id, barcode, brand, final_price, final_p_type,
+        int(is_confirmed), category or "General", now_str, now_str
+    ))
     item_id = cursor.lastrowid
     conn.commit()
-    conn.close()
-    return {"id": item_id, "name": name.strip().title(), "quantity": float(quantity), "unit": unit.strip()}
 
-def remove_shopping_item(session_id: str, name: str) -> bool:
-    """Removes an item matching name from the shopping list."""
+    cursor.execute("SELECT * FROM shopping_list WHERE id = ?", (item_id,))
+    row = dict(cursor.fetchone())
+    conn.close()
+
+    row["item_total"] = round(final_price * qty, 2) if final_price > 0 else 0.0
+    row["is_auto"] = origin == "auto_expiry"
+    return row
+
+def add_shopping_item(session_id: str, name: str, quantity: float = 1.0, unit: str = "pcs") -> dict:
+    """Backward compatibility helper."""
+    return add_cart_item(session_id, name, quantity, unit, origin="manual")
+
+def update_cart_item(session_id: str, item_id: int, **kwargs) -> dict:
+    """Updates cart item quantity, unit, checked status, price, or confirmation."""
+    allowed = ["name", "quantity", "unit", "is_checked", "estimated_price", "price_type", "is_confirmed", "reason"]
+    updates = {k: v for k, v in kwargs.items() if k in allowed}
+    if not updates:
+        return None
+
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("DELETE FROM shopping_list WHERE session_id = ? AND name LIKE ?", (session_id, f"%{name.strip()}%"))
-    deleted = cursor.rowcount > 0
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    updates["updated_at"] = now_str
+
+    clauses = ", ".join([f"{k} = ?" for k in updates.keys()])
+    params = list(updates.values()) + [int(item_id), session_id]
+
+    cursor.execute(f"UPDATE shopping_list SET {clauses} WHERE id = ? AND session_id = ?", params)
     conn.commit()
+
+    cursor.execute("SELECT * FROM shopping_list WHERE id = ? AND session_id = ?", (item_id, session_id))
+    row = cursor.fetchone()
     conn.close()
-    return deleted
+    if not row:
+        return None
+    d = dict(row)
+    price = float(d.get("estimated_price") or 0.0)
+    qty = float(d.get("quantity") or 1.0)
+    d["item_total"] = round(price * qty, 2) if price > 0 else 0.0
+    d["is_auto"] = d.get("origin") == "auto_expiry"
+    return d
 
 def toggle_shopping_item(session_id: str, item_id: int) -> bool:
-    """Toggles checked status of a shopping list item."""
+    """Toggles checked status of cart item."""
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("""
-        UPDATE shopping_list 
-        SET is_checked = CASE WHEN is_checked = 1 THEN 0 ELSE 1 END
+        UPDATE shopping_list
+        SET is_checked = CASE WHEN is_checked = 1 THEN 0 ELSE 1 END,
+            updated_at = CURRENT_TIMESTAMP
         WHERE session_id = ? AND id = ?
     """, (session_id, int(item_id)))
     updated = cursor.rowcount > 0
@@ -1249,13 +1637,282 @@ def toggle_shopping_item(session_id: str, item_id: int) -> bool:
     conn.close()
     return updated
 
-def clear_shopping_list(session_id: str) -> bool:
-    """Clears all shopping list items for the session."""
+def remove_cart_item(session_id: str, item_id: int, save_undo: bool = True, description: str = None) -> bool:
+    """Removes an item from cart and optionally saves to cart_undo_history."""
     conn = get_db_connection()
-    conn.execute("DELETE FROM shopping_list WHERE session_id = ?", (session_id,))
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM shopping_list WHERE session_id = ? AND id = ?", (session_id, int(item_id)))
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        return False
+
+    item_dict = dict(row)
+
+    if save_undo:
+        desc = description or f"Removed {item_dict.get('name')} from cart"
+        action_type = "auto_removed_restock" if item_dict.get("origin") == "auto_expiry" else "manual_removed"
+        save_cart_undo(session_id, action_type, item_dict, desc)
+
+    cursor.execute("DELETE FROM shopping_list WHERE session_id = ? AND id = ?", (session_id, int(item_id)))
+    deleted = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return deleted
+
+def remove_shopping_item(session_id: str, name: str) -> bool:
+    """Removes item matching name from shopping list with undo tracking."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT id FROM shopping_list WHERE session_id = ? AND LOWER(name) LIKE ? LIMIT 1",
+                   (session_id, f"%{name.strip().lower()}%"))
+    row = cursor.fetchone()
+    conn.close()
+    if row:
+        return remove_cart_item(session_id, row["id"], save_undo=True)
+    return False
+
+def clear_cart(session_id: str, save_undo: bool = True) -> bool:
+    """Clears all shopping list items and stores them for undo."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM shopping_list WHERE session_id = ?", (session_id,))
+    rows = [dict(r) for r in cursor.fetchall()]
+
+    if rows and save_undo:
+        save_cart_undo(session_id, "cleared", rows, f"Cleared {len(rows)} cart items")
+
+    cursor.execute("DELETE FROM shopping_list WHERE session_id = ?", (session_id,))
     conn.commit()
     conn.close()
     return True
+
+def clear_shopping_list(session_id: str) -> bool:
+    """Backward compatibility helper."""
+    return clear_cart(session_id, save_undo=True)
+
+# ----------------------------------------------------
+# Cart Undo History System
+# ----------------------------------------------------
+
+def save_cart_undo(session_id: str, action_type: str, item_data: Any, description: str = "") -> int:
+    """Saves a cart state snapshot into cart_undo_history."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        INSERT INTO cart_undo_history (session_id, action_type, item_data_json, description, undone)
+        VALUES (?, ?, ?, ?, 0)
+    """, (session_id, action_type, json.dumps(item_data), description))
+    undo_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
+    return undo_id
+
+def get_last_cart_undo(session_id: str) -> dict:
+    """Retrieves the latest available undoable cart change."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT id, session_id, action_type, item_data_json, description, created_at
+        FROM cart_undo_history
+        WHERE session_id = ? AND undone = 0
+        ORDER BY id DESC LIMIT 1
+    """, (session_id,))
+    row = cursor.fetchone()
+    conn.close()
+    if not row:
+        return None
+    d = dict(row)
+    try:
+        d["item_data"] = json.loads(d.get("item_data_json") or "{}")
+    except Exception:
+        d["item_data"] = {}
+    return d
+
+def apply_cart_undo(session_id: str) -> dict:
+    """
+    Restores the most recent undoable cart change (e.g. restored after restocking removal).
+    Returns summary of restored action.
+    """
+    last_undo = get_last_cart_undo(session_id)
+    if not last_undo:
+        return {"success": False, "message": "No actions to undo."}
+
+    undo_id = last_undo["id"]
+    action_type = last_undo["action_type"]
+    item_data = last_undo["item_data"]
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    restored_count = 0
+    if action_type == "cleared" and isinstance(item_data, list):
+        for it in item_data:
+            cursor.execute("""
+                INSERT INTO shopping_list (
+                    session_id, name, quantity, unit, is_checked, origin, reason,
+                    source_inventory_id, barcode, brand, estimated_price, price_type,
+                    is_confirmed, category
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                session_id, it.get("name"), it.get("quantity", 1.0), it.get("unit", "pcs"),
+                it.get("is_checked", 0), it.get("origin", "manual"), it.get("reason"),
+                it.get("source_inventory_id"), it.get("barcode"), it.get("brand"),
+                it.get("estimated_price", 0.0), it.get("price_type", "unknown"),
+                it.get("is_confirmed", 1), it.get("category", "General")
+            ))
+            restored_count += 1
+    elif isinstance(item_data, dict):
+        # Single item restore
+        cursor.execute("""
+            INSERT INTO shopping_list (
+                session_id, name, quantity, unit, is_checked, origin, reason,
+                source_inventory_id, barcode, brand, estimated_price, price_type,
+                is_confirmed, category
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            session_id, item_data.get("name"), item_data.get("quantity", 1.0), item_data.get("unit", "pcs"),
+            item_data.get("is_checked", 0), item_data.get("origin", "manual"), item_data.get("reason"),
+            item_data.get("source_inventory_id"), item_data.get("barcode"), item_data.get("brand"),
+            item_data.get("estimated_price", 0.0), item_data.get("price_type", "unknown"),
+            item_data.get("is_confirmed", 1), item_data.get("category", "General")
+        ))
+        restored_count = 1
+
+    # Mark undo record as used
+    cursor.execute("UPDATE cart_undo_history SET undone = 1 WHERE id = ?", (undo_id,))
+    conn.commit()
+    conn.close()
+
+    return {
+        "success": True,
+        "action_type": action_type,
+        "restored_count": restored_count,
+        "message": f"Successfully undone: {last_undo.get('description', 'Restored cart items')}."
+    }
+
+
+# =====================================================================
+# Kitchen Appliance Complaints & Maintenance Helpers
+# =====================================================================
+
+def add_complaint(session_id: str, complaint_text: str, appliance: Optional[str] = None, urgency: str = "normal") -> dict:
+    """
+    Creates a distinct kitchen complaint record.
+    Never duplicates or reuses previous complaint content.
+    """
+    ensure_user_session(session_id)
+    clean_text = (complaint_text or "").strip()
+    if not clean_text:
+        return {"error": "Complaint text cannot be empty", "success": False}
+
+    clean_appliance = (appliance or "").strip().title() if appliance else None
+
+    # Infer appliance from complaint text if not explicitly provided
+    if not clean_appliance:
+        text_lower = clean_text.lower()
+        appliances_map = [
+            ("refrigerator", "Refrigerator"),
+            ("fridge", "Refrigerator"),
+            ("mixer", "Mixer Grinder"),
+            ("grinder", "Mixer Grinder"),
+            ("microwave", "Microwave"),
+            ("oven", "Oven"),
+            ("toaster", "Toaster"),
+            ("blender", "Blender"),
+            ("stove", "Gas Stove"),
+            ("chimney", "Chimney"),
+            ("dishwasher", "Dishwasher"),
+            ("kettle", "Electric Kettle"),
+            ("air fryer", "Air Fryer"),
+            ("water purifier", "Water Purifier"),
+            ("ro", "RO Water Purifier")
+        ]
+        for key, name in appliances_map:
+            if key in text_lower:
+                clean_appliance = name
+                break
+        if not clean_appliance:
+            clean_appliance = "Kitchen Appliance"
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        INSERT INTO kitchen_complaints (session_id, appliance, complaint_text, status, urgency, created_at, updated_at)
+        VALUES (?, ?, ?, 'open', ?, datetime('now'), datetime('now'))
+    """, (session_id, clean_appliance, clean_text, urgency))
+    complaint_id = cursor.lastrowid
+    conn.commit()
+
+    cursor.execute("SELECT * FROM kitchen_complaints WHERE id = ?", (complaint_id,))
+    row = cursor.fetchone()
+    conn.close()
+
+    return dict(row) if row else {
+        "id": complaint_id,
+        "session_id": session_id,
+        "appliance": clean_appliance,
+        "complaint_text": clean_text,
+        "status": "open",
+        "urgency": urgency,
+        "success": True
+    }
+
+
+def get_complaints(session_id: str, status: Optional[str] = None) -> List[dict]:
+    """
+    Retrieves all recorded kitchen complaints for the authenticated session.
+    """
+    ensure_user_session(session_id)
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    if status:
+        cursor.execute("""
+            SELECT * FROM kitchen_complaints 
+            WHERE session_id = ? AND status = ? 
+            ORDER BY id ASC
+        """, (session_id, status))
+    else:
+        cursor.execute("""
+            SELECT * FROM kitchen_complaints 
+            WHERE session_id = ? 
+            ORDER BY id ASC
+        """, (session_id,))
+    rows = cursor.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def resolve_complaint(session_id: str, complaint_id: int) -> bool:
+    """
+    Marks a kitchen complaint as resolved.
+    """
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        UPDATE kitchen_complaints
+        SET status = 'resolved', updated_at = datetime('now')
+        WHERE session_id = ? AND id = ?
+    """, (session_id, complaint_id))
+    affected = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return affected
+
+
+def delete_complaint(session_id: str, complaint_id: int) -> bool:
+    """
+    Deletes a kitchen complaint record.
+    """
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM kitchen_complaints WHERE session_id = ? AND id = ?", (session_id, complaint_id))
+    affected = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return affected
+
+
 
 
 

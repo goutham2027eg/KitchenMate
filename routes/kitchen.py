@@ -11,6 +11,12 @@ def list_inventory():
         return jsonify([])
     category = request.args.get("category")
     status = request.args.get("status", "active")
+    # Proactively check replenishment for items reaching threshold
+    try:
+        from services.replenishment_service import replenishment_service
+        replenishment_service.check_and_add_expiry_replacements(session_id)
+    except Exception:
+        pass
     items = inventory_service.get_inventory(session_id, category=category, status=status)
     return jsonify(items)
 

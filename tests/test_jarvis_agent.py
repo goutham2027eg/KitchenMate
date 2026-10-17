@@ -37,7 +37,7 @@ def test_02_maya_add_with_all_slots(client):
     assert res["intent"] == JarvisIntent.ADD_INVENTORY
 
     conn = get_db_connection()
-    row = conn.execute("SELECT * FROM inventory WHERE session_id = ? AND name LIKE '%Tomato%'", (session_id,)).fetchone()
+    row = conn.execute("SELECT * FROM inventory WHERE session_id = ? AND name LIKE '%Tomato%' ORDER BY id DESC", (session_id,)).fetchone()
     conn.close()
     assert row is not None
     assert row["quantity"] == 2.0
@@ -74,19 +74,31 @@ def test_04_maya_change_expiry(client):
 
 
 def test_05_maya_remove_item(client):
-    """5. 'Maya, remove tomato.' -> Real database delete."""
+    """5. 'Maya, remove Alphonso Mango.' -> Confirms and deletes from real DB."""
     session_id = "test_maya_5"
     ensure_user_session(session_id)
 
     conn = get_db_connection()
-    conn.execute("INSERT INTO inventory (session_id, name, quantity, unit) VALUES (?, 'Tomato', 1.0, 'kg')", (session_id,))
+    conn.execute("DELETE FROM inventory WHERE session_id = ?", (session_id,))
+    conn.execute("INSERT INTO inventory (session_id, name, quantity, unit, expiry_date) VALUES (?, 'Alphonso Mango', 1.0, 'kg', '2026-10-25')", (session_id,))
     conn.commit()
     conn.close()
 
-    res = jarvis_agent_service.process_message("Maya, remove tomato", session_id=session_id)
+    res = jarvis_agent_service.process_message("Maya, remove Alphonso Mango", session_id=session_id)
     assert res["status"] == "success"
     assert res["intent"] == JarvisIntent.DELETE_INVENTORY
-    assert "remove_inventory_item" in res["tools_called"]
+    assert "confirm" in res["response"].lower()
+
+    # User confirms deletion
+    res_conf = jarvis_agent_service.process_message("Yes", session_id=session_id)
+    assert res_conf["status"] == "success"
+    assert "remove_inventory_item" in res_conf["tools_called"]
+
+    # Verify item deleted from DB
+    conn = get_db_connection()
+    row = conn.execute("SELECT * FROM inventory WHERE session_id = ? AND name LIKE '%Alphonso Mango%' AND status = 'active'", (session_id,)).fetchone()
+    conn.close()
+    assert row is None
 
 
 def test_06_maya_what_can_i_cook(client):
@@ -188,8 +200,150 @@ def test_13_multi_turn_slot_filling(client):
 
     # Verify in DB
     conn = get_db_connection()
-    row = conn.execute("SELECT * FROM inventory WHERE session_id = ? AND name LIKE '%Tomato%'", (session_id,)).fetchone()
+    row = conn.execute("SELECT * FROM inventory WHERE session_id = ? AND name LIKE '%Tomato%' ORDER BY id DESC", (session_id,)).fetchone()
     conn.close()
     assert row is not None
     assert row["quantity"] == 2.0
     assert row["unit"] == "kg"
+
+
+def test_14_navigation_variations(client):
+    """14. Voice navigation: Open My Kitchen, Go to Food Donor, Go back."""
+    session_id = "test_nav_var"
+
+    # 'Open My Kitchen'
+    r1 = jarvis_agent_service.process_message("Open My Kitchen", session_id=session_id)
+    assert r1["status"] == "success"
+    assert r1["intent"] == JarvisIntent.NAVIGATION
+    assert r1["ui_event"]["action"] == "navigate_to"
+    assert r1["ui_event"]["url"] == "/kitchen"
+
+    # 'Go to Food Donor'
+    r2 = jarvis_agent_service.process_message("Go to Food Donor", session_id=session_id)
+    assert r2["status"] == "success"
+    assert r2["intent"] == JarvisIntent.NAVIGATION
+    assert r2["ui_event"]["action"] == "navigate_to"
+    assert r2["ui_event"]["url"] == "/food-rescue"
+
+    # 'Go back' outside cooking mode
+    r3 = jarvis_agent_service.process_message("Go back", session_id=session_id)
+    assert r3["status"] == "success"
+    assert r3["intent"] == JarvisIntent.NAVIGATION
+    assert r3["ui_event"]["action"] == "go_back"
+
+
+def test_15_inventory_add_two_litres_of_milk(client):
+    """15. 'Add two litres of milk.' -> Extracts 2.0, 'L', 'Dairy', 'Milk' and saves to DB."""
+    session_id = "test_milk_add"
+    ensure_user_session(session_id)
+
+    res = jarvis_agent_service.process_message("Add two litres of milk", session_id=session_id)
+    assert res["status"] == "success"
+    assert res["intent"] == JarvisIntent.ADD_INVENTORY
+
+    conn = get_db_connection()
+    row = conn.execute("SELECT * FROM inventory WHERE session_id = ? AND name = 'Milk' ORDER BY id DESC", (session_id,)).fetchone()
+    conn.close()
+
+    assert row is not None
+    assert row["quantity"] == 2.0
+    assert row["unit"] == "L"
+    assert row["category"] == "Dairy"
+
+
+def test_16_inventory_queries(client):
+    """16. 'What items do I have?' and 'Which products expire soon?'."""
+    session_id = "test_queries"
+    ensure_user_session(session_id)
+
+    # Inventory query
+    r1 = jarvis_agent_service.process_message("What items do I have?", session_id=session_id)
+    assert r1["status"] == "success"
+    assert r1["intent"] == JarvisIntent.QUERY_INVENTORY
+    assert "list_inventory" in r1["tools_called"]
+
+    # Expiry query
+    r2 = jarvis_agent_service.process_message("Which products expire soon?", session_id=session_id)
+    assert r2["status"] == "success"
+    assert r2["intent"] == JarvisIntent.QUERY_EXPIRY
+    assert "get_expiring_items" in r2["tools_called"]
+
+
+def test_17_cooking_assistant_recipe_matching_and_missing_ingredients(client):
+    """17. 'Maya, what can I cook today?' -> Strictly reports available and missing ingredients."""
+    session_id = "test_cook_today"
+    ensure_user_session(session_id)
+
+    # Empty pantry initially
+    conn = get_db_connection()
+    conn.execute("DELETE FROM inventory WHERE session_id = ?", (session_id,))
+    conn.commit()
+    conn.close()
+
+    r_empty = jarvis_agent_service.process_message("Maya, what can I cook today?", session_id=session_id)
+    assert r_empty["status"] == "success"
+    assert "empty" in r_empty["response"].lower()
+
+    # Add only Milk
+    conn = get_db_connection()
+    conn.execute("INSERT INTO inventory (session_id, name, quantity, unit, status) VALUES (?, 'Milk', 2.0, 'L', 'active')", (session_id,))
+    conn.commit()
+    conn.close()
+
+    r_stock = jarvis_agent_service.process_message("Maya, what can I cook today?", session_id=session_id)
+    assert r_stock["status"] == "success"
+    assert r_stock["intent"] == JarvisIntent.RECIPE_SEARCH
+    resp_text = r_stock["response"]
+    # Must explicitly state missing ingredients and never claim 100% full availability for recipes needing other ingredients
+    assert "missing" in resp_text.lower() or "theva-padum" in resp_text.lower()
+
+
+def test_18_tanglish_commands_and_actions(client):
+    """18. Tanglish natural speech commands: 'En inventory-la irukkura items vechu enna samaikkalaam?' and adding items."""
+    session_id = "test_tanglish"
+    ensure_user_session(session_id)
+
+    # 1. Recipe search in Tanglish
+    r1 = jarvis_agent_service.process_message("En inventory-la irukkura items vechu enna samaikkalaam?", session_id=session_id)
+    assert r1["status"] == "success"
+    assert r1["intent"] == JarvisIntent.RECIPE_SEARCH
+
+    # 2. Add item in Tanglish: "rendu litre paal add pannu"
+    r2 = jarvis_agent_service.process_message("rendu litre paal add pannu", session_id=session_id)
+    assert r2["status"] == "success"
+    assert r2["intent"] == JarvisIntent.ADD_INVENTORY
+
+    conn = get_db_connection()
+    row = conn.execute("SELECT * FROM inventory WHERE session_id = ? AND name = 'Milk' ORDER BY id DESC", (session_id,)).fetchone()
+    conn.close()
+    assert row is not None
+    assert row["quantity"] == 2.0
+    assert row["unit"] == "L"
+
+    # 3. Inventory query in Tanglish: "kitchen-la enna irukku"
+    r3 = jarvis_agent_service.process_message("kitchen-la enna irukku", session_id=session_id)
+    assert r3["status"] == "success"
+    assert r3["intent"] == JarvisIntent.QUERY_INVENTORY
+
+    # 4. Expiry query in Tanglish: "seekiram expire aagura items enna"
+    r4 = jarvis_agent_service.process_message("seekiram expire aagura items enna", session_id=session_id)
+    assert r4["status"] == "success"
+    assert r4["intent"] == JarvisIntent.QUERY_EXPIRY
+
+
+def test_19_chat_interact_api_endpoint(client):
+    """19. Tests POST /api/chat assistant turn HTTP endpoint."""
+    with client.session_transaction() as sess:
+        sess["session_id"] = "test_endpoint_session"
+
+    res = client.post("/api/chat", json={
+        "message": "Add two litres of milk"
+    })
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["status"] == "success"
+    assert "response" in data
+    assert "tools_called" in data
+    assert data["agent"]["intent"] == JarvisIntent.ADD_INVENTORY
+
+

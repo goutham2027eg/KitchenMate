@@ -1,35 +1,70 @@
 {% extends "base.html" %}
 
-{% block title %}Use First — Kitchen Mate{% endblock %}
+{% block title %}Use First — Living AI Kitchen{% endblock %}
 
 {% block content %}
 <div class="space-y-6 page-transition ambient-watermark-bg watermark-usefirst">
   
-  <!-- Hero Banner with Parallax, Shimmer & Floating Amber Particles -->
-  <div class="hero-banner-container relative overflow-hidden rounded-3xl border border-[var(--km-border)] p-6 md:p-8 shadow-md">
+  <!-- Hero Banner with Deep Forest Obsidian Aesthetic -->
+  <div class="lak-hero relative overflow-hidden rounded-3xl border border-rose-500/30 p-6 md:p-8 shadow-2xl bg-[#07100B]">
     <div class="absolute inset-0 z-0">
-      <img src="/static/img/use_first.jpg" alt="Fresh Produce" class="hero-banner-bg filter brightness-[0.92] dark:brightness-[0.35] saturate-[1.1]">
-      <div class="absolute inset-0 bg-gradient-to-r from-[var(--km-surface)] via-[var(--km-surface)]/90 to-transparent dark:from-[var(--km-surface)] dark:via-[var(--km-surface)]/95 dark:to-[var(--km-surface)]/60"></div>
+      <img src="/static/img/fresh_market_produce.jpg" alt="Fresh Produce" class="hero-banner-bg w-full h-full object-cover filter brightness-[0.75] saturate-[1.1] opacity-50">
+      <div class="absolute inset-0 bg-gradient-to-r from-[#07100B] via-[#07100B]/90 to-[#07100B]/40"></div>
     </div>
 
     <!-- Floating Particles -->
     <div class="floating-particle" style="top: 25%; left: 18%; animation-delay: 0.3s;"></div>
     <div class="floating-particle" style="top: 65%; left: 50%; animation-delay: 1.5s;"></div>
-    <div class="floating-particle" style="top: 35%; left: 80%; animation-delay: 2.4s;"></div>
 
     <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
       <div>
-        <div class="shimmer-badge inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-500/15 text-rose-800 dark:text-rose-300 text-xs font-bold uppercase tracking-wider mb-2 backdrop-blur-md border border-rose-300/40">
-          <span>⏳</span> Zero Waste Priority
+        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-500/15 text-rose-300 text-xs font-bold uppercase tracking-wider mb-2 backdrop-blur-md border border-rose-500/30">
+          <span class="w-2 h-2 rounded-full bg-rose-400"></span>
+          <span>Zero Waste Priority Shield</span>
         </div>
-        <h2 class="text-3xl md:text-4xl font-extrabold text-stone-900 dark:text-white tracking-tight font-display">Use First Items</h2>
-        <p class="text-sm text-stone-700 dark:text-stone-300 font-medium mt-1 max-w-xl">Ingredients needing immediate attention before they spoil. Cook them today to save money and eliminate kitchen food waste!</p>
+        <h2 class="text-3xl md:text-4xl font-extrabold text-[#FAF7F0] tracking-tight font-display">Use First Items</h2>
+        <p class="text-xs md:text-sm text-[#9CAAA0] font-medium mt-1 max-w-xl">
+          Ingredients requiring immediate culinary attention before spoilage. Cook them today to eliminate waste and optimize household grocery spend.
+        </p>
       </div>
 
-      <a href="/food-rescue" class="flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-700 hover:to-amber-600 text-white font-bold text-sm shadow-md transition-all hover:scale-105 active:scale-95 whitespace-nowrap">
-        <span>🍲</span>
+      <a href="/food-rescue" class="lak-btn-primary whitespace-nowrap">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         <span>Find Rescue Recipes</span>
       </a>
+    </div>
+  </div>
+
+  <!-- Shelf-Life Risk Visualizer & Urgency Analytics -->
+  <div id="useFirstVisualizerSection" class="hidden grid grid-cols-1 md:grid-cols-12 gap-4">
+    <!-- Risk Meter & Pressure Index -->
+    <div class="md:col-span-5 lak-panel p-5">
+      <div class="flex items-center justify-between pb-3 border-b border-[var(--km-border-light)] mb-3">
+        <div>
+          <h3 class="font-bold text-xs text-[var(--km-text)] uppercase tracking-wider">Urgency Risk Index</h3>
+          <p class="text-[11px] text-[var(--km-text-muted)]">Pantry pressure from expiring ingredients</p>
+        </div>
+      </div>
+      <div class="space-y-3 py-2">
+        <div id="useFirstRiskGauge"></div>
+        <div class="text-xs text-[var(--km-text-muted)] flex items-center justify-between pt-1">
+          <span>Priority action:</span>
+          <a href="/food-rescue" class="font-bold text-emerald-400 hover:underline">Rescue in Recipes &rsaquo;</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Urgency Countdown Breakdown Bar Chart -->
+    <div class="md:col-span-7 lak-panel p-5">
+      <div class="flex items-center justify-between pb-3 border-b border-[var(--km-border-light)] mb-3">
+        <div>
+          <h3 class="font-bold text-xs text-[var(--km-text)] uppercase tracking-wider">Days-to-Expire Breakdown</h3>
+          <p class="text-[11px] text-[var(--km-text-muted)]">Items grouped by shelf life countdown</p>
+        </div>
+      </div>
+      <div style="min-height: 180px;">
+        <canvas id="chartUseFirstCountdown"></canvas>
+      </div>
     </div>
   </div>
 
@@ -38,32 +73,34 @@
     <!-- Populated via JS -->
   </div>
 
-  <!-- Reusable Empty State with Custom Zero Waste Mascot Illustration -->
-  <div id="useFirstEmptyState" class="hidden empty-state-card text-center p-8 space-y-4">
-    <div class="w-36 h-36 mx-auto rounded-3xl overflow-hidden shadow-lg border-2 border-emerald-300/60 p-2 bg-white/80 dark:bg-stone-800/80 backdrop-blur-md">
-      <img src="/static/img/food_saving_hero.jpg" alt="Zero Waste Mascot" class="w-full h-full object-contain rounded-2xl">
+  <!-- Reusable Empty State -->
+  <div id="useFirstEmptyState" class="hidden lak-panel empty-state-card text-center p-8 space-y-4">
+    <div class="w-36 h-36 mx-auto rounded-3xl overflow-hidden shadow-lg border border-emerald-500/30 p-2 bg-[var(--km-surface-2)]">
+      <img src="/static/img/fresh_market_produce.jpg" alt="Pantry Fresh" class="w-full h-full object-cover rounded-2xl">
     </div>
 
-    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 text-xs font-bold uppercase tracking-wider mb-2">
-      <span>✨</span> 100% Fresh & Zero Waste Shield
+    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-300 text-xs font-bold uppercase tracking-wider mb-2 border border-emerald-500/30">
+      <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      <span>100% Fresh Shield Active</span>
     </div>
-    <h3 class="empty-state-title">All Clear! No Items Expiring Soon 🎉</h3>
-    <p class="empty-state-subtext">Everything in your pantry and fridge has plenty of safe shelf life. Keep up the awesome kitchen tracking!</p>
+    <h3 class="text-xl font-extrabold text-[var(--km-text)] font-display">All Clear! No Items Expiring Soon</h3>
+    <p class="text-xs text-[var(--km-text-muted)] max-w-sm mx-auto">All ingredients in your storage have healthy shelf-life buffers. Continue logging your grocery runs!</p>
 
     <!-- Quick Action Cards Grid -->
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-lg mx-auto pt-2 text-left">
-      <a href="/kitchen" class="p-4 rounded-2xl bg-[var(--km-surface)] hover:bg-[var(--km-surface-2)] border border-[var(--km-border)] transition-all shadow-sm flex items-center gap-3">
-        <span class="text-2xl">🍱</span>
+      <a href="/kitchen" class="p-4 rounded-2xl bg-[var(--km-surface-2)] hover:border-emerald-500/40 border border-[var(--km-border)] transition-all shadow-sm flex items-center gap-3">
+        <svg class="w-5 h-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
         <div>
-          <div class="text-xs font-bold text-stone-900 dark:text-white">View Full Kitchen</div>
-          <div class="text-[11px] text-stone-500">Check all pantry ingredients</div>
+          <div class="text-xs font-bold text-[var(--km-text)]">View Full Kitchen</div>
+          <div class="text-[11px] text-[var(--km-text-muted)]">Check all pantry ingredients</div>
         </div>
       </a>
-      <a href="/food-rescue" class="p-4 rounded-2xl bg-[var(--km-surface)] hover:bg-[var(--km-surface-2)] border border-[var(--km-border)] transition-all shadow-sm flex items-center gap-3">
-        <span class="text-2xl">🍲</span>
+
+      <a href="/food-rescue" class="p-4 rounded-2xl bg-[var(--km-surface-2)] hover:border-emerald-500/40 border border-[var(--km-border)] transition-all shadow-sm flex items-center gap-3">
+        <svg class="w-5 h-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         <div>
-          <div class="text-xs font-bold text-stone-900 dark:text-white">Cook with Pantry</div>
-          <div class="text-[11px] text-stone-500">Get creative recipe ideas</div>
+          <div class="text-xs font-bold text-[var(--km-text)]">Cook with Pantry</div>
+          <div class="text-[11px] text-[var(--km-text-muted)]">Get creative recipe ideas</div>
         </div>
       </a>
     </div>
@@ -93,23 +130,81 @@
   window.renderUseFirst = function(items) {
     const list = document.getElementById('useFirstList');
     const empty = document.getElementById('useFirstEmptyState');
+    const visualizer = document.getElementById('useFirstVisualizerSection');
 
     if (!items || items.length === 0) {
       if (list) list.innerHTML = '';
       if (empty) empty.classList.remove('hidden');
+      if (visualizer) visualizer.classList.add('hidden');
       return;
     }
 
     if (empty) empty.classList.add('hidden');
+    if (visualizer) visualizer.classList.remove('hidden');
     if (list) list.innerHTML = '';
+
+    if (window.KMVisuals) {
+      const counts = { 'Expired': 0, 'Expires Today': 0, '1d Left': 0, '2d Left': 0, '3d Left': 0 };
+      let highestUrgencyLevel = 'low';
+
+      items.forEach(it => {
+        const d = it.days_left;
+        if (d === undefined || d === null) return;
+        if (d < 0) {
+          counts['Expired']++;
+          highestUrgencyLevel = 'critical';
+        } else if (d === 0) {
+          counts['Expires Today']++;
+          if (highestUrgencyLevel !== 'critical') highestUrgencyLevel = 'high';
+        } else if (d === 1) {
+          counts['1d Left']++;
+          if (highestUrgencyLevel === 'low') highestUrgencyLevel = 'moderate';
+        } else if (d === 2) {
+          counts['2d Left']++;
+          if (highestUrgencyLevel === 'low') highestUrgencyLevel = 'moderate';
+        } else if (d <= 3) {
+          counts['3d Left']++;
+        }
+      });
+
+      const colorCls = highestUrgencyLevel === 'critical' ? 'km-gauge-fill-urgent' :
+        (highestUrgencyLevel === 'high' ? 'km-gauge-fill-urgent' :
+          (highestUrgencyLevel === 'moderate' ? 'km-gauge-fill-warning' : 'km-gauge-fill-positive'));
+
+      const statusLabel = highestUrgencyLevel === 'critical' ? 'Immediate Spoilage Alert' :
+        (highestUrgencyLevel === 'high' ? 'High Urgency (Expires Today)' :
+          (highestUrgencyLevel === 'moderate' ? 'Moderate Priority (Cook in 48h)' : 'Under Control'));
+
+      KMVisuals.renderGauge('useFirstRiskGauge', {
+        value: items.length,
+        max: Math.max(10, items.length),
+        label: 'Items At Risk',
+        statusText: `${items.length} items`,
+        colorClass: colorCls,
+        subtext: statusLabel
+      });
+
+      KMVisuals.createBarChart('chartUseFirstCountdown', {
+        labels: Object.keys(counts),
+        data: Object.values(counts),
+        colors: [
+          '#EF4444',
+          '#F97316',
+          '#F59E0B',
+          '#FBBF24',
+          '#10B981'
+        ],
+        datasetLabel: 'Priority Items'
+      });
+    }
 
     items.forEach((item, idx) => {
       const card = document.createElement('div');
       const catLower = (item.category || 'other').toLowerCase();
-      card.className = `kitchen-card cat-accent-${catLower} km-fade-in-up`;
-      card.style.animationDelay = `${Math.min(idx * 50, 350)}ms`;
+      card.className = `lak-card overflow-hidden flex flex-col justify-between km-fade-in-up`;
+      card.style.animationDelay = `${Math.min(idx * 40, 300)}ms`;
 
-      const badgeClass = item.urgency === 'danger' ? 'expiry-badge-urgent' : (item.urgency === 'warning' ? 'expiry-badge-warning' : 'expiry-badge-safe');
+      const badgeClass = item.urgency === 'danger' ? 'lak-badge-rose' : (item.urgency === 'warning' ? 'lak-badge-amber' : 'lak-badge-emerald');
       const dateTypeLabel = item.date_type ? (item.date_type.replace('_', ' ').toUpperCase()) : '';
       const expiryText = item.expiry_date ? `${item.expiry_date} (${dateTypeLabel || 'EXPIRY'})` : 'Expiry Unknown';
 
@@ -124,70 +219,53 @@
 
       card.innerHTML = `
         <div>
-          <!-- Header with Real Food Photo Banner & Centered/Badge Elements -->
-          <div class="relative h-28 overflow-hidden rounded-t-3xl">
-            <img src="${getCategoryBannerImage(item.category)}" alt="${item.category}" class="w-full h-full object-cover filter brightness-[0.88] dark:brightness-[0.6] group-hover:scale-105 transition-transform duration-500">
-            <div class="absolute inset-0 bg-gradient-to-t from-[var(--km-surface)]/95 via-transparent to-black/20"></div>
-            
-            <div class="absolute top-2.5 left-3 w-10 h-10 rounded-2xl bg-white/95 dark:bg-stone-900/95 backdrop-blur-md border border-white/40 shadow-md flex items-center justify-center text-xl">
-              ${item.emoji || '🍱'}
-            </div>
+          <div class="relative h-28 overflow-hidden">
+            <img src="${getCategoryBannerImage(item.category)}" alt="${item.category}" class="w-full h-full object-cover filter brightness-[0.75] hover:scale-105 transition-transform duration-500">
+            <div class="absolute inset-0 bg-gradient-to-t from-[var(--km-surface)] via-transparent to-black/30"></div>
             
             <div class="absolute top-2.5 right-2.5">
-              <span class="expiry-badge ${badgeClass} shadow-md backdrop-blur-md">${item.badge_text}</span>
+              <span class="lak-badge ${badgeClass}">${item.badge_text || 'Urgent'}</span>
             </div>
           </div>
 
-          <!-- Body -->
           <div class="p-4 space-y-2">
             <div>
-              <h4 class="card-product-name">${item.name}</h4>
-              <div class="text-xs text-stone-500 mt-0.5">${item.quantity} ${item.unit} • ${item.category}</div>
+              <h4 class="font-extrabold text-sm text-[var(--km-text)] font-display">${item.name}</h4>
+              <div class="text-xs text-[var(--km-text-muted)] mt-0.5">${item.quantity} ${item.unit} &bull; ${item.category}</div>
             </div>
 
-            <div class="text-xs font-semibold text-rose-600 dark:text-rose-400">
-              📅 ${expiryText}
+            <div class="text-xs font-semibold text-rose-400">
+              ${expiryText}
             </div>
 
-            <div class="text-xs font-medium text-stone-600 dark:text-stone-300 mt-1 flex items-center gap-1.5">
-              <span>💡</span>
-              <span>Use immediately today in your next meal to avoid food waste.</span>
+            <div class="text-xs font-medium text-[var(--km-text-muted)] mt-1">
+              Cook in your next meal to prevent food waste.
             </div>
 
-            <div class="card-progress-track">
-              <div class="card-progress-fill" style="width: 0%;" data-target-width="90%"></div>
+            <div class="w-full h-1.5 bg-[var(--km-surface-2)] rounded-full overflow-hidden mt-1">
+              <div class="h-full bg-rose-500 rounded-full" style="width: 85%;"></div>
             </div>
           </div>
         </div>
 
-        <!-- Footer Actions -->
         <div class="p-4 pt-2 border-t border-[var(--km-border-light)] flex items-center justify-between gap-2">
-          <button onclick="consumeUseFirstItem(${item.id}, event)" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-transform hover:scale-102">
-            <span>✓</span> <span>Eat Today</span>
+          <button onclick="consumeUseFirstItem(${item.id}, event)" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-transform hover:scale-102">
+            <span>Eat Today</span>
           </button>
-          <a href="/food-rescue" class="flex-1 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-transform hover:scale-102">
-            <span>🍲</span> <span>Rescue Recipe</span>
+          <a href="/food-rescue" class="flex-1 py-2 rounded-xl bg-[var(--km-surface-2)] text-[var(--km-text)] font-bold text-xs border border-[var(--km-border)] hover:border-emerald-500/40 text-center transition-all flex items-center justify-center gap-1.5">
+            <span>Rescue Recipe</span>
           </a>
         </div>
       `;
       if (list) list.appendChild(card);
     });
-
-    setTimeout(() => {
-      document.querySelectorAll('.card-progress-fill').forEach(bar => {
-        bar.style.width = bar.getAttribute('data-target-width') || '85%';
-      });
-    }, 50);
   };
 
   window.consumeUseFirstItem = async function(id, event) {
-    if (event && window.burstConfetti) {
-      window.burstConfetti(event.clientX, event.clientY);
-    }
     try {
       const res = await fetch(`/api/inventory/${id}/consume`, { method: 'POST' });
       if (res.ok) {
-        window.showToast('Marked as consumed! Food saved 🎉', 'success');
+        window.showToast('Marked as consumed! Food saved', 'success');
         window.loadUseFirst();
       }
     } catch(e) {}

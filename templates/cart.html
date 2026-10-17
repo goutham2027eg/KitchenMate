@@ -1,0 +1,527 @@
+{% extends "base.html" %}
+
+{% block title %}Smart Replenishment Cart — Living AI Kitchen{% endblock %}
+
+{% block content %}
+<div class="space-y-6 page-transition ambient-watermark-bg watermark-cart">
+  
+  <!-- Hero Banner with Living AI Kitchen Highlights -->
+  <div class="relative overflow-hidden rounded-3xl border border-[var(--lak-border)] p-6 md:p-8 shadow-2xl lak-card">
+    <div class="absolute inset-0 z-0">
+      <img src="/static/img/kitchen_cinematic_hero.jpg" alt="Smart Cart" class="w-full h-full object-cover filter brightness-[0.45] saturate-[1.1]">
+      <div class="absolute inset-0 bg-gradient-to-r from-[var(--lak-bg-surface)] via-[var(--lak-bg-surface)]/90 to-transparent"></div>
+    </div>
+
+    <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+      <div class="space-y-2">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] text-xs font-bold uppercase tracking-wider border border-[var(--lak-accent-emerald)]/30 backdrop-blur-md">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
+          </svg>
+          <span>Intelligent Replenishment Engine</span>
+        </div>
+        <h2 class="text-3xl md:text-4xl font-extrabold text-[var(--lak-text-primary)] tracking-tight font-heading">Smart Replenishment Cart</h2>
+        <p class="text-sm text-[var(--lak-text-secondary)] font-medium max-w-xl leading-relaxed">
+          Expiry-driven pantry replacements, intelligent grocery restocking sync, and real-time Budget Protector.
+        </p>
+      </div>
+
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <button onclick="openAddCartModal()" class="flex items-center gap-2 px-5 py-2.5 rounded-xl lak-btn-primary font-bold text-xs shadow-md transition-transform hover:scale-[1.02] active:scale-95">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          <span>Add Item</span>
+        </button>
+        <button onclick="triggerAutoReplenishScan()" class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] hover:bg-[var(--lak-bg-surface)] text-[var(--lak-text-primary)] border border-[var(--lak-border)] font-semibold text-xs transition-all" title="Scan pantry for items needing replenishment">
+          <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+          </svg>
+          <span class="hidden sm:inline">Check Expiries</span>
+        </button>
+        <button onclick="openCartSettingsModal()" class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] hover:bg-[var(--lak-bg-surface)] text-[var(--lak-text-primary)] border border-[var(--lak-border)] font-semibold text-xs transition-all" title="Configure budget and threshold">
+          <svg class="w-4 h-4 text-[var(--lak-text-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+          <span class="hidden sm:inline">Settings</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Undo Floating Notification Banner (Shows when item auto-removed or changed) -->
+  <div id="cartUndoBanner" class="hidden rounded-2xl p-4 lak-panel border border-[var(--lak-accent-emerald)]/40 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-xl bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] flex items-center justify-center shrink-0">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>
+        </svg>
+      </div>
+      <div>
+        <div class="font-bold text-sm text-[var(--lak-text-primary)]" id="cartUndoMessage">Pantry restocked: replacement item removed from your cart.</div>
+        <div class="text-xs text-[var(--lak-text-muted)]">Changed your mind or want to keep it in your shopping list?</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="applyCartUndoAction()" class="px-3.5 py-1.5 rounded-xl lak-btn-primary font-bold text-xs shadow-sm transition-all flex items-center gap-1.5">
+        <span>Undo Removal</span>
+      </button>
+      <button onclick="dismissCartUndoBanner()" class="px-2.5 py-1.5 rounded-xl text-[var(--lak-text-muted)] hover:text-[var(--lak-text-primary)] text-xs">&times;</button>
+    </div>
+  </div>
+
+  <!-- Ambiguous Restock Match Resolution Banner -->
+  <div id="cartAmbiguityBanner" class="hidden rounded-2xl p-4 lak-panel border border-amber-500/40 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+        </svg>
+      </div>
+      <div>
+        <div class="font-bold text-sm text-[var(--lak-text-primary)]" id="cartAmbiguityMessage">Restocked item match is uncertain.</div>
+        <div class="text-xs text-[var(--lak-text-muted)]">Did you mean to remove this replacement from your cart?</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="cartAmbiguityConfirmBtn" class="px-3.5 py-1.5 rounded-xl lak-btn-primary font-bold text-xs shadow-sm transition-all">Yes, Remove</button>
+      <button onclick="dismissCartAmbiguityBanner()" class="px-3.5 py-1.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-secondary)] border border-[var(--lak-border)] text-xs font-semibold">Keep in Cart</button>
+    </div>
+  </div>
+
+{% set auto_items = [] %}
+{% set manual_items = [] %}
+{% if cart_items %}
+  {% for it in cart_items %}
+    {% if it.origin == 'auto_expiry' %}
+      {% set _ = auto_items.append(it) %}
+    {% else %}
+      {% set _ = manual_items.append(it) %}
+    {% endif %}
+  {% endfor %}
+{% endif %}
+
+  <!-- Budget Protector Widget -->
+  <div class="rounded-3xl border border-[var(--lak-border)] lak-card p-6 shadow-sm relative overflow-hidden">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      
+      <!-- Left: Total and Breakdown -->
+      <div class="space-y-2 flex-1">
+        <div class="flex items-center gap-2">
+          <svg class="w-5 h-5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          </svg>
+          <h3 class="font-bold text-base text-[var(--lak-text-primary)] font-heading">Budget Protector</h3>
+          <span id="budgetStatusPill" class="px-2.5 py-0.5 rounded-full text-xs font-bold {% if budget and budget.is_over_budget %}bg-rose-500/20 text-rose-300 border border-rose-500/30{% else %}bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] border border-[var(--lak-accent-emerald)]/30{% endif %}">
+            {% if budget and budget.is_over_budget %}Over Budget{% elif budget and budget.budget_limit %}Within Budget{% else %}Budget Not Set{% endif %}
+          </span>
+        </div>
+
+        <div class="flex items-baseline gap-3 flex-wrap">
+          <span class="text-3xl font-extrabold text-[var(--lak-text-primary)] font-mono" id="cartTotalDisplay">
+            ₹{{ "%.2f"|format(budget.total_cost if budget and budget.total_cost else 0.0) }}
+          </span>
+          <span class="text-xs font-medium text-[var(--lak-text-muted)]" id="cartBudgetLimitDisplay">
+            {% if budget and budget.budget_limit and budget.budget_limit > 0 %}of ₹{{ "%.2f"|format(budget.budget_limit) }} limit{% else %}No budget limit configured{% endif %}
+          </span>
+        </div>
+
+        <div class="flex items-center gap-4 text-xs text-[var(--lak-text-muted)] flex-wrap" id="priceBreakdownDisplay">
+          <span>Verified: <strong class="text-[var(--lak-text-primary)]" id="verifiedCostDisplay">₹{{ "%.2f"|format(budget.verified_cost if budget and budget.verified_cost else 0.0) }}</strong></span>
+          <span>Estimated: <strong class="text-[var(--lak-text-primary)]" id="estimatedCostDisplay">₹{{ "%.2f"|format(budget.estimated_cost if budget and budget.estimated_cost else 0.0) }}</strong></span>
+          <span id="unpricedCountDisplay" class="text-amber-400">{% if budget and budget.unpriced_items_count and budget.unpriced_items_count > 0 %}• {{ budget.unpriced_items_count }} unpriced{% endif %}</span>
+        </div>
+      </div>
+
+      <!-- Right: Visual Progress Meter & Over-Budget Alert -->
+      <div class="lg:w-96 space-y-2">
+        <div class="flex justify-between text-xs font-bold text-[var(--lak-text-secondary)]">
+          <span>Budget Used</span>
+          <span id="budgetPercentageDisplay" class="font-mono">{% if budget and budget.budget_used_percentage is not none %}{{ budget.budget_used_percentage }}%{% else %}N/A{% endif %}</span>
+        </div>
+        <div class="w-full h-3 rounded-full bg-[var(--lak-bg-surface-elevated)] overflow-hidden border border-[var(--lak-border)]">
+          <div id="budgetProgressBar" class="h-full bg-gradient-to-r from-[var(--lak-accent-emerald)] to-amber-500 rounded-full transition-all duration-500" style="width: {{ [budget.budget_used_percentage or 0, 100]|min }}%;"></div>
+        </div>
+        <p class="text-[11px] text-[var(--lak-text-muted)]" id="budgetMessageDisplay">
+          {{ budget.status_message if budget and budget.status_message else "Set a grocery budget to prevent overspending." }}
+        </p>
+      </div>
+    </div>
+
+    <!-- Over Budget Critical Warning Alert -->
+    <div id="overBudgetAlert" class="{% if not (budget and budget.is_over_budget) %}hidden{% endif %} mt-4 p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-semibold flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2">
+        <svg class="w-4 h-4 text-rose-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+        <span id="overBudgetAlertText">{{ budget.status_message if budget else "Cart exceeds your budget limit." }}</span>
+      </div>
+      <button onclick="openCartSettingsModal()" class="underline hover:text-white text-xs font-bold whitespace-nowrap">Adjust Budget</button>
+    </div>
+  </div>
+
+  <!-- Visual Category Spending & Price Assurance Section -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <!-- Chart 1: Cart Category Spending Donut -->
+    <div class="lg:col-span-6 lak-panel rounded-3xl p-6 border border-[var(--lak-border)] space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="space-y-0.5">
+          <div class="flex items-center gap-2 text-sm font-bold text-[var(--lak-text-primary)]">
+            <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 10 10h-10z"/>
+            </svg>
+            <span>Cart Spending by Category</span>
+          </div>
+          <div class="text-xs text-[var(--lak-text-muted)]">Cost breakdown of items currently in your shopping cart</div>
+        </div>
+      </div>
+      <div class="km-chart-body" style="min-height: 200px;">
+        <canvas id="chartCartCategorySpending"></canvas>
+      </div>
+    </div>
+
+    <!-- Chart 2: Verified vs Estimated Price Quality -->
+    <div class="lg:col-span-6 lak-panel rounded-3xl p-6 border border-[var(--lak-border)] space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="space-y-0.5">
+          <div class="flex items-center gap-2 text-sm font-bold text-[var(--lak-text-primary)]">
+            <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            </svg>
+            <span>Price Reliability & Assurance</span>
+          </div>
+          <div class="text-xs text-[var(--lak-text-muted)]">Verified benchmark prices vs estimated vs unpriced</div>
+        </div>
+      </div>
+      <div class="km-chart-body" style="min-height: 200px;">
+        <canvas id="chartCartPriceQuality"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Section 1: Suggested Replenishments (Expiry Driven) -->
+  <div class="space-y-4">
+    <div class="flex items-center justify-between">
+      <div>
+        <h3 class="text-lg font-bold text-[var(--lak-text-primary)] font-heading flex items-center gap-2">
+          <svg class="w-5 h-5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+          </svg>
+          <span>Smart Replenishments</span>
+          <span id="autoReplenishBadge" class="px-2 py-0.5 rounded-full text-xs font-bold bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] border border-[var(--lak-accent-emerald)]/30">
+            {{ auto_items|length if auto_items else 0 }}
+          </span>
+        </h3>
+        <p class="text-xs text-[var(--lak-text-muted)]">Added automatically because an existing kitchen product expires tomorrow or is expired.</p>
+      </div>
+    </div>
+
+    <div id="autoReplenishList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {% if auto_items %}
+        {% for item in auto_items %}
+          {% set is_expired = 'expired' in (item.reason or '')|lower %}
+          {% set badge_bg = 'bg-rose-500/15 text-rose-300 border-rose-500/40' if is_expired else 'bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] border-[var(--lak-accent-emerald)]/30' %}
+          {% set badge_label = 'Safe Replacement (Expired)' if is_expired else 'Smart Auto-Replenish' %}
+          {% set is_verified = item.price_type == 'verified' %}
+          <div class="rounded-2xl border border-[var(--lak-border)] lak-card p-4 shadow-sm hover:border-[var(--lak-accent-emerald)]/40 transition-all space-y-3 relative overflow-hidden group">
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] flex items-center justify-center shrink-0">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
+                  </svg>
+                </div>
+                <div>
+                  <div class="font-bold text-sm text-[var(--lak-text-primary)] flex items-center gap-1.5 flex-wrap">
+                    <span>{{ item.name }}</span>
+                    <span class="px-2 py-0.5 text-[9px] font-bold rounded-full border {{ badge_bg }}">{{ badge_label }}</span>
+                  </div>
+                  <div class="text-[11px] text-[var(--lak-text-muted)] mt-0.5">
+                    {{ item.reason or "Expiry replacement suggestion" }}
+                  </div>
+                </div>
+              </div>
+              <button onclick="deleteCartItem({{ item.id }})" class="text-[var(--lak-text-muted)] hover:text-rose-400 text-xs p-1" title="Dismiss suggestion">&times;</button>
+            </div>
+
+            <div class="flex items-center justify-between pt-2 border-t border-[var(--lak-border)] text-xs">
+              <div class="flex items-center gap-2 bg-[var(--lak-bg-surface-elevated)] px-2.5 py-1 rounded-xl border border-[var(--lak-border)]">
+                <button onclick="adjustQuantity({{ item.id }}, {{ item.quantity - 1 }}, '{{ item.unit }}')" class="text-[var(--lak-text-muted)] hover:text-[var(--lak-text-primary)] font-bold px-1">&minus;</button>
+                <span class="font-bold text-[var(--lak-text-primary)]">{{ item.quantity }} {{ item.unit }}</span>
+                <button onclick="adjustQuantity({{ item.id }}, {{ item.quantity + 1 }}, '{{ item.unit }}')" class="text-[var(--lak-text-muted)] hover:text-[var(--lak-text-primary)] font-bold px-1">&#43;</button>
+              </div>
+
+              <div class="text-right">
+                <span class="text-xs {% if is_verified %}text-[var(--lak-accent-emerald)] font-bold{% else %}text-amber-400{% endif %}">
+                  {% if item.estimated_price and item.estimated_price > 0 %}₹{{ "%.2f"|format(item.estimated_price) }}{% else %}Price unlisted{% endif %}
+                </span>
+                <span class="text-[10px] text-[var(--lak-text-muted)] block">{% if is_verified %}Verified price{% else %}Est. benchmark{% endif %}</span>
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+      {% else %}
+        <div class="col-span-full p-6 rounded-2xl border border-[var(--lak-border)] lak-card text-center">
+          <div class="w-10 h-10 mx-auto rounded-full bg-[var(--lak-accent-emerald)]/10 text-[var(--lak-accent-emerald)] flex items-center justify-center mb-2">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="20 6 9 17 4 12"/>
+            </svg>
+          </div>
+          <div class="font-bold text-xs text-[var(--lak-text-primary)]">All pantry items are fresh</div>
+          <div class="text-[11px] text-[var(--lak-text-muted)] mt-0.5">No automatic replacement suggestions needed right now.</div>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Section 2: Custom / Manual Shopping Items -->
+  <div class="space-y-4 pt-4 border-t border-[var(--lak-border)]">
+    <div class="flex items-center justify-between">
+      <div>
+        <h3 class="text-lg font-bold text-[var(--lak-text-primary)] font-heading flex items-center gap-2">
+          <svg class="w-5 h-5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>
+          </svg>
+          <span>My Shopping List</span>
+          <span id="manualItemsBadge" class="px-2 py-0.5 rounded-full text-xs font-bold bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-muted)] border border-[var(--lak-border)]">
+            {{ manual_items|length if manual_items else 0 }}
+          </span>
+        </h3>
+        <p class="text-xs text-[var(--lak-text-muted)]">Groceries and pantry items you added manually.</p>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="clearAllCartItems()" class="text-xs text-[var(--lak-text-muted)] hover:text-rose-400 transition-colors font-semibold" title="Clear all checked or manual items">
+          Clear List
+        </button>
+      </div>
+    </div>
+
+    <div id="manualItemsList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {% if manual_items %}
+        {% for item in manual_items %}
+          {% set is_checked = item.is_checked %}
+          <div class="rounded-2xl border border-[var(--lak-border)] lak-card p-4 shadow-sm hover:border-[var(--lak-accent-emerald)]/40 transition-all space-y-3 relative group">
+            <div class="flex items-start justify-between gap-3">
+              <label class="flex items-center gap-3 cursor-pointer">
+                <input type="checkbox" onchange="toggleItemChecked({{ item.id }})" {% if is_checked %}checked{% endif %} class="w-4 h-4 rounded accent-[var(--lak-accent-emerald)] cursor-pointer">
+                <span class="font-bold text-sm {% if is_checked %}opacity-60 line-through text-[var(--lak-text-muted)]{% else %}text-[var(--lak-text-primary)]{% endif %}">{{ item.name }}</span>
+              </label>
+              <button onclick="deleteCartItem({{ item.id }})" class="text-[var(--lak-text-muted)] hover:text-rose-400 text-xs p-1" title="Delete">&times;</button>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t border-[var(--lak-border)] text-xs">
+              <div class="flex items-center gap-2 bg-[var(--lak-bg-surface-elevated)] px-2.5 py-1 rounded-xl border border-[var(--lak-border)]">
+                <button onclick="adjustQuantity({{ item.id }}, {{ item.quantity - 1 }}, '{{ item.unit }}')" class="text-[var(--lak-text-muted)] hover:text-[var(--lak-text-primary)] font-bold px-1">&minus;</button>
+                <span class="font-bold text-[var(--lak-text-primary)]">{{ item.quantity }} {{ item.unit }}</span>
+                <button onclick="adjustQuantity({{ item.id }}, {{ item.quantity + 1 }}, '{{ item.unit }}')" class="text-[var(--lak-text-muted)] hover:text-[var(--lak-text-primary)] font-bold px-1">&#43;</button>
+              </div>
+              <div class="text-right">
+                <span class="text-xs text-[var(--lak-accent-emerald)] font-bold">
+                  {% if item.estimated_price and item.estimated_price > 0 %}₹{{ "%.2f"|format(item.estimated_price) }}{% else %}Price unlisted{% endif %}
+                </span>
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+      {% else %}
+        <div class="col-span-full p-6 rounded-2xl border border-[var(--lak-border)] lak-card text-center">
+          <div class="w-10 h-10 mx-auto rounded-full bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-muted)] flex items-center justify-center mb-2">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+          </div>
+          <div class="font-bold text-xs text-[var(--lak-text-primary)]">No custom items yet</div>
+          <div class="text-[11px] text-[var(--lak-text-muted)] mt-0.5">Click "+ Add Item" above to add your grocery essentials.</div>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Empty Cart State -->
+  <div id="emptyCartState" class="{% if cart_items and cart_items|length > 0 %}hidden{% endif %} p-12 text-center rounded-3xl border border-dashed border-[var(--lak-border)] lak-card">
+    <div class="w-16 h-16 mx-auto rounded-full bg-[var(--lak-accent-emerald)]/10 text-[var(--lak-accent-emerald)] flex items-center justify-center mb-3">
+      <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
+      </svg>
+    </div>
+    <h3 class="text-lg font-bold text-[var(--lak-text-primary)] font-heading">Your Smart Cart is Empty</h3>
+    <p class="text-xs text-[var(--lak-text-muted)] max-w-md mx-auto mt-1 mb-5">
+      As items approach their expiry date in your kitchen, Maya will automatically suggest replacements here.
+    </p>
+    <button onclick="openAddCartModal()" class="px-5 py-2.5 rounded-xl lak-btn-primary font-bold text-xs shadow-md">
+      Add Grocery Item
+    </button>
+  </div>
+</div>
+
+<!-- MODAL: ADD GROCERY ITEM WITH INSTANT PANTRY AWARENESS -->
+<div id="addCartModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md hidden">
+  <div class="lak-card border border-[var(--lak-border)] rounded-3xl p-6 w-full max-w-md shadow-2xl space-y-4 animate-scale-up">
+    <div class="flex items-center justify-between border-b border-[var(--lak-border)] pb-3">
+      <div class="flex items-center gap-2 font-bold text-[var(--lak-text-primary)]">
+        <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
+        </svg>
+        <span>Add to Shopping Cart</span>
+      </div>
+      <button onclick="closeAddCartModal()" class="text-[var(--lak-text-muted)] hover:text-[var(--lak-text-primary)]">&times;</button>
+    </div>
+
+    <form id="addCartForm" onsubmit="submitAddCartForm(event)" class="space-y-4">
+      <div>
+        <label class="block text-xs font-bold text-[var(--lak-text-muted)] mb-1">Item Name *</label>
+        <input type="text" id="addCartName" required placeholder="e.g. Amul Milk, Tomatoes, Bread"
+               class="w-full px-4 py-2.5 rounded-xl border border-[var(--lak-border)] bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-primary)] text-sm focus:border-[var(--lak-accent-emerald)] focus:outline-none"
+               oninput="debouncePantryAwarenessCheck(this.value)">
+      </div>
+
+      <!-- Live Pantry Awareness Inline Warning -->
+      <div id="inlinePantryAlert" class="hidden p-3 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs space-y-2">
+        <div class="flex items-start gap-2">
+          <svg class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+          <div id="inlinePantryAlertText">You already have this item in stock.</div>
+        </div>
+        <div class="flex items-center gap-2 pt-1 border-t border-amber-500/20">
+          <a href="/kitchen" class="text-[11px] font-bold underline text-amber-200">View in Pantry</a>
+          <span class="text-[10px] text-amber-400">&bull; You can still add to cart if you need more</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-[var(--lak-text-muted)] mb-1">Quantity</label>
+          <input type="number" id="addCartQty" value="1" min="0.1" step="any"
+                 class="w-full px-4 py-2.5 rounded-xl border border-[var(--lak-border)] bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-primary)] text-sm focus:border-[var(--lak-accent-emerald)] focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-[var(--lak-text-muted)] mb-1">Unit</label>
+          <select id="addCartUnit" class="w-full px-4 py-2.5 rounded-xl border border-[var(--lak-border)] bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-primary)] text-sm focus:border-[var(--lak-accent-emerald)] focus:outline-none">
+            <option value="pcs">pcs</option>
+            <option value="kg">kg</option>
+            <option value="g">g</option>
+            <option value="L">L</option>
+            <option value="ml">ml</option>
+            <option value="pack">pack</option>
+            <option value="box">box</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-[var(--lak-text-muted)] mb-1">Estimated / Expected Price (INR)</label>
+        <input type="number" id="addCartPrice" placeholder="Auto-calculated if left blank" step="any"
+               class="w-full px-4 py-2.5 rounded-xl border border-[var(--lak-border)] bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-primary)] text-sm focus:border-[var(--lak-accent-emerald)] focus:outline-none">
+        <p class="text-[10px] text-[var(--lak-text-muted)] mt-1">Leave blank to use Indian grocery benchmarks automatically.</p>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-[var(--lak-border)]">
+        <button type="button" onclick="closeAddCartModal()" class="px-4 py-2 rounded-xl text-[var(--lak-text-muted)] hover:text-[var(--lak-text-primary)] text-xs font-semibold">Cancel</button>
+        <button type="submit" id="addCartSubmitBtn" class="px-5 py-2.5 rounded-xl lak-btn-primary font-bold text-xs shadow-md">Add to Cart</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL: SMART CART & BUDGET SETTINGS -->
+<div id="cartSettingsModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md hidden">
+  <div class="lak-card border border-[var(--lak-border)] rounded-3xl p-6 w-full max-w-md shadow-2xl space-y-4 animate-scale-up">
+    <div class="flex items-center justify-between border-b border-[var(--lak-border)] pb-3">
+      <div class="flex items-center gap-2 font-bold text-[var(--lak-text-primary)]">
+        <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+        <span>Replenishment & Budget Settings</span>
+      </div>
+      <button onclick="closeCartSettingsModal()" class="text-[var(--lak-text-muted)] hover:text-[var(--lak-text-primary)]">&times;</button>
+    </div>
+
+    <form id="cartSettingsForm" onsubmit="submitCartSettings(event)" class="space-y-4">
+      
+      <!-- Toggle Auto-Replenishment -->
+      <div class="p-3.5 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] flex items-center justify-between">
+        <div>
+          <div class="font-bold text-xs text-[var(--lak-text-primary)]">Automatic Cart Replenishment</div>
+          <div class="text-[11px] text-[var(--lak-text-muted)]">Suggest replacement items as pantry stock reaches threshold</div>
+        </div>
+        <input type="checkbox" id="settingAutoReplenishToggle" class="w-5 h-5 accent-[var(--lak-accent-emerald)] rounded cursor-pointer">
+      </div>
+
+      <!-- Threshold Days Input -->
+      <div>
+        <label class="block text-xs font-bold text-[var(--lak-text-muted)] mb-1">
+          Replacement Threshold (Days Before Expiry)
+        </label>
+        <div class="flex items-center gap-3">
+          <input type="number" id="settingThresholdDays" min="0" max="30" value="1" required
+                 class="w-24 px-4 py-2.5 rounded-xl border border-[var(--lak-border)] bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-primary)] text-sm focus:border-[var(--lak-accent-emerald)] font-bold">
+          <span class="text-xs text-[var(--lak-text-muted)]">day(s) before confirmed expiry</span>
+        </div>
+        <p class="text-[10px] text-[var(--lak-text-muted)] mt-1">When an item has 1 day left, Maya will suggest its replacement in the cart.</p>
+      </div>
+
+      <!-- Monthly Grocery Budget Limit -->
+      <div>
+        <label class="block text-xs font-bold text-[var(--lak-text-muted)] mb-1">
+          Grocery Budget Limit (INR)
+        </label>
+        <div class="flex items-center gap-2">
+          <span class="text-[var(--lak-text-muted)] font-bold">₹</span>
+          <input type="number" id="settingBudgetLimit" min="0" step="50" placeholder="e.g. 2000 (0 for no limit)"
+                 class="w-full px-4 py-2.5 rounded-xl border border-[var(--lak-border)] bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-primary)] text-sm focus:border-[var(--lak-accent-emerald)]">
+        </div>
+        <p class="text-[10px] text-[var(--lak-text-muted)] mt-1">Set to 0 if you do not want a fixed spending cap.</p>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-[var(--lak-border)]">
+        <button type="button" onclick="closeCartSettingsModal()" class="px-4 py-2 rounded-xl text-[var(--lak-text-muted)] hover:text-[var(--lak-text-primary)] text-xs font-semibold">Cancel</button>
+        <button type="submit" class="px-5 py-2.5 rounded-xl lak-btn-primary font-bold text-xs shadow-md">Save Settings</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL: PANTRY AWARENESS CONFIRMATION -->
+<div id="pantryConfirmModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md hidden">
+  <div class="lak-card border border-[var(--lak-border)] rounded-3xl p-6 w-full max-w-md shadow-2xl space-y-4 animate-scale-up">
+    <div class="flex items-center gap-3">
+      <div class="w-12 h-12 rounded-2xl bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] flex items-center justify-center text-xl shrink-0">
+        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+        </svg>
+      </div>
+      <div>
+        <h3 class="font-bold text-base text-[var(--lak-text-primary)] font-heading">Already in Kitchen</h3>
+        <p class="text-xs text-[var(--lak-text-muted)]" id="pantryConfirmItemSubtitle">You have usable stock in your pantry</p>
+      </div>
+    </div>
+
+    <p class="text-xs text-[var(--lak-text-secondary)] leading-relaxed" id="pantryConfirmMessageText">
+      You already have this product in your pantry. Would you like to use your existing stock before buying more?
+    </p>
+
+    <div class="flex flex-col gap-2 pt-2">
+      <button onclick="confirmKeepInCart()" class="w-full py-2.5 rounded-xl lak-btn-primary font-bold text-xs shadow-sm transition-all">
+        Keep in Cart (I need more)
+      </button>
+      <button onclick="cancelAddToCart()" class="w-full py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] hover:bg-[var(--lak-bg-surface)] text-[var(--lak-text-primary)] border border-[var(--lak-border)] font-semibold text-xs transition-all">
+        Remove Item (Use existing stock)
+      </button>
+      <a href="/kitchen" class="w-full py-2 text-center text-xs font-semibold text-[var(--lak-accent-emerald)] hover:underline">
+        View Pantry Stock
+      </a>
+    </div>
+  </div>
+</div>
+
+<script>
+  if (typeof window.loadCartData === 'function') {
+    window.loadCartData();
+  }
+</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/cart.js"></script>
+{% endblock %}

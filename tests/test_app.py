@@ -14,13 +14,18 @@ os.environ["FLASK_ENV"] = "testing"
 
 from config import Config
 Config.DATABASE_PATH = test_db_path
+Config.GEMINI_API_KEY = "test_mock_gemini_key"
 
 from app import create_app
 from database import init_db, get_db_connection
 from services.vision_service import vision_service, parse_date_string
+from services.product_lookup_service import product_lookup_service
 from services.ingredient_service import ingredient_service
 from services.inventory_service import inventory_service
 from services.groq_service import groq_service
+
+vision_service.api_key = "test_mock_gemini_key"
+product_lookup_service.api_key = "test_mock_gemini_key"
 
 def query_db(query, args=(), one=False):
     conn = get_db_connection()
@@ -47,6 +52,8 @@ def test_app():
     app = create_app()
     app.config["TESTING"] = True
     app.config["WTF_CSRF_ENABLED"] = False
+    vision_service.api_key = "test_mock_gemini_key"
+    product_lookup_service.api_key = "test_mock_gemini_key"
     
     with app.app_context():
         init_db()

@@ -185,7 +185,17 @@ class InventoryService:
 
         cursor.execute(query, params)
         rows = cursor.fetchall()
+
+        # Query active cart items for this session to flag items already in cart
+        cursor.execute("""
+            SELECT id, name, source_inventory_id, origin, is_checked 
+            FROM shopping_list 
+            WHERE session_id = ? AND is_checked = 0
+        """, (session_id,))
+        cart_rows = [dict(r) for r in cursor.fetchall()]
         conn.close()
+
+        from services.replenishment_service import normalize_food_name
 
         items = []
         for row in rows:
@@ -193,6 +203,19 @@ class InventoryService:
             status_info = cls.calculate_expiry_status(item.get("expiry_date"), item.get("date_type", "expiry"))
             item.update(status_info)
             item["emoji"] = get_item_emoji(item["name"], item["category"])
+
+            # Check if this item is in the smart cart
+            item_norm = normalize_food_name(item["name"])
+            in_cart = False
+            for c_row in cart_rows:
+                if c_row.get("source_inventory_id") == item["id"]:
+                    in_cart = True
+                    break
+                if normalize_food_name(c_row.get("name")) == item_norm:
+                    in_cart = True
+                    break
+            item["in_cart"] = in_cart
+
             items.append(item)
         return items
 
@@ -246,6 +269,15 @@ class InventoryService:
         if status_info.get("status") in ["today", "expired", "soon"]:
             cls._broadcast_expiry_alert(session_id, new_row, status_info)
 
+        # Smart Replenishment Cart: Synchronize and remove matching auto-replacements
+        try:
+            from services.replenishment_service import replenishment_service
+            sync_result = replenishment_service.sync_cart_on_restock(session_id, new_row)
+            if sync_result.get("matched"):
+                new_row["restock_sync"] = sync_result
+        except Exception as e_sync:
+            print(f"[InventoryService] Cart restocking sync notice: {e_sync}")
+
         return new_row
 
     @classmethod
@@ -264,7 +296,7 @@ class InventoryService:
         elif st == "expired":
             msg = f"🚨 Expiry Alert: {name} expired {abs(days_left)}d ago ({exp_date})!"
             urgency = "danger"
-            act_label = "Rescue Food"
+            act_label = "Cook Now"
             act_url = "/food-rescue"
         else:
             msg = f"⏳ Expiry Warning: {name} expires in {days_left} day(s) ({exp_date})."
@@ -519,7 +551,7 @@ class InventoryService:
                     "type": "danger",
                     "title": "Expired Item Alert",
                     "message": f"🚨 Expiry Alert: {name} expired {abs(days_left)} day(s) ago ({exp_date})!",
-                    "action_label": "Check Food Rescue",
+                    "action_label": "Cook Now",
                     "action_url": "/food-rescue"
                 })
             elif days_left == 0:

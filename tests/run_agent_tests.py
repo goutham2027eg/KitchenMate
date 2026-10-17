@@ -2,7 +2,9 @@
 Standalone test runner for JARVIS Agent Test Suite
 """
 import sys
+from pathlib import Path
 import traceback
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app import create_app
 from database import get_db_connection, ensure_user_session
 from services.jarvis_agent_service import jarvis_agent_service, JarvisIntent
@@ -86,8 +88,8 @@ def test_04_expiry_query_real_data(client):
     conn = get_db_connection()
     conn.execute("DELETE FROM inventory WHERE session_id = ?", (session_id,))
     conn.execute("""
-        INSERT INTO inventory (session_id, name, quantity, unit, expiry_date, status, is_perishable)
-        VALUES (?, 'Fresh Milk', 1.0, 'L', '2026-10-10', 'soon', 1)
+        INSERT INTO inventory (session_id, name, quantity, unit, expiry_date, status)
+        VALUES (?, 'Fresh Milk', 1.0, 'L', '2026-10-10', 'soon')
     """, (session_id,))
     conn.commit()
     conn.close()
@@ -116,8 +118,8 @@ def test_06_inventory_remove_real_database(client):
     ensure_user_session(session_id)
     conn = get_db_connection()
     conn.execute("""
-        INSERT INTO inventory (session_id, name, quantity, unit, is_deleted)
-        VALUES (?, 'Amul Milk', 1.0, 'L', 0)
+        INSERT INTO inventory (session_id, name, quantity, unit)
+        VALUES (?, 'Amul Milk', 1.0, 'L')
     """, (session_id,))
     conn.commit()
     conn.close()

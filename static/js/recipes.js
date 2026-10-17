@@ -3,7 +3,8 @@
  * Spoken Voice Capture, AI Recipe Structuring & Heritage Recipe Vault
  */
 
-class FamilyRecipeManager {
+if (typeof window.FamilyRecipeManager === 'undefined') {
+window.FamilyRecipeManager = class FamilyRecipeManager {
   constructor() {
     this.recognition = null;
     this.mediaRecorder = null;
@@ -86,10 +87,52 @@ class FamilyRecipeManager {
       if (!res.ok) throw new Error('Failed to fetch recipes');
       this.recipesList = await res.json();
       this.renderRecipeGrid();
+      this.renderRecipeCharts();
     } catch (err) {
       console.error('Error loading family recipes:', err);
       window.showToast?.('Unable to load family recipes', 'error');
     }
+  }
+
+  renderRecipeCharts() {
+    if (!window.KMVisuals) return;
+    const recipes = this.recipesList || [];
+    if (!recipes.length) return;
+
+    // Contributors
+    const pMap = {};
+    recipes.forEach(r => {
+      const p = r.source_person || 'Amma';
+      pMap[p] = (pMap[p] || 0) + 1;
+    });
+
+    KMVisuals.createDonutChart('chartRecipesContributors', {
+      labels: Object.keys(pMap),
+      data: Object.values(pMap),
+      colors: [KMVisuals.PALETTE.insight, KMVisuals.PALETTE.warning, KMVisuals.PALETTE.positive, KMVisuals.PALETTE.teal],
+      unit: 'recipes'
+    });
+
+    // Cook Time Brackets
+    const timeMap = {
+      'Quick (<15m)': 0,
+      'Comfort (15-30m)': 0,
+      'Slow Feast (>30m)': 0
+    };
+
+    recipes.forEach(r => {
+      const ct = parseInt(r.cook_time || r.cooking_time_minutes || 20, 10);
+      if (ct <= 15) timeMap['Quick (<15m)']++;
+      else if (ct <= 30) timeMap['Comfort (15-30m)']++;
+      else timeMap['Slow Feast (>30m)']++;
+    });
+
+    KMVisuals.createBarChart('chartRecipesCookTime', {
+      labels: Object.keys(timeMap),
+      data: Object.values(timeMap),
+      colors: [KMVisuals.PALETTE.positive, KMVisuals.PALETTE.warning, KMVisuals.PALETTE.urgent],
+      datasetLabel: 'Recipes'
+    });
   }
 
   renderRecipeGrid() {
@@ -215,14 +258,14 @@ class FamilyRecipeManager {
   }
 
   speakRecipeSummary(name, person, time) {
+    const text = `This is ${person}'s recipe for ${name}. It takes about ${time} minutes to cook. Click view recipe for complete step-by-step instructions.`;
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
-      const text = `This is ${person}'s recipe for ${name}. It takes about ${time} minutes to cook. Click view recipe for complete step-by-step instructions.`;
       const utter = new SpeechSynthesisUtterance(text);
-      utter.rate = 1.0;
+      utter.rate = 0.95;
       utter.pitch = 1.05;
       window.speechSynthesis.speak(utter);
-      window.showToast?.(`🎙️ Playing preview of ${person}'s ${name}`, 'info');
+      window.showToast?.(`Playing preview of ${person}'s ${name}`, 'info');
     } else {
       window.showToast?.('Audio synthesis not supported in this browser', 'warning');
     }
@@ -569,6 +612,35 @@ class FamilyRecipeManager {
       });
     }
 
+    // Render Cooking Timeline & Prep Visualizer
+    if (window.KMVisuals) {
+      const cookTime = parseInt(recipe.cooking_time_minutes || recipe.cook_time || 20, 10);
+      const serves = recipe.serves || 4;
+      const difficulty = recipe.difficulty || 'Easy';
+
+      KMVisuals.renderGauge('recipeTimelineBar', {
+        value: cookTime,
+        max: 60,
+        label: '⏱️ Total Preparation & Cook Time',
+        statusText: `${cookTime} mins`,
+        colorClass: cookTime <= 20 ? 'km-gauge-fill-positive' : (cookTime <= 40 ? 'km-gauge-fill-warning' : 'km-gauge-fill-insight'),
+        subtext: `Serves ${serves} People • Difficulty: ${difficulty} • ${person}'s Style`
+      });
+
+      // Ingredients Availability Gauge
+      const ings = Array.isArray(recipe.ingredients) ? recipe.ingredients : [];
+      if (ings.length > 0) {
+        KMVisuals.renderGauge('recipeIngredientAvailabilityWrap', {
+          value: ings.length,
+          max: ings.length,
+          label: 'Required Ingredients Checklist',
+          statusText: `${ings.length} listed`,
+          colorClass: 'km-gauge-fill-positive',
+          subtext: 'Check off items as you prep in your kitchen'
+        });
+      }
+    }
+
     // Ingredients Checklist
     const ingList = document.getElementById('ingredientsList');
     const ingCount = document.getElementById('ingredientCount');
@@ -684,31 +756,44 @@ class FamilyRecipeManager {
   }
 
   speakStepInstruction(person, stepNum, instruction) {
+    const text = `Step ${stepNum}. ${instruction}`;
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
-      const text = `Step ${stepNum}. ${instruction}`;
       const utter = new SpeechSynthesisUtterance(text);
       utter.rate = 0.95;
+      utter.pitch = 1.05;
       window.speechSynthesis.speak(utter);
-      window.showToast?.(`🎙️ Playing step ${stepNum} spoken by ${person}`, 'info');
+      window.showToast?.(`Playing step ${stepNum} spoken by ${person}`, 'info');
     }
   }
 
   speakFullRecipe(recipe) {
+    const person = recipe.source_person || 'Amma';
+    const name = recipe.recipe_name || recipe.title || 'Recipe';
+    const steps = Array.isArray(recipe.steps) ? recipe.steps : [];
+    const stepsText = steps.map((s, idx) => `Step ${idx+1}: ${typeof s === 'object' ? s.instruction : s}`).join('. ');
+    const fullText = `Cooking ${name}, preserved with love by ${person}. ${stepsText}. Enjoy your meal!`;
+
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
-      const person = recipe.source_person || 'Amma';
-      const name = recipe.recipe_name || recipe.title || 'Recipe';
-      const steps = Array.isArray(recipe.steps) ? recipe.steps : [];
-      const stepsText = steps.map((s, idx) => `Step ${idx+1}: ${typeof s === 'object' ? s.instruction : s}`).join('. ');
-      
-      const fullText = `Cooking ${name}, preserved with love by ${person}. ${stepsText}. Enjoy your meal!`;
       const utter = new SpeechSynthesisUtterance(fullText);
       utter.rate = 0.95;
+      utter.pitch = 1.05;
       window.speechSynthesis.speak(utter);
-      window.showToast?.(`🎙️ Playing full spoken recipe for ${name}`, 'info');
+      window.showToast?.(`Playing full spoken recipe for ${name}`, 'info');
     }
   }
+
+  escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+};
 }
 
 // Global initialization

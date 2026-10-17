@@ -16,7 +16,33 @@ class SSEClient {
   init() {
     this.statusDot = document.getElementById('sseStatusDot');
     this.statusText = document.getElementById('sseStatusText');
-    this.connect();
+
+    // Automatically disconnect on unload or background tab to preserve Chrome HTTP/1.1 per-host socket pool
+    window.addEventListener('beforeunload', () => this.disconnect());
+    window.addEventListener('pagehide', () => this.disconnect());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.disconnect();
+      } else {
+        this.connect();
+      }
+    });
+
+    if (!document.hidden) {
+      this.connect();
+    }
+  }
+
+  disconnect() {
+    if (this.reconnectTimeout) {
+      clearTimeout(this.reconnectTimeout);
+      this.reconnectTimeout = null;
+    }
+    if (this.eventSource) {
+      try { this.eventSource.close(); } catch (e) {}
+      this.eventSource = null;
+    }
+    this.updateStatus('offline');
   }
 
   updateStatus(state) {
@@ -80,20 +106,20 @@ class SSEClient {
         const payload = JSON.parse(e.data);
         const data = payload.data || payload;
         window.dispatchEvent(new CustomEvent('kitchen:expiry_alert', { detail: data }));
-        
+
+        // Session-level suppression: only toast each specific expiry reminder once per browser session
+        const alertKey = `km_seen_alert_${data.item_id || data.item_name}_${data.status || data.days_left}`;
+        if (sessionStorage.getItem(alertKey)) {
+          return;
+        }
+        sessionStorage.setItem(alertKey, 'true');
+
         const action = {
           label: data.action_label || 'View Use First',
           callback: () => { window.location.href = data.action_url || '/use-first'; }
         };
 
         window.showToast?.(data.message, data.type || 'warning', action);
-
-        // Update Maya / 3D companion context alert beacon
-        const beaconMsg = data.status === 'today' 
-          ? `🚨 ${data.item_name} expires today!` 
-          : (data.status === 'expired' ? `🚨 ${data.item_name} expired!` : `⚠️ ${data.item_name} expires soon`);
-        window.jarvisOrb?.showContextAlert?.(beaconMsg, data.action_label || 'View', data.action_url || '/use-first');
-        window.jarvisCompanion3D?.showContextAlert?.(beaconMsg, data.action_label || 'View', data.action_url || '/use-first');
 
         // Optional voice announcement if character voice enabled
         if (window.voiceManager && window.voiceManager.canAnnounce) {
@@ -125,6 +151,38 @@ class SSEClient {
         }
       });
 
+      this.eventSource.addEventListener('cart.item_added', (e) => {
+        try {
+          const payload = JSON.parse(e.data);
+          const data = payload.data || payload;
+          window.updateNavCartBadge?.();
+          const toastMsg = data.toast || `🛒 Added replacement for ${data.item?.name || 'item'} to Smart Cart!`;
+          window.showToast?.(toastMsg, 'success', {
+            label: 'View Cart',
+            callback: () => { window.location.href = '/cart'; }
+          });
+          window.dispatchEvent(new CustomEvent('cart:updated', { detail: data }));
+          if (typeof window.loadInventory === 'function') window.loadInventory();
+        } catch (err) {
+          console.error('Error handling cart.item_added SSE:', err);
+        }
+      });
+
+      this.eventSource.addEventListener('cart.item_removed', (e) => {
+        try {
+          window.updateNavCartBadge?.();
+          window.dispatchEvent(new CustomEvent('cart:updated'));
+          if (typeof window.loadInventory === 'function') window.loadInventory();
+        } catch (err) {}
+      });
+
+      this.eventSource.addEventListener('cart.updated', (e) => {
+        try {
+          window.updateNavCartBadge?.();
+          window.dispatchEvent(new CustomEvent('cart:updated'));
+        } catch (err) {}
+      });
+
       this.eventSource.addEventListener('data.reset', () => {
         window.location.reload();
       });
@@ -153,23 +211,20 @@ class SSEClient {
       if (res.ok) {
         const alerts = await res.json();
         if (alerts && alerts.length > 0) {
-          // Show the most urgent alert as a toast popup
           const topAlert = alerts[0];
-          const action = {
-            label: topAlert.action_label || 'View Use First',
-            callback: () => { window.location.href = topAlert.action_url || '/use-first'; }
-          };
 
-          setTimeout(() => {
-            window.showToast?.(topAlert.message, topAlert.type || 'danger', action);
-
-            // Show beacon on 3D Jarvis orb
-            const beaconMsg = topAlert.status === 'today'
-              ? `🚨 ${topAlert.item_name} expires today!`
-              : (topAlert.status === 'expired' ? `🚨 ${topAlert.item_name} expired!` : `⚠️ ${topAlert.item_name} expires soon`);
-            window.jarvisOrb?.showContextAlert?.(beaconMsg, topAlert.action_label || 'Cook Now', topAlert.action_url || '/food-rescue');
-            window.jarvisCompanion3D?.showContextAlert?.(beaconMsg, topAlert.action_label || 'Cook Now', topAlert.action_url || '/food-rescue');
-          }, 600);
+          // Session-level suppression: only toast if never seen in this session
+          const alertKey = `km_seen_alert_${topAlert.item_id || topAlert.item_name}_${topAlert.status || topAlert.days_left}`;
+          if (!sessionStorage.getItem(alertKey)) {
+            sessionStorage.setItem(alertKey, 'true');
+            const action = {
+              label: topAlert.action_label || 'View Use First',
+              callback: () => { window.location.href = topAlert.action_url || '/use-first'; }
+            };
+            setTimeout(() => {
+              window.showToast?.(topAlert.message, topAlert.type || 'danger', action);
+            }, 600);
+          }
         }
       }
     } catch (err) {

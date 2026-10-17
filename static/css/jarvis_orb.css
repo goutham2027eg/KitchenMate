@@ -6,7 +6,7 @@
 #jarvis-orb-container {
   position: fixed;
   bottom: 24px;
-  right: 24px;
+  right: 32px;
   z-index: 9998;
   display: flex;
   flex-direction: column;
@@ -17,7 +17,7 @@
 @media (max-width: 640px) {
   #jarvis-orb-container {
     bottom: 84px; /* Dock cleanly above mobile nav */
-    right: 14px;
+    right: 16px;
   }
 }
 
@@ -83,6 +83,40 @@
 }
 
 /* ========================================================= */
+/* 1.5 Integrated Equatorial Audio Waveform Canvas           */
+/* ========================================================= */
+.jarvis-orb-waveform-wrap {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 220px;
+  height: 64px;
+  pointer-events: none;
+  z-index: 4; /* Visually wraps the 3D core equator */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  transition: opacity 0.3s ease;
+}
+
+@media (max-width: 640px) {
+  .jarvis-orb-waveform-wrap {
+    width: 165px;
+    height: 52px;
+  }
+}
+
+.jarvis-orb-waveform-canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  pointer-events: none;
+  filter: drop-shadow(0 0 8px rgba(0, 240, 255, 0.45));
+}
+
+/* ========================================================= */
 /* 2. Floating Depth Floor Shadow & Ambient Aura             */
 /* ========================================================= */
 .jarvis-3d-shadow {
@@ -131,6 +165,9 @@
 }
 
 /* State Aura Color Shifts */
+.jarvis-orb-btn.state-wakeword .jarvis-3d-aura {
+  background: radial-gradient(circle, rgba(14, 165, 233, 0.45) 0%, rgba(14, 165, 233, 0) 70%);
+}
 .jarvis-orb-btn.state-listening .jarvis-3d-aura {
   background: radial-gradient(circle, rgba(16, 185, 129, 0.45) 0%, rgba(16, 185, 129, 0) 70%);
 }
@@ -193,6 +230,7 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
+.jarvis-label-state.state-wakeword     { color: #38BDF8; background: rgba(14, 165, 233, 0.2); }
 .jarvis-label-state.state-listening   { color: #34D399; background: rgba(16, 185, 129, 0.2); }
 .jarvis-label-state.state-thinking,
 .jarvis-label-state.state-processing  { color: #C4B5FD; background: rgba(139, 92, 246, 0.2); }
@@ -412,14 +450,177 @@
   color: #FDE68A;
 }
 
+/* ========================================================= */
+/* 7. Hands-Free Conversational Voice Assistant System       */
+/* ========================================================= */
+.jarvis-conv-control-box {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  border-radius: 16px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.2);
+}
+
+[data-theme="light"] .jarvis-conv-control-box {
+  background: rgba(254, 249, 195, 0.4);
+  border-color: rgba(217, 119, 6, 0.25);
+}
+
+.jarvis-btn-conv-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: 14px;
+  font-weight: 700;
+  font-size: 0.875rem;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  border: none;
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+}
+
+.jarvis-btn-conv-toggle.state-start {
+  background: linear-gradient(135deg, #059669 0%, #10B981 100%);
+  color: #FFFFFF;
+  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.35);
+}
+
+.jarvis-btn-conv-toggle.state-start:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(16, 185, 129, 0.5);
+  background: linear-gradient(135deg, #047857 0%, #059669 100%);
+}
+
+.jarvis-btn-conv-toggle.state-active {
+  background: linear-gradient(135deg, #DC2626 0%, #EF4444 100%);
+  color: #FFFFFF;
+  animation: pulseEndGlow 2s infinite ease-in-out;
+  box-shadow: 0 4px 16px rgba(239, 68, 68, 0.4);
+}
+
+.jarvis-btn-conv-toggle.state-active:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 22px rgba(239, 68, 68, 0.6);
+}
+
+@keyframes pulseEndGlow {
+  0%, 100% { box-shadow: 0 0 14px rgba(239, 68, 68, 0.4); }
+  50% { box-shadow: 0 0 24px rgba(239, 68, 68, 0.7); }
+}
+
+.jarvis-btn-conv-sub {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.08);
+  color: #FAF7F2;
+  transition: all 0.18s ease;
+}
+
+[data-theme="light"] .jarvis-btn-conv-sub {
+  background: rgba(0, 0, 0, 0.05);
+  border-color: rgba(0, 0, 0, 0.1);
+  color: #1C1917;
+}
+
+.jarvis-btn-conv-sub:hover {
+  background: rgba(255, 255, 255, 0.15);
+  transform: translateY(-1px);
+}
+
+.jarvis-live-state-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  transition: all 0.2s ease;
+}
+
+.jarvis-live-state-badge.state-idle {
+  background: rgba(148, 163, 184, 0.15);
+  color: #94A3B8;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+.jarvis-live-state-badge.state-listening {
+  background: rgba(16, 185, 129, 0.2);
+  color: #10B981;
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  animation: pulseListening 1.5s infinite ease-in-out;
+}
+
+.jarvis-live-state-badge.state-processing {
+  background: rgba(139, 92, 246, 0.2);
+  color: #A78BFA;
+  border: 1px solid rgba(139, 92, 246, 0.45);
+  animation: pulseProcessing 1.2s infinite ease-in-out;
+}
+
+.jarvis-live-state-badge.state-speaking {
+  background: rgba(6, 182, 212, 0.2);
+  color: #38BDF8;
+  border: 1px solid rgba(6, 182, 212, 0.45);
+  animation: pulseSpeaking 1s infinite ease-in-out;
+}
+
+.jarvis-live-state-badge.state-paused {
+  background: rgba(245, 158, 11, 0.2);
+  color: #FBBF24;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.jarvis-live-state-badge.state-error {
+  background: rgba(239, 68, 68, 0.2);
+  color: #F87171;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+}
+
+@keyframes pulseListening {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.8; transform: scale(1.03); }
+}
+
+@keyframes pulseProcessing {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1px); }
+}
+
+@keyframes pulseSpeaking {
+  0%, 100% { box-shadow: 0 0 4px rgba(6, 182, 212, 0.3); }
+  50% { box-shadow: 0 0 12px rgba(6, 182, 212, 0.7); }
+}
+
 /* Reduced Motion Override */
 @media (prefers-reduced-motion: reduce) {
   .jarvis-orb-btn,
   .jarvis-3d-shadow,
   .jarvis-3d-aura,
   .jarvis-context-alert,
-  .alert-beacon-dot {
+  .alert-beacon-dot,
+  .jarvis-btn-conv-toggle,
+  .jarvis-live-state-badge {
     animation: none !important;
     transition: none !important;
   }
 }
+
+

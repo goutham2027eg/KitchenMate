@@ -57,9 +57,17 @@ class JarvisActionHandler {
                 this.completeCookingMode(eventData);
                 break;
 
+            case 'inventory_added':
             case 'refresh_inventory':
-                window.dispatchEvent(new CustomEvent('inventory-updated'));
-                this.showToast(eventData.toast || 'Inventory refreshed', 'success');
+                window.dispatchEvent(new CustomEvent('km:inventory-updated', { detail: eventData }));
+                window.dispatchEvent(new CustomEvent('inventory-updated', { detail: eventData }));
+                if (typeof window.loadInventory === 'function') {
+                    window.loadInventory();
+                }
+                if (typeof window.loadHudPantryItems === 'function') {
+                    window.loadHudPantryItems();
+                }
+                this.showToast(eventData.toast || 'Pantry updated', 'success');
                 break;
 
             case 'refresh_shopping':
@@ -333,6 +341,124 @@ class JarvisActionHandler {
         if (overlay) overlay.remove();
         this.showToast('Exited Cooking Mode', 'info');
     }
+
+    showToast(message, type = 'info') {
+        if (typeof window.showToast === 'function') {
+            window.showToast(message, type);
+        } else {
+            console.log(`[Toast] [${type}] ${message}`);
+        }
+    }
+
+    // =========================================================
+    // MAYA'S LIVE ACTIONS HUD Renderer (Right Sidebar Panel)
+    // =========================================================
+
+    renderLiveActions(actionsList, confirmationData = null) {
+        const container = document.getElementById('mayaLiveActionsList');
+        if (!container) return;
+
+        if (!Array.isArray(actionsList) || actionsList.length === 0) {
+            return;
+        }
+
+        let html = '';
+        actionsList.forEach((act, idx) => {
+            const isCompleted = act.status === 'completed';
+            const iconClass = isCompleted ? 'maya-action-icon-completed' : 'maya-action-icon-pending';
+            const iconGlyph = isCompleted ? '✓' : '⟳';
+
+            html += `
+                <div class="maya-action-item">
+                    <div class="maya-action-icon-wrap ${iconClass}">${iconGlyph}</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="maya-action-text-title">${this.escapeHtml(act.title)}</div>
+                        <div class="maya-action-text-sub">${this.escapeHtml(act.detail || '')}</div>
+                    </div>
+                    <div class="maya-action-time">${act.time || '00:0' + (idx * 4 + 2)}</div>
+                </div>
+            `;
+        });
+
+        if (confirmationData) {
+            html += this.buildConfirmationHTML(confirmationData);
+        }
+
+        container.innerHTML = html;
+    }
+
+    buildConfirmationHTML(conf) {
+        const title = conf.title || 'Confirmation Needed';
+        const msg = conf.message || '';
+        const primBtn = conf.primary_btn || 'Yes, confirm';
+        const secBtn = conf.secondary_btn || 'No, cancel';
+        const action = conf.action || 'generic_confirm';
+
+        return `
+            <div id="mayaActiveConfirmationCard" class="maya-confirmation-card">
+                <div class="maya-confirmation-header">
+                    <span>⚠️</span>
+                    <span>${this.escapeHtml(title)}</span>
+                </div>
+                <div class="maya-confirmation-body">
+                    ${this.escapeHtml(msg)}
+                </div>
+                <div class="maya-confirmation-actions">
+                    <button onclick="window.jarvisActions?.handleConfirmChoice('${this.escapeHtml(action)}', 'yes')" class="maya-btn-confirm-primary">
+                        ${this.escapeHtml(primBtn)}
+                    </button>
+                    <button onclick="window.jarvisActions?.handleConfirmChoice('${this.escapeHtml(action)}', 'no')" class="maya-btn-confirm-secondary">
+                        ${this.escapeHtml(secBtn)}
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+
+    async handleConfirmChoice(action, choice) {
+        const card = document.getElementById('mayaActiveConfirmationCard');
+        if (card) {
+            card.innerHTML = `<div class="text-xs text-amber-300 py-1 font-semibold italic">Processing choice: ${choice}...</div>`;
+        }
+
+        try {
+            const csrfToken = window.csrfToken || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const res = await fetch('/api/voice/action-confirm', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({ action: action, choice: choice })
+            });
+
+            if (res.ok) {
+                const data = await res.json();
+                this.showToast(data.message || 'Choice recorded', 'success');
+                if (window.mayaVoice && data.message) {
+                    window.mayaVoice.speak(data.message);
+                }
+                if (card) {
+                    card.innerHTML = `<div class="text-xs text-emerald-400 py-1 font-bold">✓ ${this.escapeHtml(data.message)}</div>`;
+                    setTimeout(() => card.remove(), 2500);
+                }
+            }
+        } catch (e) {
+            console.warn('[JarvisActions] Confirm error:', e);
+            if (card) card.remove();
+        }
+    }
+
+    escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
 }
 
 // Instantiate on DOMContentLoaded

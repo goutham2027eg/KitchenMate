@@ -26,13 +26,13 @@ def sse_stream():
         }
         yield f"event: connected\ndata: {json.dumps(init_payload)}\n\n"
 
-        # Check and yield active expiry alerts immediately on connect
+        # Check and yield active expiry alert immediately on connect (top alert only to prevent burst spam)
         try:
             alerts = inventory_service.get_active_expiry_alerts(session_id)
-            for alert in alerts[:3]:
+            if alerts:
                 alert_payload = {
                     "event": "expiry.alert",
-                    "data": alert,
+                    "data": alerts[0],
                     "timestamp": int(time.time())
                 }
                 yield f"event: expiry.alert\ndata: {json.dumps(alert_payload)}\n\n"

@@ -47,6 +47,16 @@ class ChatManager {
       });
     });
 
+    // Check for prompt parameter in URL (e.g. from Food Rescue voice guidance)
+    const urlParams = new URLSearchParams(window.location.search);
+    const queryPrompt = urlParams.get('prompt');
+    if (queryPrompt) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+      setTimeout(() => {
+        this.sendMessage(queryPrompt);
+      }, 350);
+    }
+
     // Load initial chat history if container exists
     if (this.chatContainer) {
       this.loadHistory();
@@ -127,17 +137,6 @@ class ChatManager {
 
     this.appendMessage('user', messageText);
 
-    // Set companion state to processing
-    if (window.jarvisCompanion3D) {
-      window.jarvisCompanion3D.setState('processing');
-    }
-    if (window.jarvis?.controller) {
-      window.jarvis.controller.setState('thinking');
-    }
-    if (window.voiceManager) {
-      window.voiceManager.setVisualState('thinking');
-    }
-
     // Create placeholder AI bubble with typing dots
     const aiBubble = this.appendMessage('assistant', '<span class="inline-flex items-center gap-1 py-1"><span class="w-2 h-2 rounded-full bg-amber-500 animate-bounce"></span><span class="w-2 h-2 rounded-full bg-amber-500 animate-bounce" style="animation-delay:150ms"></span><span class="w-2 h-2 rounded-full bg-amber-500 animate-bounce" style="animation-delay:300ms"></span></span>');
     this.isStreaming = true;
@@ -180,18 +179,6 @@ class ChatManager {
                   this.scrollToBottom();
                 }
               }
-              if (payload.done) {
-                if (window.jarvisCompanion3D) {
-                  window.jarvisCompanion3D.setState('done');
-                }
-                if (window.jarvis?.controller) {
-                  window.jarvis.controller.setState('done');
-                }
-                // Trigger speech output if requested
-                if (window.voiceManager && accumulatedText) {
-                  window.voiceManager.speak(accumulatedText);
-                }
-              }
             } catch (e) {
               // Ignore partial JSON chunks
             }
@@ -202,16 +189,6 @@ class ChatManager {
       console.error('Chat streaming failed:', err);
       if (aiBubble) {
         aiBubble.textContent = "I'm right here! Could you please ask again?";
-      }
-      if (window.jarvisCompanion3D) {
-        window.jarvisCompanion3D.setState('error');
-        setTimeout(() => window.jarvisCompanion3D?.setState('idle'), 2000);
-      }
-      if (window.jarvis?.controller) {
-        window.jarvis.controller.setState('error');
-      }
-      if (window.voiceManager) {
-        window.voiceManager.setVisualState('idle');
       }
     } finally {
       this.isStreaming = false;

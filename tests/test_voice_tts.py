@@ -6,7 +6,7 @@ from unittest.mock import patch, MagicMock
 from app import create_app
 from database import init_db, get_db_connection, get_user_voice_settings, update_user_voice_settings
 from services.voice_prompt_service import build_voice_personality, build_system_prompt
-from services.tts_service import TTSAdapter, CartesiaProvider, GoogleCloudTTSProvider, GeminiLiveProvider, tts_service
+from services.tts_service import TTSAdapter, CartesiaProvider, GoogleCloudTTSProvider, GeminiLiveProvider, GeminiTTSProvider, tts_service
 
 @pytest.fixture(autouse=True)
 def app():
@@ -14,6 +14,10 @@ def app():
     app.config["TESTING"] = True
     with app.app_context():
         init_db()
+        conn = get_db_connection()
+        conn.execute("DELETE FROM tts_cache")
+        conn.commit()
+        conn.close()
     yield app
 
 @pytest.fixture
@@ -71,6 +75,7 @@ def test_tts_fallback_to_gemini():
          patch.object(adapter.cartesia, "synthesize", side_effect=Exception("Cartesia Failed")), \
          patch.object(adapter.google, "is_available", return_value=True), \
          patch.object(adapter.google, "synthesize", side_effect=Exception("Google Failed")), \
+         patch.object(adapter.gemini, "is_available", return_value=True), \
          patch.object(adapter.gemini, "synthesize", return_value=(b"gemini_safety_audio", "audio/mp3")):
         
         audio, mime, provider = adapter.synthesize_bytes(
@@ -222,3 +227,162 @@ def test_barge_in_cancels_stream():
         # Next read should terminate stream cleanly
         remaining_chunks = list(gen)
         assert len(remaining_chunks) == 0
+
+# 13. test_gemini_tts_provider_synthesize_success — Gemini API returns WAV
+def test_gemini_tts_provider_synthesize_success():
+    import base64
+    fake_wav_bytes = b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80>\x00\x00\x00}\x00\x00\x02\x00\x10\x00data\x00\x00\x00\x00"
+    fake_b64 = base64.b64encode(fake_wav_bytes).decode("utf-8")
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {
+        "candidates": [{
+            "content": {
+                "parts": [{
+                    "inlineData": {
+                        "mimeType": "audio/wav",
+                        "data": fake_b64
+                    }
+                }]
+            }
+        }]
+    }
+
+    provider = GeminiTTSProvider(api_key="test_gemini_key_12345")
+    assert provider.is_available() is True
+
+    with patch("requests.post", return_value=mock_resp):
+        audio, mime = provider.synthesize("Hello from Maya!", voice_id="Aoede")
+        assert mime == "audio/wav"
+        assert audio.startswith(b"RIFF")
+        assert len(audio) > 0
+
+# 14. test_gemini_tts_provider_raw_pcm_adds_wav_header — Headerless PCM wrapped in WAV
+def test_gemini_tts_provider_raw_pcm_adds_wav_header():
+    import base64
+    raw_pcm = b"\x00\x00" * 1000
+    fake_b64 = base64.b64encode(raw_pcm).decode("utf-8")
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {
+        "candidates": [{
+            "content": {
+                "parts": [{
+                    "inlineData": {
+                        "mimeType": "audio/pcm;rate=24000",
+                        "data": fake_b64
+                    }
+                }]
+            }
+        }]
+    }
+
+    provider = GeminiTTSProvider(api_key="test_gemini_key_12345")
+    with patch("requests.post", return_value=mock_resp):
+        audio, mime = provider.synthesize("Testing PCM conversion", voice_id="Aoede")
+        assert mime == "audio/wav"
+        assert audio.startswith(b"RIFF")
+        assert b"WAVE" in audio[:16]
+
+# 15. test_gemini_tts_quota_429_handling — 429 quota exhaustion falls back gracefully
+def test_gemini_tts_quota_429_handling():
+    mock_resp = MagicMock()
+    mock_resp.status_code = 429
+    mock_resp.text = "Quota exceeded (HTTP 429)"
+
+    adapter = TTSAdapter()
+    with patch.object(adapter.cartesia, "is_available", return_value=False), \
+         patch.object(adapter.google, "is_available", return_value=False), \
+         patch("requests.post", return_value=mock_resp):
+        
+        audio, mime, prov = adapter.synthesize_bytes(
+            text=f"Quota scenario test {os.urandom(4).hex()}",
+            preset_key="maya_gemini"
+        )
+        assert prov == "fallback_browser"
+        assert audio == b""
+
+# 16. test_synthesize_endpoint_success — POST /api/voice/synthesize returns audio/wav
+def test_synthesize_endpoint_success(client):
+    fake_audio = b"RIFF_test_synthesize_audio_data"
+    with patch.object(tts_service, "synthesize_bytes", return_value=(fake_audio, "audio/wav", "gemini")):
+        res = client.post("/api/voice/synthesize", json={
+            "text": "Hello, your food is ready!",
+            "preset": "maya_gemini",
+            "speed": 1.0,
+            "pitch": "mid"
+        })
+        assert res.status_code == 200
+        assert res.data == fake_audio
+        assert res.headers.get("Content-Type") == "audio/wav"
+        assert res.headers.get("X-TTS-Provider") == "gemini"
+
+# 17. test_synthesize_endpoint_fallback_on_quota — Returns fallback_to_browser: True
+def test_synthesize_endpoint_fallback_on_quota(client):
+    with patch.object(tts_service, "synthesize_bytes", return_value=(b"", "audio/wav", "fallback_browser")):
+        res = client.post("/api/voice/synthesize", json={
+            "text": "Hello, testing fallback on quota!",
+            "preset": "maya_gemini"
+        })
+        assert res.status_code == 200
+        data = res.get_json()
+        assert data.get("fallback_to_browser") is True
+        assert data.get("text") == "Hello, testing fallback on quota!"
+
+# 18. test_gemini_tts_voice_selection_aoede_for_maya_puck_for_ravi
+def test_gemini_tts_voice_selection_aoede_for_maya_puck_for_ravi():
+    provider = GeminiTTSProvider(api_key="test_gemini_key_12345")
+    
+    captured_payloads = []
+    def mock_post(url, json=None, **kwargs):
+        captured_payloads.append(json)
+        resp = MagicMock()
+        resp.status_code = 200
+        import base64
+        resp.json.return_value = {
+            "candidates": [{
+                "content": {
+                    "parts": [{"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(b"RIFFmock").decode()}}]
+                }
+            }]
+        }
+        return resp
+
+    with patch("requests.post", side_effect=mock_post):
+        # Maya should route to Aoede
+        provider.synthesize("Maya cooking tips", voice_id="maya_young")
+        assert captured_payloads[-1]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Aoede"
+
+        # Ravi should route to Puck
+        provider.synthesize("Ravi quick meal", voice_id="ravi_young")
+        assert captured_payloads[-1]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Puck"
+
+# 19. test_gemini_tts_supports_tamil_and_tanglish — Sanitizes and preserves language
+def test_gemini_tts_supports_tamil_and_tanglish():
+    provider = GeminiTTSProvider(api_key="test_gemini_key_12345")
+    
+    captured_texts = []
+    def mock_post(url, json=None, **kwargs):
+        text = json["contents"][0]["parts"][0]["text"]
+        captured_texts.append(text)
+        resp = MagicMock()
+        resp.status_code = 200
+        import base64
+        resp.json.return_value = {
+            "candidates": [{
+                "content": {
+                    "parts": [{"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(b"RIFFmock").decode()}}]
+                }
+            }]
+        }
+        return resp
+
+    with patch("requests.post", side_effect=mock_post):
+        # Native Tamil script
+        provider.synthesize("**வணக்கம்!** நான் மாயா, உங்கள் சமையல் தோழி.", voice_id="Aoede")
+        assert "வணக்கம்!" in captured_texts[-1]
+        assert "**" not in captured_texts[-1]  # Bold markdown stripped
+
+        # Tanglish
+        provider.synthesize("Vanakkam! Kitchen-la thakkali and arisi irukku.", voice_id="Aoede")
+        assert "Vanakkam! Kitchen-la thakkali and arisi irukku." in captured_texts[-1]

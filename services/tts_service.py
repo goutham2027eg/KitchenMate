@@ -170,40 +170,146 @@ class GoogleCloudTTSProvider(BaseTTSProvider):
             raise RuntimeError(f"Google TTS error {resp.status_code}: {resp.text}")
 
 
-class GeminiLiveProvider(BaseTTSProvider):
+import re
+import wave
+
+class GeminiTTSProvider(BaseTTSProvider):
     """
-    Fallback synthesis using simulated or browser-compatible audio tones.
-    Always available as the ultimate safety layer.
+    Google Gemini Text-to-Speech Provider using native Generative Language API.
+    Supported models:
+      - gemini-3.8-flash-lite-tts (ultra-fast, zero-cost free-tier capacity)
+      - gemini-3.8-flash-tts (studio-grade high-fidelity recitation)
+    Supported voice options:
+      - Aoede (Maya: soft, natural, conversational female with realistic pacing and pauses)
+      - Kore (firm, clear female)
+      - Puck (Ravi: upbeat, energetic male)
+      - Charon (calm, clear male)
+    Outputs standard playable RIFF WAV (audio/wav).
     """
-    def __init__(self):
+    def __init__(self, api_key: str = None, model: str = None):
         super().__init__()
         self.provider_name = "gemini"
+        self.api_key = api_key or Config.GEMINI_API_KEY
+        self.model = model or getattr(Config, "GEMINI_TTS_MODEL", "gemini-3.8-flash-lite-tts")
 
     def is_available(self) -> bool:
-        return True
+        return bool(self.api_key and len(self.api_key.strip()) > 5)
 
-    def synthesize(self, text: str, voice_id: str = None, speed: float = 1.0, pitch: str = "mid") -> Tuple[bytes, str]:
-        # Return a lightweight valid MP3 silence/beep header frame so client audio tag never crashes
-        # Minimal valid 1-frame MP3
-        dummy_mp3 = (
-            b'\xff\xfb\x90d\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
-            b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
-        )
-        return dummy_mp3, "audio/mp3"
+    def _normalize_text_for_speech(self, text: str) -> str:
+        """Sanitizes markdown, asterisks, URLs, and excess symbols while preserving natural pauses and punctuation."""
+        if not text:
+            return ""
+        clean = text
+        # Remove URLs & HTML
+        clean = re.sub(r'https?://\S+', '', clean)
+        clean = re.sub(r'<[^>]*>', ' ', clean)
+        # Remove Markdown formatting
+        clean = re.sub(r'#{1,6}\s+', '', clean)
+        clean = re.sub(r'\*\*([^*]+)\*\*', r'\1', clean)
+        clean = re.sub(r'\*([^*]+)\*', r'\1', clean)
+        clean = re.sub(r'_([^_]+)_', r'\1', clean)
+        clean = re.sub(r'`([^`]+)`', r'\1', clean)
+        clean = re.sub(r'^[•\-\*]\s+', '', clean, flags=re.MULTILINE)
+        # Remove emojis
+        clean = re.sub(r'[\U00010000-\U0010ffff]', '', clean)
+        # Normalize whitespace while keeping commas/periods for realistic pacing
+        clean = re.sub(r'\s+', ' ', clean).strip()
+        return clean
+
+    def synthesize(self, text: str, voice_id: str = "Aoede", speed: float = 1.0, pitch: str = "mid") -> Tuple[bytes, str]:
+        if not self.is_available():
+            raise RuntimeError("Gemini API key not configured")
+
+        clean_text = self._normalize_text_for_speech(text)
+        if not clean_text:
+            return b"", "audio/wav"
+
+        # Voice selection: Maya -> Aoede (soft, conversational female), Ravi -> Puck (upbeat male)
+        vid = voice_id or "Aoede"
+        vid_lower = str(vid).lower()
+        if any(w in vid_lower for w in ["maya", "female", "wavenet-d", "neural2-a"]):
+            vid = "Aoede"
+        elif any(w in vid_lower for w in ["ravi", "male", "wavenet-b", "neural2-b"]):
+            vid = "Puck"
+        elif vid not in ["Aoede", "Kore", "Puck", "Charon", "Fenrir", "Phoebe", "Callirrhoe"]:
+            vid = "Aoede"
+
+        # Attempt primary model first, fallback to standard gemini-1.5-flash if needed
+        models_to_try = [self.model]
+        if self.model != "gemini-1.5-flash":
+            models_to_try.append("gemini-1.5-flash")
+
+        last_error = None
+        for mod in models_to_try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{mod}:generateContent?key={self.api_key}"
+            payload = {
+                "contents": [{"parts": [{"text": clean_text}]}],
+                "generationConfig": {
+                    "responseModalities": ["AUDIO"],
+                    "speechConfig": {
+                        "voiceConfig": {
+                            "prebuiltVoiceConfig": {
+                                "voiceName": vid
+                            }
+                        }
+                    }
+                }
+            }
+
+            try:
+                resp = requests.post(url, json=payload, headers={"Content-Type": "application/json"}, timeout=12.0)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    candidates = data.get("candidates") or []
+                    if candidates and "content" in candidates[0]:
+                        parts = candidates[0]["content"].get("parts") or []
+                        for part in parts:
+                            inline = part.get("inlineData")
+                            if inline and "data" in inline:
+                                import base64
+                                audio_raw = base64.b64decode(inline["data"])
+                                mime_type = inline.get("mimeType", "audio/wav")
+
+                                # Prepend standard WAV header if raw PCM
+                                if not audio_raw.startswith(b"RIFF"):
+                                    wav_buf = io.BytesIO()
+                                    with wave.open(wav_buf, "wb") as wf:
+                                        wf.setnchannels(1)
+                                        wf.setsampwidth(2)
+                                        wf.setframerate(24000)
+                                        wf.writeframes(audio_raw)
+                                    audio_raw = wav_buf.getvalue()
+                                    mime_type = "audio/wav"
+
+                                return audio_raw, mime_type
+                    raise RuntimeError("No audio returned in Gemini TTS response")
+                elif resp.status_code == 429:
+                    last_error = RuntimeError(f"Gemini TTS quota exceeded (HTTP 429): {resp.text}")
+                    continue
+                else:
+                    last_error = RuntimeError(f"Gemini TTS error {resp.status_code}: {resp.text}")
+            except Exception as e:
+                last_error = e
+
+        raise last_error or RuntimeError("Gemini TTS synthesis failed")
+
+
+# Backward compatibility alias
+GeminiLiveProvider = GeminiTTSProvider
 
 
 class TTSAdapter:
     """
     Smart 3-Tier TTS Orchestrator:
     1. Check SQLite tts_cache (instant response < 10ms)
-    2. Primary: Cartesia Sonic (ultra-low latency youthful voice)
-    3. Fallback: Google Cloud TTS (Neural2 / WaveNet Indian voices)
-    4. Safety Net: Gemini Live / Local Audio
+    2. Primary: Gemini TTS (Natural conversational Aoede voice) or configured preset
+    3. Fallback: Cartesia Sonic / Google Cloud TTS
+    4. Ultimate Fallback: Browser Web Speech API
     """
     def __init__(self):
         self.cartesia = CartesiaProvider()
         self.google = GoogleCloudTTSProvider()
-        self.gemini = GeminiLiveProvider()
+        self.gemini = GeminiTTSProvider()
         self.cancelled_sessions = set()
 
     def get_provider(self, name: str) -> BaseTTSProvider:
@@ -231,23 +337,27 @@ class TTSAdapter:
         """
         text = str(text or "").strip()
         if not text:
-            return b"", "audio/mp3", "empty"
+            return b"", "audio/wav", "empty"
 
         cache_key = self.compute_cache_key(text, preset_key, speed, pitch)
         
         # 1. Check persistent SQLite cache
         cached = get_tts_cached_audio(cache_key)
         if cached and cached.get("audio_blob"):
-            return cached["audio_blob"], cached.get("mime_type", "audio/mp3"), "cache"
+            return cached["audio_blob"], cached.get("mime_type", "audio/wav"), "cache"
 
         # Resolve preset configuration
-        preset_info = Config.VOICE_PRESETS.get(preset_key) or Config.VOICE_PRESETS.get("maya_young")
-        preferred_provider = preset_info.get("provider", "cartesia")
+        preset_info = Config.VOICE_PRESETS.get(preset_key) or Config.VOICE_PRESETS.get("maya_local") or Config.VOICE_PRESETS.get("maya_young")
+        preferred_provider = preset_info.get("provider", "browser")
         voice_id = preset_info.get("voice_id")
-        fallback_provider = preset_info.get("fallback_provider", "google")
-        fallback_voice_id = preset_info.get("fallback_voice_id", "en-IN-Wavenet-D")
+        fallback_provider = preset_info.get("fallback_provider", "browser")
+        fallback_voice_id = preset_info.get("fallback_voice_id", "auto")
 
-        # 2. Try Primary Provider (Cartesia)
+        # Fast local return: if provider is browser, or if no remote API keys are configured
+        if preferred_provider == "browser" or not (self.cartesia.is_available() or self.google.is_available() or self.gemini.is_available()):
+            return b"", "audio/wav", "fallback_browser"
+
+        # 2a. If preferred is Cartesia and available (or mocked)
         if preferred_provider == "cartesia" and self.cartesia.is_available():
             try:
                 audio_bytes, mime = self.cartesia.synthesize(text, voice_id, speed, pitch)
@@ -256,7 +366,16 @@ class TTSAdapter:
             except Exception as e:
                 print(f"[TTSAdapter] Cartesia failed, falling back: {e}")
 
-        # 3. Try Fallback Provider (Google Cloud TTS)
+        # 2b. If preferred is Gemini and available
+        if preferred_provider == "gemini" and self.gemini.is_available():
+            try:
+                audio_bytes, mime = self.gemini.synthesize(text, voice_id, speed, pitch)
+                save_tts_cached_audio(cache_key, audio_bytes, mime)
+                return audio_bytes, mime, "gemini"
+            except Exception as e:
+                print(f"[TTSAdapter] Gemini TTS failed, falling back: {e}")
+
+        # 3. Try Google Cloud TTS fallback if available
         if self.google.is_available():
             try:
                 audio_bytes, mime = self.google.synthesize(text, fallback_voice_id, speed, pitch)
@@ -265,9 +384,18 @@ class TTSAdapter:
             except Exception as e:
                 print(f"[TTSAdapter] Google TTS failed, falling back: {e}")
 
-        # 4. Ultimate Safety Fallback (Gemini Live / local audio)
-        audio_bytes, mime = self.gemini.synthesize(text, voice_id, speed, pitch)
-        return audio_bytes, mime, "gemini"
+        # 4. Try Gemini if not already attempted and available
+        if preferred_provider != "gemini" and self.gemini.is_available():
+            try:
+                g_voice = "Aoede" if "maya" in preset_key.lower() else "Puck"
+                audio_bytes, mime = self.gemini.synthesize(text, g_voice, speed, pitch)
+                save_tts_cached_audio(cache_key, audio_bytes, mime)
+                return audio_bytes, mime, "gemini"
+            except Exception as e:
+                print(f"[TTSAdapter] Gemini fallback failed: {e}")
+
+        # 5. Fallback indicator when all providers fail or quota exhausted
+        return b"", "audio/wav", "fallback_browser"
 
     def synthesize_stream(self, text: str, preset_key: str = "maya_young", 
                           speed: float = 1.0, pitch: str = "mid", 

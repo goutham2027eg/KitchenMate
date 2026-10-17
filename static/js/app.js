@@ -98,6 +98,10 @@ window.fetch = function(url, options = {}) {
 
 // 2. Production Toast Notification System with Physics & Priority Integration
 window.showToast = function(message, type = 'info', action = null) {
+  if (!message || typeof message !== 'string') return;
+  const cleanMsg = message.trim();
+  if (!cleanMsg) return;
+
   // Elevate priority based on notification urgency
   if (type === 'error' || type === 'danger') {
     window.motionPriorityManager?.request(window.motionPriorityManager.PRIORITIES.P0_CRITICAL, 600);
@@ -112,8 +116,23 @@ window.showToast = function(message, type = 'info', action = null) {
     document.body.appendChild(container);
   }
 
+  // Deduplication: prevent stacking identical toast messages
+  const existingToasts = Array.from(container.querySelectorAll('.toast-item'));
+  const isDuplicate = existingToasts.some(el => {
+    return el.dataset.msg === cleanMsg || el.textContent.includes(cleanMsg);
+  });
+  if (isDuplicate) {
+    return; // Already visible on screen
+  }
+
+  // Cap maximum concurrent toasts to 2 to prevent screen clutter
+  while (container.children.length >= 2) {
+    container.firstElementChild.remove();
+  }
+
   const toast = document.createElement('div');
   toast.className = 'toast-item';
+  toast.dataset.msg = cleanMsg;
 
   const icons = {
     success: '✅',
@@ -131,7 +150,8 @@ window.showToast = function(message, type = 'info', action = null) {
     info: 'border-l-4 border-l-amber-500'
   };
 
-  toast.classList.add(borderColors[type] || borderColors.info);
+  const borderClass = borderColors[type] || borderColors.info;
+  borderClass.split(' ').filter(Boolean).forEach(cls => toast.classList.add(cls));
   
   let actionHtml = '';
   if (action && action.label && action.callback) {
@@ -456,22 +476,16 @@ window.onboardingWizard = {
     });
 
     const nextToStep2 = document.getElementById('onboardNextStep1');
-    const nextToStepJarvis = document.getElementById('onboardNextStep2');
-    const nextToStep3 = document.getElementById('onboardNextStepJarvis');
+    const nextToStep3 = document.getElementById('onboardNextStep2');
     const finishBtn = document.getElementById('onboardFinishBtn');
 
     if (nextToStep2) nextToStep2.addEventListener('click', () => this.goToStep(2));
-    if (nextToStepJarvis) {
-      nextToStepJarvis.addEventListener('click', () => {
+    if (nextToStep3) {
+      nextToStep3.addEventListener('click', () => {
         const input = document.getElementById('onboardBuddyNameInput');
         if (input && input.value.trim()) {
           this.chosenName = input.value.trim();
         }
-        this.goToStep('jarvis');
-      });
-    }
-    if (nextToStep3) {
-      nextToStep3.addEventListener('click', () => {
         this.updateStep3Preview();
         this.goToStep(3);
       });
@@ -483,7 +497,6 @@ window.onboardingWizard = {
     this.currentStep = step;
     document.getElementById('onboardStep1')?.classList.toggle('hidden', step !== 1);
     document.getElementById('onboardStep2')?.classList.toggle('hidden', step !== 2);
-    document.getElementById('onboardStepJarvis')?.classList.toggle('hidden', step !== 'jarvis');
     document.getElementById('onboardStep3')?.classList.toggle('hidden', step !== 3);
   },
 
@@ -503,8 +516,6 @@ window.onboardingWizard = {
     const modal = document.getElementById('onboardingModal');
     if (modal) modal.classList.add('hidden');
 
-    const selectedJarvisMode = document.querySelector('input[name="onboardJarvisRadio"]:checked')?.value || 'full-control';
-
     try {
       await fetch('/api/settings', {
         method: 'POST',
@@ -512,16 +523,6 @@ window.onboardingWizard = {
         body: JSON.stringify({
           buddy_gender: this.selectedGender,
           buddy_name: this.chosenName
-        })
-      });
-
-      await fetch('/api/jarvis/preferences', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          jarvis_mode: selectedJarvisMode,
-          allowed_tool_groups: ['pantry', 'recipes', 'navigation', 'health', 'products', 'settings'],
-          destructive_confirm_level: 'always'
         })
       });
 
@@ -652,7 +653,7 @@ window.motionEngine = {
     };
 
     const countAnimated = () => {
-      const animated = document.querySelectorAll('.kitchen-card, .jarvis-orb-btn, .toast-item, .skeleton, [class*="km-"]').length;
+      const animated = document.querySelectorAll('.kitchen-card, .toast-item, .skeleton, [class*="km-"]').length;
       if (countEl) countEl.textContent = `${animated} / 15`;
       if (priorityEl) {
         const curP = window.motionPriorityManager?.activePriority ?? 6;
@@ -910,6 +911,8 @@ window.kmSmoothRouter = {
       }
     } else if (path === '/settings') {
       if (typeof window.loadHealthProfile === 'function') window.loadHealthProfile();
+    } else if (path === '/cart') {
+      if (typeof window.loadCartData === 'function') window.loadCartData();
     }
   },
 
@@ -950,6 +953,37 @@ window.kmSmoothRouter = {
   }
 };
 
+// Global Smart Cart Badge Manager
+window.updateNavCartBadge = async function(count) {
+  const badge = document.getElementById('navCartBadge');
+  if (!badge) return;
+  if (count !== undefined && count !== null) {
+    const num = parseInt(count, 10) || 0;
+    if (num > 0) {
+      badge.textContent = num;
+      badge.classList.remove('hidden');
+    } else {
+      badge.textContent = '0';
+      badge.classList.add('hidden');
+    }
+    return;
+  }
+  try {
+    const res = await fetch('/api/cart/count', { headers: { 'Accept': 'application/json' } });
+    if (res.ok) {
+      const data = await res.json();
+      const num = parseInt(data.count, 10) || 0;
+      if (num > 0) {
+        badge.textContent = num;
+        badge.classList.remove('hidden');
+      } else {
+        badge.textContent = '0';
+        badge.classList.add('hidden');
+      }
+    }
+  } catch(e) {}
+};
+
 // Initialize everything on DOMContentLoaded
 document.addEventListener('DOMContentLoaded', () => {
   window.themeManager.init();
@@ -957,4 +991,5 @@ document.addEventListener('DOMContentLoaded', () => {
   window.initRipples();
   window.motionEngine.init();
   window.kmSmoothRouter.init();
+  window.updateNavCartBadge();
 });
