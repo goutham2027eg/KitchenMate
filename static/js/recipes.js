@@ -95,7 +95,7 @@ window.FamilyRecipeManager = class FamilyRecipeManager {
   }
 
   renderRecipeCharts() {
-    if (!window.KMVisuals) return;
+    if (!window.KMVisuals || !document.getElementById('chartRecipesContributors')) return;
     const recipes = this.recipesList || [];
     if (!recipes.length) return;
 

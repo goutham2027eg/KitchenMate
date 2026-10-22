@@ -128,7 +128,7 @@ function renderCartView() {
 }
 
 function renderCartVisualizations() {
-  if (!window.KMVisuals) return;
+  if (!window.KMVisuals || !document.getElementById('chartCartCategorySpending')) return;
   const items = cartState.items || [];
   const budget = cartState.budget || {};
 

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Smart Replenishment Cart — Living AI Kitchen{% endblock %}
+{% block title %}Smart Replenishment Cart — Kitchen Mate{% endblock %}
 
 {% block content %}
 <div class="space-y-6 page-transition ambient-watermark-bg watermark-cart">
@@ -160,44 +160,6 @@
     </div>
   </div>
 
-  <!-- Visual Category Spending & Price Assurance Section -->
-  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-    <!-- Chart 1: Cart Category Spending Donut -->
-    <div class="lg:col-span-6 lak-panel rounded-3xl p-6 border border-[var(--lak-border)] space-y-4">
-      <div class="flex items-center justify-between">
-        <div class="space-y-0.5">
-          <div class="flex items-center gap-2 text-sm font-bold text-[var(--lak-text-primary)]">
-            <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 10 10h-10z"/>
-            </svg>
-            <span>Cart Spending by Category</span>
-          </div>
-          <div class="text-xs text-[var(--lak-text-muted)]">Cost breakdown of items currently in your shopping cart</div>
-        </div>
-      </div>
-      <div class="km-chart-body" style="min-height: 200px;">
-        <canvas id="chartCartCategorySpending"></canvas>
-      </div>
-    </div>
-
-    <!-- Chart 2: Verified vs Estimated Price Quality -->
-    <div class="lg:col-span-6 lak-panel rounded-3xl p-6 border border-[var(--lak-border)] space-y-4">
-      <div class="flex items-center justify-between">
-        <div class="space-y-0.5">
-          <div class="flex items-center gap-2 text-sm font-bold text-[var(--lak-text-primary)]">
-            <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            </svg>
-            <span>Price Reliability & Assurance</span>
-          </div>
-          <div class="text-xs text-[var(--lak-text-muted)]">Verified benchmark prices vs estimated vs unpriced</div>
-        </div>
-      </div>
-      <div class="km-chart-body" style="min-height: 200px;">
-        <canvas id="chartCartPriceQuality"></canvas>
-      </div>
-    </div>
-  </div>
 
   <!-- Section 1: Suggested Replenishments (Expiry Driven) -->
   <div class="space-y-4">

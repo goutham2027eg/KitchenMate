@@ -46,6 +46,11 @@
             <span>Pantry Connected</span>
           </div>
 
+          <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold bg-[#0D2619] border border-lime-500/40 text-lime-300 shadow-sm">
+            <span class="w-2 h-2 rounded-full bg-lime-400"></span>
+            <span>Voice Ready</span>
+          </div>
+
           <!-- Chat Drawer Trigger -->
           <button onclick="toggleSection('textModeDrawer')" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold bg-[#0D2619] hover:bg-[#133824] border border-emerald-500/40 hover:border-lime-400/50 text-emerald-300 hover:text-white shadow-sm transition-all cursor-pointer" title="Toggle typed text chat">
             <svg class="w-3.5 h-3.5 text-lime-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -340,11 +345,62 @@
     </div>
   </div>
 
+  <!-- Persistent Right-Side AI Companion Container (Interactive Voice & 3D Orb) -->
+  <div id="jarvis-orb-container" class="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3 pointer-events-auto">
+    <!-- Collapsible Assistant Controls Panel -->
+    <div id="jarvis-panel" class="hidden rounded-3xl bg-[var(--km-surface)] border border-[var(--km-border)] shadow-2xl p-4 w-80 space-y-3 backdrop-blur-xl">
+      <div class="flex items-center justify-between pb-2 border-b border-[var(--km-border-light)]">
+        <span class="text-xs font-bold text-[var(--km-text)] flex items-center gap-1.5">
+          <span id="jarvis-status-badge" class="w-2 h-2 rounded-full bg-lime-400 animate-pulse"></span>
+          <span>Maya Companion</span>
+        </span>
+        <span id="jarvis-state-text" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-lime-400/20 text-lime-300 border border-lime-400/30 uppercase">READY</span>
+        <select id="jarvis-lang-select" class="text-[11px] px-2 py-1 rounded-lg bg-[var(--km-surface-2)] border border-[var(--km-border)] text-[var(--km-text)]" aria-label="Language selection">
+          <option value="en-IN">English (India)</option>
+          <option value="ta-IN">Tamil / Tanglish</option>
+        </select>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="jarvis-conv-toggle" type="button" class="flex-1 px-3 py-2 rounded-xl bg-lime-500/20 hover:bg-lime-500 text-lime-400 hover:text-[#07150E] font-bold text-xs transition-colors border border-lime-400/30 flex items-center justify-center gap-1.5 cursor-pointer">
+          <span id="jarvis-conv-icon">&#9658;</span>
+          <span id="jarvis-conv-label">Start Hands-Free Conversation</span>
+        </button>
+        <div id="jarvis-active-conv-tools" class="hidden flex items-center gap-1.5">
+          <button id="jarvis-conv-pause" type="button" class="px-3 py-2 rounded-xl bg-[var(--km-surface-2)] hover:bg-[var(--km-surface)] text-[var(--km-text)] font-bold text-xs transition-colors border border-[var(--km-border)] flex items-center justify-center gap-1.5 cursor-pointer" title="Pause Conversation">
+            <span id="jarvis-pause-icon">&#10074;&#10074;</span>
+            <span id="jarvis-pause-label">Pause</span>
+          </button>
+        </div>
+        <button id="jarvis-mic-toggle" type="button" class="p-2.5 rounded-xl bg-lime-500/20 hover:bg-lime-500 text-lime-400 hover:text-[#07150E] transition-colors border border-lime-400/30 flex items-center justify-center cursor-pointer" title="Push to talk">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+        </button>
+      </div>
+
+      <form id="jarvis-text-form" class="flex items-center gap-2 pt-1" onsubmit="event.preventDefault();">
+        <input id="jarvis-text-input" type="text" placeholder="Ask Maya anything..." class="w-full text-xs px-3 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-[var(--km-text)] focus:outline-none focus:border-lime-400" />
+      </form>
+    </div>
+
+    <!-- 3D Orb Companion Trigger Button with integrated Equatorial Waveform -->
+    <div id="jarvis-orb-btn" class="relative cursor-pointer w-20 h-20 rounded-full flex items-center justify-center shadow-[0_0_30px_rgba(132,204,22,0.3)] transition-transform hover:scale-105" onclick="document.getElementById('jarvis-panel')?.classList.toggle('hidden')">
+      <div class="jarvis-3d-canvas-wrap">
+        <canvas id="jarvis3dCanvas" width="80" height="80" class="w-full h-full block"></canvas>
+      </div>
+      <div class="jarvis-orb-waveform-wrap">
+        <canvas id="jarvisOrbWaveformCanvas" class="jarvis-orb-waveform-canvas"></canvas>
+      </div>
+    </div>
+  </div>
+
 </div>
 
 <!-- ========================================================= -->
 <!-- 8. HUD DASHBOARD SCRIPTS & STATE SYNCHRONIZATION          -->
 <!-- ========================================================= -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/static/js/jarvis_actions.js"></script>
+<script src="/static/js/jarvis_3d_companion.js"></script>
 <script>
 function toggleSection(sectionId) {
   const el = document.getElementById(sectionId);

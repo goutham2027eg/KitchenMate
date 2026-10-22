@@ -1,0 +1,56 @@
+{
+  "test_users": [
+    {
+      "session_id": "session_goutham_default",
+      "username": "goutham",
+      "diet_mode": "vegetarian",
+      "allergies": [],
+      "conditions": [],
+      "language": "en",
+      "theme": "dark",
+      "buddy_name": "Maya",
+      "buddy_gender": "girl",
+      "skill_level": "intermediate",
+      "voice_preference": "auto"
+    },
+    {
+      "session_id": "session_priya_vegan",
+      "username": "Priya",
+      "diet_mode": "vegan",
+      "allergies": ["dairy", "lactose"],
+      "conditions": ["lactose_intolerance"],
+      "language": "ta",
+      "theme": "dark",
+      "buddy_name": "Ravi",
+      "buddy_gender": "boy",
+      "skill_level": "beginner",
+      "voice_preference": "neural"
+    },
+    {
+      "session_id": "session_karthik_nonveg",
+      "username": "Karthik",
+      "diet_mode": "non-veg",
+      "allergies": ["peanuts", "shellfish"],
+      "conditions": [],
+      "language": "en",
+      "theme": "light",
+      "buddy_name": "Maya",
+      "buddy_gender": "girl",
+      "skill_level": "advanced",
+      "voice_preference": "auto"
+    },
+    {
+      "session_id": "session_guest_minimal",
+      "username": "Guest User",
+      "diet_mode": "non-veg",
+      "allergies": [],
+      "conditions": [],
+      "language": "en",
+      "theme": "dark",
+      "buddy_name": "Maya",
+      "buddy_gender": "girl",
+      "skill_level": "beginner",
+      "voice_preference": "auto"
+    }
+  ]
+}

@@ -1,13 +1,14 @@
 import os
 import uuid
 import hmac
-from flask import Flask, render_template, session, jsonify, request, send_from_directory
+from flask import Flask, render_template, session, jsonify, request, send_from_directory, redirect
 from flask_sock import Sock
 from config import Config
 from database import init_db, ensure_user_session, get_db_connection, get_cart_items, get_cart_settings
 from services.scheduler_service import scheduler_service
 
 from routes.chat import chat_bp
+from routes.voice import voice_bp
 from routes.kitchen import kitchen_bp
 from routes.recipes import recipes_bp
 from routes.scan import scan_bp
@@ -27,6 +28,7 @@ def create_app():
 
     # Register API Blueprints
     app.register_blueprint(chat_bp)
+    app.register_blueprint(voice_bp)
     app.register_blueprint(kitchen_bp)
     app.register_blueprint(recipes_bp)
     app.register_blueprint(scan_bp)
@@ -101,22 +103,22 @@ def create_app():
             "status": "ok",
             "app": "Kitchen Mate v2",
             "version": "2.0.0",
-            "tagline": "AI Food Safety + Expiry Companion"
+            "tagline": "Smart Food Safety + Expiry Pantry Manager"
         })
 
-    # Frontend Page Routes (6 Core Sections)
+    # Frontend Page Routes (Core Kitchen Sections)
     @app.route("/")
-    @app.route("/assistant")
-    def index():
-        session_id = session.get("session_id")
-        user = ensure_user_session(session_id)
-        return render_template("assistant.html", active_page="assistant", user=user)
-
     @app.route("/kitchen")
     def kitchen_view():
         session_id = session.get("session_id")
         user = ensure_user_session(session_id)
         return render_template("kitchen.html", active_page="kitchen", user=user)
+
+    @app.route("/assistant")
+    def assistant_view():
+        session_id = session.get("session_id")
+        user = ensure_user_session(session_id)
+        return render_template("assistant.html", active_page="assistant", user=user)
 
     @app.route("/use-first")
     def use_first_view():
@@ -157,7 +159,7 @@ def create_app():
         user = ensure_user_session(session_id)
         return render_template("settings.html", active_page="settings", user=user)
 
-    # AI Chef Inheritance — Family Recipe Pages
+    # Family Recipe Vault Pages
     @app.route("/recipes")
     def recipes_view():
         session_id = session.get("session_id")
@@ -178,7 +180,7 @@ def create_app():
 
     @app.errorhandler(404)
     def page_not_found(e):
-        return render_template("assistant.html", active_page="assistant", user=ensure_user_session(session.get("session_id"))), 404
+        return render_template("kitchen.html", active_page="kitchen", user=ensure_user_session(session.get("session_id"))), 404
 
     return app
 

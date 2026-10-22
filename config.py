@@ -23,7 +23,7 @@ class Config:
     LOW_MEMORY_MODE = os.environ.get("LOW_MEMORY_MODE", "true").lower() in ("true", "1", "yes")
 
     # Optional Local Conversational AI (Zero-cost, local model via llama.cpp or Ollama)
-    LOCAL_LLM_ENABLED = os.environ.get("LOCAL_LLM_ENABLED", "true").lower() in ("true", "1", "yes")
+    LOCAL_LLM_ENABLED = os.environ.get("LOCAL_LLM_ENABLED", "false").lower() in ("true", "1", "yes")
     LOCAL_LLM_URL = os.environ.get("LOCAL_LLM_URL", "http://127.0.0.1:11434/api/generate")
     LOCAL_LLM_MODEL = os.environ.get("LOCAL_LLM_MODEL", "qwen2.5:3b")
     LOCAL_LLM_TIMEOUT = float(os.environ.get("LOCAL_LLM_TIMEOUT", "5.5"))

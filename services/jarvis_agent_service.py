@@ -166,8 +166,9 @@ class JarvisAgentService:
         if not raw_text:
             return JarvisIntent.UNKNOWN, entities
 
-        # Strip optional wake words at start
+        # Strip optional wake words at start or end
         cleaned = re.sub(r"^(?:(?:hey|hi|hello|ok|okay)?\s*(?:maya|ravi|jarvis)[\s,:\-]*)+", "", raw_text, flags=re.IGNORECASE).strip()
+        cleaned = re.sub(r"[\s,:\-]+(?:maya|ravi|jarvis)$", "", cleaned, flags=re.IGNORECASE).strip()
         text_lower = cleaned.lower().strip().rstrip(".?!,")
         entities["clean_text"] = cleaned
 
@@ -179,14 +180,12 @@ class JarvisAgentService:
         pending_complaint = s_state.get("pending_complaint")
 
         # Confirmations
-        if any(re.match(p, text_lower) for p in [r"^yes\b", r"^confirm\b", r"^sure\b", r"^do it\b", r"^ok\b", r"^okay\b", r"^yeah\b", r"^yep\b", r"^save\b", r"^add it\b", r"^delete it\b"]):
-            if pending_action or (pending_slot and pending_slot.get("stage") == "confirm"):
-                return JarvisIntent.CONFIRMATION_YES, entities
+        if any(re.match(p, text_lower) for p in [r"^yes\b", r"^confirm\b", r"^sure\b", r"^do it\b", r"^ok\b", r"^okay\b", r"^yeah\b", r"^yep\b", r"^save\b", r"^add it\b", r"^delete it\b", r"^proceed\b", r"^(?:yes,?\s+)?please\s+proceed"]):
+            return JarvisIntent.CONFIRMATION_YES, entities
 
-        if any(re.match(p, text_lower) for p in [r"^no\b", r"^cancel\b", r"^don't\b", r"^stop\b", r"^nevermind\b", r"^abort\b"]):
-            if pending_action or pending_slot or pending_complaint:
-                s_state.pop("pending_complaint", None)
-                return JarvisIntent.CONFIRMATION_NO, entities
+        if any(re.match(p, text_lower) for p in [r"^no\b", r"^cancel\b", r"^don't\b", r"^nevermind\b", r"^abort\b", r"^(?:no,?\s+)?cancel\s+it", r"^stop$"]):
+            s_state.pop("pending_complaint", None)
+            return JarvisIntent.CONFIRMATION_NO, entities
 
         # Active multi-turn complaint text entry
         if pending_complaint:
@@ -207,17 +206,16 @@ class JarvisAgentService:
                 entities["is_followup"] = True
                 return JarvisIntent.ADD_COMPLAINT, entities
 
-        # 1. Cooking Step Navigation (Active cooking session only)
-        if s_state.get("cooking_mode"):
-            if text_lower in ["next", "next step", "next please", "go forward", "move to next", "adutha step", "next-u"]:
-                return JarvisIntent.NEXT_COOKING_STEP, entities
-            if text_lower in ["previous", "go back", "prev", "previous step", "back step", "last step", "munthaiya step"]:
-                return JarvisIntent.PREVIOUS_COOKING_STEP, entities
-            if text_lower in ["repeat", "repeat step", "what is this step", "say again", "again", "thirumba sollu"]:
-                return JarvisIntent.REPEAT_COOKING_STEP, entities
+        # 1. Cooking Step Navigation
+        if text_lower in ["next", "next step", "next please", "go forward", "move to next", "adutha step", "next-u", "adutha step sollu"] or (s_state.get("cooking_mode") and "next" in text_lower):
+            return JarvisIntent.NEXT_COOKING_STEP, entities
+        if text_lower in ["previous", "prev", "previous step", "back step", "last step", "munthaiya step"] or (s_state.get("cooking_mode") and ("previous" in text_lower or text_lower in ["go back", "back"])):
+            return JarvisIntent.PREVIOUS_COOKING_STEP, entities
+        if text_lower in ["repeat", "repeat step", "what is this step", "say again", "again", "thirumba sollu", "repeat the instruction"] or (s_state.get("cooking_mode") and "repeat" in text_lower):
+            return JarvisIntent.REPEAT_COOKING_STEP, entities
 
         # 2. Start Cooking Mode
-        cook_mode_match = re.search(r"(?:start|enter|open|begin)\s+cooking\s+mode(?:\s+(?:for|with)\s+(.+))?", text_lower)
+        cook_mode_match = re.search(r"(?:start|enter|open|begin)\s+cooking(?:\s+mode)?(?:\s+(?:for|with|of)?\s+(.+))?", text_lower)
         if cook_mode_match:
             entities["dish"] = (cook_mode_match.group(1) or s_state.get("active_dish") or "Tomato Rice").strip().title()
             return JarvisIntent.START_COOKING_MODE, entities
@@ -243,11 +241,13 @@ class JarvisAgentService:
             r"^(?:hello|hi|hey|hey\s+there|vanakkam|namaste|good\s+morning|good\s+afternoon|good\s+evening|hola)$",
             r"^(?:how\s+are\s+you|eppadi\s+irukkinga|how\s+do\s+you\s+do|how\'s\s+it\s+going)$",
             r"^(?:who\s+are\s+you|what\s+is\s+your\s+name|what\s+are\s+you|neenga\s+yaaru)$",
-            r"^(?:what\s+can\s+you\s+do|how\s+can\s+you\s+help|what\s+are\s+your\s+features|help\s+me|help)$",
+            r"^(?:what\s+can\s+you\s+do|how\s+can\s+you\s+help|what\s+are\s+your\s+features|(?:samayal\s+)?help(?:\s+me|\s+pannu)?)$",
             r"^(?:thank\s+you|thanks|nandri|thank\s+u)$",
             r"^(?:bye|goodbye|see\s+you|tata)$"
         ]):
-            if any(w in text_lower for w in ["how are you", "eppadi irukkinga", "how's it going"]):
+            if any(w in text_lower for w in ["help", "samayal help", "features", "what can you do"]):
+                return JarvisIntent.HELP, entities
+            elif any(w in text_lower for w in ["how are you", "eppadi irukkinga", "how's it going"]):
                 entities["greeting_type"] = "how_are_you"
             elif any(w in text_lower for w in ["who are you", "what is your name", "what are you", "neenga yaaru"]):
                 entities["greeting_type"] = "who_are_you"
@@ -263,9 +263,9 @@ class JarvisAgentService:
 
         # 2c. Natural Follow-Up Actions & Intent Continuity
         if any(re.match(p, text_lower) for p in [
-            r"^(?:please\s+)?undo(?:\s+(?:that|the\s+last\s+action|last\s+action|it|cart|this))?$",
+            r"^(?:please\s+)?undo(?:\s+(?:that|the\s+last(?:\s+supported)?\s+action|last\s+action|it|cart|this))?$",
             r"^(?:revert|revert\s+that|revert\s+last\s+action)$",
-            r"^(?:undo\s+pannu|undo\s+pannidunga|marupadiyum\s+undo)$",
+            r"^(?:pazhaya\s+action\s+cancel\s+pannu|undo\s+pannu|undo\s+pannidunga|marupadiyum\s+undo)$",
             r"^(?:restore\s+cart|put\s+it\s+back)$"
         ]):
             return JarvisIntent.UNDO_LAST_ACTION, entities
@@ -303,39 +303,39 @@ class JarvisAgentService:
         # 4. App Navigation Patterns (English & Tanglish)
         nav_patterns = [
             # Inventory / Pantry
-            (r"^(?:open|go\s+to|show|navigate\s+to)?\s*(?:the\s+|my\s+|en\s+)?(?:inventory|pantry|kitchen|stock)$", "/kitchen"),
-            (r"^(?:en\s+)?(?:inventory|pantry|kitchen)\s*(?:-ku\s+po|ku\s+po|open\s+pannu|thora|kaattu)$", "/kitchen"),
+            (r"^(?:open|go\s+to|show|navigate\s+to)?\s*(?:the\s+|my\s+|en\s+)?(?:inventory|pantry|kitchen|stock)(?:\s+page)?$", "/kitchen"),
+            (r"^(?:en\s+)?(?:inventory|pantry|kitchen)\s*(?:-ku\s+po|ku\s+po|open\s+pannu|thora|kaattu|kaatu)(?:\s+page)?$", "/kitchen"),
 
             # Food Donor / Food Rescue
-            (r"^(?:open|go\s+to|show|navigate\s+to)?\s*(?:the\s+|my\s+)?(?:food\s+donor|food\s+donation|donate\s+food|donor|food\s+rescue|rescue|rescue\s+food)$", "/food-rescue"),
-            (r"^(?:food\s+donor|donor|food\s+rescue|rescue)\s*(?:-ku\s+po|ku\s+po|open\s+pannu|kaattu)$", "/food-rescue"),
+            (r"^(?:open|go\s+to|show|navigate\s+to)?\s*(?:the\s+|my\s+)?(?:food\s+donor|food\s+donation|donate\s+food|donor|food\s+rescue|rescue|rescue\s+food)(?:\s+page)?$", "/food-rescue"),
+            (r"^(?:food\s+donor|donor|food\s+rescue|rescue)\s*(?:-ku\s+po|ku\s+po|open\s+pannu|kaattu|kaatu)(?:\s+page)?$", "/food-rescue"),
 
             # Cart & Shopping
-            (r"^(?:open|go\s+to|show|navigate\s+to)?\s*(?:the\s+|my\s+)?(?:cart|shopping\s+cart|replenishment\s+cart|shopping\s+list|shopping)$", "/cart"),
-            (r"^(?:cart|shopping)\s*(?:-ku\s+po|ku\s+po|open\s+pannu|kaattu)$", "/cart"),
+            (r"^(?:open|go\s+to|show|navigate\s+to)?\s*(?:the\s+|my\s+)?(?:cart|shopping\s+cart|replenishment\s+cart|shopping\s+list|shopping)(?:\s+page)?$", "/cart"),
+            (r"^(?:cart|shopping)\s*(?:-ku\s+po|ku\s+po|open\s+pannu|kaattu|kaatu)(?:\s+page)?$", "/cart"),
 
             # Use First / Expiries
-            (r"^(?:open|go\s+to|show|navigate\s+to)?\s*(?:the\s+|my\s+)?(?:expired|expiring|use\s+first|perishables)$", "/use-first"),
-            (r"^(?:use\s+first|expiring\s+items)\s*(?:-ku\s+po|ku\s+po|open\s+pannu|kaattu)$", "/use-first"),
+            (r"^(?:open|go\s+to|show|navigate\s+to)?\s*(?:the\s+|my\s+)?(?:expired|expiring|use\s+first|perishables)(?:\s+page)?$", "/use-first"),
+            (r"^(?:use\s+first|expiring\s+items)\s*(?:-ku\s+po|ku\s+po|open\s+pannu|kaattu|kaatu)(?:\s+page)?$", "/use-first"),
 
             # Recipes
-            (r"^(?:open|go\s+to|show|navigate\s+to)?\s*(?:the\s+|my\s+)?(?:recipes|cookbook|family\s+recipes)$", "/recipes"),
-            (r"^(?:recipes|family\s+recipes|samayal)\s*(?:-ku\s+po|ku\s+po|open\s+pannu|kaattu)$", "/recipes"),
+            (r"^(?:open|go\s+to|show|navigate\s+to)?\s*(?:the\s+|my\s+|en\s+)?(?:recipes|cookbook|family\s+recipes)(?:\s+page)?$", "/recipes"),
+            (r"^(?:en\s+)?(?:recipes|family\s+recipes|samayal)\s*(?:-ku\s+po|ku\s+po|open\s+pannu|kaattu|kaatu)(?:\s+page)?$", "/recipes"),
 
             # Insights / Analytics
-            (r"^(?:open|go\s+to|show|navigate\s+to)?\s*(?:the\s+|my\s+)?(?:insights|kitchen\s+insights|analytics|dashboard\s+analytics)$", "/insights"),
-            (r"^(?:insights|analytics)\s*(?:-ku\s+po|ku\s+po|open\s+pannu|kaattu)$", "/insights"),
+            (r"^(?:open|go\s+to|show|navigate\s+to)?\s*(?:the\s+|my\s+)?(?:insights|kitchen\s+insights|analytics|dashboard\s+analytics)(?:\s+page)?$", "/insights"),
+            (r"^(?:insights|analytics)\s*(?:-ku\s+po|ku\s+po|open\s+pannu|kaattu|kaatu)(?:\s+page)?$", "/insights"),
 
             # Settings
-            (r"^(?:open|go\s+to|show|navigate\s+to)?\s*(?:the\s+|my\s+)?(?:settings|preferences)$", "/settings"),
-            (r"^(?:settings|preferences)\s*(?:-ku\s+po|ku\s+po|open\s+pannu|kaattu)$", "/settings"),
+            (r"^(?:open|go\s+to|show|navigate\s+to)?\s*(?:the\s+|my\s+)?(?:settings|preferences)(?:\s+page)?$", "/settings"),
+            (r"^(?:settings|preferences)\s*(?:-ku\s+po|ku\s+po|open\s+pannu|kaattu|kaatu)(?:\s+page)?$", "/settings"),
 
             # Scan
-            (r"^(?:open|go\s+to|show|navigate\s+to)?\s*(?:the\s+|my\s+)?(?:scan|scanner|expiry\s+scanner)$", "/scan"),
+            (r"^(?:open|go\s+to|show|navigate\s+to)?\s*(?:the\s+|my\s+)?(?:scan|scanner|expiry\s+scanner)(?:\s+page)?$", "/scan"),
 
             # Home / Dashboard
-            (r"^(?:open|go\s+to|show|navigate\s+to)?\s*(?:the\s+|my\s+|en\s+)?(?:dashboard|home|assistant)$", "/assistant"),
-            (r"^(?:dashboard|home)\s*(?:-ku\s+po|ku\s+po|open\s+pannu|kaattu)$", "/assistant")
+            (r"^(?:open|go\s+to|show|navigate\s+to)?\s*(?:the\s+|my\s+|en\s+)?(?:dashboard|home|assistant)(?:\s+page)?$", "/assistant"),
+            (r"^(?:dashboard|home)\s*(?:-ku\s+po|ku\s+po|open\s+pannu|kaattu|kaatu)(?:\s+page)?$", "/assistant")
         ]
         for pat, page in nav_patterns:
             if re.search(pat, text_lower):
@@ -343,6 +343,13 @@ class JarvisAgentService:
                 return JarvisIntent.NAVIGATION, entities
 
         # 4b. Multi-Step Meal Planning & Ingredient Replenishment
+        generic_meal_plan = re.search(r"^(?:please\s+)?(?:create|make|prepare|generate|plan)\s+(?:a\s+)?meal\s+plan(?:\s+for\s+(.+))?$", text_lower)
+        if generic_meal_plan:
+            entities["target_date"] = (generic_meal_plan.group(1) or "tomorrow").strip()
+            entities["servings"] = 2.0
+            entities["add_missing"] = True
+            return JarvisIntent.PLAN_RECIPE_MEAL, entities
+
         plan_meal_match = re.search(
             r"^(?:please\s+)?(?:plan|prepare|make)\s+([\w\s]+?)"
             r"(?:\s+for\s+(\d+|one|two|three|four|five|six|oru|rendu|moonu|naalu)\s*(?:people|person|persons|servings)?)?"
@@ -407,10 +414,10 @@ class JarvisAgentService:
         if any(re.search(p, text_lower) for p in [r"undo\s+cart", r"restore\s+(?:from\s+)?cart", r"put\s+it\s+back\s+in\s+cart"]):
             return JarvisIntent.CART_UNDO, entities
 
-        shop_add_match = re.search(r"^add\s+(.+?)\s+to\s+(?:my\s+)?(?:cart|shopping(?:\s+list)?|list)$", text_lower)
-        tanglish_shop_add = re.search(r"^(.+?)\s+(?:shopping(?:\s+list)?-la|cart-la)\s+(?:podu|serthu)$", text_lower)
+        shop_add_match = re.search(r"^add\s+(.+?)\s+to\s+(?:my\s+)?(?:shopping\s+cart|shopping(?:\s+list)?|cart|list)$", text_lower)
+        tanglish_shop_add = re.search(r"^(?:(.+?)\s+(?:shopping(?:\s+list)?-la|cart-la)\s+(?:podu|serthu)|(.+?)\s+(?:theernthu\s+pochu|theernthuduchu|mushiduchu))$", text_lower)
         if shop_add_match or tanglish_shop_add:
-            item_raw = shop_add_match.group(1) if shop_add_match else tanglish_shop_add.group(1)
+            item_raw = shop_add_match.group(1) if shop_add_match else (tanglish_shop_add.group(1) or tanglish_shop_add.group(2))
             parsed = self._parse_item_entities(item_raw)
             entities.update(parsed)
             return JarvisIntent.SHOPPING_ADD, entities
@@ -443,10 +450,11 @@ class JarvisAgentService:
             return JarvisIntent.UPDATE_INVENTORY, entities
 
         # 9b. Kitchen Appliance Complaints & Maintenance
+        appliance_complaint = re.search(r"\b(?:refrigerator|fridge|microwave|oven|stove|burner|mixer|grinder|blender|chimney|dishwasher)\s+(?:cooling|heating|working|not\s+working|broken|issue|problem|repair|service)\b", text_lower)
         add_complaint_match = re.search(r"^(?:add|register|file|create)\s+(?:a\s+|another\s+|new\s+)?complaint(?:\s*[:\-]\s*|\s+that\s+|\s+about\s+|\s+)?(.*)$", text_lower)
         tanglish_complaint = re.search(r"^(?:oru\s+)?complaint\s+(?:podu|register\s+pannu)(?:\s*[:\-]\s*|\s+)?(.*)$", text_lower)
-        if add_complaint_match or tanglish_complaint:
-            content = (add_complaint_match.group(1) if add_complaint_match else tanglish_complaint.group(1)).strip()
+        if appliance_complaint or add_complaint_match or tanglish_complaint:
+            content = (appliance_complaint.group(0) if appliance_complaint else (add_complaint_match.group(1) if add_complaint_match else tanglish_complaint.group(1))).strip()
             if content:
                 colon_idx = raw_text.find(":")
                 if colon_idx != -1 and colon_idx < len(raw_text) - 1:
@@ -459,8 +467,8 @@ class JarvisAgentService:
             return JarvisIntent.ADD_COMPLAINT, entities
 
         if any(re.search(p, text_lower) for p in [
-            r"show\s+(?:all\s+|both\s+|my\s+)?complaints",
-            r"list\s+(?:all\s+|both\s+|my\s+)?complaints",
+            r"show\s+(?:all\s+|both\s+|my\s+|kitchen\s+)?complaints",
+            r"list\s+(?:all\s+|both\s+|my\s+|kitchen\s+)?complaints",
             r"what\s+(?:are\s+my|complaints\s+do\s+i\s+have)",
             r"view\s+(?:my\s+)?complaints",
             r"complaints?\s*(?:kaattu|show\s+pannu)"
@@ -486,8 +494,8 @@ class JarvisAgentService:
             return JarvisIntent.RESOLVE_COMPLAINT, entities
 
         # 10. Add Inventory (English & Tanglish)
-        add_match = re.search(r"^(?:add|put|insert)\s+(?:(?:to|in|into)\s+(?:my\s+)?(?:pantry|kitchen|inventory|stock)\s+)?(.+?)(?:\s+(?:to|in|into)\s+(?:my\s+)?(?:pantry|kitchen|inventory|stock))?$", text_lower)
-        tanglish_add = re.search(r"^(?:(?:inventory|pantry|kitchen)(?:-la)?\s+)?(.+?)\s+(?:add\s+pannu|pantry-la\s+podu|kitchen-la\s+podu|serthu\s+vai|add\s+pannunga)$", text_lower)
+        add_match = re.search(r"^(?:add|put|insert|aad|ad)\s+(?:(?:to|in|into)\s+(?:my\s+)?(?:pantry|kitchen|inventory|stock)\s+)?(.+?)(?:\s+(?:to|in|into)\s+(?:my\s+)?(?:pantry|kitchen|inventory|stock))?$", text_lower)
+        tanglish_add = re.search(r"^(?:(?:inventory|pantry|kitchen)(?:-la)?\s+)?(.+?)\s+(?:add\s+pannu|pantry-la\s+podu|kitchen-la\s+podu|serthu\s+vai|add\s+pannunga)(?:\s+please)?$", text_lower)
         inventory_prefix_add = re.search(r"^(?:inventory|pantry|kitchen)(?:-la)?\s+(?:add|put)\s+(.+)$", text_lower)
         if (add_match or tanglish_add or inventory_prefix_add) and not any(w in text_lower for w in ["recipe", "step", "timer", "salt", "sugar", "shopping", "complaint"]):
             raw_str = (inventory_prefix_add.group(1) if inventory_prefix_add else (tanglish_add.group(1) if tanglish_add else add_match.group(1))).strip()
@@ -516,7 +524,7 @@ class JarvisAgentService:
             r"use\s+first",
             r"(?:inniku|innaiku|indru)\s+expire\s+aagura\s+items(?:\s+kaattu)?",
             r"expire\s+aagura\s+items\s+kaattu",
-            r"(?:edhellam|enna\s+items)\s+(?:seekiram\s+)?expire\s+aagudhu",
+            r"(?:edhellam|enna\s+items)\s+(?:seekiram\s+)?expire\s+aag(?:udhu|a\s+podhu)",
             r"expire\s+aagura\s+items\s+enna"
         ]):
             return JarvisIntent.QUERY_EXPIRY, entities
@@ -542,13 +550,13 @@ class JarvisAgentService:
         recipe_inst_match = re.search(r"(?:how\s+(?:to|do\s+i|can\s+i)\s+(?:make|cook|prepare)|recipe\s+for|recipe\s+of|instructions\s+for)\s+([\w\s\d\-]+)", text_lower)
         if recipe_inst_match:
             dish = re.sub(r"[?\.,!]+$", "", recipe_inst_match.group(1)).strip()
-            if dish and len(dish) > 2 and not any(dish.startswith(w) for w in ["what", "how", "why"]):
+            if dish and len(dish) > 2 and not any(dish.startswith(w) for w in ["what", "how", "why"]) and not re.search(r"\d{4}-\d{2}-\d{2}", dish):
                 entities["dish"] = dish.title()
                 return JarvisIntent.RECIPE_INSTRUCTIONS, entities
 
         if text_lower.endswith("recipe") or text_lower.endswith("recipe?"):
             dish = re.sub(r"\s*recipe[?]?$", "", text_lower).strip()
-            if dish and len(dish) > 2:
+            if dish and len(dish) > 2 and not re.search(r"\d{4}-\d{2}-\d{2}", dish):
                 entities["dish"] = dish.title()
                 return JarvisIntent.RECIPE_INSTRUCTIONS, entities
 
@@ -557,29 +565,35 @@ class JarvisAgentService:
             r"find\s+recipes\s+using\s+(?:my\s+)?(?:available\s+)?ingredients",
             r"(?:irukura|irukkura)\s+ingredients\s+vechu\s+recipe\s+(?:sollu|kaattu)",
             r"(?:en\s+)?(?:inventory|pantry|kitchen)(?:-la\s+irukkura|-la\s+irukura|\s+items)?\s*(?:items\s+vechu|vechu)?\s*enna\s+samaikkalaam",
-            r"innaiku\s+enna\s+samaikkalaam",
-            r"enna\s+samaikkalaam",
+            r"(?:inniku|innaiku|indru)\s+enna\s+samaik+al+a+m",
+            r"enna\s+samaik+al+a+m",
             r"enna\s+samayal\s+seiyalaam",
             r"what\s+can\s+i\s+(?:make|cook|prepare)\s*(?:today|now|with\s+what\s+i\s+have)?",
             r"what\s+should\s+i\s+(?:cook|make|eat)",
             r"suggest\s+(?:some\s+)?(?:food|dishes?|meals?|recipe|recipes?|something\s+to\s+eat)",
-            r"what\s+to\s+cook"
+            r"what\s+to\s+cook",
+            r"^(?:cook\s+food|cook\s+something)$"
         ]):
-            if any(w in text_lower for w in ["samaikkalaam", "enna", "vechu", "irukkura", "irukura", "samayal", "innaiku"]):
+            if any(w in text_lower for w in ["samaikkalaam", "samaikalam", "enna", "vechu", "irukkura", "irukura", "samayal", "innaiku", "inniku"]):
                 entities["is_tanglish"] = True
             return JarvisIntent.RECIPE_SEARCH, entities
 
         # 16. Ingredient Discovery
         ing_disc = re.search(r"(?:what\s+can\s+i\s+(?:make|cook|prepare)\s+with|recipes?\s+(?:using|with))\s+([\w\s,]+)", text_lower)
-        if ing_disc:
-            parts = re.split(r",|\s+and\s+|\s+&\s+", ing_disc.group(1).strip())
+        tanglish_ing_disc = re.search(r"^([\w\s]+?)\s*vechu\s*enna\s*samaik+al+a+m", text_lower)
+        if ing_disc or tanglish_ing_disc:
+            raw_target = ing_disc.group(1).strip() if ing_disc else tanglish_ing_disc.group(1).strip()
+            parts = re.split(r",|\s+and\s+|\s+&\s+", raw_target)
             clean_ings = [p.strip().title() for p in parts if p.strip() and p.strip() not in ["what", "my", "the", "what i have"]]
             if clean_ings:
                 entities["ingredients"] = clean_ings
                 return JarvisIntent.INGREDIENT_RECIPE_DISCOVERY, entities
 
         # 17. In-Recipe / Cooking Guidance Questions
-        if any(re.search(p, text_lower) for p in [r"how\s+much\s+", r"how\s+many\s+", r"how\s+long\s+", r"what\s+temperature", r"substitute\s+for"]):
+        if any(re.search(p, text_lower) for p in [
+            r"how\s+much\s+", r"how\s+many\s+", r"how\s+long\s+", r"what\s+temperature", r"substitute\s+for",
+            r"how\s+(?:do|can)\s+i\s+fix", r"how\s+to\s+fix", r"too\s+much\s+salt", r"excess\s+salt"
+        ]):
             entities["active_dish"] = s_state.get("active_dish")
             return JarvisIntent.GENERAL_COOKING_QUESTION, entities
 

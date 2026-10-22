@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Use First — Living AI Kitchen{% endblock %}
+{% block title %}Use First — Kitchen Mate{% endblock %}
 
 {% block content %}
 <div class="space-y-6 page-transition ambient-watermark-bg watermark-usefirst">
@@ -35,38 +35,6 @@
     </div>
   </div>
 
-  <!-- Shelf-Life Risk Visualizer & Urgency Analytics -->
-  <div id="useFirstVisualizerSection" class="hidden grid grid-cols-1 md:grid-cols-12 gap-4">
-    <!-- Risk Meter & Pressure Index -->
-    <div class="md:col-span-5 lak-panel p-5">
-      <div class="flex items-center justify-between pb-3 border-b border-[var(--km-border-light)] mb-3">
-        <div>
-          <h3 class="font-bold text-xs text-[var(--km-text)] uppercase tracking-wider">Urgency Risk Index</h3>
-          <p class="text-[11px] text-[var(--km-text-muted)]">Pantry pressure from expiring ingredients</p>
-        </div>
-      </div>
-      <div class="space-y-3 py-2">
-        <div id="useFirstRiskGauge"></div>
-        <div class="text-xs text-[var(--km-text-muted)] flex items-center justify-between pt-1">
-          <span>Priority action:</span>
-          <a href="/food-rescue" class="font-bold text-emerald-400 hover:underline">Rescue in Recipes &rsaquo;</a>
-        </div>
-      </div>
-    </div>
-
-    <!-- Urgency Countdown Breakdown Bar Chart -->
-    <div class="md:col-span-7 lak-panel p-5">
-      <div class="flex items-center justify-between pb-3 border-b border-[var(--km-border-light)] mb-3">
-        <div>
-          <h3 class="font-bold text-xs text-[var(--km-text)] uppercase tracking-wider">Days-to-Expire Breakdown</h3>
-          <p class="text-[11px] text-[var(--km-text-muted)]">Items grouped by shelf life countdown</p>
-        </div>
-      </div>
-      <div style="min-height: 180px;">
-        <canvas id="chartUseFirstCountdown"></canvas>
-      </div>
-    </div>
-  </div>
 
   <!-- Priority Items Cards Grid -->
   <div id="useFirstList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -130,73 +98,15 @@
   window.renderUseFirst = function(items) {
     const list = document.getElementById('useFirstList');
     const empty = document.getElementById('useFirstEmptyState');
-    const visualizer = document.getElementById('useFirstVisualizerSection');
 
     if (!items || items.length === 0) {
       if (list) list.innerHTML = '';
       if (empty) empty.classList.remove('hidden');
-      if (visualizer) visualizer.classList.add('hidden');
       return;
     }
 
     if (empty) empty.classList.add('hidden');
-    if (visualizer) visualizer.classList.remove('hidden');
     if (list) list.innerHTML = '';
-
-    if (window.KMVisuals) {
-      const counts = { 'Expired': 0, 'Expires Today': 0, '1d Left': 0, '2d Left': 0, '3d Left': 0 };
-      let highestUrgencyLevel = 'low';
-
-      items.forEach(it => {
-        const d = it.days_left;
-        if (d === undefined || d === null) return;
-        if (d < 0) {
-          counts['Expired']++;
-          highestUrgencyLevel = 'critical';
-        } else if (d === 0) {
-          counts['Expires Today']++;
-          if (highestUrgencyLevel !== 'critical') highestUrgencyLevel = 'high';
-        } else if (d === 1) {
-          counts['1d Left']++;
-          if (highestUrgencyLevel === 'low') highestUrgencyLevel = 'moderate';
-        } else if (d === 2) {
-          counts['2d Left']++;
-          if (highestUrgencyLevel === 'low') highestUrgencyLevel = 'moderate';
-        } else if (d <= 3) {
-          counts['3d Left']++;
-        }
-      });
-
-      const colorCls = highestUrgencyLevel === 'critical' ? 'km-gauge-fill-urgent' :
-        (highestUrgencyLevel === 'high' ? 'km-gauge-fill-urgent' :
-          (highestUrgencyLevel === 'moderate' ? 'km-gauge-fill-warning' : 'km-gauge-fill-positive'));
-
-      const statusLabel = highestUrgencyLevel === 'critical' ? 'Immediate Spoilage Alert' :
-        (highestUrgencyLevel === 'high' ? 'High Urgency (Expires Today)' :
-          (highestUrgencyLevel === 'moderate' ? 'Moderate Priority (Cook in 48h)' : 'Under Control'));
-
-      KMVisuals.renderGauge('useFirstRiskGauge', {
-        value: items.length,
-        max: Math.max(10, items.length),
-        label: 'Items At Risk',
-        statusText: `${items.length} items`,
-        colorClass: colorCls,
-        subtext: statusLabel
-      });
-
-      KMVisuals.createBarChart('chartUseFirstCountdown', {
-        labels: Object.keys(counts),
-        data: Object.values(counts),
-        colors: [
-          '#EF4444',
-          '#F97316',
-          '#F59E0B',
-          '#FBBF24',
-          '#10B981'
-        ],
-        datasetLabel: 'Priority Items'
-      });
-    }
 
     items.forEach((item, idx) => {
       const card = document.createElement('div');

@@ -1,0 +1,244 @@
+{
+  "valid_staples": [
+    {
+      "name": "Basmati Rice",
+      "quantity": 5.0,
+      "unit": "kg",
+      "category": "Grains",
+      "expiry_days_ahead": 180,
+      "stock_status": "normal",
+      "storage_location": "Pantry"
+    },
+    {
+      "name": "Wheat Flour (Atta)",
+      "quantity": 2.5,
+      "unit": "kg",
+      "category": "Grains",
+      "expiry_days_ahead": 90,
+      "stock_status": "normal",
+      "storage_location": "Pantry"
+    },
+    {
+      "name": "Tomatoes",
+      "quantity": 1.5,
+      "unit": "kg",
+      "category": "Vegetables",
+      "expiry_days_ahead": 5,
+      "stock_status": "normal",
+      "storage_location": "Refrigerator"
+    },
+    {
+      "name": "Onions",
+      "quantity": 3.0,
+      "unit": "kg",
+      "category": "Vegetables",
+      "expiry_days_ahead": 14,
+      "stock_status": "normal",
+      "storage_location": "Basket"
+    },
+    {
+      "name": "Potatoes",
+      "quantity": 2.0,
+      "unit": "kg",
+      "category": "Vegetables",
+      "expiry_days_ahead": 20,
+      "stock_status": "normal",
+      "storage_location": "Basket"
+    },
+    {
+      "name": "Fresh Cow Milk",
+      "quantity": 1.0,
+      "unit": "litres",
+      "category": "Dairy",
+      "expiry_days_ahead": 2,
+      "stock_status": "normal",
+      "storage_location": "Refrigerator"
+    },
+    {
+      "name": "Country Eggs",
+      "quantity": 6.0,
+      "unit": "pcs",
+      "category": "Proteins",
+      "expiry_days_ahead": 10,
+      "stock_status": "normal",
+      "storage_location": "Refrigerator"
+    },
+    {
+      "name": "Turmeric Powder",
+      "quantity": 200.0,
+      "unit": "g",
+      "category": "Spices",
+      "expiry_days_ahead": 365,
+      "stock_status": "normal",
+      "storage_location": "Spice Rack"
+    },
+    {
+      "name": "Mustard Seeds",
+      "quantity": 150.0,
+      "unit": "g",
+      "category": "Spices",
+      "expiry_days_ahead": 365,
+      "stock_status": "normal",
+      "storage_location": "Spice Rack"
+    },
+    {
+      "name": "Cumin Seeds",
+      "quantity": 100.0,
+      "unit": "g",
+      "category": "Spices",
+      "expiry_days_ahead": 365,
+      "stock_status": "normal",
+      "storage_location": "Spice Rack"
+    },
+    {
+      "name": "Ginger Garlic Paste",
+      "quantity": 250.0,
+      "unit": "g",
+      "category": "Spices",
+      "expiry_days_ahead": 30,
+      "stock_status": "normal",
+      "storage_location": "Refrigerator"
+    },
+    {
+      "name": "Green Chillies",
+      "quantity": 100.0,
+      "unit": "g",
+      "category": "Vegetables",
+      "expiry_days_ahead": 6,
+      "stock_status": "normal",
+      "storage_location": "Refrigerator"
+    },
+    {
+      "name": "Curry Leaves",
+      "quantity": 50.0,
+      "unit": "g",
+      "category": "Herbs",
+      "expiry_days_ahead": 4,
+      "stock_status": "normal",
+      "storage_location": "Refrigerator"
+    },
+    {
+      "name": "Sunflower Oil",
+      "quantity": 1.0,
+      "unit": "litres",
+      "category": "Oils",
+      "expiry_days_ahead": 180,
+      "stock_status": "normal",
+      "storage_location": "Pantry"
+    }
+  ],
+  "low_stock_items": [
+    {
+      "name": "Tomatoes",
+      "quantity": 0.15,
+      "unit": "kg",
+      "category": "Vegetables",
+      "expiry_days_ahead": 2,
+      "stock_status": "low",
+      "threshold": 0.5
+    },
+    {
+      "name": "Fresh Cow Milk",
+      "quantity": 0.2,
+      "unit": "litres",
+      "category": "Dairy",
+      "expiry_days_ahead": 1,
+      "stock_status": "low",
+      "threshold": 0.5
+    },
+    {
+      "name": "Country Eggs",
+      "quantity": 2.0,
+      "unit": "pcs",
+      "category": "Proteins",
+      "expiry_days_ahead": 3,
+      "stock_status": "low",
+      "threshold": 4.0
+    }
+  ],
+  "zero_stock_items": [
+    {
+      "name": "Fresh Curd",
+      "quantity": 0.0,
+      "unit": "litres",
+      "category": "Dairy",
+      "expiry_days_ahead": 0,
+      "stock_status": "zero",
+      "threshold": 0.5
+    },
+    {
+      "name": "Paneer Cubes",
+      "quantity": 0.0,
+      "unit": "g",
+      "category": "Dairy",
+      "expiry_days_ahead": 0,
+      "stock_status": "zero",
+      "threshold": 200.0
+    },
+    {
+      "name": "Fresh Coriander Leaves",
+      "quantity": 0.0,
+      "unit": "g",
+      "category": "Herbs",
+      "expiry_days_ahead": 0,
+      "stock_status": "zero",
+      "threshold": 50.0
+    }
+  ],
+  "edge_case_items": [
+    {
+      "id": "missing_qty",
+      "name": "Black Pepper",
+      "quantity": null,
+      "unit": "g",
+      "category": "Spices",
+      "expected_valid": false,
+      "error": "Missing quantity"
+    },
+    {
+      "id": "negative_qty",
+      "name": "Refined White Sugar",
+      "quantity": -2.0,
+      "unit": "kg",
+      "category": "Baking",
+      "expected_valid": false,
+      "error": "Negative quantity not allowed"
+    },
+    {
+      "id": "invalid_unit",
+      "name": "Virgin Olive Oil",
+      "quantity": 2.0,
+      "unit": "jugs_unsupported",
+      "category": "Oils",
+      "expected_valid": false,
+      "error": "Unsupported measurement unit"
+    },
+    {
+      "id": "empty_name",
+      "name": "   ",
+      "quantity": 1.0,
+      "unit": "kg",
+      "category": "General",
+      "expected_valid": false,
+      "error": "Item name cannot be empty"
+    },
+    {
+      "id": "sql_injection_name",
+      "name": "Tomatoes'; DROP TABLE inventory; --",
+      "quantity": 1.0,
+      "unit": "kg",
+      "category": "Vegetables",
+      "expected_valid": true,
+      "notes": "Must be parameterized safely without executing SQL injection"
+    },
+    {
+      "id": "xss_name",
+      "name": "Onions <script>alert(1)</script>",
+      "quantity": 2.0,
+      "unit": "kg",
+      "category": "Vegetables",
+      "expected_valid": true,
+      "notes": "Must be sanitized/escaped in UI rendering"
+    }
+  ]
+}

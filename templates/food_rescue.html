@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Food Rescue Recipes — Living AI Kitchen{% endblock %}
+{% block title %}Food Rescue Recipes — Kitchen Mate{% endblock %}
 
 {% block content %}
 <div class="space-y-8 animate-fade-in ambient-watermark-bg watermark-rescue">
@@ -26,7 +26,7 @@
     </div>
   </div>
 
-  <!-- Available Ingredients Chips Bar & Quick AI Generator -->
+  <!-- Available Ingredients Chips Bar & Quick Generator -->
   <div class="lak-card rounded-2xl p-5 shadow-sm space-y-3 border border-[var(--lak-border)]">
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
       <div class="text-xs font-bold text-[var(--lak-text-muted)] uppercase tracking-wider flex items-center gap-2">
@@ -41,7 +41,7 @@
             <line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"/>
           </svg>
         </span>
-        <span>Craft AI Rescue Recipe</span>
+        <span>Find Matching Recipes</span>
       </button>
     </div>
     <div id="pantryChips" class="flex flex-wrap gap-2 pt-1">
@@ -49,56 +49,8 @@
     </div>
   </div>
 
-  <!-- Zero-Waste Intelligence & Food Saved Visualizer -->
-  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-    <!-- Card 1: Zero-Waste Efficiency Score & Food Saved vs Wasted -->
-    <div class="lg:col-span-5 lak-panel rounded-3xl p-6 border border-[var(--lak-border)] space-y-4">
-      <div class="flex items-center justify-between">
-        <div class="space-y-0.5">
-          <div class="flex items-center gap-2 text-sm font-bold text-[var(--lak-text-primary)]">
-            <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            </svg>
-            <span>Zero-Waste Impact & Savings</span>
-          </div>
-          <div class="text-xs text-[var(--lak-text-muted)]">Verified food saved vs recorded waste</div>
-        </div>
-      </div>
-      <div class="space-y-4 py-2">
-        <div id="rescueZeroWasteGauge" class="flex justify-center"></div>
-        <div class="grid grid-cols-2 gap-3 text-center pt-2">
-          <div class="p-3.5 rounded-2xl bg-[var(--lak-accent-emerald)]/10 border border-[var(--lak-accent-emerald)]/20">
-            <div class="text-[10px] font-bold text-[var(--lak-accent-emerald)] uppercase tracking-wider">Food Saved</div>
-            <div id="rescueFoodSavedCount" class="text-2xl font-black text-[var(--lak-text-primary)] mt-0.5">0</div>
-          </div>
-          <div class="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/20">
-            <div class="text-[10px] font-bold text-rose-400 uppercase tracking-wider">Food Wasted</div>
-            <div id="rescueWasteCount" class="text-2xl font-black text-rose-400 mt-0.5">0</div>
-          </div>
-        </div>
-      </div>
-    </div>
 
-    <!-- Card 2: Waste by Category & Financial Loss -->
-    <div class="lg:col-span-7 lak-panel rounded-3xl p-6 border border-[var(--lak-border)] space-y-4">
-      <div class="flex items-center justify-between">
-        <div class="space-y-0.5">
-          <div class="flex items-center gap-2 text-sm font-bold text-[var(--lak-text-primary)]">
-            <svg class="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
-            </svg>
-            <span>Recorded Waste Loss by Category (INR)</span>
-          </div>
-          <div class="text-xs text-[var(--lak-text-muted)]">Priority categories to consume promptly to prevent financial loss</div>
-        </div>
-      </div>
-      <div class="km-chart-body" style="min-height: 190px;">
-        <canvas id="chartRescueWasteCategories"></canvas>
-      </div>
-    </div>
-  </div>
-
-  <!-- AI Food Rescue Callout / Zero-Waste Engine Banner -->
+  <!-- Food Rescue Callout / Zero-Waste Engine Banner -->
   <div id="aiRescueHeroBanner" class="relative overflow-hidden rounded-3xl p-6 md:p-8 border border-[var(--lak-accent-emerald)]/30 shadow-xl bg-gradient-to-r from-[var(--lak-bg-surface-elevated)] via-[var(--lak-bg-surface)] to-[var(--lak-bg-surface-elevated)]">
     <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative z-10">
       <div class="space-y-2 max-w-xl">
@@ -106,11 +58,11 @@
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
           </svg>
-          <span>Chef Maya AI Zero-Waste Engine</span>
+          <span>Pantry Recipe Matcher</span>
         </div>
         <h3 class="text-xl md:text-2xl font-extrabold text-[var(--lak-text-primary)] font-heading">Expiring pantry ingredients to rescue?</h3>
         <p class="text-xs md:text-sm text-[var(--lak-text-secondary)] leading-relaxed">
-          Maya generates custom recipes tailored to your current on-hand pantry stock, preventing spoilage and maximizing kitchen efficiency.
+          Match and generate custom recipes tailored to your current on-hand pantry stock, preventing spoilage and maximizing kitchen efficiency.
         </p>
       </div>
       <button id="btnGenerateAiRescue" onclick="generateAiRescueRecipe()" class="px-6 py-3.5 rounded-2xl lak-btn-primary font-bold text-sm shadow-xl flex items-center gap-2.5 transition-transform hover:scale-[1.02] active:scale-95 whitespace-nowrap">
@@ -122,7 +74,7 @@
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
         </svg>
-        <span>Generate Zero-Waste Recipe</span>
+        <span>Match Pantry Ingredients</span>
       </button>
     </div>
   </div>
@@ -250,8 +202,8 @@
         renderFoodRescue();
       }
 
-      // Render Zero-Waste Impact & Waste Loss Visualizations
-      if (statsRes && statsRes.ok && window.KMVisuals) {
+      // Render Zero-Waste Impact & Waste Loss Visualizations (if container present)
+      if (document.getElementById('rescueZeroWasteGauge') && statsRes && statsRes.ok && window.KMVisuals) {
         const stats = await statsRes.json();
         const saved = stats.food_saved || stats.consumed_count || 0;
         const wasted = stats.wasted_count || 0;
@@ -274,7 +226,7 @@
         });
       }
 
-      if (wasteRes && wasteRes.ok && window.KMVisuals) {
+      if (document.getElementById('chartRescueWasteCategories') && wasteRes && wasteRes.ok && window.KMVisuals) {
         const wasteData = await wasteRes.json();
         const catList = wasteData.category_summary || [];
         if (catList.length > 0) {
@@ -286,14 +238,6 @@
             horizontal: true,
             yPrefix: '₹'
           });
-        } else {
-          const body = document.getElementById('chartRescueWasteCategories')?.parentElement;
-          if (body) {
-            body.innerHTML = `
-              <div class="km-chart-empty">
-                <span class="km-chart-empty-text">Zero Waste. No recorded spoiled food in pantry history.</span>
-              </div>`;
-          }
         }
       }
     } catch(e) {
@@ -325,7 +269,7 @@
             <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold ${badgeClass}">
               <span>${it.name}</span>
               ${alertBadge}
-              <button onclick="generateAiRescueRecipe(${it.id})" title="Craft AI Rescue Recipe for ${it.name}" class="ml-1 text-[11px] font-bold text-[var(--lak-accent-emerald)] hover:underline">
+              <button onclick="generateAiRescueRecipe(${it.id})" title="Find Matching Recipe for ${it.name}" class="ml-1 text-[11px] font-bold text-[var(--lak-accent-emerald)] hover:underline">
                 Rescue
               </button>
             </div>
@@ -346,15 +290,15 @@
 
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = '<span class="animate-spin inline-block mr-1"><svg class="w-3.5 h-3.5 inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"/></svg></span><span>Maya is crafting recipe...</span>';
+      btn.innerHTML = '<span class="animate-spin inline-block mr-1"><svg class="w-3.5 h-3.5 inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"/></svg></span><span>Matching recipes...</span>';
     }
     if (topBtn) {
       topBtn.disabled = true;
-      topBtn.innerHTML = '<span class="animate-spin inline-block mr-1"><svg class="w-3.5 h-3.5 inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"/></svg></span><span>Creating...</span>';
+      topBtn.innerHTML = '<span class="animate-spin inline-block mr-1"><svg class="w-3.5 h-3.5 inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"/></svg></span><span>Matching...</span>';
     }
 
     if (window.showToast) {
-      window.showToast('Chef Maya is crafting a personalized zero-waste recipe...', 'info');
+      window.showToast('Matching pantry ingredients with recipes...', 'info');
     }
 
     const controller = new AbortController();
@@ -426,7 +370,7 @@
     if (loadedRecipes.length === 0) {
       const grid = document.getElementById('allRecipesGrid');
       if (grid) {
-        grid.innerHTML = '<div class="col-span-full p-8 text-center text-sm text-[var(--lak-text-muted)]">No recipes found. Click "Generate Zero-Waste Recipe" above to craft one.</div>';
+        grid.innerHTML = '<div class="col-span-full p-8 text-center text-sm text-[var(--lak-text-muted)]">No recipes found. Click "Match Pantry Ingredients" above to find one.</div>';
       }
       return;
     }
@@ -444,7 +388,7 @@
       
       const sourceTag = document.getElementById('heroSourceTag');
       if (sourceTag) {
-        sourceTag.textContent = top.source_person === 'Maya AI Rescue' ? 'Chef Maya AI Rescue' : (top.source_person ? `Preserved by ${top.source_person}` : 'Indian Classic');
+        sourceTag.textContent = top.source_person ? `Preserved by ${top.source_person}` : 'Pantry Rescue';
       }
 
       document.getElementById('heroViewRecipeBtn').onclick = () => showRecipeModal(top);
@@ -489,7 +433,7 @@
               <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md text-[var(--lak-text-primary)] border border-white/10">
                 ${rec.category || 'Food Rescue'}
               </span>
-              ${isAiRecipe ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--lak-accent-emerald)] text-[var(--lak-bg-base)] shadow">AI RESCUE</span>' : ''}
+              ${isAiRecipe ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--lak-accent-emerald)] text-[var(--lak-bg-base)] shadow">PANTRY RESCUE</span>' : ''}
             </div>
             <div class="absolute top-3 right-3">
               ${matchBadge}

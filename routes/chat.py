@@ -52,15 +52,24 @@ def chat():
         "intent": agent_res.get("intent")
     })
 
-    def generate_stream():
-        # Stream out words smoothly
-        words = final_text.split(" ")
-        for i, w in enumerate(words):
-            token = w + (" " if i < len(words) - 1 else "")
-            yield f"data: {json.dumps({'token': token, 'done': False})}\n\n"
-        yield f"data: {json.dumps({'token': '', 'done': True, 'full_text': final_text, 'intent': agent_res.get('intent')})}\n\n"
+    # If client requests streaming explicitly, return SSE stream; otherwise return JSON
+    if request.headers.get("Accept") == "text/event-stream" or (data and data.get("stream")):
+        def generate_stream():
+            # Stream out words smoothly
+            words = final_text.split(" ")
+            for i, w in enumerate(words):
+                token = w + (" " if i < len(words) - 1 else "")
+                yield f"data: {json.dumps({'token': token, 'done': False})}\n\n"
+            yield f"data: {json.dumps({'token': '', 'done': True, 'full_text': final_text, 'intent': agent_res.get('intent')})}\n\n"
 
-    return Response(stream_with_context(generate_stream()), mimetype="text/event-stream")
+        return Response(stream_with_context(generate_stream()), mimetype="text/event-stream")
+
+    return jsonify({
+        "status": "success",
+        "response": final_text,
+        "tools_called": agent_res.get("tools_called", []),
+        "agent": agent_res
+    })
 
 
 @chat_bp.route("/api/chat/history", methods=["GET"])

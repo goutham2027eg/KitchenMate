@@ -25,7 +25,12 @@ Thumbs.db
 cookies.txt
 *.log
 
-# IDEs
+# IDEs and AI Agents
 .vscode/
 .idea/
 *.swp
+.agents/
+
+# Test output artifacts
+tests/reports/
+

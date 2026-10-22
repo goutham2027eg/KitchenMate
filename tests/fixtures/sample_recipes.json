@@ -1,0 +1,180 @@
+{
+  "valid_recipes": [
+    {
+      "id": "recipe_tomato_rice",
+      "name": "Spicy Tomato Rice (Thakkali Sadam)",
+      "description": "Authentic South Indian spiced tomato rice with mustard, curry leaves, and fragrant basmati.",
+      "category": "Main Course",
+      "cuisine": "South Indian",
+      "diet_type": "Vegetarian",
+      "servings": 4,
+      "prep_time_minutes": 10,
+      "cook_time_minutes": 20,
+      "ingredients": [
+        { "name": "Basmati Rice", "quantity": 1.5, "unit": "cups" },
+        { "name": "Tomatoes", "quantity": 4.0, "unit": "pcs" },
+        { "name": "Onions", "quantity": 1.0, "unit": "pcs" },
+        { "name": "Green Chillies", "quantity": 2.0, "unit": "pcs" },
+        { "name": "Mustard Seeds", "quantity": 1.0, "unit": "tsp" },
+        { "name": "Turmeric Powder", "quantity": 0.5, "unit": "tsp" },
+        { "name": "Curry Leaves", "quantity": 10.0, "unit": "pcs" },
+        { "name": "Sunflower Oil", "quantity": 2.0, "unit": "tbsp" },
+        { "name": "Salt", "quantity": 1.0, "unit": "tsp" }
+      ],
+      "instructions": [
+        "Rinse and cook the basmati rice until fluffy. Spread on a plate to cool.",
+        "Heat sunflower oil in a pan, add mustard seeds and let them splutter.",
+        "Add green chillies, curry leaves, and sliced onions. Sauté until translucent.",
+        "Add chopped tomatoes, turmeric powder, and salt. Cook until mushy and oil separates.",
+        "Gently fold in the cooked rice until evenly coated with tomato masala.",
+        "Garnish with coriander leaves and serve hot with papad."
+      ]
+    },
+    {
+      "id": "recipe_veg_biryani",
+      "name": "Vegetable Biryani",
+      "description": "Aromatic layered basmati rice with mixed vegetables and whole Indian spices.",
+      "category": "Main Course",
+      "cuisine": "Hyderabadi / Indian",
+      "diet_type": "Vegetarian",
+      "servings": 4,
+      "prep_time_minutes": 15,
+      "cook_time_minutes": 30,
+      "ingredients": [
+        { "name": "Basmati Rice", "quantity": 2.0, "unit": "cups" },
+        { "name": "Potatoes", "quantity": 2.0, "unit": "pcs" },
+        { "name": "Onions", "quantity": 2.0, "unit": "pcs" },
+        { "name": "Tomatoes", "quantity": 2.0, "unit": "pcs" },
+        { "name": "Ginger Garlic Paste", "quantity": 1.5, "unit": "tbsp" },
+        { "name": "Cumin Seeds", "quantity": 1.0, "unit": "tsp" },
+        { "name": "Turmeric Powder", "quantity": 0.5, "unit": "tsp" },
+        { "name": "Sunflower Oil", "quantity": 2.0, "unit": "tbsp" }
+      ],
+      "instructions": [
+        "Soak basmati rice for 20 minutes and parboil with whole spices.",
+        "In a heavy bottom pan, heat oil, add cumin seeds, sliced onions, and sauté until golden.",
+        "Add ginger garlic paste, diced potatoes, tomatoes, and ground spices.",
+        "Layer the parboiled rice over the vegetable masala.",
+        "Seal and cook on low heat (dum) for 15 minutes."
+      ]
+    },
+    {
+      "id": "recipe_crispy_dosa",
+      "name": "Crispy Golden Dosa",
+      "description": "Thin, crispy fermented rice and urad dal crepes roasted with ghee.",
+      "category": "Breakfast",
+      "cuisine": "South Indian",
+      "diet_type": "Vegetarian",
+      "servings": 2,
+      "prep_time_minutes": 5,
+      "cook_time_minutes": 10,
+      "ingredients": [
+        { "name": "Dosa Batter", "quantity": 2.0, "unit": "cups" },
+        { "name": "Sunflower Oil", "quantity": 1.0, "unit": "tbsp" },
+        { "name": "Potatoes", "quantity": 2.0, "unit": "pcs" },
+        { "name": "Mustard Seeds", "quantity": 0.5, "unit": "tsp" }
+      ],
+      "instructions": [
+        "Heat a cast iron tawa until very hot and lightly grease with oil.",
+        "Pour a ladle of batter in the center and spread outward in concentric circles.",
+        "Drizzle oil around the edges and cook until golden brown and crisp.",
+        "Fold and serve hot with chutney and sambar."
+      ]
+    },
+    {
+      "id": "recipe_veg_soup",
+      "name": "Wholesome Vegetable Clear Soup",
+      "description": "Light, nourishing broth packed with garden vegetables, mild black pepper, and herbs.",
+      "category": "Appetizer",
+      "cuisine": "Continental",
+      "diet_type": "Vegan",
+      "servings": 2,
+      "prep_time_minutes": 10,
+      "cook_time_minutes": 15,
+      "ingredients": [
+        { "name": "Potatoes", "quantity": 1.0, "unit": "pcs" },
+        { "name": "Onions", "quantity": 1.0, "unit": "pcs" },
+        { "name": "Tomatoes", "quantity": 1.0, "unit": "pcs" },
+        { "name": "Black Pepper", "quantity": 0.5, "unit": "tsp" },
+        { "name": "Salt", "quantity": 0.5, "unit": "tsp" }
+      ],
+      "instructions": [
+        "Chop vegetables into small, uniform cubes.",
+        "In a saucepan, bring 3 cups of water to a boil.",
+        "Add diced vegetables, salt, and simmer for 10 minutes until tender.",
+        "Finish with freshly cracked black pepper and serve warm."
+      ]
+    },
+    {
+      "id": "recipe_egg_curry",
+      "name": "Homestyle Boiled Egg Curry",
+      "description": "Hard-boiled eggs simmered in a spiced onion-tomato gravy with curry leaves.",
+      "category": "Main Course",
+      "cuisine": "South Indian",
+      "diet_type": "Non-Vegetarian",
+      "servings": 3,
+      "prep_time_minutes": 10,
+      "cook_time_minutes": 20,
+      "ingredients": [
+        { "name": "Country Eggs", "quantity": 4.0, "unit": "pcs" },
+        { "name": "Onions", "quantity": 2.0, "unit": "pcs" },
+        { "name": "Tomatoes", "quantity": 2.0, "unit": "pcs" },
+        { "name": "Ginger Garlic Paste", "quantity": 1.0, "unit": "tbsp" },
+        { "name": "Turmeric Powder", "quantity": 0.5, "unit": "tsp" },
+        { "name": "Curry Leaves", "quantity": 8.0, "unit": "pcs" },
+        { "name": "Sunflower Oil", "quantity": 2.0, "unit": "tbsp" }
+      ],
+      "instructions": [
+        "Boil eggs for 10 minutes, peel shells, and make shallow slits on sides.",
+        "Sauté onions and ginger garlic paste until golden brown.",
+        "Add tomato puree and spices; cook until oil begins to separate.",
+        "Add water to adjust gravy consistency, add boiled eggs, and simmer for 5 minutes."
+      ]
+    }
+  ],
+  "edge_case_recipes": [
+    {
+      "id": "recipe_missing_ingredients",
+      "name": "Exotic Saffron Pulao",
+      "description": "Recipe with rare ingredients not present in default pantry.",
+      "category": "Main Course",
+      "servings": 2,
+      "prep_time_minutes": 15,
+      "cook_time_minutes": 25,
+      "ingredients": [
+        { "name": "Kashmiri Saffron", "quantity": 1.0, "unit": "g" },
+        { "name": "Pine Nuts", "quantity": 50.0, "unit": "g" },
+        { "name": "Dried Barberries", "quantity": 30.0, "unit": "g" }
+      ],
+      "instructions": ["Soak saffron and toss with exotic nuts."],
+      "expected_verification": "Should register as 0% pantry match and recommend replenishing all 3 ingredients."
+    },
+    {
+      "id": "recipe_invalid_quantities",
+      "name": "Malformed Quantity Halwa",
+      "description": "Recipe containing negative and zero ingredient quantities for robustness testing.",
+      "category": "Dessert",
+      "servings": 4,
+      "prep_time_minutes": 5,
+      "cook_time_minutes": 15,
+      "ingredients": [
+        { "name": "Wheat Flour (Atta)", "quantity": -500.0, "unit": "g" },
+        { "name": "Sugar", "quantity": 0.0, "unit": "kg" }
+      ],
+      "instructions": ["Roast flour with negative mass."],
+      "expected_verification": "Backend validation must reject or flag non-positive ingredient quantities."
+    },
+    {
+      "id": "recipe_no_ingredients",
+      "name": "Empty Ghost Broth",
+      "description": "Recipe having an empty ingredients array.",
+      "category": "Soups",
+      "servings": 1,
+      "prep_time_minutes": 0,
+      "cook_time_minutes": 5,
+      "ingredients": [],
+      "instructions": ["Boil empty pot."],
+      "expected_verification": "System must flag error: recipe must contain at least one valid ingredient."
+    }
+  ]
+}

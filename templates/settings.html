@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Settings — Living AI Kitchen{% endblock %}
+{% block title %}Settings — Kitchen Mate{% endblock %}
 
 {% block content %}
 <div class="space-y-8 animate-fade-in max-w-3xl ambient-watermark-bg watermark-wellness">
@@ -20,7 +20,7 @@
       </div>
       <h2 class="text-3xl md:text-4xl font-extrabold text-[var(--lak-text-primary)] tracking-tight font-heading">Settings & Health Profile</h2>
       <p class="text-sm text-[var(--lak-text-secondary)] font-medium leading-relaxed">
-        Configure your AI cooking companion, dietary preferences, allergens, and local machine telemetry.
+        Configure your pantry preferences, dietary rules, allergens, and kitchen data storage.
       </p>
     </div>
   </div>
@@ -34,7 +34,7 @@
         </svg>
         <div>
           <h3 class="font-extrabold text-base text-[var(--lak-text-primary)] font-heading">Profile Readiness & Safety Guard</h3>
-          <p class="text-xs text-[var(--lak-text-muted)]">Live monitoring of your personalization, diet screening, and AI safety</p>
+          <p class="text-xs text-[var(--lak-text-muted)]">Live monitoring of your personalization and diet screening safety</p>
         </div>
       </div>
       <span id="settingsSetupBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] border border-[var(--lak-accent-emerald)]/30">Profile Configured</span>
@@ -72,119 +72,20 @@
         </div>
       </div>
 
-      <!-- 3. Cooking Companion Status -->
+      <!-- 3. Kitchen Pantry Status -->
       <div class="p-4 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] flex flex-col justify-between">
         <div>
-          <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--lak-text-muted)] mb-1">Companion Status</div>
-          <div id="activeBuddyDisplay" class="text-base font-extrabold text-[var(--lak-text-primary)] flex items-center gap-1.5">
-            <span id="activeBuddyText">{{ user.buddy_name or 'Maya' }}</span>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--lak-text-muted)] mb-1">Kitchen Storage Status</div>
+          <div class="text-base font-extrabold text-[var(--lak-text-primary)] flex items-center gap-1.5">
+            <span>Pantry Active</span>
           </div>
         </div>
         <div class="mt-2 text-xs text-[var(--lak-text-muted)] flex items-center justify-between">
-          <span>AI Assistance:</span>
-          <span class="font-extrabold px-2 py-0.5 rounded-full bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)]">Active</span>
+          <span>System Engine:</span>
+          <span class="font-extrabold px-2 py-0.5 rounded-full bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)]">Online</span>
         </div>
       </div>
     </div>
-  </div>
-
-  <!-- 1. My Cooking Buddy Customization Card -->
-  <div class="lak-card rounded-3xl p-6 md:p-8 shadow-sm space-y-6 border border-[var(--lak-border)]">
-    <div class="flex items-center justify-between">
-      <div class="flex items-center gap-2">
-        <svg class="w-5 h-5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
-        </svg>
-        <h3 class="font-extrabold text-lg text-[var(--lak-text-primary)] font-heading">My Cooking Buddy</h3>
-      </div>
-      <button onclick="openModal('editBuddyModal')" class="px-4 py-2 rounded-xl bg-[var(--lak-bg-surface-elevated)] hover:bg-[var(--lak-bg-surface)] text-[var(--lak-accent-emerald)] border border-[var(--lak-border)] font-bold text-xs transition-all">
-        Change Companion
-      </button>
-    </div>
-
-    <div class="flex items-center gap-5 p-4 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)]">
-      <div class="w-20 h-20 rounded-full overflow-hidden border-2 border-[var(--lak-accent-emerald)] shadow-md flex-shrink-0">
-        <img src="{% if user.buddy_gender == 'boy' %}/static/img/ravi.jpg{% else %}/static/img/maya.jpg{% endif %}" alt="{{ user.buddy_name }}" class="w-full h-full object-cover">
-      </div>
-      <div>
-        <div class="text-xs font-bold text-[var(--lak-accent-emerald)] uppercase tracking-wider">Active Companion</div>
-        <h4 class="text-2xl font-extrabold text-[var(--lak-text-primary)] mt-0.5 font-heading">{{ user.buddy_name or 'Maya' }}</h4>
-        <p class="text-xs text-[var(--lak-text-muted)]">Gender: <strong class="capitalize text-[var(--lak-text-secondary)]">{{ user.buddy_gender or 'girl' }}</strong> &bull; Calibrated with matched pitch</p>
-      </div>
-    </div>
-  </div>
-
-
-
-  <!-- 3.5 AI Provider, Local LLM & Hardware Diagnostics -->
-  <div class="lak-card border border-[var(--lak-border)] rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
-    <div class="flex items-center justify-between flex-wrap gap-2">
-      <div class="flex items-center gap-2">
-        <svg class="w-5 h-5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>
-        </svg>
-        <h3 class="font-extrabold text-lg text-[var(--lak-text-primary)] font-heading">AI Provider & Local Model Engine</h3>
-      </div>
-      <div class="flex items-center gap-2">
-        <span id="ollamaStatusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-        <span id="ollamaStatusText" class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] border border-[var(--lak-accent-emerald)]/30">Ollama Connected</span>
-      </div>
-    </div>
-    <p class="text-xs text-[var(--lak-text-muted)]">Kitchen Mate runs on free, private, local open-weight language models via Ollama. No credit cards or cloud data transfers required.</p>
-
-    <!-- AI Model Selector & Status -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)]">
-      <div>
-        <label class="block text-xs font-bold text-[var(--lak-text-muted)] uppercase mb-1">Active AI Model:</label>
-        <select id="activeAiModelSelect" onchange="switchLocalModel(this.value)" class="w-full px-4 py-3 rounded-xl bg-[var(--lak-bg-surface)] border border-[var(--lak-border)] text-sm font-bold text-[var(--lak-text-primary)] focus:border-[var(--lak-accent-emerald)] focus:outline-none">
-          <option value="qwen2.5:3b">qwen2.5:3b (Fast, Recommended for 4GB VRAM)</option>
-          <option value="llama3.2:latest">llama3.2:latest (2.0 GB)</option>
-          <option value="llama3.2:3b">llama3.2:3b (2.0 GB)</option>
-        </select>
-        <div class="text-[10px] text-[var(--lak-text-muted)] mt-1">Changes model instantly in memory without app restart</div>
-      </div>
-
-      <div>
-        <label class="block text-xs font-bold text-[var(--lak-text-muted)] uppercase mb-1">Provider Type:</label>
-        <div class="flex items-center gap-2 px-4 py-3 rounded-xl bg-[var(--lak-bg-surface)] border border-[var(--lak-border)] text-xs font-bold text-[var(--lak-text-primary)]">
-          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-          <span>Local Ollama (http://127.0.0.1:11434)</span>
-        </div>
-        <div class="text-[10px] text-[var(--lak-accent-emerald)] mt-1 font-semibold">Verified on-device execution</div>
-      </div>
-    </div>
-
-    <!-- Windows Hardware & GPU Diagnostics -->
-    <div class="space-y-3">
-      <div class="text-xs font-bold text-[var(--lak-text-muted)] uppercase">Hardware Telemetry & Allocation:</div>
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div class="p-3 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)]">
-          <div class="text-[10px] font-bold text-[var(--lak-text-muted)] uppercase">Processor</div>
-          <div class="text-xs font-extrabold text-[var(--lak-text-primary)] mt-0.5">Intel i5-12500H</div>
-          <div class="text-[10px] text-[var(--lak-accent-emerald)] mt-0.5">12 Cores / 16 Thr</div>
-        </div>
-
-        <div class="p-3 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)]">
-          <div class="text-[10px] font-bold text-[var(--lak-text-muted)] uppercase">Dedicated GPU</div>
-          <div class="text-xs font-extrabold text-[var(--lak-text-primary)] mt-0.5">RTX 3050 Laptop</div>
-          <div class="text-[10px] text-amber-400 mt-0.5">4.0 GB VRAM</div>
-        </div>
-
-        <div class="p-3 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)]">
-          <div class="text-[10px] font-bold text-[var(--lak-text-muted)] uppercase">VRAM Allocation</div>
-          <div class="text-xs font-extrabold text-[var(--lak-accent-emerald)] mt-0.5">~1.9 GB Model</div>
-          <div class="text-[10px] text-[var(--lak-text-muted)] mt-0.5">2.1 GB Free Headroom</div>
-        </div>
-
-        <div class="p-3 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)]">
-          <div class="text-[10px] font-bold text-[var(--lak-text-muted)] uppercase">Inference Latency</div>
-          <div class="text-xs font-extrabold text-[var(--lak-accent-emerald)] mt-0.5">~0.4s Response</div>
-          <div class="text-[10px] text-[var(--lak-text-muted)] mt-0.5">60 FPS Waveform</div>
-        </div>
-      </div>
-    </div>
-
-
   </div>
 
   <!-- 4. Health Profile & Dietary Safety -->
@@ -197,7 +98,7 @@
         <h3 class="font-extrabold text-lg text-[var(--lak-text-primary)] font-heading">Personal Health & Allergy Profile</h3>
       </div>
       <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)]">
-        AI Monitored
+        Dietary Safety Shield
       </span>
     </div>
     <p class="text-xs text-[var(--lak-text-muted)]">Every looked-up food product and recipe is automatically screened against your personal allergens, conditions, and dietary choices.</p>
@@ -264,6 +165,34 @@
     </button>
   </div>
 
+  <!-- Voice Engine & Speech Synthesis Diagnostics -->
+  <div class="lak-card border border-[var(--lak-border)] rounded-3xl p-6 md:p-8 shadow-sm space-y-4">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <svg class="w-5 h-5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>
+        </svg>
+        <h3 class="font-extrabold text-lg text-[var(--lak-text-primary)] font-heading">Maya Voice Engine & Speech Diagnostics</h3>
+      </div>
+      <span id="detectedVoiceBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] border border-[var(--lak-accent-emerald)]/30">
+        Engine Ready
+      </span>
+    </div>
+    <p class="text-xs text-[var(--lak-text-muted)]">Local Web Speech API engine and Cartesia Neural TTS fallback for conversational guidance.</p>
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)]">
+      <div class="space-y-0.5">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--lak-text-muted)]">Active Detected Synthesizer Voice</div>
+        <div id="detectedVoiceName" class="text-sm font-extrabold text-[var(--lak-text-primary)] font-mono">
+          System Default / Auto-Detected Voice
+        </div>
+      </div>
+      <button id="testVoiceBtn" type="button" onclick="if(window.mayaVoice){window.mayaVoice.speak('Hello! Maya voice engine is active and ready.');}else{window.showToast?.('Voice Engine Online','success');}" class="px-4 py-2 rounded-xl bg-[var(--lak-accent-emerald)]/20 hover:bg-[var(--lak-accent-emerald)] text-[var(--lak-accent-emerald)] hover:text-[#07150E] font-bold text-xs transition-colors border border-[var(--lak-accent-emerald)]/30 flex items-center gap-1.5 flex-shrink-0">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+        <span>Test Spoken Voice</span>
+      </button>
+    </div>
+  </div>
+
   <!-- 4. Data Management -->
   <div class="lak-card border border-[var(--lak-border)] rounded-3xl p-6 md:p-8 shadow-sm space-y-4">
     <div class="flex items-center gap-2">
@@ -286,81 +215,7 @@
 
 </div>
 
-<!-- Edit Companion Modal -->
-<div id="editBuddyModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
-  <div class="lak-card border border-[var(--lak-border)] rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-5">
-    <div class="flex items-center justify-between">
-      <h3 class="font-extrabold text-lg text-[var(--lak-text-primary)] font-heading">Edit Cooking Buddy</h3>
-      <button onclick="closeModal('editBuddyModal')" class="text-[var(--lak-text-muted)] hover:text-[var(--lak-text-primary)] text-xl font-bold">&times;</button>
-    </div>
-
-    <div class="grid grid-cols-2 gap-3">
-      <div id="editPickGirl" onclick="selectEditGender('girl')" class="cursor-pointer p-3 rounded-2xl border-2 border-[var(--lak-accent-emerald)] bg-[var(--lak-accent-emerald)]/10 text-center space-y-1">
-        <div class="w-14 h-14 mx-auto rounded-full overflow-hidden">
-          <img src="/static/img/maya.jpg" alt="Maya" class="w-full h-full object-cover">
-        </div>
-        <div class="font-bold text-xs text-[var(--lak-text-primary)]">Girl (Maya)</div>
-      </div>
-
-      <div id="editPickBoy" onclick="selectEditGender('boy')" class="cursor-pointer p-3 rounded-2xl border border-[var(--lak-border)] bg-[var(--lak-bg-surface-elevated)] text-center space-y-1">
-        <div class="w-14 h-14 mx-auto rounded-full overflow-hidden">
-          <img src="/static/img/ravi.jpg" alt="Ravi" class="w-full h-full object-cover">
-        </div>
-        <div class="font-bold text-xs text-[var(--lak-text-primary)]">Boy (Ravi)</div>
-      </div>
-    </div>
-
-    <div>
-      <label class="block text-xs font-bold text-[var(--lak-text-muted)] uppercase mb-1">Companion Custom Name</label>
-      <input type="text" id="editBuddyNameInput" value="{{ user.buddy_name or 'Maya' }}" class="w-full px-4 py-3 rounded-xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-sm font-bold text-[var(--lak-text-primary)] focus:border-[var(--lak-accent-emerald)]">
-    </div>
-
-    <div class="flex gap-2">
-      <button onclick="closeModal('editBuddyModal')" class="w-1/2 py-3 rounded-xl bg-[var(--lak-bg-surface-elevated)] font-bold text-sm text-[var(--lak-text-secondary)] border border-[var(--lak-border)]">
-        Cancel
-      </button>
-      <button onclick="saveBuddyModal()" class="w-1/2 py-3 rounded-xl lak-btn-primary font-bold text-sm shadow-md">
-        Save Changes
-      </button>
-    </div>
-  </div>
-</div>
-
 <script>
-  let modalSelectedGender = "{{ user.buddy_gender or 'girl' }}";
-
-  function selectEditGender(gender) {
-    modalSelectedGender = gender;
-    const girlCard = document.getElementById('editPickGirl');
-    const boyCard = document.getElementById('editPickBoy');
-
-    if (gender === 'girl') {
-      girlCard.className = 'cursor-pointer p-3 rounded-2xl border-2 border-[var(--lak-accent-emerald)] bg-[var(--lak-accent-emerald)]/10 text-center space-y-1';
-      boyCard.className = 'cursor-pointer p-3 rounded-2xl border border-[var(--lak-border)] bg-[var(--lak-bg-surface-elevated)] text-center space-y-1';
-    } else {
-      boyCard.className = 'cursor-pointer p-3 rounded-2xl border-2 border-[var(--lak-accent-emerald)] bg-[var(--lak-accent-emerald)]/10 text-center space-y-1';
-      girlCard.className = 'cursor-pointer p-3 rounded-2xl border border-[var(--lak-border)] bg-[var(--lak-bg-surface-elevated)] text-center space-y-1';
-    }
-  }
-
-  async function saveBuddyModal() {
-    const name = document.getElementById('editBuddyNameInput').value.trim() || (modalSelectedGender === 'girl' ? 'Maya' : 'Ravi');
-    try {
-      const res = await fetch('/api/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          buddy_gender: modalSelectedGender,
-          buddy_name: name
-        })
-      });
-      if (res.ok) {
-        closeModal('editBuddyModal');
-        window.location.reload();
-      }
-    } catch(e) {}
-  }
-
   async function saveAllPreferences() {
     const language = document.getElementById('prefLanguage')?.value || 'en';
     const voice_preference = document.getElementById('prefVoice')?.value || 'auto';
@@ -442,17 +297,13 @@
 
   function updateSettingsReadiness() {
     let score = 0;
-    const maxScore = 3;
+    const maxScore = 2;
 
-    // 1. Companion configured
-    const buddyName = "{{ user.buddy_name or 'Maya' }}";
-    if (buddyName) score++;
-
-    // 2. Diet mode selected
+    // 1. Diet mode selected
     const selectedDiet = document.querySelector('input[name="healthDietRadio"]:checked')?.value || 'vegetarian';
     if (selectedDiet) score++;
 
-    // 3. Conditions & Allergens screened
+    // 2. Conditions & Allergens screened
     score++;
 
     const percent = Math.min(100, Math.round((score / maxScore) * 100));
@@ -500,68 +351,12 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     loadHealthProfile();
-    loadAIModelSettings();
   });
   document.addEventListener('km:pageloaded', () => {
     if (document.querySelector('input[name="healthDietRadio"]')) {
       loadHealthProfile();
-      loadAIModelSettings();
     }
   });
-
-  async function loadAIModelSettings() {
-    try {
-      const res = await fetch('/api/system/health');
-      if (res.ok) {
-        const data = await res.json();
-        const select = document.getElementById('activeAiModelSelect');
-        const dot = document.getElementById('ollamaStatusDot');
-        const text = document.getElementById('ollamaStatusText');
-
-        if (data.ollama) {
-          const isOnline = data.ollama.online;
-          if (dot) dot.className = isOnline ? 'w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse' : 'w-2.5 h-2.5 rounded-full bg-rose-500';
-          if (text) {
-            text.textContent = isOnline ? 'Ollama Connected' : 'Ollama Offline';
-            text.className = isOnline ? 'px-2.5 py-1 rounded-full text-[10px] font-bold bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] border border-[var(--lak-accent-emerald)]/30' : 'px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30';
-          }
-
-          if (select && Array.isArray(data.ollama.installed_models) && data.ollama.installed_models.length > 0) {
-            const activeModel = data.ollama.active_model;
-            select.innerHTML = data.ollama.installed_models.map(m => {
-              const selected = m === activeModel ? 'selected' : '';
-              return `<option value="${m}" ${selected}>${m} (Installed Locally)</option>`;
-            }).join('');
-          }
-        }
-      }
-    } catch (e) {
-      console.debug('AI model loader notice:', e);
-    }
-  }
-
-  async function switchLocalModel(modelName) {
-    if (!modelName) return;
-    try {
-      const csrfToken = window.csrfToken || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-      const res = await fetch('/api/ai/select-model', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRFToken': csrfToken
-        },
-        body: JSON.stringify({ model: modelName })
-      });
-      if (res.ok) {
-        window.showToast?.(`AI model switched to: ${modelName}`, 'success');
-      } else {
-        const err = await res.json();
-        window.showToast?.(err.error || 'Failed to switch model', 'danger');
-      }
-    } catch (e) {
-      window.showToast?.('Error switching model', 'danger');
-    }
-  }
 
 
   async function exportUserData() {

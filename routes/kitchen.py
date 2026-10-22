@@ -40,6 +40,9 @@ def add_inventory_item():
     if not name:
         return jsonify({"error": "Product name is required"}), 400
 
+    if quantity <= 0:
+        return jsonify({"error": "Quantity must be greater than zero"}), 400
+
     new_item = inventory_service.add_item(
         session_id=session_id,
         name=name,
