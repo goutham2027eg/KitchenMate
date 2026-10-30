@@ -157,16 +157,6 @@
           <span>Food Rescue</span>
         </a>
 
-        <!-- Family Recipes -->
-        <a href="/recipes#family" class="flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all text-[var(--km-text-muted)] hover:bg-[var(--km-surface-2)] hover:text-[var(--km-text)]">
-          <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-            <circle cx="9" cy="7" r="4"/>
-            <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
-            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-          </svg>
-          <span>Family Recipes</span>
-        </a>
 
         <!-- Insights -->
         <a href="/insights" class="flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all {% if active_page == 'insights' %}bg-emerald-800/12 dark:bg-emerald-950/60 text-emerald-900 dark:text-lime-300 font-extrabold border border-emerald-600/30 dark:border-lime-400/30 shadow-xs{% else %}text-[var(--km-text-muted)] hover:bg-[var(--km-surface-2)] hover:text-[var(--km-text)]{% endif %}">
@@ -255,10 +245,6 @@
     <a href="/food-rescue" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'food_rescue' %}text-emerald-400 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
       <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
       <span class="text-[9px]">Rescue</span>
-    </a>
-    <a href="/recipes" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'recipes' %}text-emerald-400 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
-      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/></svg>
-      <span class="text-[9px]">Recipes</span>
     </a>
     <a href="/insights" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'insights' %}text-emerald-400 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
       <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>

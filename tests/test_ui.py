@@ -159,7 +159,6 @@ def test_kitchen_insights_view(client):
     assert "chartUrgencySpectrum" in html
     assert "chartWasteByCategory" in html
     assert "chartCartSpending" in html
-    assert "chartRecipesByPerson" in html
     assert "chartAssistantTools" in html
     assert "heatmapContainer" in html
     assert "timelineContainer" in html

@@ -110,7 +110,7 @@ def test_reduced_motion_in_motion_css():
 
 def test_all_pages_render_cleanly(client):
     """Test all main endpoints return 200 with motion stylesheet."""
-    for url in ["/", "/kitchen", "/use-first", "/food-rescue", "/recipes", "/settings"]:
+    for url in ["/", "/kitchen", "/use-first", "/food-rescue", "/settings"]:
         res = client.get(url)
         assert res.status_code == 200
         html = res.get_data(as_text=True)

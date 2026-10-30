@@ -161,7 +161,6 @@ def test_05_all_frontend_pages_render_200(client):
         "/use-first",
         "/cart",
         "/food-rescue",
-        "/recipes",
         "/insights",
         "/settings",
         "/assistant"

@@ -159,24 +159,10 @@ def create_app():
         user = ensure_user_session(session_id)
         return render_template("settings.html", active_page="settings", user=user)
 
-    # Family Recipe Vault Pages
     @app.route("/recipes")
-    def recipes_view():
-        session_id = session.get("session_id")
-        user = ensure_user_session(session_id)
-        return render_template("recipes.html", active_page="recipes", user=user)
+    def recipes_redirect():
+        return redirect("/kitchen")
 
-    @app.route("/recipe/record")
-    def recipe_record_view():
-        session_id = session.get("session_id")
-        user = ensure_user_session(session_id)
-        return render_template("recipe_record.html", active_page="recipes", user=user)
-
-    @app.route("/recipe/<int:recipe_id>")
-    def recipe_detail_view(recipe_id):
-        session_id = session.get("session_id")
-        user = ensure_user_session(session_id)
-        return render_template("recipe_detail.html", active_page="recipes", user=user, recipe_id=recipe_id)
 
     @app.errorhandler(404)
     def page_not_found(e):

@@ -28,7 +28,6 @@ JARVIS_TOOL_GROUPS = {
         "mark_recipe_complete",
         "filter_recipes_diet_allergies",
         "calculate_ingredient_quantities",
-        "manage_family_recipes",
         "recommend_food_rescue"
     ],
     "products": [
@@ -734,22 +733,7 @@ JARVIS_TOOLS_REGISTRY: List[Dict[str, Any]] = [
             "required": ["target_servings"]
         }
     },
-    {
-        "name": "manage_family_recipes",
-        "group": "recipes",
-        "side_effects": "read",
-        "requires_confirmation": False,
-        "description": "Lists or searches family heritage recipes recorded from Amma, Paati, or Appa.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "action": {"type": "string", "description": "'list', 'search', 'get_details'."},
-                "query": {"type": "string", "description": "Search keyword or dish name."},
-                "source_person": {"type": "string", "description": "Filter by family elder (e.g. 'Amma', 'Paati', 'Appa')."}
-            },
-            "required": []
-        }
-    },
+
     {
         "name": "recommend_food_rescue",
         "group": "recipes",

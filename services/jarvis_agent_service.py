@@ -1275,7 +1275,6 @@ class JarvisAgentService:
                         "/food-rescue": "Food Donor",
                         "/cart": "Shopping Cart",
                         "/use-first": "Use-First Perishables",
-                        "/recipes": "Family Recipes",
                         "/insights": "Kitchen Insights",
                         "/settings": "Settings",
                         "/scan": "Scanner",
@@ -1536,7 +1535,7 @@ class JarvisAgentService:
                     break
 
         if not matching_recipe:
-            return f"I could not find a verified recipe for '{dish}' in your cookbook. You can record a family recipe in Recipes or ask me for meal ideas!", tools_called, None
+            return f"I could not find a verified recipe for '{dish}'. Ask me for food rescue meal ideas based on your pantry items!", tools_called, None
 
         recipe_name = matching_recipe.get("recipe_name") or matching_recipe.get("title") or dish
         base_servings = float(matching_recipe.get("serves") or 2.0)

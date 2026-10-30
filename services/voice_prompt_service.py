@@ -77,7 +77,7 @@ def build_system_prompt(session_id: str, current_page: str = "/assistant") -> st
         "/kitchen": "User is currently on the kitchen page. They may want to add, update, search, or delete pantry items.",
         "/use-first": "User is currently on the use-first expiring items page. They may want to cook or consume urgent items.",
         "/food-rescue": "User is currently on the food-rescue page. They may want smart recipe ideas from expiring items.",
-        "/recipes": "User is currently on the recipes page. They may want to find, open, or cook a family recipe.",
+        "/cart": "User is currently on the smart cart replenishment page. They may want to review, order, or adjust items.",
         "/settings": "User is currently on the settings page. They may want to change theme, language, or JARVIS preferences.",
         "/assistant": "User is currently on the assistant page for general conversation and kitchen control."
     }

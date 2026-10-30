@@ -551,10 +551,7 @@ class JarvisActionService:
             "rescue": "/food-rescue",
             "food rescue": "/food-rescue",
             "food donor": "/food-rescue",
-            "donor": "/food-rescue",
-            "recipes": "/recipes",
-            "family recipes": "/recipes",
-            "record": "/recipe/record",
+            "recipes": "/food-rescue",
             "settings": "/settings",
             "insights": "/insights",
             "cart": "/cart",
@@ -1191,33 +1188,6 @@ class JarvisActionService:
             }
         }
 
-    def _handle_manage_family_recipes(self, args: dict, session_id: str) -> dict:
-        action = (args.get("action") or "list").lower()
-        query = str(args.get("query") or "").strip().lower()
-        source_person = str(args.get("source_person") or "").strip()
-
-        from database import get_family_recipes
-        recipes = get_family_recipes(session_id)
-
-        if source_person:
-            recipes = [r for r in recipes if source_person.lower() in (r.get("source_person") or "").lower()]
-
-        if query:
-            recipes = [r for r in recipes if query in (r.get("recipe_name") or r.get("title") or "").lower()]
-
-        summaries = [f"{r.get('recipe_name', r.get('title'))} (by {r.get('source_person', 'Amma')})" for r in recipes[:5]]
-        msg = f"Found {len(recipes)} family recipe(s)" + (f": {', '.join(summaries)}." if summaries else ".")
-
-        return {
-            "success": True,
-            "message": msg,
-            "data": {"recipes": recipes, "count": len(recipes)},
-            "ui_event": {
-                "action": "navigate_to",
-                "url": "/recipes",
-                "toast": f"Family Recipes: {len(recipes)} found"
-            }
-        }
 
     def _handle_recommend_food_rescue(self, args: dict, session_id: str) -> dict:
         target_ing = args.get("ingredient") or args.get("ingredient_name")

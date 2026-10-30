@@ -136,15 +136,6 @@ def test_4_calculate_ingredient_quantities_tool():
     assert scaled[1]["quantity"] == 200.0
 
 
-def test_5_manage_family_recipes_tool():
-    """Tool: manage_family_recipes lists family recipes from database."""
-    result = jarvis_action_service.execute_tool(
-        tool_name="manage_family_recipes",
-        args={"action": "list"},
-        session_id="test_kitchen_session"
-    )
-    assert result["success"] is True
-    assert "recipes" in result["data"]
 
 
 def test_6_recommend_food_rescue_tool():
