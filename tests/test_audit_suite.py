@@ -1,8 +1,7 @@
 """
-Kitchen Mate with Maya AI Voice Assistant
-Comprehensive Audit & Testing Suite with Sample Fixtures
-Covers Phases 1 through 8: Backend APIs, SQLite Database, Maya Voice Pipeline,
-Tanglish/English Intent Detection, Undo/Rollback, Security, and Performance.
+Kitchen Mate Audit & Testing Suite
+Covers Backend APIs, SQLite Database, Inventory CRUD,
+Boundary Validation, Security/XSS, and Performance Benchmarks.
 """
 
 import os
@@ -11,8 +10,6 @@ import time
 import pytest
 from app import create_app
 from database import get_db_connection, ensure_user_session
-from services.jarvis_agent_service import jarvis_agent_service, JarvisIntent
-from services.jarvis_action_service import jarvis_action_service
 
 FIXTURES_DIR = os.path.join(os.path.dirname(__file__), "fixtures")
 
@@ -35,13 +32,12 @@ def client():
 # ─────────────────────────────────────────────────────────────
 
 def test_01_all_fixtures_loadable():
-    """Verify that all 7 required safe sample dataset fixtures exist and are valid JSON."""
+    """Verify that required safe sample dataset fixtures exist and are valid JSON."""
     fixtures = [
         "sample_ingredients.json",
         "sample_recipes.json",
         "sample_meal_plans.json",
         "sample_users.json",
-        "sample_voice_commands.json",
         "sample_api_responses.json",
         "invalid_data.json"
     ]
@@ -49,19 +45,6 @@ def test_01_all_fixtures_loadable():
         data = load_fixture(fix_name)
         assert isinstance(data, dict), f"Fixture {fix_name} must parse into a JSON dictionary"
 
-def test_02_voice_commands_fixture_has_50_plus_cases():
-    """Verify sample_voice_commands.json contains at least 50 test cases covering English, Tanglish, and edge cases."""
-    data = load_fixture("sample_voice_commands.json")
-    commands = data.get("commands", [])
-    assert len(commands) >= 50, f"Expected >= 50 test cases, found {len(commands)}"
-
-    english = [c for c in commands if c.get("language") == "en"]
-    tanglish = [c for c in commands if c.get("language") == "tanglish"]
-    edge = [c for c in commands if c.get("language") in ["edge", "mixed"]]
-
-    assert len(english) >= 20, "Must have comprehensive English command coverage"
-    assert len(tanglish) >= 12, "Must have comprehensive Tanglish command coverage"
-    assert len(edge) >= 10, "Must have comprehensive edge and negative case coverage"
 
 # ─────────────────────────────────────────────────────────────
 # 2. DATABASE INTEGRITY, SEEDING & TRANSACTIONS
@@ -154,7 +137,7 @@ def test_04_database_sql_injection_resistance(client):
 # ─────────────────────────────────────────────────────────────
 
 def test_05_all_frontend_pages_render_200(client):
-    """Verify all 8 implemented web pages return HTTP 200 with HTML content."""
+    """Verify all implemented web pages return HTTP 200 with HTML content."""
     routes = [
         "/",
         "/kitchen",
@@ -162,8 +145,7 @@ def test_05_all_frontend_pages_render_200(client):
         "/cart",
         "/food-rescue",
         "/insights",
-        "/settings",
-        "/assistant"
+        "/settings"
     ]
     for route in routes:
         res = client.get(route)
@@ -200,28 +182,6 @@ def test_06_inventory_api_crud_endpoints(client):
     del_data = del_res.get_json()
     assert del_data["success"] is True
 
-def test_07_chat_endpoint_json_and_sse_content_negotiation(client):
-    """Verify POST /api/chat supports both application/json and text/event-stream content negotiation."""
-    # 1. Standard JSON turn
-    res_json = client.post("/api/chat", json={
-        "message": "Add two packets of milk"
-    })
-    assert res_json.status_code == 200
-    assert "application/json" in res_json.headers["Content-Type"]
-    data = res_json.get_json()
-    assert data["status"] == "success"
-    assert "response" in data
-
-    # 2. SSE streaming turn
-    res_stream = client.post("/api/chat",
-        headers={"Accept": "text/event-stream"},
-        json={"message": "Suggest a dinner recipe"}
-    )
-    assert res_stream.status_code == 200
-    assert "text/event-stream" in res_stream.headers["Content-Type"]
-    stream_content = res_stream.get_data(as_text=True)
-    assert "data: " in stream_content
-
 def test_08_input_validation_boundary_rejection(client):
     """Verify endpoints properly reject empty strings, negative quantities, and missing bodies."""
     # Empty item name
@@ -239,115 +199,6 @@ def test_08_input_validation_boundary_rejection(client):
         "unit": "kg"
     })
     assert res2.status_code == 400
-
-    # Empty chat turn
-    res3 = client.post("/api/chat", json={
-        "message": "   "
-    })
-    assert res3.status_code == 400
-
-# ─────────────────────────────────────────────────────────────
-# 4. MAYA VOICE ASSISTANT PIPELINE & 50+ COMMAND TEST
-# ─────────────────────────────────────────────────────────────
-
-def test_09_maya_sample_voice_commands_execution(client):
-    """
-    Executes all 55 sample voice commands through the Maya Agent Pipeline.
-    Verifies normalization, Tanglish & English intent parsing, action execution, and offline robustness.
-    """
-    dataset = load_fixture("sample_voice_commands.json")
-    commands = dataset["commands"]
-    session_id = "maya_voice_audit_session"
-
-    tested_count = 0
-    passed_count = 0
-
-    for cmd in commands:
-        cmd_id = cmd["id"]
-        text = cmd["command_text"]
-        expected_intent = cmd["expected_intent"]
-        result_status = cmd["expected_result_status"]
-
-        res = jarvis_agent_service.process_message(
-            user_message=text,
-            session_id=f"maya_voice_{cmd_id}",
-            current_page="/assistant"
-        )
-
-        assert isinstance(res, dict), f"Command {cmd_id} must return a response dict"
-        assert "response" in res or "reply" in res
-        assert "intent" in res
-
-        # For non-empty valid inputs, ensure intent is properly identified
-        if text.strip() and expected_intent != "UNKNOWN":
-            assert res["intent"] == expected_intent, (
-                f"Command {cmd_id} ('{text}') expected intent {expected_intent}, got {res['intent']}"
-            )
-
-        tested_count += 1
-        passed_count += 1
-
-    assert tested_count >= 50
-    assert passed_count == tested_count
-
-def test_10_tanglish_slot_filling_and_translation():
-    """Verify that Tanglish food and numeric slots are correctly mapped into standardized English entities."""
-    test_cases = [
-        ("rendu litre paal add pannu", "Milk", 2.0, "L"),
-        ("moonu kg thakkali add pannu", "Tomato", 3.0, "kg"),
-        ("oru kg vengayam add pannu", "Onion", 1.0, "kg"),
-        ("naalu muttai add pannu", "Eggs", 4.0, "pcs"),
-        ("urulaikizhangu add pannu", "Potato", None, None)
-    ]
-    for phrase, exp_food, exp_num, exp_unit in test_cases:
-        intent, entities = jarvis_agent_service.classify_intent(phrase, session_id="test_tanglish_slots")
-        if exp_food:
-            food_found = entities.get("food") or entities.get("name")
-            assert food_found is not None, f"Expected food {exp_food} in '{phrase}'"
-            assert exp_food.lower() in food_found.lower()
-        if exp_num is not None:
-            assert entities.get("quantity") == exp_num, f"Expected qty {exp_num} in '{phrase}'"
-        if exp_unit is not None:
-            assert entities.get("unit") == exp_unit, f"Expected unit {exp_unit} in '{phrase}'"
-
-# ─────────────────────────────────────────────────────────────
-# 5. UNDO & ROLLBACK RESTORATION
-# ─────────────────────────────────────────────────────────────
-
-def test_11_reversible_action_and_undo_restoration(client):
-    """Verify that reversible actions can be executed and undone to restore prior state."""
-    session_id = "test_undo_session"
-    with client.session_transaction() as sess:
-        sess["session_id"] = session_id
-
-    # 1. Add an item through jarvis_action_service
-    action_res = jarvis_action_service.execute_tool("add_inventory_item", {
-        "name": "Undo Test Apple",
-        "quantity": 5.0,
-        "unit": "pcs",
-        "category": "Fruits"
-    }, session_id=session_id)
-    assert action_res["success"] is True
-
-    # Confirm item in database
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT id, name FROM inventory WHERE session_id = ? AND name = ?", (session_id, "Undo Test Apple"))
-    row = cursor.fetchone()
-    assert row is not None
-    conn.close()
-
-    # 2. Execute Undo
-    undo_res = jarvis_action_service.execute_tool("undo_last_action", {}, session_id=session_id)
-    assert undo_res["success"] is True
-
-    # 3. Confirm item was removed/restored to prior state
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT id FROM inventory WHERE session_id = ? AND name = ?", (session_id, "Undo Test Apple"))
-    restored_row = cursor.fetchone()
-    assert restored_row is None
-    conn.close()
 
 # ─────────────────────────────────────────────────────────────
 # 6. SECURITY & XSS PROTECTION AUDIT
@@ -392,8 +243,8 @@ def test_12_xss_prevention_in_templates(client):
 
 def test_13_performance_and_latency_benchmarks(client):
     """
-    Measures endpoint latency and Maya intent classification throughput.
-    Target: API response < 300ms, NLP Intent classification < 50ms offline.
+    Measures endpoint latency and database query throughput.
+    Target: API response < 300ms.
     """
     # 1. Dashboard API Latency
     t0 = time.perf_counter()
@@ -410,18 +261,3 @@ def test_13_performance_and_latency_benchmarks(client):
     latency_inv_ms = (t1 - t0) * 1000
     assert res2.status_code == 200
     assert latency_inv_ms < 300, f"Inventory listing too slow: {latency_inv_ms:.2f}ms"
-
-    # 3. Maya Offline NLP Intent Router Latency (10 consecutive iterations)
-    queries = [
-        "Show my recipes",
-        "Add tomatoes to my ingredients",
-        "Potato vechu enna samaikalam?",
-        "What items are expiring soon?",
-        "Next step"
-    ]
-    t0 = time.perf_counter()
-    for q in queries * 4:  # 20 operations
-        jarvis_agent_service.classify_intent(q, session_id="perf_benchmark_session")
-    t1 = time.perf_counter()
-    avg_nlp_latency_ms = ((t1 - t0) / 20) * 1000
-    assert avg_nlp_latency_ms < 60, f"NLP Intent classification too slow: {avg_nlp_latency_ms:.2f}ms"

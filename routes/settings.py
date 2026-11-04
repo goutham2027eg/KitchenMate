@@ -23,7 +23,7 @@ def update_settings():
         return jsonify({"error": "Session missing"}), 400
 
     data = request.get_json(silent=True) or {}
-    allowed_keys = ["buddy_gender", "buddy_name", "theme", "language", "voice_preference", "allergies", "diet_mode", "skill_level"]
+    allowed_keys = ["theme", "language", "allergies", "diet_mode", "skill_level"]
     
     updates = {}
     for k in allowed_keys:
@@ -49,21 +49,6 @@ def update_settings():
     event_manager.broadcast_to_session(session_id, "settings.updated", updated_user)
     return jsonify(updated_user)
 
-@settings_bp.route("/api/settings/clear-chat", methods=["POST"])
-def clear_chat():
-    session_id = session.get("session_id")
-    if not session_id:
-        return jsonify({"error": "Session missing"}), 400
-
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM chat_history WHERE session_id = ?", (session_id,))
-    conn.commit()
-    conn.close()
-
-    event_manager.broadcast_to_session(session_id, "chat.cleared", {"cleared": True})
-    return jsonify({"success": True, "message": "Chat history cleared"})
-
 @settings_bp.route("/api/settings/reset", methods=["POST"])
 def reset_all_data():
     session_id = session.get("session_id")
@@ -73,10 +58,9 @@ def reset_all_data():
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("DELETE FROM inventory WHERE session_id = ?", (session_id,))
-    cursor.execute("DELETE FROM chat_history WHERE session_id = ?", (session_id,))
     cursor.execute("DELETE FROM product_scans WHERE session_id = ?", (session_id,))
     cursor.execute("""
-        UPDATE users SET buddy_gender = 'girl', buddy_name = 'Maya', theme = 'light',
+        UPDATE users SET theme = 'light',
         language = 'en', allergies = '[]', diet_mode = 'all', skill_level = 'beginner'
         WHERE session_id = ?
     """, (session_id,))
@@ -97,8 +81,6 @@ def export_data():
     
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT role, content, created_at FROM chat_history WHERE session_id = ?", (session_id,))
-    chat = [dict(r) for r in cursor.fetchall()]
     cursor.execute("SELECT barcode, product_name, health_score, verdict, scanned_at FROM product_scans WHERE session_id = ?", (session_id,))
     scans = [dict(r) for r in cursor.fetchall()]
     conn.close()
@@ -106,7 +88,6 @@ def export_data():
     export_payload = {
         "user_profile": user_info,
         "kitchen_inventory": inventory,
-        "product_scans": scans,
-        "chat_history": chat
+        "product_scans": scans
     }
     return jsonify(export_payload)

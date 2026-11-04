@@ -120,11 +120,6 @@ class SSEClient {
         };
 
         window.showToast?.(data.message, data.type || 'warning', action);
-
-        // Optional voice announcement if character voice enabled
-        if (window.voiceManager && window.voiceManager.canAnnounce) {
-          window.voiceManager.speak(data.message);
-        }
       });
 
       this.eventSource.addEventListener('notification.new', (e) => {
@@ -140,15 +135,6 @@ class SSEClient {
       this.eventSource.addEventListener('settings.updated', (e) => {
         const payload = JSON.parse(e.data);
         window.dispatchEvent(new CustomEvent('kitchen:settings_updated', { detail: payload.data }));
-      });
-
-      this.eventSource.addEventListener('jarvis_action', (e) => {
-        try {
-          const payload = JSON.parse(e.data);
-          window.dispatchEvent(new CustomEvent('jarvis-action-event', { detail: payload }));
-        } catch (err) {
-          console.error('Error handling jarvis_action SSE:', err);
-        }
       });
 
       this.eventSource.addEventListener('cart.item_added', (e) => {

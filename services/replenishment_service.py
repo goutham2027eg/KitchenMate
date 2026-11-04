@@ -1,7 +1,7 @@
 """
 Kitchen Mate v2 — Smart Replenishment Cart Service
-Connects pantry inventory, expiry tracking, shopping cart, grocery budget,
-and Maya into one unified, production-grade workflow.
+Connects pantry inventory, expiry tracking, shopping cart, and grocery budget
+into one unified, production-grade workflow.
 
 Features:
 - Configurable expiry threshold (default 1 day before expiry)

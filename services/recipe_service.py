@@ -19,7 +19,7 @@ class RecipeService:
         source_person = source_person or "Amma"
         transcript = transcript or ""
 
-        prompt = f"""You are structuring a family recipe from voice transcript.
+        prompt = f"""You are structuring a family recipe from notes or transcript.
 Person: {source_person}
 Transcript: {transcript}
 
@@ -46,7 +46,7 @@ Return ONLY JSON:
                 payload = {
                     "model": Config.GROQ_MODEL,
                     "messages": [
-                        {"role": "system", "content": "You are a professional Indian chef assistant. Output valid JSON only, without markdown wrappers."},
+                        {"role": "system", "content": "You are a professional Indian culinary chef. Output valid JSON only, without markdown wrappers."},
                         {"role": "user", "content": prompt}
                     ],
                     "temperature": 0.2,
@@ -230,7 +230,7 @@ Return ONLY JSON:
         other_names = [it["name"] for it in user_items if it.get("id") != primary_item.get("id")]
         other_str = ", ".join(other_names[:6]) if other_names else "Standard kitchen spices and water"
 
-        prompt = f"""You are Chef Maya, an expert Indian home chef and zero-waste food rescue specialist.
+        prompt = f"""You are an expert Indian home chef and zero-waste food rescue specialist.
 Create an authentic, creative, and delicious food rescue recipe specifically designed to use:
 - Primary Ingredient to Rescue: {primary_name}
 - Other Available Pantry Items: {other_str}
@@ -266,7 +266,7 @@ Return ONLY valid JSON matching this exact structure:
                 payload = {
                     "model": Config.GROQ_MODEL,
                     "messages": [
-                        {"role": "system", "content": "You are Chef Maya, an expert zero-waste chef. Output raw valid JSON only matching the schema, with no markdown tags."},
+                        {"role": "system", "content": "You are an expert zero-waste chef. Output raw valid JSON only matching the schema, with no markdown tags."},
                         {"role": "user", "content": prompt}
                     ],
                     "temperature": 0.3,
@@ -373,7 +373,7 @@ Return ONLY valid JSON matching this exact structure:
         recipe_name = structured.get("recipe_name") or f"Pantry Rescue {primary_name}"
         db_payload = {
             "family_id": session_id,
-            "source_person": "Maya AI Rescue",
+            "source_person": "Food Rescue AI",
             "recipe_name": recipe_name,
             "title": recipe_name,
             "description": structured.get("description") or f"Quick zero-waste recipe using {primary_name}.",

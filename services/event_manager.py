@@ -8,7 +8,7 @@ class EventManager:
     """
     Thread-safe SSE Event Manager.
     Maintains subscriber queues per session_id to enable multi-tab synchronization,
-    live inventory updates, real-time voice/chat events, and automated expiry alerts.
+    live inventory updates and automated expiry alerts.
     """
     def __init__(self):
         self._lock = threading.Lock()

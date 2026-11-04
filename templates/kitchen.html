@@ -25,7 +25,7 @@
         </div>
         <h2 class="text-3xl md:text-4xl font-extrabold text-[#FAF7F0] tracking-tight font-display">My Kitchen</h2>
         <p class="text-xs md:text-sm text-[#9BB0A3] font-medium mt-1 max-w-xl">
-          Real-time tracking of pantry inventory, freshness timelines, and zero-waste meal synchronization with Maya.
+          Real-time tracking of pantry inventory, freshness timelines, and zero-waste meal synchronization.
         </p>
       </div>
       
@@ -702,10 +702,5 @@
   });
   window.addEventListener('km:inventory-updated', () => window.loadInventory?.());
   window.addEventListener('inventory-updated', () => window.loadInventory?.());
-  window.addEventListener('jarvis-action-event', (e) => {
-    if (e.detail?.action === 'inventory_added' || e.detail?.action === 'refresh_inventory') {
-      window.loadInventory?.();
-    }
-  });
 </script>
 {% endblock %}

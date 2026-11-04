@@ -256,28 +256,15 @@
     </a>
   </nav>
 
-  {% if active_page != 'kitchen' and active_page != 'assistant' %}
-  <div id="jarvis-page-voice-hud" class="hidden" style="display:none;">
-    <button id="jarvis-conv-toggle" type="button"><span id="jarvis-conv-icon"></span><span id="jarvis-conv-label">Start Hands-Free Conversation</span></button>
-    <div id="jarvis-active-conv-tools" class="hidden">
-      <button id="jarvis-conv-pause" type="button"><span id="jarvis-pause-icon"></span><span id="jarvis-pause-label">Pause</span></button>
-    </div>
-    <span id="jarvis-state-text">READY</span>
-  </div>
-  {% endif %}
-
   <!-- Core Scripts -->
   <script src="/static/js/app.js?v=2.5"></script>
   <script src="/static/js/sse.js?v=2.5"></script>
-  <script src="/static/js/recipes.js"></script>
   <script src="/static/js/product_lookup.js"></script>
   <script src="/static/js/cart.js"></script>
 
   <!-- Chart.js Engine & Kitchen Mate Interactive Visualizations System -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script src="/static/js/visualizations.js"></script>
-  <script src="/static/js/maya_voice.js"></script>
-  <script src="/static/js/jarvis_orb.js"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

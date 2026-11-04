@@ -7,8 +7,6 @@ from config import Config
 from database import init_db, ensure_user_session, get_db_connection, get_cart_items, get_cart_settings
 from services.scheduler_service import scheduler_service
 
-from routes.chat import chat_bp
-from routes.voice import voice_bp
 from routes.kitchen import kitchen_bp
 from routes.recipes import recipes_bp
 from routes.scan import scan_bp
@@ -27,8 +25,6 @@ def create_app():
     init_db()
 
     # Register API Blueprints
-    app.register_blueprint(chat_bp)
-    app.register_blueprint(voice_bp)
     app.register_blueprint(kitchen_bp)
     app.register_blueprint(recipes_bp)
     app.register_blueprint(scan_bp)
@@ -55,7 +51,7 @@ def create_app():
 
         # Phase 19: CSRF protection on state-changing requests
         if request.method in ["POST", "PUT", "PATCH", "DELETE"]:
-            if request.path.startswith(("/api/jarvis", "/api/events", "/api/food-rescue")):
+            if request.path.startswith(("/api/events", "/api/food-rescue")):
                 return None
             csrf_required = (not app.config.get("TESTING")) or app.config.get("ENABLE_CSRF", False)
             if csrf_required:
@@ -94,7 +90,7 @@ def create_app():
     # Favicon Endpoint
     @app.route("/favicon.ico")
     def favicon():
-        return send_from_directory(os.path.join(app.root_path, "static", "img"), "maya.svg", mimetype="image/svg+xml")
+        return send_from_directory(os.path.join(app.root_path, "static", "img"), "favicon.svg", mimetype="image/svg+xml")
 
     # Health Check Endpoint
     @app.route("/health", methods=["GET"])
@@ -116,9 +112,7 @@ def create_app():
 
     @app.route("/assistant")
     def assistant_view():
-        session_id = session.get("session_id")
-        user = ensure_user_session(session_id)
-        return render_template("assistant.html", active_page="assistant", user=user)
+        return redirect("/kitchen")
 
     @app.route("/use-first")
     def use_first_view():

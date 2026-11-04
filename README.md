@@ -1,103 +1,107 @@
-# 🍳 Kitchen Mate v2 — Your AI Cooking Friend
+# Kitchen Mate - Intelligent Kitchen Management & Food Rescue System
 
-> A production-ready, voice-first AI smart kitchen assistant for beginners, students, bachelors, and home cooks. Complete with real-time streaming voice conversation, character personalization (Maya/Ravi), product ingredient safety analysis, and automated expiry tracking.
-
----
-
-## 🌟 Key Highlights
-
-- **🎙️ Real-Time Voice AI**: Natural cooking conversation with live Speech-to-Text transcript and gender-matched speech synthesis.
-- **👩‍🍳 Character Personalization**: Choose between **Maya (Girl)** or **Ravi (Boy)** and name your companion.
-- **📸 Gemini Vision Package OCR**: Take a photo of any food package to detect product title, expiry/best-before dates, and batch number.
-- **🔍 Barcode & Ingredient Health Analysis**: OpenFoodFacts integration + Gemini AI additive risk classification, allergen warnings, health score (0–100), and cleaner Indian pantry alternatives.
-- **🧾 Grocery Bill Bulk Add**: Upload a supermarket receipt to automatically extract and populate all pantry items in one tap.
-- **⏳ Use First Prioritization**: Color-coded urgency alerts for items expiring today or within 3 days.
-- **🍲 Food Rescue & Indian Seed Recipes**: Live recipe ranking based on existing kitchen ingredients (Comfort Dal Rice, Spicy Tomato Egg Toast, Curd Rice, Masala Maggi, Desi Chai).
-- **⚡ Real-Time Multi-Tab Sync (SSE)**: Instant inventory and notification synchronization across tabs and devices.
-- **🚀 Zero Login Friction**: Secure cookie session-based tracking.
+> A production-ready, intelligent kitchen management web platform designed to eliminate household food waste, automate pantry inventory tracking, ensure dietary and allergen safety, and deliver algorithmic recipe matching based on available ingredients.
 
 ---
 
-## 🛠️ Tech Stack
+## Core Capabilities
+
+- **Pantry Inventory Intelligence**: Track stock levels, categories, shelf life, and storage conditions with real-time updates.
+- **Expiry Urgency Engine**: Multi-tiered classification (expired, expiring today, urgent within 3 days, safe) with automated waste prevention prioritization.
+- **Computer Vision & Package OCR**: Capture food packaging photos to extract product titles, expiry dates, and batch information via Google Gemini Vision.
+- **Barcode & Health Analysis**: OpenFoodFacts integration combined with additive risk classification, allergen detection, nutritional quality scores (0-100), and healthy Indian pantry substitutions.
+- **Grocery Bill Bulk Ingestion**: Supermarket receipt parsing to ingest multiple pantry items in a single scan.
+- **Algorithmic Food Rescue**: Dynamic recipe ranking based on ingredients currently in stock, prioritizing items nearing expiration.
+- **Smart Cart Replenishment**: Automated shopping list generation predicting replenishment needs based on inventory thresholds and consumption velocity.
+- **Kitchen Analytics & Waste Telemetry**: Visual telemetry tracking monthly money saved, food waste reduced (kg), pantry health score, and inventory trends.
+- **Real-Time Synchronization (SSE)**: Cross-tab and multi-device state synchronization via Server-Sent Events.
+
+---
+
+## Technical Stack
 
 | Layer | Technology |
 |---|---|
 | **Backend** | Python 3.12, Flask 3.0, SQLite (WAL mode) |
-| **Frontend** | HTML5, Tailwind CSS (CDN), Vanilla JavaScript |
-| **Design System** | Warm Amber & Emerald Palette, Plus Jakarta Sans, Chibi SVG Avatars |
-| **Voice Engine** | Web Speech API (Recognition) + SpeechSynthesis (Output) |
-| **Conversational AI** | Groq API (`llama-3.3-70b-versatile`) with Streaming |
+| **Frontend** | HTML5, Tailwind CSS, Vanilla JavaScript, Chart.js, Three.js |
 | **Vision AI** | Google Gemini 1.5 Flash (`google-generativeai`) |
 | **Real-time Engine** | Server-Sent Events (SSE) with Session Scoping |
-| **Scheduler** | APScheduler (automated expiry alerts) |
-| **Deployment** | Render.com / Gunicorn (`render.yaml`, `Procfile`) |
+| **Task Scheduling** | APScheduler (Automated Expiry Checks) |
+| **Testing** | Pytest, Selenium Headless, SQLite Fixtures |
+| **Deployment** | Gunicorn / Render.com (`Procfile`, `render.yaml`) |
 
 ---
 
-## 📂 Project Architecture
+## Directory Architecture
 
 ```
-Kitchen-Mate-v2/
-├── app.py                      # Flask Application Factory & Route Registration
-├── config.py                   # Configuration & Environment Variables
-├── database.py                 # SQLite Schema, WAL connection pool & 5 Seed Recipes
-├── wsgi.py                     # Production Entrypoint
-├── requirements.txt            # Python Dependencies
-├── Procfile                    # Render / Gunicorn Execution Command
-├── render.yaml                 # Render Infrastructure as Code (IaC)
-├── .env.example                # Sample Environment Template
+food project/
+├── app.py                      # Flask application factory, routes and error handling
+├── config.py                   # Central configuration and environment settings
+├── database.py                 # SQLite schema, WAL connection pool, and seed data
+├── wsgi.py                     # Production WSGI entry point
+├── requirements.txt            # Python dependencies
+├── Procfile                    # Deployment execution command
+├── render.yaml                 # Infrastructure deployment configuration
+├── .env.example                # Sample environment template
 ├── routes/
-│   ├── chat.py                 # /api/chat Streaming SSE & Conversation History
-│   ├── kitchen.py              # /api/inventory CRUD, Stats & Expiry Status
-│   ├── recipes.py              # /api/recipes & Food Rescue Match Scoring
-│   ├── scan.py                 # Package OCR, Barcode Health Score & Bill Scanner
-│   ├── events.py               # /api/events Real-Time SSE Stream with Heartbeat
-│   └── settings.py             # Companion Customization, Allergies, Data Export/Reset
+│   ├── kitchen.py              # /api/inventory CRUD, stock levels, and expiry status
+│   ├── recipes.py              # /api/recipes, food rescue scoring, and cooking steps
+│   ├── scan.py                 # OCR bill scanner and barcode nutrition safety
+│   ├── events.py               # /api/events SSE stream and client broadcast
+│   └── settings.py             # User profile, dietary constraints, allergens, and export
 ├── services/
-│   ├── groq_service.py         # Groq LLM Streaming Client + Persona Fallback
-│   ├── vision_service.py       # Gemini Vision Package & Grocery Bill OCR
-│   ├── ingredient_service.py   # OpenFoodFacts Lookup + Additives & Allergen Analysis
-│   ├── inventory_service.py    # Inventory Business Logic & Expiry Calculations
-│   ├── recipe_service.py       # Smart Pantry Recipe Matching Algorithm
-│   ├── event_manager.py        # Thread-safe SSE Subscriber Queues
-│   └── scheduler_service.py    # APScheduler Expiry Scanner
+│   ├── inventory_service.py    # Inventory calculations and stock state management
+│   ├── recipe_service.py       # Pantry recipe matching and food rescue algorithms
+│   ├── replenishment_service.py# Smart cart auto-replenishment calculations
+│   ├── insights_service.py     # Waste metrics, cost savings, and telemetry aggregates
+│   ├── ingredient_service.py   # Nutrition analysis and additive risk scoring
+│   ├── vision_service.py       # Receipt OCR and package expiry detection
+│   ├── event_manager.py        # SSE pub/sub queue management
+│   └── scheduler_service.py    # Background task scheduler
 ├── templates/
-│   ├── base.html               # Responsive Shell (Desktop Sidebar + Mobile Bottom Nav)
-│   ├── onboarding.html         # 3-Screen Companion Wizard Modal
-│   ├── assistant.html          # Main Voice & Chat Assistant
-│   ├── kitchen.html            # My Kitchen Inventory Grid & Add Modal
-│   ├── use_first.html          # Urgent Expiry Prioritization
-│   ├── food_rescue.html        # AI Recipe Matcher & Step-by-step Modal
-│   ├── scan_food.html          # Camera Scanner & Ingredient Safety Report Modal
-│   └── settings.html           # Companion Renaming, Voice, Theme & Allergies
+│   ├── base.html               # Master layout with responsive sidebar and navigation
+│   ├── kitchen.html            # Pantry management dashboard and item modal
+│   ├── use_first.html          # Urgency prioritization board
+│   ├── food_rescue.html        # Recipe suggestion and cooking guide
+│   ├── scan_food.html          # Camera scanner, receipt OCR, and safety report
+│   ├── cart.html               # Smart replenishment shopping cart
+│   ├── insights.html           # Kitchen analytics and waste metrics dashboard
+│   ├── onboarding.html         # Dietary preference and allergen setup wizard
+│   └── settings.html           # Configuration, preferences, and data management
 ├── static/
 │   ├── css/
-│   │   ├── style.css           # Micro-animations, Mic visual states, Waveform
-│   │   └── themes.css          # Color tokens (Light/Dark mode) & Typography
+│   │   ├── style.css           # Core styling and typography
+│   │   ├── motion.css          # UI transitions and animation frames
+│   │   └── premium.css         # Glassmorphism effects and surface tokens
 │   ├── js/
-│   │   ├── app.js              # Global Toasts, Theme Manager, Onboarding
-│   │   ├── voice.js            # Web Speech API recognition & speech output
-│   │   ├── chat.js             # AI Message Streaming & Bubble Rendering
-│   │   ├── scan.js             # Camera viewfinder, OCR processing & Modals
-│   │   └── sse.js              # Real-Time SSE listener & Connection Indicator
+│   │   ├── app.js              # Global modals, toasts, and onboarding controller
+│   │   ├── kitchen_3d.js       # Three.js pantry visualization
+│   │   ├── cart.js             # Cart interactions and replenishment triggers
+│   │   ├── scan.js             # Camera OCR and barcode handler
+│   │   └── sse.js              # Real-time event synchronization
 │   └── img/
-│       ├── maya.svg            # Maya Chef Girl Vector Illustration
-│       └── ravi.svg            # Ravi Chef Boy Vector Illustration
+│       └── favicon.svg         # Application icon
 └── tests/
-    └── test_app.py             # Automated Pytest Suite
+    ├── fixtures/               # Seed data for repeatable test execution
+    ├── test_app.py             # Core API endpoints and database integrity
+    ├── test_audit_suite.py     # System audit and data consistency tests
+    ├── test_motion.py          # UI routes and asset validation
+    ├── test_smart_cart.py      # Cart logic and replenishment algorithms
+    └── test_ui.py              # Template rendering and DOM element assertions
 ```
 
 ---
 
-## 🚀 Quick Start (Run Locally)
+## Local Setup
 
-### 1. Clone & Install Dependencies
+### 1. Prerequisites and Installation
 ```bash
 # Clone the repository
-git clone https://github.com/your-username/kitchen-mate-v2.git
-cd kitchen-mate-v2
+git clone https://github.com/your-username/kitchen-mate.git
+cd "kitchen-mate/food project"
 
-# Create and activate a virtual environment
+# Create and activate virtual environment
 python -m venv venv
 # On Windows:
 venv\Scripts\activate
@@ -108,37 +112,38 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Configure Environment Variables
+### 2. Environment Configuration
 Copy `.env.example` to `.env`:
 ```bash
 cp .env.example .env
 ```
-*(Optional: Add your `GROQ_API_KEY` and `GEMINI_API_KEY`. If left blank, smart simulated fallbacks allow 100% offline demonstration without crashing!)*
+Configure your keys as needed. The platform includes offline heuristic fallbacks for receipt OCR and barcode lookup when external API keys are not supplied.
 
-### 3. Run the App
+### 3. Start the Server
 ```bash
 python app.py
 ```
-Open your browser at **`http://localhost:5000`**.
+Access the application at `http://localhost:5000`.
 
 ---
 
-## 🧪 Running Tests
+## Test Suite Execution
+
+Run the complete automated test suite:
 ```bash
-pytest tests/test_app.py -v
+pytest tests -v
 ```
 
 ---
 
-## ☁️ Deploy to Render.com
+## Deployment
 
-1. Create a new repository on GitHub and push your code.
-2. In Render Dashboard, click **New +** → **Blueprint**.
-3. Select your repository. Render will automatically detect `render.yaml`.
-4. Add `GROQ_API_KEY` and `GEMINI_API_KEY` under Environment Variables.
-5. Click **Apply**. Your app will deploy with a live HTTPS URL!
+The application is configured for deployment on any standard WSGI platform:
+1. Ensure `Procfile` and `render.yaml` are present at the root of the deployment directory.
+2. Supply required environment variables (`SECRET_KEY`, `GEMINI_API_KEY`, etc.).
+3. Deploy via your preferred hosting service (Render, Railway, or Linux VPS with Gunicorn).
 
 ---
 
-## 📄 License
-MIT License. Built with passion for home cooks everywhere.
+## License
+MIT License.

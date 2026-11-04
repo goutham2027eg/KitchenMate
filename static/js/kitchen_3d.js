@@ -114,7 +114,7 @@ class Kitchen3DExperience {
 
   buildKitchenIntelligenceObjects() {
     // ═════════════════════════════════════════════════════════
-    // 1. CENTRAL AI INTELLIGENCE CORE (Maya / Ravi Brain)
+    // 1. CENTRAL PANTRY INTELLIGENCE CORE
     // ═════════════════════════════════════════════════════════
     this.aiCoreGroup = new THREE.Group();
     this.aiCoreGroup.position.set(0, 0.1, 0);
@@ -174,10 +174,10 @@ class Kitchen3DExperience {
     this.aiCoreGroup.ring2 = ring2;
 
     this.aiCoreGroup.userData = {
-      name: 'AI Kitchen Brain',
-      badge: '✨ Active Companion',
-      desc: 'Real-time pantry intelligence, voice cooking assistant & recipes',
-      action: 'talk',
+      name: 'Pantry Intelligence Core',
+      badge: 'Freshness Engine',
+      desc: 'Real-time pantry inventory intelligence and zero-waste tracking',
+      action: 'kitchen',
       baseY: 0.1
     };
     this.scene.add(this.aiCoreGroup);
@@ -425,13 +425,6 @@ class Kitchen3DExperience {
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(width, height);
     });
-
-    // Listen to JARVIS state changes for AI active mode
-    window.addEventListener('jarvis-state-change', (e) => {
-      if (e.detail && e.detail.state) {
-        this.setAIState(e.detail.state);
-      }
-    });
   }
 
   setupIntersectionObserver() {
@@ -515,9 +508,8 @@ class Kitchen3DExperience {
       window.burstConfetti(window.innerWidth / 2, window.innerHeight * 0.3);
     }
 
-    if (data.action === 'talk') {
-      window.jarvis?.controller?.toggleListening?.();
-      window.showToast?.('Toggled AI Assistant Voice', 'info');
+    if (data.action === 'kitchen') {
+      window.location.href = '/kitchen';
     } else if (data.action === 'use_first') {
       window.location.href = '/use-first';
     } else if (data.action === 'kitchen') {

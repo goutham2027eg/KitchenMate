@@ -30,7 +30,6 @@ from database import (
 )
 from services.inventory_service import inventory_service
 from services.replenishment_service import replenishment_service
-from services.jarvis_action_service import jarvis_action_service
 
 
 def setup_clean_session(session_id: str):
@@ -560,39 +559,3 @@ def test_cart_session_isolation(client):
     data = res.get_json()
     assert len(data["items"]) == 0
     assert not any(it["name"] == "Alpha Item" for it in data["items"])
-
-
-# =========================================================================
-# 6. MAYA AI ASSISTANT SMART CART INTEGRATION TESTS
-# =========================================================================
-
-def test_maya_explains_cart_replacements():
-    """Maya explains why an auto replacement was added to the cart based on expiry."""
-    session_id = "test_user_maya_explain"
-    setup_clean_session(session_id)
-
-    add_cart_item(
-        session_id=session_id,
-        name="Amul Milk",
-        quantity=1.0,
-        unit="pack",
-        origin="auto_expiry",
-        reason="Amul Milk expires tomorrow (11 Oct) — replacement suggested"
-    )
-
-    act = jarvis_action_service.execute_tool("explain_cart_replacements", {"item_name": "Amul Milk"}, session_id)
-    assert act["success"] is True
-    assert "expires tomorrow" in act["message"].lower()
-
-
-def test_maya_reports_budget_status():
-    """Maya retrieves and explains the user's budget protector status accurately."""
-    session_id = "test_user_maya_budget"
-    setup_clean_session(session_id)
-    update_cart_settings(session_id, budget_limit=500.0)
-
-    add_cart_item(session_id, "Butter", quantity=1.0, unit="pack", estimated_price=58.0, price_type="verified")
-
-    act = jarvis_action_service.execute_tool("get_cart_budget_status", {}, session_id)
-    assert act["success"] is True
-    assert "remaining" in act["message"].lower() or "500" in act["message"]

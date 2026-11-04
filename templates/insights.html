@@ -215,28 +215,6 @@
     </div>
   </div>
 
-  <!-- Row 4: Assistant Activity & Intelligence -->
-  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-    <!-- Chart: Maya Companion Intelligence Activity -->
-    <div class="lg:col-span-12 lak-panel rounded-3xl p-6 border border-[var(--lak-border)] space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <div class="flex items-center gap-2 text-sm font-bold text-[var(--lak-text-primary)]">
-            <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-            </svg>
-            <span>{{ user.buddy_name or 'Maya' }} Assistant Tool Usage</span>
-          </div>
-          <div class="text-xs text-[var(--lak-text-muted)]">Voice turns, navigation, pantry checks & food rescue assistance</div>
-        </div>
-        <a href="/settings" class="text-xs font-bold text-[var(--lak-accent-emerald)] hover:underline">Voice Config &rarr;</a>
-      </div>
-      <div class="km-chart-body" style="min-height: 220px;">
-        <canvas id="chartAssistantTools"></canvas>
-      </div>
-    </div>
-  </div>
-
   <!-- Row 5: Calendar Activity Heatmap & Recent Events Timeline -->
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
     <!-- Calendar Heatmap Card -->
@@ -458,25 +436,6 @@
       }
     }
 
-
-    // 7. Chart 6: Assistant Tool Usage
-    const tools = data.assistant_activity?.tool_usage || [];
-    if (tools.length > 0) {
-      KMVisuals.createBarChart('chartAssistantTools', {
-        labels: tools.map(t => (t.tool_name || '').replace(/_/g, ' ')),
-        data: tools.map(t => Number(t.count || 0)),
-        colors: KMVisuals.PALETTE.insight,
-        datasetLabel: 'Invocations'
-      });
-    } else {
-      const container = document.getElementById('chartAssistantTools')?.parentElement;
-      if (container) {
-        container.innerHTML = `
-          <div class="km-chart-empty">
-            <span class="km-chart-empty-text">Assistant actions ready. Talk with Maya to see tool usage.</span>
-          </div>`;
-      }
-    }
 
     // 8. Calendar Heatmap
     KMVisuals.renderCalendarHeatmap('heatmapContainer', data.activity_heatmap || {}, {

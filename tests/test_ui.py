@@ -20,7 +20,7 @@ def client():
 
     conn = get_db_connection()
     cur = conn.cursor()
-    cur.execute("INSERT OR IGNORE INTO users (session_id, buddy_name, buddy_gender) VALUES ('test_ui_session', 'Maya', 'girl')")
+    cur.execute("INSERT OR IGNORE INTO users (session_id, theme, language) VALUES ('test_ui_session', 'light', 'en')")
     conn.commit()
     conn.close()
 
@@ -82,28 +82,13 @@ def test_stats_animation_markup(client):
     assert "statExpiringSoon" in html
     assert "statFoodSaved" in html
 
-def test_orb_uses_amber():
-    """5. Test that jarvis_orb.css uses --km-primary-grad amber theme and no purple mismatch."""
-    css_path = os.path.join("static", "css", "jarvis_orb.css")
-    assert os.path.exists(css_path)
-    with open(css_path, "r", encoding="utf-8") as f:
-        content = f.read()
-    assert "--km-primary-grad" in content or "#F59E0B" in content
-    # Ensure purple gradients are removed
-    assert "#1e1b4b" not in content
-    assert "#4338ca" not in content
-
 def test_reduced_motion_block():
-    """6. Test that style.css and jarvis_orb.css contain prefers-reduced-motion media queries."""
+    """6. Test that style.css contains prefers-reduced-motion media query."""
     style_path = os.path.join("static", "css", "style.css")
-    orb_path = os.path.join("static", "css", "jarvis_orb.css")
     with open(style_path, "r", encoding="utf-8") as f:
         style_content = f.read()
-    with open(orb_path, "r", encoding="utf-8") as f:
-        orb_content = f.read()
     
     assert "@media (prefers-reduced-motion" in style_content
-    assert "@media (prefers-reduced-motion" in orb_content
 
 def test_toast_component():
     """7. Test that style.css defines .toast or .toast-item notification styles."""
@@ -159,7 +144,6 @@ def test_kitchen_insights_view(client):
     assert "chartUrgencySpectrum" in html
     assert "chartWasteByCategory" in html
     assert "chartCartSpending" in html
-    assert "chartAssistantTools" in html
     assert "heatmapContainer" in html
     assert "timelineContainer" in html
     assert "drillDownTableContainer" in html
@@ -178,7 +162,6 @@ def test_kitchen_insights_api(client):
     assert "waste_breakdown" in data
     assert "cart_spending" in data
     assert "recipe_stats" in data
-    assert "maya_stats" in data
     assert "activity_heatmap" in data
     assert "timeline" in data
     assert "drilldown_items" in data
@@ -205,33 +188,5 @@ def test_visualization_assets_registered(client):
     assert "visualizations.css" in html
     assert "visualizations.js" in html
     assert "/insights" in html
-
-
-def test_maya_voice_engine_assets_and_settings(client):
-    """15. Test that maya_voice.js exists, is referenced in base.html, and settings displays voice diagnostic controls."""
-    maya_voice_path = os.path.join("static", "js", "maya_voice.js")
-    assert os.path.exists(maya_voice_path)
-
-    with open(maya_voice_path, "r", encoding="utf-8") as f:
-      content = f.read()
-    assert "class MayaVoiceEngine" in content
-    assert "rate: 0.95" in content
-    assert "pitch: 1.05" in content
-    assert "isFemaleVoice" in content
-    assert "getVoiceForText" in content
-
-    # Check base.html includes maya_voice.js
-    res_home = client.get("/")
-    assert res_home.status_code == 200
-    html_home = res_home.get_data(as_text=True)
-    assert "/static/js/maya_voice.js" in html_home
-
-    # Check settings page has voice diagnostic badge and test button
-    res_set = client.get("/settings")
-    assert res_set.status_code == 200
-    html_set = res_set.get_data(as_text=True)
-    assert "detectedVoiceBadge" in html_set
-    assert "detectedVoiceName" in html_set
-    assert "testVoiceBtn" in html_set
 
 

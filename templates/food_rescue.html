@@ -167,13 +167,10 @@
       <div id="modalRecipeTips" class="text-xs text-[var(--lak-accent-emerald)] bg-[var(--lak-accent-emerald)]/10 p-3 rounded-2xl border border-[var(--lak-accent-emerald)]/20 space-y-1"></div>
     </div>
 
-    <!-- Start Cooking CTA -->
+    <!-- Cooking CTA -->
     <div class="pt-3 border-t border-[var(--lak-border)]">
-      <button id="modalStartCookingBtn" class="w-full py-3.5 rounded-2xl lak-btn-primary font-bold text-sm shadow-lg flex items-center justify-center gap-2">
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
-        </svg>
-        <span>Guide Me Step-by-Step with Voice</span>
+      <button onclick="closeModal('recipeModal')" class="w-full py-3.5 rounded-2xl lak-btn-primary font-bold text-sm shadow-lg flex items-center justify-center gap-2">
+        <span>Close Recipe</span>
       </button>
     </div>
   </div>
@@ -421,7 +418,7 @@
         ? `<div class="text-[11px] text-[var(--lak-accent-emerald)] font-medium">Ready: ${rec.available_items.slice(0, 3).join(', ')}${rec.available_items.length > 3 ? ' +' + (rec.available_items.length - 3) + ' more' : ''}</div>`
         : '';
 
-      const isAiRecipe = rec.source_person === 'Maya AI Rescue';
+      const isAiRecipe = rec.source_person === 'AI Rescue' || rec.source_person === 'AI Food Rescue';
 
       card.innerHTML = `
         <div>
@@ -544,11 +541,6 @@
         tipsSection.classList.add('hidden');
       }
     }
-
-    // Guide Me Step-by-Step with Voice CTA
-    document.getElementById('modalStartCookingBtn').onclick = () => {
-      window.location.href = `/?prompt=${encodeURIComponent('Guide me step by step through cooking ' + title)}`;
-    };
 
     modal.classList.remove('hidden');
   }

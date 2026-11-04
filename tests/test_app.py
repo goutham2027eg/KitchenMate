@@ -22,7 +22,6 @@ from services.vision_service import vision_service, parse_date_string
 from services.product_lookup_service import product_lookup_service
 from services.ingredient_service import ingredient_service
 from services.inventory_service import inventory_service
-from services.groq_service import groq_service
 
 vision_service.api_key = "test_mock_gemini_key"
 product_lookup_service.api_key = "test_mock_gemini_key"
@@ -38,7 +37,7 @@ def query_db(query, args=(), one=False):
 def create_test_user(session_id: str):
     conn = get_db_connection()
     cur = conn.cursor()
-    cur.execute("INSERT OR IGNORE INTO users (session_id, buddy_name, buddy_gender) VALUES (?, 'Maya', 'girl')", (session_id,))
+    cur.execute("INSERT OR IGNORE INTO users (session_id, theme, language) VALUES (?, 'light', 'en')", (session_id,))
     conn.commit()
     conn.close()
 
@@ -467,25 +466,6 @@ def test_23_non_local_product_falls_back_to_gemini(client):
         assert data["product_name"] == "XYZ Choco Artisan Bar"
         assert "Almond Butter" in data["ingredients"]
 
-def test_24_ai_uses_actual_pantry_data():
-    """24. AI assistant prompt is injected with real pantry inventory and allergies."""
-    create_test_user("test_user_ai")
-    inventory_service.add_item(
-        session_id="test_user_ai",
-        name="Farm Fresh Eggs",
-        category="Dairy",
-        quantity=6.0,
-        unit="pcs",
-        expiry_date="2026-10-25"
-    )
-    items = inventory_service.get_inventory("test_user_ai")
-    prompt = groq_service.build_system_prompt(
-        buddy_name="Maya",
-        kitchen_items=items
-    )
-    assert "Farm Fresh Eggs" in prompt
-    assert "2026-10-25" in prompt
-
 def test_25_ai_mutation_requires_confirmation(client):
     """25. Destructive mutation actions (delete/discard) require explicit user confirmation endpoints."""
     create_test_user("test_user_mut")
@@ -797,137 +777,5 @@ def test_verdict_user_not_match():
     assert match["user_in_limit"] is False
     assert match["banner"] is None
     assert len(match["matched_groups"]) == 0
-
-# ============================================================
-# REAL-TIME VOICE AI ASSISTANT TESTS (Phase 7)
-# ============================================================
-
-def test_voice_session_endpoint(client):
-    """1. POST /api/voice/session returns token + ws_url."""
-    res = client.post("/api/voice/session", json={"session_id": "test_voice_sess"})
-    assert res.status_code == 200
-    data = res.get_json()
-    assert data["status"] == "success"
-    assert "token" in data
-    assert "ws_url" in data
-    assert data["ws_url"] == "/ws/voice"
-    assert "system_prompt" in data
-    assert "tools" in data
-
-def test_voice_context_includes_pantry(client):
-    """2. GET /api/voice/context has pantry_items."""
-    # Add pantry item
-    client.post("/api/inventory", json={
-        "name": "Fresh Organic Tomatoes",
-        "category": "Produce",
-        "quantity": 3,
-        "unit": "kg",
-        "expiry_date": (datetime.now() + timedelta(days=5)).strftime("%Y-%m-%d")
-    })
-    res = client.get("/api/voice/context")
-    assert res.status_code == 200
-    data = res.get_json()
-    assert "pantry_items" in data
-    assert len(data["pantry_items"]) >= 1
-
-def test_voice_context_includes_profile(client):
-    """3. GET /api/voice/context includes allergies, conditions, and diet."""
-    client.post("/api/health-profile", json={
-        "allergies": ["peanut", "mustard"],
-        "conditions": ["hypertension"],
-        "diet": "vegetarian"
-    })
-    res = client.get("/api/voice/context")
-    assert res.status_code == 200
-    data = res.get_json()
-    assert "allergies" in data
-    assert "conditions" in data
-    assert "diet" in data
-    assert "peanut" in [a.lower() for a in data["allergies"]]
-
-def test_system_prompt_contains_allergies():
-    """4. build_system_prompt includes allergy list."""
-    from services.voice_prompt_service import build_system_prompt
-    from database import get_db_connection
-    sess_id = "test_prompt_allergies_sess"
-    conn = get_db_connection()
-    conn.execute("INSERT OR REPLACE INTO users (session_id, buddy_name, buddy_gender) VALUES (?, 'Maya', 'girl')", (sess_id,))
-    conn.execute("INSERT OR REPLACE INTO user_health_profile (session_id, allergies, conditions, diet) VALUES (?, ?, '[]', 'vegetarian')", (sess_id, json.dumps(["cashew", "shellfish"])))
-    conn.commit()
-    conn.close()
-
-    prompt = build_system_prompt(sess_id)
-    assert "cashew" in prompt.lower()
-    assert "shellfish" in prompt.lower()
-    assert "Tanglish" in prompt or "tanglish" in prompt.lower()
-
-def test_system_prompt_contains_expiring():
-    """5. build_system_prompt mentions expiring items."""
-    from services.voice_prompt_service import build_system_prompt
-    from database import get_db_connection
-    sess_id = "test_prompt_expiring_sess"
-    conn = get_db_connection()
-    conn.execute("INSERT OR REPLACE INTO users (session_id, buddy_name, buddy_gender) VALUES (?, 'Maya', 'girl')", (sess_id,))
-    exp_date = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
-    conn.execute("""
-        INSERT INTO inventory (session_id, name, category, quantity, unit, expiry_date, status)
-        VALUES (?, 'Alphonso Mango', 'Fruits', 2, 'pcs', ?, 'active')
-    """, (sess_id, exp_date))
-    conn.commit()
-    conn.close()
-
-    prompt = build_system_prompt(sess_id)
-    assert "Alphonso Mango" in prompt
-
-def test_function_declarations_complete():
-    """6. get_function_declarations declares comprehensive JARVIS tool suite."""
-    from services.voice_prompt_service import get_function_declarations
-    declarations = get_function_declarations()
-    assert isinstance(declarations, list)
-    assert len(declarations) >= 20
-    names = [d["name"] for d in declarations]
-    assert "add_inventory_item" in names
-    assert "remove_inventory_item" in names
-    assert "find_recipes_by_ingredients" in names
-    assert "lookup_product_ingredients" in names
-    assert "add_allergy" in names
-    assert "navigate_to" in names
-
-def test_voice_sessions_table_created():
-    """7. voice_sessions and voice_transcripts tables exist in SQLite."""
-    from database import get_db_connection
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='voice_sessions'")
-    assert cursor.fetchone() is not None
-    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='voice_transcripts'")
-    assert cursor.fetchone() is not None
-    conn.close()
-
-def test_voice_transcript_saved(client):
-    """8. Save voice session and transcripts to DB and retrieve them."""
-    sess_id = "test_voice_save_sess"
-    res = client.post("/api/voice/session/save", json={
-        "session_id": sess_id,
-        "companion": "Maya",
-        "duration_seconds": 45.2,
-        "total_turns": 3,
-        "transcripts": [
-            {"role": "user", "text": "Maya, en kitchen-la enna irukku?"},
-            {"role": "assistant", "text": "Unga kitchen-la fresh tomatoes and dal irukku pa!"}
-        ]
-    })
-    assert res.status_code == 200
-    data = res.get_json()
-    assert data["status"] == "saved"
-    assert data["saved_transcripts_count"] == 2
-
-    # Verify transcripts via endpoint
-    t_res = client.get(f"/api/voice/transcripts?session_id={sess_id}")
-    assert t_res.status_code == 200
-    t_data = t_res.get_json()
-    assert t_data["count"] >= 2
-    texts = [t["text"] for t in t_data["transcripts"]]
-    assert "Maya, en kitchen-la enna irukku?" in texts
 
 

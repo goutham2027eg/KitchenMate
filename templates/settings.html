@@ -165,34 +165,6 @@
     </button>
   </div>
 
-  <!-- Voice Engine & Speech Synthesis Diagnostics -->
-  <div class="lak-card border border-[var(--lak-border)] rounded-3xl p-6 md:p-8 shadow-sm space-y-4">
-    <div class="flex items-center justify-between">
-      <div class="flex items-center gap-2">
-        <svg class="w-5 h-5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>
-        </svg>
-        <h3 class="font-extrabold text-lg text-[var(--lak-text-primary)] font-heading">Maya Voice Engine & Speech Diagnostics</h3>
-      </div>
-      <span id="detectedVoiceBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] border border-[var(--lak-accent-emerald)]/30">
-        Engine Ready
-      </span>
-    </div>
-    <p class="text-xs text-[var(--lak-text-muted)]">Local Web Speech API engine and Cartesia Neural TTS fallback for conversational guidance.</p>
-    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)]">
-      <div class="space-y-0.5">
-        <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--lak-text-muted)]">Active Detected Synthesizer Voice</div>
-        <div id="detectedVoiceName" class="text-sm font-extrabold text-[var(--lak-text-primary)] font-mono">
-          System Default / Auto-Detected Voice
-        </div>
-      </div>
-      <button id="testVoiceBtn" type="button" onclick="if(window.mayaVoice){window.mayaVoice.speak('Hello! Maya voice engine is active and ready.');}else{window.showToast?.('Voice Engine Online','success');}" class="px-4 py-2 rounded-xl bg-[var(--lak-accent-emerald)]/20 hover:bg-[var(--lak-accent-emerald)] text-[var(--lak-accent-emerald)] hover:text-[#07150E] font-bold text-xs transition-colors border border-[var(--lak-accent-emerald)]/30 flex items-center gap-1.5 flex-shrink-0">
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-        <span>Test Spoken Voice</span>
-      </button>
-    </div>
-  </div>
-
   <!-- 4. Data Management -->
   <div class="lak-card border border-[var(--lak-border)] rounded-3xl p-6 md:p-8 shadow-sm space-y-4">
     <div class="flex items-center gap-2">
@@ -218,7 +190,6 @@
 <script>
   async function saveAllPreferences() {
     const language = document.getElementById('prefLanguage')?.value || 'en';
-    const voice_preference = document.getElementById('prefVoice')?.value || 'auto';
     const skill_level = document.getElementById('prefSkillLevel')?.value || 'beginner';
     
     // Diet from radio
@@ -240,7 +211,6 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           language,
-          voice_preference,
           diet_mode,
           skill_level,
           allergies
@@ -377,7 +347,7 @@
   }
 
   async function resetAllData() {
-    if (!confirm('Are you sure you want to reset all inventory items, chat history, and preferences to defaults? This cannot be undone.')) return;
+    if (!confirm('Are you sure you want to reset all inventory items and preferences to defaults? This cannot be undone.')) return;
     try {
       const res = await fetch('/api/settings/reset', { method: 'POST' });
       if (res.ok) {

@@ -452,8 +452,8 @@ window.themeManager = {
 // 9. Onboarding Wizard Flow
 window.onboardingWizard = {
   currentStep: 1,
-  selectedGender: 'girl',
-  chosenName: 'Maya',
+  selectedDiet: 'vegetarian',
+  selectedAllergies: [],
 
   init() {
     const modal = document.getElementById('onboardingModal');
@@ -464,14 +464,15 @@ window.onboardingWizard = {
       modal.classList.remove('hidden');
     }
 
-    document.querySelectorAll('.onboard-gender-card').forEach(card => {
+    document.querySelectorAll('.onboard-diet-card').forEach(card => {
       card.addEventListener('click', () => {
-        document.querySelectorAll('.onboard-gender-card').forEach(c => c.classList.remove('ring-4', 'ring-amber-500', 'bg-amber-50', 'dark:bg-amber-950/40'));
-        card.classList.add('ring-4', 'ring-amber-500', 'bg-amber-50', 'dark:bg-amber-950/40');
-        this.selectedGender = card.getAttribute('data-gender');
-        this.chosenName = this.selectedGender === 'girl' ? 'Maya' : 'Ravi';
-        const nameInput = document.getElementById('onboardBuddyNameInput');
-        if (nameInput) nameInput.value = this.chosenName;
+        document.querySelectorAll('.onboard-diet-card').forEach(c => {
+          c.classList.remove('border-2', 'border-[var(--lak-accent-emerald)]', 'bg-[var(--lak-accent-emerald)]/10', 'ring-2', 'ring-[var(--lak-accent-emerald)]/40');
+          c.classList.add('border', 'border-[var(--lak-border)]', 'bg-[var(--lak-bg-surface-elevated)]');
+        });
+        card.classList.remove('border', 'border-[var(--lak-border)]', 'bg-[var(--lak-bg-surface-elevated)]');
+        card.classList.add('border-2', 'border-[var(--lak-accent-emerald)]', 'bg-[var(--lak-accent-emerald)]/10', 'ring-2', 'ring-[var(--lak-accent-emerald)]/40');
+        this.selectedDiet = card.getAttribute('data-diet') || 'vegetarian';
       });
     });
 
@@ -482,11 +483,9 @@ window.onboardingWizard = {
     if (nextToStep2) nextToStep2.addEventListener('click', () => this.goToStep(2));
     if (nextToStep3) {
       nextToStep3.addEventListener('click', () => {
-        const input = document.getElementById('onboardBuddyNameInput');
-        if (input && input.value.trim()) {
-          this.chosenName = input.value.trim();
-        }
-        this.updateStep3Preview();
+        const checked = [];
+        document.querySelectorAll('.onboard-allergen-cb:checked').forEach(cb => checked.push(cb.value));
+        this.selectedAllergies = checked;
         this.goToStep(3);
       });
     }
@@ -500,17 +499,6 @@ window.onboardingWizard = {
     document.getElementById('onboardStep3')?.classList.toggle('hidden', step !== 3);
   },
 
-  updateStep3Preview() {
-    const avatar = document.getElementById('onboardStep3Avatar');
-    const greeting = document.getElementById('onboardStep3Greeting');
-    if (avatar) {
-      avatar.src = this.selectedGender === 'boy' ? '/static/img/ravi.jpg' : '/static/img/maya.jpg';
-    }
-    if (greeting) {
-      greeting.textContent = `Hey! I'm ${this.chosenName}, your new kitchen companion. Let's cook something amazing!`;
-    }
-  },
-
   async finish() {
     localStorage.setItem('km_onboarded', 'true');
     const modal = document.getElementById('onboardingModal');
@@ -521,8 +509,8 @@ window.onboardingWizard = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          buddy_gender: this.selectedGender,
-          buddy_name: this.chosenName
+          diet_mode: this.selectedDiet,
+          allergies: this.selectedAllergies
         })
       });
 
@@ -890,7 +878,6 @@ window.kmSmoothRouter = {
     // 3. Known page controllers
     const path = new URL(url, window.location.origin).pathname;
     if (path === '/') {
-      if (window.chatManager?.init) window.chatManager.init();
       if (window.kitchen3D?.init) window.kitchen3D.init();
     } else {
       // Free 3D scene GPU cycles when leaving home page

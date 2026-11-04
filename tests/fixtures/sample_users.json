@@ -8,10 +8,7 @@
       "conditions": [],
       "language": "en",
       "theme": "dark",
-      "buddy_name": "Maya",
-      "buddy_gender": "girl",
-      "skill_level": "intermediate",
-      "voice_preference": "auto"
+      "skill_level": "intermediate"
     },
     {
       "session_id": "session_priya_vegan",
@@ -21,10 +18,7 @@
       "conditions": ["lactose_intolerance"],
       "language": "ta",
       "theme": "dark",
-      "buddy_name": "Ravi",
-      "buddy_gender": "boy",
-      "skill_level": "beginner",
-      "voice_preference": "neural"
+      "skill_level": "beginner"
     },
     {
       "session_id": "session_karthik_nonveg",
@@ -34,10 +28,7 @@
       "conditions": [],
       "language": "en",
       "theme": "light",
-      "buddy_name": "Maya",
-      "buddy_gender": "girl",
-      "skill_level": "advanced",
-      "voice_preference": "auto"
+      "skill_level": "advanced"
     },
     {
       "session_id": "session_guest_minimal",
@@ -47,10 +38,7 @@
       "conditions": [],
       "language": "en",
       "theme": "dark",
-      "buddy_name": "Maya",
-      "buddy_gender": "girl",
-      "skill_level": "beginner",
-      "voice_preference": "auto"
+      "skill_level": "beginner"
     }
   ]
 }

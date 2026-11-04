@@ -180,29 +180,6 @@ def test_staggered_motion_utilities():
     assert ".stagger-item-1" in content
     assert ".stagger-item-12" in content
 
-def test_maya_companion_state_machine_classes():
-    """Verify full state machine classes (IDLE, LISTENING, PROCESSING, SPEAKING, INTERRUPTED, ERROR)."""
-    orb_css = os.path.join("static", "css", "jarvis_orb.css")
-    comp_js = os.path.join("static", "js", "jarvis_3d_companion.js")
-
-    with open(orb_css, "r", encoding="utf-8") as f:
-        css_content = f.read()
-    with open(comp_js, "r", encoding="utf-8") as f:
-        js_content = f.read()
-
-    # CSS states
-    assert "state-listening" in css_content
-    assert "state-processing" in css_content
-    assert "state-speaking" in css_content
-    assert "state-interrupted" in css_content
-    assert "state-error" in css_content
-
-    # JS state colors and machine
-    assert "processing" in js_content
-    assert "interrupted" in js_content
-    assert "listening" in js_content
-    assert "speaking" in js_content
-
 def test_page_transition_and_interactive_modifiers():
     """Verify page transition classes and interactive modifiers in motion.css."""
     css_path = os.path.join("static", "css", "motion.css")

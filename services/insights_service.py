@@ -1,7 +1,7 @@
 """
 Kitchen Mate v2 — Central Kitchen Insights Service
 Aggregates cross-module metrics, real database records, historical food waste vs savings,
-smart cart budget analysis, and assistant activity with date-range & category filtering.
+and smart cart budget analysis with date-range & category filtering.
 """
 
 from datetime import datetime, date, timedelta
@@ -174,39 +174,7 @@ class InsightsService:
                 cook_time_brackets["30+ mins"] += 1
 
         # ----------------------------------------------------
-        # 5. Maya & JARVIS Assistant Activity
-        # ----------------------------------------------------
-        cursor.execute("""
-            SELECT tool_name, COUNT(*) as count
-            FROM jarvis_actions
-            WHERE session_id = ?
-            GROUP BY tool_name
-            ORDER BY count DESC
-            LIMIT 6
-        """, (session_id,))
-        assistant_tool_usage = [dict(r) for r in cursor.fetchall()]
-
-        cursor.execute("""
-            SELECT COUNT(*) as total_actions, COALESCE(SUM(undone), 0) as undone_actions
-            FROM jarvis_actions
-            WHERE session_id = ?
-        """, (session_id,))
-        act_summary = cursor.fetchone()
-        total_jarvis_actions = act_summary["total_actions"] if act_summary else 0
-        undone_actions = act_summary["undone_actions"] if act_summary else 0
-
-        # Voice session turns
-        cursor.execute("""
-            SELECT COUNT(*) as sessions, COALESCE(SUM(total_turns), 0) as turns, COALESCE(SUM(duration_seconds), 0.0) as duration
-            FROM voice_sessions
-            WHERE session_id = ?
-        """, (session_id,))
-        voice_row = cursor.fetchone()
-        total_voice_turns = voice_row["turns"] if voice_row else 0
-        total_voice_duration = round(voice_row["duration"] if voice_row else 0.0, 1)
-
-        # ----------------------------------------------------
-        # 6. Unified Activity Stream & Calendar Heatmap Data
+        # 5. Unified Activity Stream & Calendar Heatmap Data
         # ----------------------------------------------------
         # Build day-by-day event intensity map (last 35 days)
         day_counts: Dict[str, int] = {}
@@ -300,9 +268,7 @@ class InsightsService:
                 "waste_count": waste_count,
                 "waste_cost": waste_cost,
                 "efficiency_pct": efficiency_pct,
-                "total_recipes": total_recipes,
-                "total_jarvis_actions": total_jarvis_actions,
-                "total_voice_turns": total_voice_turns
+                "total_recipes": total_recipes
             },
             "pantry_distribution": {
                 "categories": list(stock_by_category.keys()),
@@ -327,14 +293,6 @@ class InsightsService:
                 "by_person": recipes_by_person,
                 "by_difficulty": recipes_by_difficulty,
                 "by_time": cook_time_brackets
-            },
-            "maya_stats": assistant_tool_usage,
-            "assistant_activity": {
-                "tool_usage": assistant_tool_usage,
-                "total_actions": total_jarvis_actions,
-                "undone_actions": undone_actions,
-                "voice_turns": total_voice_turns,
-                "voice_duration": total_voice_duration
             },
             "activity_heatmap": day_counts,
             "timeline": recent_events,
