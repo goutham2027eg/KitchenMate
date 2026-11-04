@@ -143,20 +143,18 @@ def test_strict_animation_priority_system():
     assert "triggerP0Critical" in js_content
     assert "triggerP1Action" in js_content
 
-def test_kitchen_3d_integration(client):
-    """Verify Three.js and kitchen_3d.js files, scripts linking, and 3D hero container."""
-    js_path = os.path.join("static", "js", "kitchen_3d.js")
+def test_global_sanitization_and_motion_integration(client):
+    """Verify global HTML sanitization and motion priority engine in app.js."""
+    js_path = os.path.join("static", "js", "app.js")
     assert os.path.exists(js_path)
 
     with open(js_path, "r", encoding="utf-8") as f:
         js_content = f.read()
 
-    assert "Kitchen3DExperience" in js_content
-    assert "buildKitchenIntelligenceObjects" in js_content
-    assert "aiCoreGroup" in js_content
-    assert "dairyHalo" in js_content
-    assert "checkHover" in js_content
-    assert "isWebGLAvailable" in js_content
+    assert "window.escapeHtml" in js_content
+    assert "motionPriorityManager" in js_content
+    assert "P0_CRITICAL" in js_content
+    assert "triggerP0Critical" in js_content
 
 def test_global_duration_tokens():
     """Verify micro, short, medium, and long duration tokens are defined in motion.css."""

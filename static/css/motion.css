@@ -997,7 +997,7 @@ button:active, .kitchen-card:active, .category-pill:active {
     opacity: 1 !important;
     transform: none !important;
   }
-  .floating-particle, .shimmer-badge::after, .orb-waveform-bar, .orb-orbit-particle {
+  .floating-particle, .shimmer-badge::after {
     animation: none !important;
   }
   .kitchen-card:hover, .recipe-card:hover, button:hover {

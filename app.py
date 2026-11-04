@@ -2,7 +2,6 @@ import os
 import uuid
 import hmac
 from flask import Flask, render_template, session, jsonify, request, send_from_directory, redirect
-from flask_sock import Sock
 from config import Config
 from database import init_db, ensure_user_session, get_db_connection, get_cart_items, get_cart_settings
 from services.scheduler_service import scheduler_service
@@ -49,9 +48,9 @@ def create_app():
         # Ensure user profile exists in database
         ensure_user_session(session["session_id"])
 
-        # Phase 19: CSRF protection on state-changing requests
+        # CSRF protection on state-changing requests
         if request.method in ["POST", "PUT", "PATCH", "DELETE"]:
-            if request.path.startswith(("/api/events", "/api/food-rescue")):
+            if request.path.startswith("/api/events"):
                 return None
             csrf_required = (not app.config.get("TESTING")) or app.config.get("ENABLE_CSRF", False)
             if csrf_required:
@@ -110,10 +109,6 @@ def create_app():
         user = ensure_user_session(session_id)
         return render_template("kitchen.html", active_page="kitchen", user=user)
 
-    @app.route("/assistant")
-    def assistant_view():
-        return redirect("/kitchen")
-
     @app.route("/use-first")
     def use_first_view():
         session_id = session.get("session_id")
@@ -152,11 +147,6 @@ def create_app():
         session_id = session.get("session_id")
         user = ensure_user_session(session_id)
         return render_template("settings.html", active_page="settings", user=user)
-
-    @app.route("/recipes")
-    def recipes_redirect():
-        return redirect("/kitchen")
-
 
     @app.errorhandler(404)
     def page_not_found(e):

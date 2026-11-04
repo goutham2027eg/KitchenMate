@@ -140,8 +140,8 @@
 
           <div class="p-4 space-y-2">
             <div>
-              <h4 class="font-extrabold text-sm text-[var(--km-text)] font-display">${item.name}</h4>
-              <div class="text-xs text-[var(--km-text-muted)] mt-0.5">${item.quantity} ${item.unit} &bull; ${item.category}</div>
+              <h4 class="font-extrabold text-sm text-[var(--km-text)] font-display">${window.escapeHtml ? window.escapeHtml(item.name) : item.name}</h4>
+              <div class="text-xs text-[var(--km-text-muted)] mt-0.5">${item.quantity} ${window.escapeHtml ? window.escapeHtml(item.unit || '') : item.unit} &bull; ${window.escapeHtml ? window.escapeHtml(item.category || '') : item.category}</div>
             </div>
 
             <div class="text-xs font-semibold text-rose-400">
@@ -162,7 +162,7 @@
           <button onclick="consumeUseFirstItem(${item.id}, event)" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-transform hover:scale-102">
             <span>Eat Today</span>
           </button>
-          <a href="/food-rescue" class="flex-1 py-2 rounded-xl bg-[var(--km-surface-2)] text-[var(--km-text)] font-bold text-xs border border-[var(--km-border)] hover:border-emerald-500/40 text-center transition-all flex items-center justify-center gap-1.5">
+          <a href="/food-rescue?focus=${item.id}" class="flex-1 py-2 rounded-xl bg-[var(--km-surface-2)] text-[var(--km-text)] font-bold text-xs border border-[var(--km-border)] hover:border-emerald-500/40 text-center transition-all flex items-center justify-center gap-1.5">
             <span>Rescue Recipe</span>
           </a>
         </div>

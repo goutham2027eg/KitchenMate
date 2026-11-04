@@ -347,20 +347,8 @@ def init_db():
         )
     """)
 
-    # 7. Kitchen Appliance Complaints & Maintenance Table
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS kitchen_complaints (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            session_id TEXT NOT NULL,
-            appliance TEXT,
-            complaint_text TEXT NOT NULL,
-            status TEXT DEFAULT 'open',
-            urgency TEXT DEFAULT 'normal',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (session_id) REFERENCES users (session_id) ON DELETE CASCADE
-        )
-    """)
+    # Clean up obsolete legacy tables if they exist
+    cursor.execute("DROP TABLE IF EXISTS kitchen_complaints")
 
     cursor.execute("SELECT COUNT(*) as count FROM recipes")
     row = cursor.fetchone()
@@ -1369,126 +1357,6 @@ def apply_cart_undo(session_id: str) -> dict:
         "message": f"Successfully undone: {last_undo.get('description', 'Restored cart items')}."
     }
 
-
-# =====================================================================
-# Kitchen Appliance Complaints & Maintenance Helpers
-# =====================================================================
-
-def add_complaint(session_id: str, complaint_text: str, appliance: Optional[str] = None, urgency: str = "normal") -> dict:
-    """
-    Creates a distinct kitchen complaint record.
-    Never duplicates or reuses previous complaint content.
-    """
-    ensure_user_session(session_id)
-    clean_text = (complaint_text or "").strip()
-    if not clean_text:
-        return {"error": "Complaint text cannot be empty", "success": False}
-
-    clean_appliance = (appliance or "").strip().title() if appliance else None
-
-    # Infer appliance from complaint text if not explicitly provided
-    if not clean_appliance:
-        text_lower = clean_text.lower()
-        appliances_map = [
-            ("refrigerator", "Refrigerator"),
-            ("fridge", "Refrigerator"),
-            ("mixer", "Mixer Grinder"),
-            ("grinder", "Mixer Grinder"),
-            ("microwave", "Microwave"),
-            ("oven", "Oven"),
-            ("toaster", "Toaster"),
-            ("blender", "Blender"),
-            ("stove", "Gas Stove"),
-            ("chimney", "Chimney"),
-            ("dishwasher", "Dishwasher"),
-            ("kettle", "Electric Kettle"),
-            ("air fryer", "Air Fryer"),
-            ("water purifier", "Water Purifier"),
-            ("ro", "RO Water Purifier")
-        ]
-        for key, name in appliances_map:
-            if key in text_lower:
-                clean_appliance = name
-                break
-        if not clean_appliance:
-            clean_appliance = "Kitchen Appliance"
-
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
-        INSERT INTO kitchen_complaints (session_id, appliance, complaint_text, status, urgency, created_at, updated_at)
-        VALUES (?, ?, ?, 'open', ?, datetime('now'), datetime('now'))
-    """, (session_id, clean_appliance, clean_text, urgency))
-    complaint_id = cursor.lastrowid
-    conn.commit()
-
-    cursor.execute("SELECT * FROM kitchen_complaints WHERE id = ?", (complaint_id,))
-    row = cursor.fetchone()
-    conn.close()
-
-    return dict(row) if row else {
-        "id": complaint_id,
-        "session_id": session_id,
-        "appliance": clean_appliance,
-        "complaint_text": clean_text,
-        "status": "open",
-        "urgency": urgency,
-        "success": True
-    }
-
-
-def get_complaints(session_id: str, status: Optional[str] = None) -> List[dict]:
-    """
-    Retrieves all recorded kitchen complaints for the authenticated session.
-    """
-    ensure_user_session(session_id)
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    if status:
-        cursor.execute("""
-            SELECT * FROM kitchen_complaints 
-            WHERE session_id = ? AND status = ? 
-            ORDER BY id ASC
-        """, (session_id, status))
-    else:
-        cursor.execute("""
-            SELECT * FROM kitchen_complaints 
-            WHERE session_id = ? 
-            ORDER BY id ASC
-        """, (session_id,))
-    rows = cursor.fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
-
-
-def resolve_complaint(session_id: str, complaint_id: int) -> bool:
-    """
-    Marks a kitchen complaint as resolved.
-    """
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
-        UPDATE kitchen_complaints
-        SET status = 'resolved', updated_at = datetime('now')
-        WHERE session_id = ? AND id = ?
-    """, (session_id, complaint_id))
-    affected = cursor.rowcount > 0
-    conn.commit()
-    conn.close()
-    return affected
-
-
-def delete_complaint(session_id: str, complaint_id: int) -> bool:
-    """
-    Deletes a kitchen complaint record.
-    """
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM kitchen_complaints WHERE session_id = ? AND id = ?", (session_id, complaint_id))
-    affected = cursor.rowcount > 0
-    conn.commit()
-    conn.close()
-    return affected
 
 
 

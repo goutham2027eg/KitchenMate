@@ -14,7 +14,7 @@ window.motionPriorityManager = {
     P3_NAVIGATION: 3,   // Page transitions, modal open/close, tabs, drawers
     P4_ENTRANCE: 4,     // Page & card entrances, staggered section reveals
     P5_MICRO: 5,        // Hover states, focus rings, icon scales, tooltips
-    P6_AMBIENT: 6       // Background particles, idle orb breathing, loops
+    P6_AMBIENT: 6       // Background particles, ambient loops
   },
 
   activePriority: 6, // default idle
@@ -62,6 +62,17 @@ window.motionPriorityManager = {
   triggerP2StateChange(durationMs = 500) {
     this.request(this.PRIORITIES.P2_STATE_CHANGE, durationMs);
   }
+};
+
+// Global HTML Sanitization Utility (XSS Prevention)
+window.escapeHtml = function(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 };
 
 // 0. Auto CSRF Header Injection & Top Page Progress Indicator on Fetch Calls
@@ -877,14 +888,8 @@ window.kmSmoothRouter = {
 
     // 3. Known page controllers
     const path = new URL(url, window.location.origin).pathname;
-    if (path === '/') {
-      if (window.kitchen3D?.init) window.kitchen3D.init();
-    } else {
-      // Free 3D scene GPU cycles when leaving home page
-      if (window.kitchen3D?.stopRenderLoop) window.kitchen3D.stopRenderLoop();
-    }
 
-    if (path === '/kitchen') {
+    if (path === '/' || path === '/kitchen') {
       if (typeof window.loadInventory === 'function') window.loadInventory();
       if (typeof window.loadSidebarData === 'function') window.loadSidebarData();
     } else if (path === '/use-first') {

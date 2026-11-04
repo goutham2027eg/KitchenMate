@@ -304,7 +304,10 @@
     try {
       const res = await fetch('/api/food-rescue/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          'X-CSRFToken': window.csrfToken || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+        },
         body: JSON.stringify({ item_id: itemId }),
         signal: controller.signal
       });
@@ -548,6 +551,12 @@
   function initFoodRescuePage() {
     window.loadFoodRescue();
     loadPantryChips();
+
+    const params = new URLSearchParams(window.location.search);
+    const focusId = params.get('focus');
+    if (focusId) {
+      window.generateAiRescueRecipe(focusId);
+    }
   }
 
   document.addEventListener('DOMContentLoaded', initFoodRescuePage);
