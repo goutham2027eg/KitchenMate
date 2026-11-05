@@ -136,6 +136,8 @@ def save_product_to_inventory():
     expiry_date = data.get("expiry_date")
     date_type = str(data.get("date_type", "expiry" if expiry_date else "unknown")).strip()
     cost = float(data.get("cost", 0.0) or 0.0)
+    purchase_date = data.get("purchase_date")
+    store_name = data.get("store_name")
 
     new_item = inventory_service.add_item(
         session_id=session_id,
@@ -146,7 +148,9 @@ def save_product_to_inventory():
         expiry_date=expiry_date,
         date_type=date_type,
         expiry_source="product_lookup" if expiry_date else "manual",
-        cost=cost
+        cost=cost,
+        purchase_date=purchase_date,
+        store_name=store_name
     )
 
     event_manager.broadcast_to_session(session_id, "inventory.updated", {

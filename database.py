@@ -76,6 +76,13 @@ def init_db():
         cursor.execute("ALTER TABLE inventory ADD COLUMN consumed_at TIMESTAMP")
     if "discarded_at" not in existing_cols:
         cursor.execute("ALTER TABLE inventory ADD COLUMN discarded_at TIMESTAMP")
+    if "purchase_date" not in existing_cols:
+        cursor.execute("ALTER TABLE inventory ADD COLUMN purchase_date TEXT")
+    if "store_name" not in existing_cols:
+        cursor.execute("ALTER TABLE inventory ADD COLUMN store_name TEXT")
+    if "initial_quantity" not in existing_cols:
+        cursor.execute("ALTER TABLE inventory ADD COLUMN initial_quantity REAL")
+        cursor.execute("UPDATE inventory SET initial_quantity = quantity WHERE initial_quantity IS NULL")
 
     # Safe migration: if legacy inventory table has NOT NULL on expiry_date, migrate to nullable
     expiry_col = next((c for c in cols_data if c["name"] == "expiry_date"), None)
@@ -346,6 +353,29 @@ def init_db():
             FOREIGN KEY (session_id) REFERENCES users (session_id) ON DELETE CASCADE
         )
     """)
+
+    # 7. Product Purchases & Price Intelligence History Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS product_purchases (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id TEXT NOT NULL,
+            inventory_id INTEGER,
+            product_name TEXT NOT NULL,
+            category TEXT DEFAULT 'General',
+            quantity REAL NOT NULL DEFAULT 1.0,
+            unit TEXT DEFAULT 'pcs',
+            purchase_price REAL NOT NULL,
+            unit_price REAL NOT NULL,
+            purchase_date TEXT NOT NULL,
+            store_name TEXT,
+            currency TEXT DEFAULT 'INR',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (session_id) REFERENCES users (session_id) ON DELETE CASCADE,
+            FOREIGN KEY (inventory_id) REFERENCES inventory (id) ON DELETE SET NULL
+        )
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_purchases_session_product ON product_purchases(session_id, product_name)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_purchases_date ON product_purchases(session_id, purchase_date)")
 
     # Clean up obsolete legacy tables if they exist
     cursor.execute("DROP TABLE IF EXISTS kitchen_complaints")
@@ -1119,11 +1149,17 @@ def add_cart_item(session_id: str, name: str, quantity: float = 1.0, unit: str =
     qty = float(quantity) if quantity and float(quantity) > 0 else 1.0
     clean_unit = str(unit or "pcs").strip()
 
-    # Determine price if not provided
+    # Determine price if not provided - Prioritize personal price intelligence history
     if estimated_price is None or estimated_price <= 0:
-        est_p, p_type = estimate_product_price(clean_name, qty, clean_unit)
-        final_price = est_p
-        final_p_type = p_type
+        try:
+            from services.price_service import price_service
+            bench_p, p_type, _ = price_service.get_benchmark_for_product(session_id, clean_name, qty, clean_unit)
+            final_price = bench_p
+            final_p_type = p_type
+        except Exception:
+            est_p, p_type = estimate_product_price(clean_name, qty, clean_unit)
+            final_price = est_p
+            final_p_type = p_type
     else:
         final_price = float(estimated_price)
         final_p_type = price_type or "verified"
@@ -1356,6 +1392,96 @@ def apply_cart_undo(session_id: str) -> dict:
         "restored_count": restored_count,
         "message": f"Successfully undone: {last_undo.get('description', 'Restored cart items')}."
     }
+
+
+# =====================================================================
+# Product Purchases & Price Intelligence Database Helpers
+# =====================================================================
+
+def record_product_purchase(session_id: str, product_name: str, quantity: float,
+                            unit: str, purchase_price: float, purchase_date: str = None,
+                            store_name: str = None, category: str = "General",
+                            inventory_id: int = None, currency: str = "INR") -> dict:
+    """
+    Persists a historical product purchase record with calculated unit price.
+    Prevents overwriting previous records, preserving multi-point price histories.
+    """
+    ensure_user_session(session_id)
+    clean_name = str(product_name or "").strip()
+    qty = max(float(quantity or 1.0), 0.001)
+    price = max(float(purchase_price or 0.0), 0.0)
+    unit_price = round(price / qty, 2) if qty > 0 else 0.0
+    p_date = str(purchase_date or "").strip()
+    if not p_date or p_date.lower() in ["none", "null", "undefined"]:
+        p_date = datetime.now().strftime("%Y-%m-%d")
+
+    clean_store = str(store_name).strip() if store_name else None
+    if clean_store and clean_store.lower() in ["none", "null", "undefined", ""]:
+        clean_store = None
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        INSERT INTO product_purchases (
+            session_id, inventory_id, product_name, category, quantity, unit,
+            purchase_price, unit_price, purchase_date, store_name, currency
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        session_id, inventory_id, clean_name, category or "General", qty, unit or "pcs",
+        price, unit_price, p_date, clean_store, currency or "INR"
+    ))
+    record_id = cursor.lastrowid
+    conn.commit()
+
+    cursor.execute("SELECT * FROM product_purchases WHERE id = ?", (record_id,))
+    row = cursor.fetchone()
+    conn.close()
+    return dict(row) if row else {
+        "id": record_id,
+        "session_id": session_id,
+        "product_name": clean_name,
+        "quantity": qty,
+        "unit": unit,
+        "purchase_price": price,
+        "unit_price": unit_price,
+        "purchase_date": p_date,
+        "store_name": clean_store
+    }
+
+
+def get_product_purchases(session_id: str, product_name: str = None, limit: int = 100) -> list:
+    """Retrieves chronological purchase history for a session or specific product."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    if product_name:
+        cursor.execute("""
+            SELECT * FROM product_purchases
+            WHERE session_id = ? AND LOWER(TRIM(product_name)) = LOWER(TRIM(?))
+            ORDER BY purchase_date DESC, id DESC
+            LIMIT ?
+        """, (session_id, product_name, limit))
+    else:
+        cursor.execute("""
+            SELECT * FROM product_purchases
+            WHERE session_id = ?
+            ORDER BY purchase_date DESC, id DESC
+            LIMIT ?
+        """, (session_id, limit))
+    rows = cursor.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def delete_purchase_record(session_id: str, purchase_id: int) -> bool:
+    """Safely deletes a purchase record belonging to the authenticated session."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM product_purchases WHERE session_id = ? AND id = ?", (session_id, purchase_id))
+    affected = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return affected
+
 
 
 

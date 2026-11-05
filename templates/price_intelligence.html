@@ -1,0 +1,675 @@
+{% extends "base.html" %}
+
+{% block title %}Price Intelligence — Kitchen Mate{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+  <!-- Top Page Header -->
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-[var(--km-border-light)]">
+    <div>
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-lime-400/20 text-lime-400 flex items-center justify-center font-black">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="12" y1="1" x2="12" y2="23"/>
+            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+          </svg>
+        </div>
+        <h2 class="text-2xl font-extrabold text-[var(--km-text)] font-display tracking-tight">Product Price Intelligence</h2>
+      </div>
+      <p class="text-xs text-[var(--km-text-muted)] mt-1">Real pantry valuation, chronological price history, and inflation telemetry</p>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="flex items-center gap-2">
+      <button onclick="openRecordPurchaseModal()" class="lak-btn-primary flex items-center gap-1.5 text-xs">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span>Record Purchase</span>
+      </button>
+      <a href="/cart" class="lak-btn-secondary flex items-center gap-1.5 text-xs">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+        <span>Smart Cart</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- Primary Metric KPI Cards -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+
+    <!-- 1. Total Current Pantry Value -->
+    <div class="lak-card p-5 space-y-2 relative overflow-hidden">
+      <div class="flex items-center justify-between text-xs font-bold text-[var(--km-text-muted)] uppercase tracking-wider">
+        <span>Current Pantry Value</span>
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      </div>
+      <div class="flex items-baseline gap-1.5">
+        <span class="text-3xl font-extrabold text-[var(--km-text)] font-display" id="kpiPantryValue">
+          ₹{{ summary.pantry_value.total_pantry_value }}
+        </span>
+      </div>
+      <div class="text-[11px] text-[var(--km-text-muted)] flex items-center gap-2 pt-1 border-t border-[var(--km-border-light)]">
+        <span class="text-emerald-400 font-semibold">{{ summary.pantry_value.priced_items_count }} priced</span>
+        <span>&bull;</span>
+        <span class="text-amber-400 font-semibold">{{ summary.pantry_value.unpriced_items_count }} unpriced items</span>
+      </div>
+    </div>
+
+    <!-- 2. Monthly Spend (Current Month) -->
+    <div class="lak-card p-5 space-y-2 relative overflow-hidden">
+      <div class="flex items-center justify-between text-xs font-bold text-[var(--km-text-muted)] uppercase tracking-wider">
+        <span>Month Spending</span>
+        <span class="w-2 h-2 rounded-full bg-blue-400"></span>
+      </div>
+      <div class="flex items-baseline gap-1.5">
+        <span class="text-3xl font-extrabold text-[var(--km-text)] font-display" id="kpiMonthlySpend">
+          ₹{{ summary.spending.current_month_spending }}
+        </span>
+      </div>
+      <div class="text-[11px] text-[var(--km-text-muted)] flex items-center gap-2 pt-1 border-t border-[var(--km-border-light)]">
+        <span>Total all-time: ₹{{ summary.spending.total_grocery_spending }}</span>
+      </div>
+    </div>
+
+    <!-- 3. Inflation Alerts (Price Increases) -->
+    <div class="lak-card p-5 space-y-2 relative overflow-hidden">
+      <div class="flex items-center justify-between text-xs font-bold text-[var(--km-text-muted)] uppercase tracking-wider">
+        <span>Inflation Alerts</span>
+        <span class="w-2 h-2 rounded-full bg-rose-400"></span>
+      </div>
+      <div class="flex items-baseline gap-1.5">
+        <span class="text-3xl font-extrabold text-[var(--km-text)] font-display text-rose-400" id="kpiRisingCount">
+          {{ summary.rising_products|length }}
+        </span>
+        <span class="text-xs text-[var(--km-text-muted)]">products increased</span>
+      </div>
+      <div class="text-[11px] text-[var(--km-text-muted)] flex items-center gap-2 pt-1 border-t border-[var(--km-border-light)]">
+        <span class="text-emerald-400">{{ summary.dropping_products|length }} price drops</span>
+      </div>
+    </div>
+
+    <!-- 4. Price Tracked Items -->
+    <div class="lak-card p-5 space-y-2 relative overflow-hidden">
+      <div class="flex items-center justify-between text-xs font-bold text-[var(--km-text-muted)] uppercase tracking-wider">
+        <span>Tracked Products</span>
+        <span class="w-2 h-2 rounded-full bg-lime-400"></span>
+      </div>
+      <div class="flex items-baseline gap-1.5">
+        <span class="text-3xl font-extrabold text-[var(--km-text)] font-display" id="kpiTrackedCount">
+          {{ summary.tracked_products_count }}
+        </span>
+        <span class="text-xs text-[var(--km-text-muted)]">catalog items</span>
+      </div>
+      <div class="text-[11px] text-[var(--km-text-muted)] flex items-center gap-2 pt-1 border-t border-[var(--km-border-light)]">
+        <span>Multi-point history logged</span>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Inflation Alerts Banner (if any rising prices) -->
+  {% if summary.rising_products %}
+  <div class="p-4 rounded-2xl bg-rose-950/30 border border-rose-500/30 space-y-3">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span>
+        <h3 class="text-sm font-bold text-rose-300 uppercase tracking-wider">Price Increase Notice (Inflation Alerts)</h3>
+      </div>
+      <span class="text-xs text-rose-400/80 font-semibold">{{ summary.rising_products|length }} items affected</span>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+      {% for item in summary.rising_products[:6] %}
+      <div class="p-3 rounded-xl bg-[var(--km-surface)] border border-rose-500/20 flex items-center justify-between">
+        <div>
+          <div class="font-bold text-xs text-[var(--km-text)]">{{ item.product_name }}</div>
+          <div class="text-[10px] text-[var(--km-text-muted)]">
+            Previous: ₹{{ item.previous_unit_price }}/{{ item.unit }} &rarr; Latest: ₹{{ item.latest_unit_price }}/{{ item.unit }}
+          </div>
+        </div>
+        <div class="text-right">
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-950 text-rose-300 border border-rose-500/30">
+            +{{ item.percentage_change }}%
+          </span>
+          <div class="text-[10px] text-rose-400 font-bold mt-0.5">+₹{{ item.price_diff }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Chart Visualizations Grid -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- 1. Monthly Grocery Expenditure (8 Cols) -->
+    <div class="lg:col-span-8 lak-card p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-[var(--km-border-light)] pb-3">
+        <div>
+          <h3 class="font-extrabold text-sm text-[var(--km-text)] font-display">Monthly Grocery Spending</h3>
+          <p class="text-[11px] text-[var(--km-text-muted)]">Purchases aggregated month-by-month</p>
+        </div>
+        <span class="text-xs font-bold text-lime-400" id="spendingTotalLabel">₹{{ summary.spending.total_grocery_spending }}</span>
+      </div>
+      <div class="h-64 relative">
+        <canvas id="monthlySpendingChart"></canvas>
+      </div>
+    </div>
+
+    <!-- 2. Spending by Category (4 Cols) -->
+    <div class="lg:col-span-4 lak-card p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-[var(--km-border-light)] pb-3">
+        <div>
+          <h3 class="font-extrabold text-sm text-[var(--km-text)] font-display">Spending by Category</h3>
+          <p class="text-[11px] text-[var(--km-text-muted)]">Expense distribution</p>
+        </div>
+      </div>
+      <div class="h-64 relative flex items-center justify-center">
+        <canvas id="categorySpendingChart"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Interactive Product Price History Lookup & Chart -->
+  <div class="lak-card p-5 space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[var(--km-border-light)] pb-3">
+      <div>
+        <h3 class="font-extrabold text-sm text-[var(--km-text)] font-display">Interactive Product Price History</h3>
+        <p class="text-[11px] text-[var(--km-text-muted)]">Inspect historical purchase prices and unit price fluctuations over time</p>
+      </div>
+      <!-- Product Selector -->
+      <div class="flex items-center gap-2">
+        <input type="text" id="priceHistorySearchInput" placeholder="Enter product name (e.g. Rice, Milk, Egg)..." class="px-3 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] focus:border-lime-400">
+        <button onclick="loadProductHistoryFromInput()" class="lak-btn-primary text-xs py-2 px-3">
+          Search
+        </button>
+      </div>
+    </div>
+
+    <!-- Product History Telemetry Bar -->
+    <div id="productTelemetryBox" class="hidden p-4 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border-light)] grid grid-cols-2 sm:grid-cols-5 gap-3 text-center">
+      <div>
+        <div class="text-[10px] text-[var(--km-text-muted)] uppercase font-bold">Product</div>
+        <div class="text-xs font-extrabold text-[var(--km-text)] mt-0.5" id="telemetryName">-</div>
+      </div>
+      <div>
+        <div class="text-[10px] text-[var(--km-text-muted)] uppercase font-bold">Latest Unit Price</div>
+        <div class="text-xs font-extrabold text-emerald-400 mt-0.5" id="telemetryLatest">-</div>
+      </div>
+      <div>
+        <div class="text-[10px] text-[var(--km-text-muted)] uppercase font-bold">Previous Unit Price</div>
+        <div class="text-xs font-extrabold text-[var(--km-text)] mt-0.5" id="telemetryPrev">-</div>
+      </div>
+      <div>
+        <div class="text-[10px] text-[var(--km-text-muted)] uppercase font-bold">Price Change</div>
+        <div class="text-xs font-extrabold mt-0.5" id="telemetryChange">-</div>
+      </div>
+      <div>
+        <div class="text-[10px] text-[var(--km-text-muted)] uppercase font-bold">Average Price</div>
+        <div class="text-xs font-extrabold text-lime-400 mt-0.5" id="telemetryAvg">-</div>
+      </div>
+    </div>
+
+    <!-- Price Trend Chart Canvas -->
+    <div class="h-60 relative" id="historyChartContainer">
+      <canvas id="productPriceTrendChart"></canvas>
+    </div>
+
+    <!-- Historical Transactions Table -->
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-xs" id="historyTable">
+        <thead>
+          <tr class="border-b border-[var(--km-border-light)] text-[var(--km-text-muted)] uppercase text-[10px]">
+            <th class="py-2.5 px-3">Date</th>
+            <th class="py-2.5 px-3">Product</th>
+            <th class="py-2.5 px-3">Quantity</th>
+            <th class="py-2.5 px-3">Total Cost</th>
+            <th class="py-2.5 px-3">Unit Price</th>
+            <th class="py-2.5 px-3">Store</th>
+            <th class="py-2.5 px-3 text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody id="historyTableBody" class="divide-y divide-[var(--km-border-light)]">
+          <!-- Populated by JS -->
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Top-Valued Pantry Inventory Table -->
+  <div class="lak-card p-5 space-y-4">
+    <div class="flex items-center justify-between border-b border-[var(--km-border-light)] pb-3">
+      <div>
+        <h3 class="font-extrabold text-sm text-[var(--km-text)] font-display">Pantry Inventory Valuation (Proportional)</h3>
+        <p class="text-[11px] text-[var(--km-text-muted)]">Accounts for remaining stock vs partially consumed items</p>
+      </div>
+      <span class="text-xs font-bold text-emerald-400">Total: ₹{{ summary.pantry_value.total_pantry_value }}</span>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead>
+          <tr class="border-b border-[var(--km-border-light)] text-[var(--km-text-muted)] uppercase text-[10px]">
+            <th class="py-2.5 px-3">Item</th>
+            <th class="py-2.5 px-3">Category</th>
+            <th class="py-2.5 px-3">Remaining / Initial</th>
+            <th class="py-2.5 px-3">Purchase Cost</th>
+            <th class="py-2.5 px-3">Current Value</th>
+            <th class="py-2.5 px-3">Unit Price</th>
+            <th class="py-2.5 px-3">Status</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-[var(--km-border-light)]">
+          {% for item in summary.pantry_value.top_valued_items %}
+          <tr class="hover:bg-[var(--km-surface-2)] transition-colors">
+            <td class="py-2.5 px-3 font-bold text-[var(--km-text)]">{{ item.name }}</td>
+            <td class="py-2.5 px-3 text-[var(--km-text-muted)]">{{ item.category }}</td>
+            <td class="py-2.5 px-3">{{ item.remaining_quantity }} / {{ item.initial_quantity }} {{ item.unit }}</td>
+            <td class="py-2.5 px-3 text-[var(--km-text-muted)]">₹{{ item.original_cost }}</td>
+            <td class="py-2.5 px-3 font-extrabold text-emerald-400">₹{{ item.current_value }}</td>
+            <td class="py-2.5 px-3 text-[var(--km-text-muted)]">₹{{ item.unit_price }}/{{ item.unit }}</td>
+            <td class="py-2.5 px-3">
+              {% if item.is_partially_consumed %}
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-950 text-amber-300 border border-amber-500/30">
+                Partially Consumed
+              </span>
+              {% else %}
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-500/30">
+                Full Stock
+              </span>
+              {% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="7" class="py-6 text-center text-xs text-[var(--km-text-muted)] italic">
+              No priced items in pantry yet. Add items with purchase cost in My Kitchen to see proportional valuation.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<!-- Modal: Record Manual Purchase -->
+<div id="recordPurchaseModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+  <div class="bg-[var(--km-surface)] border border-[var(--km-border)] rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+    <div class="flex items-center justify-between border-b border-[var(--km-border-light)] pb-3">
+      <div>
+        <h3 class="font-extrabold text-base text-[var(--km-text)] font-display">Record Grocery Purchase</h3>
+        <p class="text-[11px] text-[var(--km-text-muted)]">Logs historical price and updates intelligence calculations</p>
+      </div>
+      <button onclick="closeModal('recordPurchaseModal')" class="text-[var(--km-text-muted)] hover:text-[var(--km-text)] text-xl font-bold">&times;</button>
+    </div>
+
+    <form id="recordPurchaseForm" onsubmit="handleRecordPurchase(event)" class="space-y-3">
+      <div>
+        <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Product Name *</label>
+        <input type="text" id="purchProductName" required placeholder="e.g. Basmati Rice, Amul Milk, Toor Dal" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] focus:border-lime-400">
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Quantity *</label>
+          <input type="number" id="purchQuantity" required min="0.01" step="0.1" value="1" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Unit</label>
+          <select id="purchUnit" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+            <option value="pcs">pcs</option>
+            <option value="kg">kg</option>
+            <option value="g">g</option>
+            <option value="L">L</option>
+            <option value="ml">ml</option>
+            <option value="pack">pack</option>
+            <option value="dozen">dozen</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Purchase Price (₹) *</label>
+          <input type="number" id="purchPrice" required min="0" step="0.5" placeholder="₹0.00" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Purchase Date</label>
+          <input type="date" id="purchDate" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Store Name (Optional)</label>
+          <input type="text" id="purchStore" placeholder="e.g. DMart, Zepto, Local Kirana" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Category</label>
+          <select id="purchCategory" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+            <option value="Dairy">Dairy</option>
+            <option value="Produce">Produce</option>
+            <option value="Bakery">Bakery</option>
+            <option value="Pantry" selected>Pantry</option>
+            <option value="Snacks">Snacks</option>
+            <option value="Beverages">Beverages</option>
+            <option value="Spices">Spices</option>
+            <option value="General">General</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="flex gap-2 pt-3 border-t border-[var(--km-border-light)]">
+        <button type="button" onclick="closeModal('recordPurchaseModal')" class="w-1/3 py-2.5 rounded-xl bg-[var(--km-surface-2)] text-[var(--km-text)] font-bold text-xs border border-[var(--km-border)]">Cancel</button>
+        <button type="submit" class="w-2/3 py-2.5 rounded-xl bg-lime-500 hover:bg-lime-400 text-stone-900 font-extrabold text-xs shadow-md transition-all">Save Purchase Record</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let spendingChartInstance = null;
+  let categoryChartInstance = null;
+  let priceTrendChartInstance = null;
+
+  document.addEventListener('DOMContentLoaded', () => {
+    initCharts();
+    loadSpendingAnalytics();
+    loadInitialProductHistory();
+    // Default purchase date to today
+    const dateInput = document.getElementById('purchDate');
+    if (dateInput) dateInput.value = new Date().toISOString().split('T')[0];
+  });
+
+  function openRecordPurchaseModal() {
+    openModal('recordPurchaseModal');
+  }
+
+  async function handleRecordPurchase(e) {
+    e.preventDefault();
+    const name = document.getElementById('purchProductName').value.trim();
+    const qty = parseFloat(document.getElementById('purchQuantity').value || 1.0);
+    const unit = document.getElementById('purchUnit').value;
+    const price = parseFloat(document.getElementById('purchPrice').value || 0.0);
+    const pDate = document.getElementById('purchDate').value;
+    const store = document.getElementById('purchStore').value.trim() || null;
+    const category = document.getElementById('purchCategory').value;
+
+    try {
+      const res = await fetch('/api/price-intelligence/purchases', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': window.csrfToken || ''
+        },
+        body: JSON.stringify({
+          product_name: name,
+          quantity: qty,
+          unit: unit,
+          purchase_price: price,
+          purchase_date: pDate,
+          store_name: store,
+          category: category
+        })
+      });
+
+      if (res.ok) {
+        showToast(`Recorded purchase of ${name} (₹${price})`, 'success');
+        closeModal('recordPurchaseModal');
+        document.getElementById('recordPurchaseForm').reset();
+        // Refresh spending and history
+        loadSpendingAnalytics();
+        loadProductHistory(name);
+      } else {
+        const err = await res.json();
+        showToast(err.error || 'Could not record purchase', 'warning');
+      }
+    } catch(err) {
+      showToast('Error recording purchase', 'danger');
+    }
+  }
+
+  async function loadSpendingAnalytics() {
+    try {
+      const res = await fetch('/api/price-intelligence/spending');
+      if (!res.ok) return;
+      const data = await res.json();
+
+      // Update Monthly Chart
+      const monthly = data.monthly_series || [];
+      const labels = monthly.map(m => m.label);
+      const values = monthly.map(m => m.total_spent);
+
+      if (spendingChartInstance) {
+        spendingChartInstance.data.labels = labels;
+        spendingChartInstance.data.datasets[0].data = values;
+        spendingChartInstance.update();
+      }
+
+      // Update Category Donut Chart
+      const catMap = data.category_spending || {};
+      const catLabels = Object.keys(catMap);
+      const catValues = Object.values(catMap);
+
+      if (categoryChartInstance) {
+        categoryChartInstance.data.labels = catLabels;
+        categoryChartInstance.data.datasets[0].data = catValues;
+        categoryChartInstance.update();
+      }
+    } catch(e) {}
+  }
+
+  function initCharts() {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const textColor = isDark ? '#A1A1AA' : '#52525B';
+    const gridColor = isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)';
+
+    // Monthly Bar Chart
+    const ctxMonthly = document.getElementById('monthlySpendingChart');
+    if (ctxMonthly && window.Chart) {
+      spendingChartInstance = new Chart(ctxMonthly, {
+        type: 'bar',
+        data: {
+          labels: [],
+          datasets: [{
+            label: 'Total Spent (₹)',
+            data: [],
+            backgroundColor: '#10B981',
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { color: gridColor }, ticks: { color: textColor } },
+            y: { grid: { color: gridColor }, ticks: { color: textColor } }
+          }
+        }
+      });
+    }
+
+    // Category Donut Chart
+    const ctxCat = document.getElementById('categorySpendingChart');
+    if (ctxCat && window.Chart) {
+      categoryChartInstance = new Chart(ctxCat, {
+        type: 'doughnut',
+        data: {
+          labels: [],
+          datasets: [{
+            data: [],
+            backgroundColor: ['#10B981', '#3B82F6', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { color: textColor, boxWidth: 10, font: { size: 10 } } }
+          }
+        }
+      });
+    }
+
+    // Price Trend Line Chart
+    const ctxTrend = document.getElementById('productPriceTrendChart');
+    if (ctxTrend && window.Chart) {
+      priceTrendChartInstance = new Chart(ctxTrend, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [{
+            label: 'Unit Price (₹)',
+            data: [],
+            borderColor: '#A3E635',
+            backgroundColor: 'rgba(163, 230, 53, 0.1)',
+            fill: true,
+            tension: 0.3,
+            pointRadius: 5,
+            pointHoverRadius: 7
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: textColor } }
+          },
+          scales: {
+            x: { grid: { color: gridColor }, ticks: { color: textColor } },
+            y: { grid: { color: gridColor }, ticks: { color: textColor } }
+          }
+        }
+      });
+    }
+  }
+
+  function loadInitialProductHistory() {
+    // Search first item from top valued pantry items or default staple
+    const firstItem = {{ (summary.pantry_value.top_valued_items[0].name if summary.pantry_value.top_valued_items else 'Rice') | tojson }};
+    loadProductHistory(firstItem);
+  }
+
+  function loadProductHistoryFromInput() {
+    const input = document.getElementById('priceHistorySearchInput');
+    const val = input ? input.value.trim() : '';
+    if (val) loadProductHistory(val);
+  }
+
+  async function loadProductHistory(productName) {
+    if (!productName) return;
+    try {
+      const res = await fetch(`/api/price-intelligence/history?product=${encodeURIComponent(productName)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+
+      const box = document.getElementById('productTelemetryBox');
+      const tableBody = document.getElementById('historyTableBody');
+
+      if (!data.has_history) {
+        if (box) box.classList.add('hidden');
+        if (tableBody) {
+          tableBody.innerHTML = `
+            <tr>
+              <td colspan="7" class="py-6 text-center text-xs text-[var(--km-text-muted)] italic">
+                No purchase records found for "${productName}". Click "Record Purchase" above to add one.
+              </td>
+            </tr>
+          `;
+        }
+        if (priceTrendChartInstance) {
+          priceTrendChartInstance.data.labels = [];
+          priceTrendChartInstance.data.datasets[0].data = [];
+          priceTrendChartInstance.update();
+        }
+        return;
+      }
+
+      // Update Telemetry Box
+      if (box) {
+        box.classList.remove('hidden');
+        document.getElementById('telemetryName').textContent = data.product_name;
+        document.getElementById('telemetryLatest').textContent = `₹${data.latest_unit_price}/${data.latest_unit}`;
+        document.getElementById('telemetryPrev').textContent = `₹${data.previous_unit_price}/${data.latest_unit}`;
+        
+        const changeEl = document.getElementById('telemetryChange');
+        if (data.trend === 'increased') {
+          changeEl.textContent = `+₹${data.price_diff} (+${data.percentage_change}%)`;
+          changeEl.className = 'text-xs font-extrabold mt-0.5 text-rose-400';
+        } else if (data.trend === 'decreased') {
+          changeEl.textContent = `-₹${Math.abs(data.price_diff)} (${data.percentage_change}%)`;
+          changeEl.className = 'text-xs font-extrabold mt-0.5 text-emerald-400';
+        } else {
+          changeEl.textContent = 'Stable';
+          changeEl.className = 'text-xs font-extrabold mt-0.5 text-stone-400';
+        }
+
+        document.getElementById('telemetryAvg').textContent = `₹${data.average_unit_price}/${data.latest_unit}`;
+      }
+
+      // Update Trend Line Chart
+      const chronoHistory = [...(data.history || [])].reverse();
+      const chartLabels = chronoHistory.map(h => h.date);
+      const chartData = chronoHistory.map(h => h.unit_price);
+
+      if (priceTrendChartInstance) {
+        priceTrendChartInstance.data.labels = chartLabels;
+        priceTrendChartInstance.data.datasets[0].data = chartData;
+        priceTrendChartInstance.data.datasets[0].label = `${data.product_name} Unit Price (₹/${data.latest_unit})`;
+        priceTrendChartInstance.update();
+      }
+
+      // Update Table
+      if (tableBody) {
+        tableBody.innerHTML = '';
+        data.history.forEach(item => {
+          const row = document.createElement('tr');
+          row.className = 'hover:bg-[var(--km-surface-2)] transition-colors';
+          row.innerHTML = `
+            <td class="py-2.5 px-3 font-semibold text-[var(--km-text)]">${item.date}</td>
+            <td class="py-2.5 px-3 font-bold">${data.product_name}</td>
+            <td class="py-2.5 px-3">${item.quantity} ${item.unit}</td>
+            <td class="py-2.5 px-3 font-extrabold text-[var(--km-text)]">₹${item.purchase_price}</td>
+            <td class="py-2.5 px-3 font-bold text-lime-400">₹${item.unit_price}/${item.unit}</td>
+            <td class="py-2.5 px-3 text-[var(--km-text-muted)]">${item.store_name}</td>
+            <td class="py-2.5 px-3 text-right">
+              ${item.id ? `
+                <button onclick="deletePurchaseRecordItem(${item.id}, '${data.product_name}')" class="text-rose-400 hover:text-rose-300 text-xs font-bold" title="Delete record">
+                  Delete
+                </button>
+              ` : '-'}
+            </td>
+          `;
+          tableBody.appendChild(row);
+        });
+      }
+
+    } catch(e) {}
+  }
+
+  async function deletePurchaseRecordItem(id, productName) {
+    if (!confirm('Are you sure you want to delete this purchase record?')) return;
+    try {
+      const res = await fetch(`/api/price-intelligence/purchases/${id}`, {
+        method: 'DELETE',
+        headers: { 'X-CSRFToken': window.csrfToken || '' }
+      });
+      if (res.ok) {
+        showToast('Purchase record deleted', 'success');
+        loadProductHistory(productName);
+        loadSpendingAnalytics();
+      } else {
+        showToast('Could not delete record', 'warning');
+      }
+    } catch(e) {
+      showToast('Error deleting record', 'danger');
+    }
+  }
+</script>
+{% endblock %}

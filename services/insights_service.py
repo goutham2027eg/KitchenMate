@@ -58,7 +58,8 @@ class InsightsService:
             cat = it.get("category") or "General"
             stock_by_category[cat] = stock_by_category.get(cat, 0) + 1
 
-            cost = float(it.get("cost") or 0.0)
+            # Proportional pantry valuation
+            cost = float(it.get("current_value") if it.get("current_value") is not None else (it.get("cost") or 0.0))
             stock_value_by_category[cat] = round(stock_value_by_category.get(cat, 0.0) + cost, 2)
             total_pantry_cost += cost
 
@@ -67,6 +68,16 @@ class InsightsService:
                 urgency_counts[st] += 1
             else:
                 urgency_counts["unknown"] += 1
+
+        # Calculate Price Intelligence valuation details
+        try:
+            from services.price_service import price_service
+            pantry_val_meta = price_service.calculate_pantry_value(session_id)
+            priced_items_count = pantry_val_meta.get("priced_items_count", 0)
+            unpriced_items_count = pantry_val_meta.get("unpriced_items_count", 0)
+        except Exception:
+            priced_items_count = sum(1 for it in active_items if (it.get("cost") or 0) > 0)
+            unpriced_items_count = total_active_stock - priced_items_count
 
         # Calculate Freshness Score: % of items that are safe (not expired, today, or soon)
         freshness_pct = 100
@@ -260,6 +271,9 @@ class InsightsService:
                 "total_active_stock": total_active_stock,
                 "total_active_items": total_active_stock,
                 "total_pantry_cost": round(total_pantry_cost, 2),
+                "total_pantry_value": round(total_pantry_cost, 2),
+                "priced_items_count": priced_items_count,
+                "unpriced_items_count": unpriced_items_count,
                 "freshness_pct": freshness_pct,
                 "freshness_score": freshness_pct,
                 "urgent_count": urgency_counts["soon"] + urgency_counts["today"] + urgency_counts["expired"],

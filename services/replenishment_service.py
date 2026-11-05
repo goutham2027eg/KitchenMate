@@ -194,13 +194,17 @@ class ReplenishmentService:
             else:
                 reason = f"{item_name} expires in {days_left} days ({exp_date.strftime('%d %b')}) — replacement suggested"
 
-            # 5. Price estimation
+            # 5. Price estimation with Price Intelligence integration
             cost_val = float(item.get("cost") or 0.0)
             if cost_val > 0:
                 est_price = cost_val
-                p_type = "verified"
+                p_type = "verified_history"
             else:
-                est_price, p_type = estimate_product_price(item_name, qty, unit)
+                try:
+                    from services.price_service import price_service
+                    est_price, p_type, _ = price_service.get_benchmark_for_product(session_id, item_name, qty, unit)
+                except Exception:
+                    est_price, p_type = estimate_product_price(item_name, qty, unit)
 
             # 6. Add replacement item to cart with origin = 'auto_expiry'
             new_cart_row = add_cart_item(
@@ -450,7 +454,7 @@ class ReplenishmentService:
             if price > 0:
                 item_total = price * qty
                 total_cost += item_total
-                if ptype == "verified":
+                if ptype in ["verified", "verified_history"]:
                     verified_cost += item_total
                 else:
                     estimated_cost += item_total

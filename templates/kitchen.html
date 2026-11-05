@@ -43,7 +43,7 @@
   </div>
 
   <!-- Counters Summary Grid (Stats Cards with Count-Up, Progress & Helper Text) -->
-  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
     <!-- Stat 1: Total Items -->
     <div class="lak-stat-box">
       <div class="flex items-center justify-between">
@@ -80,6 +80,21 @@
       <div class="text-[11px] text-[var(--km-text-muted)] mt-1">Meals rescued from spoilage</div>
       <div class="w-full h-1 bg-[var(--km-surface-2)] rounded-full mt-3 overflow-hidden">
         <div class="h-full bg-emerald-500 rounded-full" style="width: 85%;"></div>
+      </div>
+    </div>
+
+    <!-- Stat 4: Total Pantry Value -->
+    <div class="lak-stat-box">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-lime-400 uppercase tracking-wider">Pantry Value</span>
+        <a href="/price-intelligence" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-lime-950/60 text-lime-300 border border-lime-500/30 hover:underline">Intel &rarr;</a>
+      </div>
+      <div class="lak-stat-number text-lime-400 font-display flex items-baseline gap-0.5">
+        <span>₹</span><span id="statPantryValue">0</span>
+      </div>
+      <div class="text-[11px] text-[var(--km-text-muted)] mt-1" id="statPantryPricedMeta">Estimated stock valuation</div>
+      <div class="w-full h-1 bg-[var(--km-surface-2)] rounded-full mt-3 overflow-hidden">
+        <div class="h-full bg-lime-500 rounded-full" style="width: 70%;"></div>
       </div>
     </div>
   </div>
@@ -330,6 +345,30 @@
         <input type="date" id="resExpiryDate" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] focus:border-emerald-500">
       </div>
 
+      <!-- Product Price Intelligence Fields -->
+      <div class="p-3 rounded-2xl bg-[var(--km-surface-2)] border border-[var(--km-border-light)] space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-lime-400">Price Intelligence</span>
+          <span class="text-[10px] text-[var(--km-text-muted)]">Optional &bull; INR (₹)</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Purchase Price (₹)</label>
+            <input type="number" id="resPriceInput" min="0" step="0.5" placeholder="₹0.00" class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface)] border border-[var(--km-border)] text-xs font-semibold text-[var(--km-text)] focus:border-lime-400">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Purchase Date</label>
+            <input type="date" id="resPurchaseDate" class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] focus:border-lime-400">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Store / Supermarket</label>
+          <input type="text" id="resStoreName" placeholder="e.g. DMart, Zepto, Local Kirana" class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] focus:border-lime-400">
+        </div>
+      </div>
+
       <!-- Action Buttons -->
       <div class="flex gap-3 pt-3 border-t border-[var(--km-border-light)]">
         <button type="button" onclick="closeModal('addFoodModal')" class="w-1/3 py-3 rounded-xl bg-[var(--km-surface-2)] text-[var(--km-text)] font-bold text-xs border border-[var(--km-border)]">
@@ -371,6 +410,13 @@
         if (totalEl) window.countUp(totalEl, stats.total_items);
         if (expiringEl) window.countUp(expiringEl, stats.expiring_soon);
         if (savedEl) window.countUp(savedEl, stats.food_saved);
+
+        if (stats.total_pantry_value !== undefined) {
+          const valEl = document.getElementById('statPantryValue');
+          if (valEl) window.countUp ? window.countUp(valEl, stats.total_pantry_value) : valEl.textContent = stats.total_pantry_value;
+          const metaEl = document.getElementById('statPantryPricedMeta');
+          if (metaEl) metaEl.textContent = `${stats.priced_items_count || 0} priced • ${stats.unpriced_items_count || 0} unpriced`;
+        }
       }
     } catch(e) {}
   }
@@ -523,7 +569,16 @@
           <div class="p-4 space-y-2">
             <div>
               <h4 class="font-extrabold text-sm text-[var(--km-text)] font-display">${item.name}</h4>
-              <div class="text-xs text-[var(--km-text-muted)] mt-0.5">${item.category} &bull; ${item.quantity} ${item.unit}</div>
+              <div class="text-xs text-[var(--km-text-muted)] mt-0.5 flex items-center justify-between">
+                <span>${item.category} &bull; ${item.quantity} ${item.unit}</span>
+                ${item.cost > 0 ? `<span class="font-extrabold text-emerald-400">₹${item.current_value !== undefined ? item.current_value : item.cost}</span>` : ''}
+              </div>
+              ${item.cost > 0 ? `
+                <div class="text-[10px] text-[var(--km-text-muted)] flex items-center justify-between pt-0.5">
+                  <span>Cost: ₹${item.cost}${item.is_partially_consumed ? ` &bull; Value: ₹${item.current_value}` : ''}</span>
+                  ${item.store_name ? `<span class="italic text-[10px] text-lime-400/80">${item.store_name}</span>` : ''}
+                </div>
+              ` : ''}
             </div>
 
             <div class="text-xs font-semibold ${!item.expiry_date ? 'text-amber-400' : 'text-[var(--km-text-muted)]'}">

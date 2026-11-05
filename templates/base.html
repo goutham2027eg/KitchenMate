@@ -148,6 +148,15 @@
         </a>
 
 
+        <!-- Price Intelligence -->
+        <a href="/price-intelligence" class="flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all {% if active_page == 'price_intelligence' %}bg-emerald-800/12 dark:bg-emerald-950/60 text-emerald-900 dark:text-lime-300 font-extrabold border border-emerald-600/30 dark:border-lime-400/30 shadow-xs{% else %}text-[var(--km-text-muted)] hover:bg-[var(--km-surface-2)] hover:text-[var(--km-text)]{% endif %}">
+          <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="1" x2="12" y2="23"/>
+            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+          </svg>
+          <span>Price Intel</span>
+        </a>
+
         <!-- Insights -->
         <a href="/insights" class="flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all {% if active_page == 'insights' %}bg-emerald-800/12 dark:bg-emerald-950/60 text-emerald-900 dark:text-lime-300 font-extrabold border border-emerald-600/30 dark:border-lime-400/30 shadow-xs{% else %}text-[var(--km-text-muted)] hover:bg-[var(--km-surface-2)] hover:text-[var(--km-text)]{% endif %}">
           <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -235,6 +244,10 @@
     <a href="/food-rescue" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'food_rescue' %}text-emerald-400 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
       <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
       <span class="text-[9px]">Rescue</span>
+    </a>
+    <a href="/price-intelligence" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'price_intelligence' %}text-emerald-400 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
+      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+      <span class="text-[9px]">Prices</span>
     </a>
     <a href="/insights" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'insights' %}text-emerald-400 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
       <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>

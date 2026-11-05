@@ -270,8 +270,10 @@ function renderAutoReplacements(items) {
       ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-300/40" 
       : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300/40";
     const badgeLabel = isExpired ? "⚠️ Safe Replacement (Expired)" : "✨ Smart Auto-Replenish";
+    const isVerified = item.price_type === "verified" || item.price_type === "verified_history";
     const priceDisplay = item.estimated_price > 0 ? `₹${item.estimated_price.toFixed(2)}` : "Price unlisted";
-    const priceTagClass = item.price_type === "verified" ? "text-emerald-600 dark:text-emerald-400 font-bold" : "text-amber-600 dark:text-amber-400";
+    const priceTagClass = isVerified ? "text-emerald-600 dark:text-emerald-400 font-bold" : "text-amber-600 dark:text-amber-400";
+    const priceSubtext = item.price_type === "verified_history" ? "Verified history" : (item.price_type === "verified" ? "Verified price" : "Est. benchmark");
 
     return `
       <div class="rounded-2xl border border-amber-300/60 dark:border-amber-800/60 bg-[var(--km-surface)] p-4 shadow-sm hover:shadow-md transition-all space-y-3 relative overflow-hidden group">
@@ -302,7 +304,7 @@ function renderAutoReplacements(items) {
 
           <div class="text-right">
             <span class="text-xs ${priceTagClass}">${priceDisplay}</span>
-            <span class="text-[10px] text-stone-400 block">${item.price_type === 'verified' ? 'Verified price' : 'Est. benchmark'}</span>
+            <span class="text-[10px] text-stone-400 block">${priceSubtext}</span>
           </div>
         </div>
       </div>
@@ -357,7 +359,7 @@ function renderManualItems(items) {
 
           <div class="text-right">
             <span class="text-xs font-semibold text-stone-700 dark:text-stone-300">${priceDisplay}</span>
-            <span class="text-[10px] text-stone-400 block">${item.price_type === 'verified' ? 'Verified price' : 'Estimated price'}</span>
+            <span class="text-[10px] text-stone-400 block">${item.price_type === 'verified_history' ? 'Verified history' : (item.price_type === 'verified' ? 'Verified price' : 'Estimated price')}</span>
           </div>
         </div>
       </div>

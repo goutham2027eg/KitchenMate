@@ -164,6 +164,18 @@ class ProductLookupManager {
     if (titleEl) titleEl.textContent = data.product_name || 'Product';
     if (sourceEl) sourceEl.textContent = `Source: ${data.source || 'Gemini 1.5 Flash AI'} • Confidence: ${(data.confidence || 'high').toUpperCase()}`;
 
+    // Price intelligence hint lookup
+    try {
+      fetch(`/api/price-intelligence/benchmark/${encodeURIComponent(data.product_name || '')}`)
+        .then(r => r.json())
+        .then(bench => {
+          const priceInput = document.getElementById('resPriceInput');
+          if (priceInput && bench && bench.price > 0) {
+            priceInput.placeholder = `₹${bench.price} (${bench.price_type === 'verified_history' ? 'last paid' : 'est'})`;
+          }
+        }).catch(() => {});
+    } catch(e) {}
+
     // 2. Health & Allergy Alerts
     const alertBox = document.getElementById('resHealthAlertsBox');
     const health = data.health_check || {};
@@ -470,23 +482,37 @@ class ProductLookupManager {
     const qty = parseFloat(document.getElementById('resQuantityInput')?.value || 1.0);
     const unit = document.getElementById('resUnitSelect')?.value || 'pcs';
     const expiryDate = document.getElementById('resExpiryDate')?.value || null;
+    const priceVal = parseFloat(document.getElementById('resPriceInput')?.value || 0.0);
+    const purchaseDate = document.getElementById('resPurchaseDate')?.value || null;
+    const storeName = document.getElementById('resStoreName')?.value?.trim() || null;
 
     try {
       const res = await fetch('/api/products/save', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': window.csrfToken || ''
+        },
         body: JSON.stringify({
           product_name: name,
           category: category,
           quantity: qty,
           unit: unit,
-          expiry_date: expiryDate
+          expiry_date: expiryDate,
+          cost: isNaN(priceVal) ? 0.0 : priceVal,
+          purchase_date: purchaseDate,
+          store_name: storeName
         })
       });
 
       if (res.ok) {
         if (window.showToast) window.showToast(`Saved ${name} to your kitchen pantry!`, 'success');
         if (window.closeModal) window.closeModal('addFoodModal');
+        // Reset price fields
+        const pInp = document.getElementById('resPriceInput');
+        if (pInp) pInp.value = '';
+        const sInp = document.getElementById('resStoreName');
+        if (sInp) sInp.value = '';
         if (typeof window.loadInventory === 'function') window.loadInventory();
         if (typeof window.updateStats === 'function') window.updateStats();
       } else {

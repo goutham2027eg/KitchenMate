@@ -184,7 +184,7 @@
           {% set is_expired = 'expired' in (item.reason or '')|lower %}
           {% set badge_bg = 'bg-rose-500/15 text-rose-300 border-rose-500/40' if is_expired else 'bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] border-[var(--lak-accent-emerald)]/30' %}
           {% set badge_label = 'Safe Replacement (Expired)' if is_expired else 'Smart Auto-Replenish' %}
-          {% set is_verified = item.price_type == 'verified' %}
+          {% set is_verified = item.price_type in ['verified', 'verified_history'] %}
           <div class="rounded-2xl border border-[var(--lak-border)] lak-card p-4 shadow-sm hover:border-[var(--lak-accent-emerald)]/40 transition-all space-y-3 relative overflow-hidden group">
             <div class="flex items-start justify-between gap-3">
               <div class="flex items-center gap-2.5">
@@ -217,7 +217,7 @@
                 <span class="text-xs {% if is_verified %}text-[var(--lak-accent-emerald)] font-bold{% else %}text-amber-400{% endif %}">
                   {% if item.estimated_price and item.estimated_price > 0 %}₹{{ "%.2f"|format(item.estimated_price) }}{% else %}Price unlisted{% endif %}
                 </span>
-                <span class="text-[10px] text-[var(--lak-text-muted)] block">{% if is_verified %}Verified price{% else %}Est. benchmark{% endif %}</span>
+                <span class="text-[10px] text-[var(--lak-text-muted)] block">{% if item.price_type == 'verified_history' %}Verified history{% elif is_verified %}Verified price{% else %}Est. benchmark{% endif %}</span>
               </div>
             </div>
           </div>
@@ -281,6 +281,13 @@
                 <span class="text-xs text-[var(--lak-accent-emerald)] font-bold">
                   {% if item.estimated_price and item.estimated_price > 0 %}₹{{ "%.2f"|format(item.estimated_price) }}{% else %}Price unlisted{% endif %}
                 </span>
+                {% if item.price_type == 'verified_history' %}
+                <span class="text-[10px] text-lime-400 block font-semibold">Verified history</span>
+                {% elif item.price_type == 'verified' %}
+                <span class="text-[10px] text-[var(--lak-accent-emerald)] block">User price</span>
+                {% elif item.price_type == 'estimated' %}
+                <span class="text-[10px] text-[var(--lak-text-muted)] block">Est. benchmark</span>
+                {% endif %}
               </div>
             </div>
           </div>
@@ -375,7 +382,7 @@
         <label class="block text-xs font-bold text-[var(--lak-text-muted)] mb-1">Estimated / Expected Price (INR)</label>
         <input type="number" id="addCartPrice" placeholder="Auto-calculated if left blank" step="any"
                class="w-full px-4 py-2.5 rounded-xl border border-[var(--lak-border)] bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-primary)] text-sm focus:border-[var(--lak-accent-emerald)] focus:outline-none">
-        <p class="text-[10px] text-[var(--lak-text-muted)] mt-1">Leave blank to use Indian grocery benchmarks automatically.</p>
+        <p class="text-[10px] text-[var(--lak-text-muted)] mt-1">Leave blank to use personal purchase history or Indian grocery benchmarks automatically.</p>
       </div>
 
       <div class="flex items-center justify-end gap-2 pt-2 border-t border-[var(--lak-border)]">

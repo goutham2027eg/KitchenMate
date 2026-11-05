@@ -1,6 +1,6 @@
 from datetime import datetime, date, timedelta
 from typing import List, Dict, Any, Optional
-from database import get_db_connection
+from database import get_db_connection, ensure_user_session
 from services.event_manager import event_manager
 
 # Standard kitchen food categories with emojis
@@ -204,6 +204,22 @@ class InventoryService:
             item.update(status_info)
             item["emoji"] = get_item_emoji(item["name"], item["category"])
 
+            # Proportional pantry valuation
+            qty = float(item.get("quantity") or 0.0)
+            cost = float(item.get("cost") or 0.0)
+            init_qty = float(item.get("initial_quantity") or qty)
+            if init_qty <= 0:
+                init_qty = qty if qty > 0 else 1.0
+            if cost > 0 and qty > 0:
+                ratio = min(qty / init_qty, 1.0)
+                item["current_value"] = round(cost * ratio, 2)
+                item["unit_price"] = round(cost / init_qty, 2)
+                item["is_partially_consumed"] = qty < init_qty
+            else:
+                item["current_value"] = 0.0
+                item["unit_price"] = 0.0
+                item["is_partially_consumed"] = False
+
             # Check if this item is in the smart cart
             item_norm = normalize_food_name(item["name"])
             in_cart = False
@@ -224,28 +240,39 @@ class InventoryService:
                  quantity: float = 1.0, unit: str = "pcs", 
                  expiry_date: Optional[str] = None, date_type: str = "expiry",
                  expiry_confidence: str = "manual", expiry_source: str = "manual",
-                 cost: float = 0.0) -> Dict[str, Any]:
-        """Inserts an inventory item, schedules reminders, and broadcasts real-time SSE event."""
+                 cost: float = 0.0, purchase_date: Optional[str] = None,
+                 store_name: Optional[str] = None) -> Dict[str, Any]:
+        """Inserts an inventory item, schedules reminders, records price intelligence, and broadcasts real-time SSE event."""
         clean_exp = str(expiry_date).strip() if expiry_date else None
         if clean_exp in ["", "none", "null", "undefined"]:
             clean_exp = None
 
+        ensure_user_session(session_id)
+        init_qty = float(quantity) if quantity else 1.0
+
         conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute("""
-            INSERT INTO inventory (session_id, name, category, quantity, unit, expiry_date, date_type, expiry_confidence, expiry_source, status, cost)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+            INSERT INTO inventory (
+                session_id, name, category, quantity, unit, expiry_date,
+                date_type, expiry_confidence, expiry_source, status, cost,
+                purchase_date, store_name, initial_quantity
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
         """, (
             session_id,
             name.strip(),
             category.strip() or "General",
-            float(quantity) if quantity else 1.0,
+            init_qty,
             unit.strip() or "pcs",
             clean_exp,
             date_type,
             expiry_confidence,
             expiry_source,
-            float(cost) if cost else 0.0
+            float(cost) if cost else 0.0,
+            purchase_date,
+            store_name,
+            init_qty
         ))
         item_id = cursor.lastrowid
         conn.commit()
@@ -253,6 +280,24 @@ class InventoryService:
         cursor.execute("SELECT * FROM inventory WHERE id = ?", (item_id,))
         new_row = dict(cursor.fetchone())
         conn.close()
+
+        # Record purchase in Price Intelligence History if cost is provided
+        if cost and float(cost) > 0:
+            try:
+                from services.price_service import price_service
+                price_service.record_purchase(
+                    session_id=session_id,
+                    product_name=name.strip(),
+                    quantity=init_qty,
+                    unit=unit.strip() or "pcs",
+                    purchase_price=float(cost),
+                    purchase_date=purchase_date,
+                    store_name=store_name,
+                    category=category.strip() or "General",
+                    inventory_id=item_id
+                )
+            except Exception as e_price:
+                print(f"[InventoryService] Price record notice: {e_price}")
 
         # Schedule idempotent reminders
         if clean_exp:
@@ -322,7 +367,11 @@ class InventoryService:
     @classmethod
     def update_item(cls, session_id: str, item_id: int, **kwargs) -> Optional[Dict[str, Any]]:
         """Updates an inventory item, updates reminders, and broadcasts real-time SSE event."""
-        allowed_fields = ["name", "category", "quantity", "unit", "expiry_date", "date_type", "expiry_confidence", "expiry_source", "cost"]
+        allowed_fields = [
+            "name", "category", "quantity", "unit", "expiry_date", "date_type",
+            "expiry_confidence", "expiry_source", "cost", "purchase_date",
+            "store_name", "initial_quantity"
+        ]
         updates = {k: v for k, v in kwargs.items() if k in allowed_fields}
         if not updates:
             return None
@@ -346,6 +395,24 @@ class InventoryService:
 
         if updated_row:
             item_dict = dict(updated_row)
+            # If cost or purchase details were updated with a valid price, ensure recorded in price intelligence
+            if ("cost" in updates or "store_name" in updates or "purchase_date" in updates) and float(item_dict.get("cost") or 0.0) > 0:
+                try:
+                    from services.price_service import price_service
+                    price_service.record_purchase(
+                        session_id=session_id,
+                        product_name=item_dict.get("name", ""),
+                        quantity=float(item_dict.get("quantity") or 1.0),
+                        unit=item_dict.get("unit", "pcs"),
+                        purchase_price=float(item_dict["cost"]),
+                        purchase_date=item_dict.get("purchase_date"),
+                        store_name=item_dict.get("store_name"),
+                        category=item_dict.get("category", "General"),
+                        inventory_id=item_id
+                    )
+                except Exception as e_pr:
+                    print(f"[InventoryService] Update price record notice: {e_pr}")
+
             # Update reminders if expiry changed
             if "expiry_date" in updates:
                 cls.schedule_idempotent_reminders(session_id, item_id, item_dict.get("expiry_date"))
@@ -456,6 +523,18 @@ class InventoryService:
 
         conn.close()
 
+        # Pantry valuation
+        try:
+            from services.price_service import price_service
+            pantry_val = price_service.calculate_pantry_value(session_id)
+            total_pantry_value = pantry_val.get("total_pantry_value", 0.0)
+            priced_items_count = pantry_val.get("priced_items_count", 0)
+            unpriced_items_count = pantry_val.get("unpriced_items_count", 0)
+        except Exception:
+            total_pantry_value = 0.0
+            priced_items_count = 0
+            unpriced_items_count = total_active
+
         return {
             "total_items": total_active,
             "expiring_soon": expiring_soon,
@@ -464,7 +543,10 @@ class InventoryService:
             "consumed_count": consumed_count,
             "wasted_count": wasted_count,
             "wasted_cost": round(wasted_cost, 2),
-            "food_saved": consumed_count
+            "food_saved": consumed_count,
+            "total_pantry_value": round(total_pantry_value, 2),
+            "priced_items_count": priced_items_count,
+            "unpriced_items_count": unpriced_items_count
         }
 
     @classmethod

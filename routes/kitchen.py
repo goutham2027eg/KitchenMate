@@ -36,6 +36,8 @@ def add_inventory_item():
     expiry_confidence = str(data.get("expiry_confidence", "manual")).strip()
     expiry_source = str(data.get("expiry_source", "manual")).strip()
     cost = float(data.get("cost", 0.0) or 0.0)
+    purchase_date = data.get("purchase_date")
+    store_name = data.get("store_name")
 
     if not name:
         return jsonify({"error": "Product name is required"}), 400
@@ -53,7 +55,9 @@ def add_inventory_item():
         date_type=date_type,
         expiry_confidence=expiry_confidence,
         expiry_source=expiry_source,
-        cost=cost
+        cost=cost,
+        purchase_date=purchase_date,
+        store_name=store_name
     )
     return jsonify(new_item), 201
 
