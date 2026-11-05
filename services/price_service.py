@@ -498,3 +498,4 @@ class PriceService:
 
 
 price_service = PriceService()
+

@@ -297,35 +297,53 @@ body {
   will-change: transform;
 }
 
-/* Page-specific background images */
+/* Page-specific background images (Optimized Canva Pro Visual Direction) */
 .km-global-bg-image.km-bg-home,
 body[data-page="home"] .km-global-bg-image {
-  background-image: url('/static/assets/backgrounds/bg_home.jpg');
+  background-image: url('/static/assets/backgrounds/bg_home.webp');
   background-position: center 25%;
 }
 
 .km-global-bg-image.km-bg-kitchen,
 body[data-page="kitchen"] .km-global-bg-image {
-  background-image: url('/static/assets/backgrounds/bg_kitchen.jpg');
+  background-image: url('/static/assets/backgrounds/bg_kitchen.webp');
   background-position: center 30%;
 }
 
 .km-global-bg-image.km-bg-use_first,
 body[data-page="use_first"] .km-global-bg-image {
-  background-image: url('/static/assets/backgrounds/bg_usefirst.jpg');
+  background-image: url('/static/assets/backgrounds/bg_usefirst.webp');
   background-position: center 25%;
 }
 
 .km-global-bg-image.km-bg-food_rescue,
 body[data-page="food_rescue"] .km-global-bg-image {
-  background-image: url('/static/assets/backgrounds/bg_rescue.jpg');
+  background-image: url('/static/assets/backgrounds/bg_rescue.webp');
   background-position: center 35%;
 }
 
 .km-global-bg-image.km-bg-recipes,
 body[data-page="recipes"] .km-global-bg-image {
-  background-image: url('/static/assets/backgrounds/bg_recipes.jpg');
+  background-image: url('/static/assets/backgrounds/bg_recipes.webp');
   background-position: center 25%;
+}
+
+.km-global-bg-image.km-bg-cart,
+body[data-page="cart"] .km-global-bg-image {
+  background-image: url('/static/assets/backgrounds/bg_cart.webp');
+  background-position: center 30%;
+}
+
+.km-global-bg-image.km-bg-insights,
+body[data-page="insights"] .km-global-bg-image {
+  background-image: url('/static/assets/backgrounds/bg_insights.webp');
+  background-position: center 25%;
+}
+
+.km-global-bg-image.km-bg-price_intelligence,
+body[data-page="price_intelligence"] .km-global-bg-image {
+  background-image: url('/static/assets/backgrounds/bg_price_intel.webp');
+  background-position: center 30%;
 }
 
 .km-global-bg-image.km-bg-settings,

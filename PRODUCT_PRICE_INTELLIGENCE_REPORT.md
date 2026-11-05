@@ -128,3 +128,4 @@ Schema updates performed non-destructively in `database.py`:
 | `static/js/product_lookup.js` | Modified | Real-time price hint fetching and passing purchase metadata on save |
 | `static/js/cart.js` | Modified | UI rendering support for `verified_history` badges |
 | `tests/test_price_intelligence.py` | Created | Automated test suite for Price Intelligence system |
+

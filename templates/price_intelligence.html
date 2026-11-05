@@ -5,31 +5,41 @@
 {% block content %}
 <div class="space-y-6">
 
-  <!-- Top Page Header -->
-  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-[var(--km-border-light)]">
-    <div>
-      <div class="flex items-center gap-2.5">
-        <div class="w-8 h-8 rounded-xl bg-lime-400/20 text-lime-400 flex items-center justify-center font-black">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+  <!-- Top Page Hero Header -->
+  <div class="relative overflow-hidden rounded-3xl border border-[var(--lak-border)] p-6 md:p-8 shadow-2xl lak-card">
+    <div class="absolute inset-0 z-0">
+      <img src="/static/img/canva_pantry_showcase.webp" alt="Price Intelligence Telemetry" class="w-full h-full object-cover filter brightness-[0.45] saturate-[1.1]">
+      <div class="absolute inset-0 bg-gradient-to-r from-[var(--lak-bg-surface)] via-[var(--lak-bg-surface)]/90 to-transparent"></div>
+    </div>
+
+    <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+      <div class="space-y-2">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] text-xs font-bold uppercase tracking-wider border border-[var(--lak-accent-emerald)]/30 backdrop-blur-md">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <line x1="12" y1="1" x2="12" y2="23"/>
             <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
           </svg>
+          <span>Pantry Valuation & Inflation Telemetry</span>
         </div>
-        <h2 class="text-2xl font-extrabold text-[var(--km-text)] font-display tracking-tight">Product Price Intelligence</h2>
+        <h2 class="text-3xl md:text-4xl font-extrabold text-[var(--lak-text-primary)] tracking-tight font-heading">
+          Product Price Intelligence
+        </h2>
+        <p class="text-sm text-[var(--lak-text-secondary)] font-medium max-w-xl leading-relaxed">
+          Real pantry valuation, chronological price histories, and inflation telemetry protecting your household grocery budget.
+        </p>
       </div>
-      <p class="text-xs text-[var(--km-text-muted)] mt-1">Real pantry valuation, chronological price history, and inflation telemetry</p>
-    </div>
 
-    <!-- Action Buttons -->
-    <div class="flex items-center gap-2">
-      <button onclick="openRecordPurchaseModal()" class="lak-btn-primary flex items-center gap-1.5 text-xs">
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        <span>Record Purchase</span>
-      </button>
-      <a href="/cart" class="lak-btn-secondary flex items-center gap-1.5 text-xs">
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
-        <span>Smart Cart</span>
-      </a>
+      <!-- Action Buttons -->
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <button onclick="openRecordPurchaseModal()" class="flex items-center gap-2 px-5 py-2.5 rounded-xl lak-btn-primary font-bold text-xs shadow-md transition-transform hover:scale-[1.02] active:scale-95">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>Record Purchase</span>
+        </button>
+        <a href="/cart" class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] hover:bg-[var(--lak-bg-surface)] text-[var(--lak-text-primary)] border border-[var(--lak-border)] font-semibold text-xs transition-all">
+          <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+          <span>Smart Cart</span>
+        </a>
+      </div>
     </div>
   </div>
 
@@ -673,3 +683,4 @@
   }
 </script>
 {% endblock %}
+

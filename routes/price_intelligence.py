@@ -144,3 +144,4 @@ def delete_purchase(purchase_id):
         return jsonify({"error": "Record not found or already deleted"}), 404
 
     return jsonify({"success": True, "id": purchase_id})
+

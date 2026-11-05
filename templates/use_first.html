@@ -8,7 +8,7 @@
   <!-- Hero Banner with Deep Forest Obsidian Aesthetic -->
   <div class="lak-hero relative overflow-hidden rounded-3xl border border-rose-500/30 p-6 md:p-8 shadow-2xl bg-[#07100B]">
     <div class="absolute inset-0 z-0">
-      <img src="/static/img/fresh_market_produce.jpg" alt="Fresh Produce" class="hero-banner-bg w-full h-full object-cover filter brightness-[0.75] saturate-[1.1] opacity-50">
+      <img src="/static/img/canva_fresh_produce.webp" alt="Fresh Produce" class="hero-banner-bg w-full h-full object-cover filter brightness-[0.75] saturate-[1.1] opacity-50">
       <div class="absolute inset-0 bg-gradient-to-r from-[#07100B] via-[#07100B]/90 to-[#07100B]/40"></div>
     </div>
 
@@ -44,7 +44,7 @@
   <!-- Reusable Empty State -->
   <div id="useFirstEmptyState" class="hidden lak-panel empty-state-card text-center p-8 space-y-4">
     <div class="w-36 h-36 mx-auto rounded-3xl overflow-hidden shadow-lg border border-emerald-500/30 p-2 bg-[var(--km-surface-2)]">
-      <img src="/static/img/fresh_market_produce.jpg" alt="Pantry Fresh" class="w-full h-full object-cover rounded-2xl">
+      <img src="/static/img/canva_fresh_produce.webp" alt="Pantry Fresh" class="w-full h-full object-cover rounded-2xl">
     </div>
 
     <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-300 text-xs font-bold uppercase tracking-wider mb-2 border border-emerald-500/30">
@@ -120,11 +120,11 @@
 
       function getCategoryBannerImage(category) {
         const cat = (category || '').toLowerCase();
-        if (cat.includes('produce') || cat.includes('veg')) return '/static/img/food_vegetables.jpg';
+        if (cat.includes('produce') || cat.includes('veg')) return '/static/img/canva_fresh_produce.webp';
         if (cat.includes('fruit')) return '/static/img/food_fruits.jpg';
         if (cat.includes('dairy')) return '/static/img/food_dairy.jpg';
         if (cat.includes('pantry') || cat.includes('grain') || cat.includes('rice') || cat.includes('spice')) return '/static/img/food_grains.jpg';
-        return '/static/img/pantry_groceries.jpg';
+        return '/static/img/canva_pantry_showcase.webp';
       }
 
       card.innerHTML = `
