@@ -277,7 +277,7 @@ class InventoryService:
         item_id = cursor.lastrowid
         conn.commit()
 
-        cursor.execute("SELECT * FROM inventory WHERE id = ?", (item_id,))
+        cursor.execute("SELECT * FROM inventory WHERE id = ? AND session_id = ?", (item_id, session_id))
         new_row = dict(cursor.fetchone())
         conn.close()
 
@@ -387,9 +387,12 @@ class InventoryService:
         params = list(updates.values()) + [item_id, session_id]
 
         cursor.execute(f"UPDATE inventory SET {set_clauses} WHERE id = ? AND session_id = ?", params)
+        if cursor.rowcount == 0:
+            conn.close()
+            return None
         conn.commit()
 
-        cursor.execute("SELECT * FROM inventory WHERE id = ?", (item_id,))
+        cursor.execute("SELECT * FROM inventory WHERE id = ? AND session_id = ?", (item_id, session_id))
         updated_row = cursor.fetchone()
         conn.close()
 

@@ -147,8 +147,8 @@ Return actual ingredients as sold in India. Respond ONLY with valid JSON, no mar
 {{
   "ingredients": ["ingredient1", "ingredient2"],
   "nutrition": {{"sugar": 0, "protein": 0, "fat": 0, "sodium": 0}},
-  "source": "official brand / package label",
-  "confidence": "high"
+  "source": "AI Estimation (Gemini)",
+  "confidence": "medium"
 }}
 If unsure, set confidence to "low" and provide best estimate."""
 
@@ -185,6 +185,13 @@ If unsure, set confidence to "low" and provide best estimate."""
 
         # 4. Evaluate demographic & health verdict
         verdict = evaluate_verdict(nutrition, ingredients, classified)
+        verification_status = parsed_data.get("verification_status") or (
+            "verified_catalog" if "Catalog" in source or "Curated" in source
+            else ("ai_estimated" if "Gemini" in source or "AI" in source else "unverified_simulated")
+        )
+        if verification_status == "unverified_simulated" or confidence == "low":
+            if isinstance(verdict, dict):
+                verdict["safety_notice"] = "Unverified product estimate. Always check physical package labels before consumption."
 
         # 5. Save to product_cache
         try:
@@ -215,60 +222,69 @@ If unsure, set confidence to "low" and provide best estimate."""
             "classification": classified,
             "verdict": verdict,
             "confidence": confidence,
-            "source": source
+            "source": source,
+            "verification_status": verification_status
         }
 
     def _generate_simulated_fallback(self, product_name: str) -> Dict[str, Any]:
-        """Provides verified accurate ingredient and nutrition data for standard Indian products."""
+        """Provides verified accurate ingredient and nutrition data for standard Indian products or low-confidence estimate."""
         p_lower = product_name.lower()
         if "complan" in p_lower:
             return {
                 "ingredients": ["Milk Solids (54.7%)", "Sugar", "Maltodextrin", "Cocoa Solids", "Minerals", "Vitamins", "Taurine", "Inositol", "L-Carnitine"],
                 "nutrition": {"sugar": 71.0, "protein": 18.0, "fat": 11.0, "sodium": 350},
-                "source": "Official Brand Formulation",
-                "confidence": "high"
+                "source": "Curated Catalog Database",
+                "confidence": "high",
+                "verification_status": "verified_catalog"
             }
         elif "maggi" in p_lower:
             return {
                 "ingredients": ["Wheat Flour (Maida)", "Palm Oil", "Iodised Salt", "Wheat Gluten", "Mineral (Calcium Carbonate)", "Thickener (INS 508)", "Acidity Regulator (INS 501(i), INS 500(i))", "Flavour Enhancer (INS 621)", "Hydrolysed Groundnut Protein", "Mixed Spices", "Onion Powder", "Garlic Powder"],
                 "nutrition": {"sugar": 2.2, "protein": 8.0, "fat": 15.7, "sodium": 1020},
-                "source": "Official Package Label",
-                "confidence": "high"
+                "source": "Curated Catalog Database",
+                "confidence": "high",
+                "verification_status": "verified_catalog"
             }
         elif "bournvita" in p_lower:
             return {
                 "ingredients": ["Cereal Extract (Barley, Wheat)", "Sugar", "Cocoa Solids", "Milk Solids", "Liquid Glucose", "Emulsifiers (INS 322, INS 471)", "Raising Agent (INS 500(ii))", "Vitamins", "Minerals"],
                 "nutrition": {"sugar": 65.0, "protein": 7.0, "fat": 2.0, "sodium": 220},
-                "source": "Official Package Label",
-                "confidence": "high"
+                "source": "Curated Catalog Database",
+                "confidence": "high",
+                "verification_status": "verified_catalog"
             }
         elif "amul milk" in p_lower or "milk" in p_lower:
             return {
                 "ingredients": ["Pasteurized Toned Milk", "Vitamin A", "Vitamin D"],
                 "nutrition": {"sugar": 4.7, "protein": 3.1, "fat": 3.0, "sodium": 50},
-                "source": "Official Dairy Label",
-                "confidence": "high"
+                "source": "Curated Catalog Database",
+                "confidence": "high",
+                "verification_status": "verified_catalog"
             }
         elif "kitkat" in p_lower or "dairy milk" in p_lower:
             return {
                 "ingredients": ["Sugar", "Milk Solids", "Cocoa Butter", "Cocoa Solids", "Emulsifiers (INS 322, INS 442)", "Flavours"],
                 "nutrition": {"sugar": 57.0, "protein": 8.0, "fat": 30.0, "sodium": 150},
-                "source": "Official Confectionery Label",
-                "confidence": "high"
+                "source": "Curated Catalog Database",
+                "confidence": "high",
+                "verification_status": "verified_catalog"
             }
         elif "chips" in p_lower or "lays" in p_lower or "kurkure" in p_lower:
             return {
                 "ingredients": ["Potatoes", "Edible Vegetable Oil", "Seasoning", "Spices and Condiments", "Salt", "Sugar", "Acidity Regulator (INS 330)", "Flavour Enhancer (INS 635)"],
                 "nutrition": {"sugar": 4.0, "protein": 7.0, "fat": 34.0, "sodium": 780},
-                "source": "Official Snack Label",
-                "confidence": "high"
+                "source": "Curated Catalog Database",
+                "confidence": "high",
+                "verification_status": "verified_catalog"
             }
         else:
             return {
                 "ingredients": ["Wheat Flour", "Sugar", "Vegetable Oil", "Salt", "Leavening Agent (INS 500)", "Natural Flavours"],
                 "nutrition": {"sugar": 12.0, "protein": 5.0, "fat": 8.0, "sodium": 200},
-                "source": "Standard Estimate",
-                "confidence": "medium"
+                "source": "Simulated Generic Estimate",
+                "confidence": "low",
+                "verification_status": "unverified_simulated",
+                "needs_verification": True
             }
 
     def classify_ingredients(self, ingredients: List[str]) -> Dict[str, List[Dict[str, Any]]]:

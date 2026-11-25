@@ -1,0 +1,602 @@
+/**
+ * Maya AI 3.0 — Siri-Inspired Floating Voice Assistant Stylesheet
+ * Dark glassmorphism, multi-layer glowing orb, reactive audio waveforms, and 9 assistant states.
+ */
+
+/* ─────────────────────────────────────────────────────────────
+   1. FLOATING CONTAINER & DOCK
+   ───────────────────────────────────────────────────────────── */
+
+#mayaFloatingContainer {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 9999;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  pointer-events: none; /* children enable pointer events */
+}
+
+/* Floating Orb Trigger Button */
+.maya-trigger-btn {
+  pointer-events: auto;
+  position: relative;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #1e1b4b, #0f172a 80%);
+  border: 1px solid rgba(147, 197, 253, 0.25);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), 0 0 16px rgba(99, 102, 241, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease;
+  user-select: none;
+  overflow: hidden;
+}
+
+.maya-trigger-btn:hover {
+  transform: scale(1.06);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5), 0 0 24px rgba(99, 102, 241, 0.5);
+}
+
+.maya-trigger-btn:active {
+  transform: scale(0.96);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   2. EXPANDED ASSISTANT CARD (GLASSMORPHISM)
+   ───────────────────────────────────────────────────────────── */
+
+.maya-window {
+  pointer-events: auto;
+  position: absolute;
+  bottom: 74px;
+  right: 0;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 24px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(99, 102, 241, 0.2);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  opacity: 0;
+  transform: translateY(20px) scale(0.95);
+  transition: opacity 0.35s cubic-bezier(0.16, 1, 0.3, 1), transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+.maya-window.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+/* Header */
+.maya-header {
+  padding: 16px 18px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.maya-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.maya-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 3px 8px;
+  border-radius: 12px;
+  background: rgba(99, 102, 241, 0.2);
+  color: #a5b4fc;
+  border: 1px solid rgba(165, 180, 252, 0.25);
+}
+
+.maya-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.maya-icon-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.maya-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: #f8fafc;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   3. SIRI ORB CORE (LIVE MULTI-LAYER REACTIVE)
+   ───────────────────────────────────────────────────────────── */
+
+.maya-orb-section {
+  padding: 24px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.maya-orb-stage {
+  position: relative;
+  width: 110px;
+  height: 110px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The Siri Orb with multi-gradient pseudo layers */
+.maya-siri-orb {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #818cf8, #4f46e5 50%, #06b6d4 85%);
+  box-shadow: 0 0 25px rgba(99, 102, 241, 0.6), inset 0 0 15px rgba(255, 255, 255, 0.4);
+  transition: transform 0.15s ease-out, box-shadow 0.25s ease;
+  overflow: hidden;
+}
+
+.maya-siri-orb::before {
+  content: "";
+  position: absolute;
+  inset: -10px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, #38bdf8, #818cf8, #c084fc, #34d399, #38bdf8);
+  filter: blur(12px);
+  opacity: 0.7;
+  animation: mayaOrbSpin 6s linear infinite;
+}
+
+.maya-siri-orb::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, rgba(255, 255, 255, 0.8), rgba(30, 27, 75, 0.9) 70%);
+  mix-blend-mode: overlay;
+}
+
+@keyframes mayaOrbSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+/* Outer Ambient Glow Ring */
+.maya-orb-halo {
+  position: absolute;
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  border: 1px solid rgba(129, 140, 248, 0.3);
+  box-shadow: 0 0 35px rgba(99, 102, 241, 0.35);
+  animation: mayaHaloPulse 3s ease-in-out infinite;
+}
+
+@keyframes mayaHaloPulse {
+  0%, 100% { transform: scale(1); opacity: 0.4; }
+  50% { transform: scale(1.08); opacity: 0.8; }
+}
+
+/* Mini Orb for Floating Button */
+.maya-mini-orb {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #818cf8, #4f46e5 60%, #06b6d4 90%);
+  box-shadow: 0 0 15px rgba(99, 102, 241, 0.6);
+  position: relative;
+  overflow: hidden;
+}
+
+.maya-mini-orb::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, #38bdf8, #818cf8, #c084fc, #34d399, #38bdf8);
+  filter: blur(6px);
+  opacity: 0.7;
+  animation: mayaOrbSpin 6s linear infinite;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   4. NINE ASSISTANT STATE MODIFIERS
+   ───────────────────────────────────────────────────────────── */
+
+/* 1. IDLE */
+.state-idle .maya-siri-orb {
+  background: radial-gradient(circle at 35% 35%, #6366f1, #312e81 60%, #0f172a 90%);
+  box-shadow: 0 0 15px rgba(99, 102, 241, 0.3);
+}
+.state-idle .maya-orb-halo {
+  opacity: 0.2;
+}
+
+/* 2. WAKE_WORD_LISTENING */
+.state-wake_word_listening .maya-siri-orb {
+  background: radial-gradient(circle at 35% 35%, #38bdf8, #0369a1 60%, #0c4a6e 90%);
+  box-shadow: 0 0 25px rgba(56, 189, 248, 0.6);
+}
+.state-wake_word_listening .maya-orb-halo {
+  border-color: rgba(56, 189, 248, 0.6);
+  box-shadow: 0 0 25px rgba(56, 189, 248, 0.4);
+  animation: mayaHaloPulse 2s ease-in-out infinite;
+}
+
+/* 3. ACTIVATED */
+.state-activated .maya-siri-orb {
+  transform: scale(1.15);
+  box-shadow: 0 0 45px rgba(167, 139, 250, 0.9), 0 0 20px #34d399;
+}
+.state-activated .maya-orb-halo {
+  transform: scale(1.25);
+  border-color: #a78bfa;
+}
+
+/* 4. USER_SPEAKING (Reacts directly to real audio via inline style transform) */
+.state-user_speaking .maya-siri-orb {
+  background: radial-gradient(circle at 35% 35%, #38bdf8, #818cf8 50%, #34d399 90%);
+  box-shadow: 0 0 35px rgba(56, 189, 248, 0.8), 0 0 15px rgba(52, 211, 153, 0.5);
+}
+
+/* 5. PROCESSING (Spinning Nebula) */
+.state-processing .maya-siri-orb {
+  background: radial-gradient(circle at 35% 35%, #c084fc, #7c3aed 60%, #312e81 90%);
+  box-shadow: 0 0 30px rgba(192, 132, 252, 0.7);
+}
+.state-processing .maya-siri-orb::before {
+  animation: mayaOrbSpin 1.8s linear infinite;
+}
+
+/* 6. MAYA_SPEAKING */
+.state-maya_speaking .maya-siri-orb {
+  background: radial-gradient(circle at 35% 35%, #34d399, #059669 60%, #064e3b 90%);
+  box-shadow: 0 0 35px rgba(52, 211, 153, 0.7);
+  animation: mayaSpeakingPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes mayaSpeakingPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+/* 7. INTERRUPTED */
+.state-interrupted .maya-siri-orb {
+  background: radial-gradient(circle at 35% 35%, #f43f5e, #be123c 60%, #4c0519 90%);
+  box-shadow: 0 0 30px rgba(244, 63, 94, 0.8);
+  transform: scale(0.92);
+}
+
+/* 8. ERROR */
+.state-error .maya-siri-orb {
+  background: radial-gradient(circle at 35% 35%, #f59e0b, #b45309 60%, #451a03 90%);
+  box-shadow: 0 0 25px rgba(245, 158, 11, 0.6);
+}
+.state-error .maya-orb-halo {
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
+/* 9. OFFLINE */
+.state-offline .maya-siri-orb {
+  background: radial-gradient(circle at 35% 35%, #64748b, #334155 60%, #0f172a 90%);
+  box-shadow: 0 0 10px rgba(100, 116, 139, 0.3);
+  filter: grayscale(0.8);
+}
+.state-offline .maya-orb-halo {
+  opacity: 0.1;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   5. LIVE AUDIO WAVEFORM CANVAS
+   ───────────────────────────────────────────────────────────── */
+
+.maya-waveform-wrap {
+  width: 100%;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 6px;
+}
+
+#mayaWaveformCanvas {
+  width: 90%;
+  height: 34px;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   6. STATUS & MINIMAL CONVERSATION TRANSCRIPT
+   ───────────────────────────────────────────────────────────── */
+
+.maya-status-text {
+  font-size: 12px;
+  font-weight: 500;
+  color: #94a3b8;
+  text-align: center;
+  margin-top: 4px;
+}
+
+/* Tap to Speak Action Button */
+.maya-tap-speak-btn {
+  margin-top: 8px;
+  padding: 6px 14px;
+  border-radius: 20px;
+  background: rgba(99, 102, 241, 0.25);
+  border: 1px solid rgba(165, 180, 252, 0.35);
+  color: #e0e7ff;
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  user-select: none;
+}
+
+.maya-tap-speak-btn:hover {
+  background: rgba(99, 102, 241, 0.45);
+  box-shadow: 0 0 12px rgba(99, 102, 241, 0.5);
+  transform: scale(1.03);
+}
+
+.maya-tap-speak-btn:active {
+  transform: scale(0.97);
+}
+
+.state-user_speaking .maya-tap-speak-btn {
+  background: rgba(56, 189, 248, 0.4);
+  border-color: #38bdf8;
+  color: #ffffff;
+  animation: mayaMicPulse 1.2s infinite;
+}
+
+@keyframes mayaMicPulse {
+  0%, 100% { box-shadow: 0 0 6px rgba(56, 189, 248, 0.4); }
+  50% { box-shadow: 0 0 16px rgba(56, 189, 248, 0.8); }
+}
+
+/* Text Input Bar Inside Window */
+.maya-text-form {
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.35);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.maya-text-input {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: #f8fafc;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.maya-text-input:focus {
+  border-color: #818cf8;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.maya-send-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: #6366f1;
+  color: #ffffff;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+}
+
+.maya-send-btn:hover {
+  background: #4f46e5;
+  transform: scale(1.05);
+}
+
+.maya-diag-bar {
+  padding: 4px 14px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #64748b;
+  border-top: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.maya-transcript-area {
+  padding: 12px 16px;
+  max-height: 180px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.maya-msg {
+  padding: 8px 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.maya-msg-user {
+  align-self: flex-end;
+  background: rgba(99, 102, 241, 0.3);
+  color: #e0e7ff;
+  border: 1px solid rgba(129, 140, 248, 0.3);
+  max-width: 85%;
+}
+
+.maya-msg-assistant {
+  align-self: flex-start;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  max-width: 92%;
+}
+
+/* Confirmation Card */
+.maya-confirm-card {
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.maya-confirm-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.maya-btn-confirm {
+  flex: 1;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #10b981;
+  color: white;
+  font-size: 12px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.maya-btn-confirm:hover {
+  background: #059669;
+}
+
+.maya-btn-cancel {
+  flex: 1;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+  font-size: 12px;
+  border: none;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.maya-btn-cancel:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   7. FOOTER CONTROLS & LANGUAGE TOGGLE
+   ───────────────────────────────────────────────────────────── */
+
+.maya-footer {
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(15, 23, 42, 0.6);
+}
+
+/* Language Pill */
+.maya-lang-toggle {
+  display: flex;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+  padding: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.maya-lang-opt {
+  padding: 4px 10px;
+  border-radius: 16px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #94a3b8;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  user-select: none;
+}
+
+.maya-lang-opt.is-active {
+  background: #6366f1;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.4);
+}
+
+/* Wake Word Switch */
+.maya-ww-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #cbd5e1;
+  cursor: pointer;
+  user-select: none;
+}
+
+.maya-switch {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  transition: background 0.2s;
+}
+
+.maya-switch.is-on {
+  background: #10b981;
+}
+
+.maya-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 0.2s;
+}
+
+.maya-switch.is-on .maya-switch-thumb {
+  transform: translateX(14px);
+}

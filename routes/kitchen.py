@@ -1,8 +1,19 @@
+from datetime import datetime
 from flask import Blueprint, request, jsonify, session
 from services.inventory_service import inventory_service
 from database import get_db_connection
 
 kitchen_bp = Blueprint("kitchen_bp", __name__)
+
+def validate_date_format(d_str: str) -> bool:
+    """Validates YYYY-MM-DD date format safely."""
+    if not d_str or str(d_str).strip().lower() in ["none", "null", "", "undefined"]:
+        return True
+    try:
+        datetime.strptime(str(d_str).strip(), "%Y-%m-%d")
+        return True
+    except (ValueError, TypeError):
+        return False
 
 @kitchen_bp.route("/api/inventory", methods=["GET"])
 def list_inventory():
@@ -28,22 +39,39 @@ def add_inventory_item():
 
     data = request.get_json(silent=True) or {}
     name = str(data.get("name", "")).strip()
-    category = str(data.get("category", "General")).strip()
-    quantity = float(data.get("quantity", 1.0) or 1.0)
-    unit = str(data.get("unit", "pcs")).strip()
+    category = str(data.get("category", "General")).strip()[:50]
+    unit = str(data.get("unit", "pcs")).strip()[:20]
     expiry_date = data.get("expiry_date")
     date_type = str(data.get("date_type", "expiry")).strip()
     expiry_confidence = str(data.get("expiry_confidence", "manual")).strip()
     expiry_source = str(data.get("expiry_source", "manual")).strip()
-    cost = float(data.get("cost", 0.0) or 0.0)
     purchase_date = data.get("purchase_date")
-    store_name = data.get("store_name")
+    store_name = str(data.get("store_name", "")).strip()[:100] if data.get("store_name") else None
 
-    if not name:
-        return jsonify({"error": "Product name is required"}), 400
+    if not name or len(name) > 150:
+        return jsonify({"error": "Product name is required (max 150 characters)"}), 400
 
-    if quantity <= 0:
-        return jsonify({"error": "Quantity must be greater than zero"}), 400
+    try:
+        quantity = float(data.get("quantity", 1.0) if data.get("quantity") is not None else 1.0)
+    except (ValueError, TypeError):
+        return jsonify({"error": "Quantity must be a valid number"}), 400
+
+    if quantity <= 0 or quantity > 100000:
+        return jsonify({"error": "Quantity must be greater than zero and within reasonable limits"}), 400
+
+    try:
+        cost = float(data.get("cost", 0.0) if data.get("cost") is not None else 0.0)
+    except (ValueError, TypeError):
+        return jsonify({"error": "Cost must be a valid number"}), 400
+
+    if cost < 0 or cost > 1000000:
+        return jsonify({"error": "Cost cannot be negative or exceed reasonable limits"}), 400
+
+    if expiry_date and not validate_date_format(expiry_date):
+        return jsonify({"error": "Expiry date must be in YYYY-MM-DD format"}), 400
+
+    if purchase_date and not validate_date_format(purchase_date):
+        return jsonify({"error": "Purchase date must be in YYYY-MM-DD format"}), 400
 
     new_item = inventory_service.add_item(
         session_id=session_id,
@@ -68,6 +96,39 @@ def update_inventory_item(item_id):
         return jsonify({"error": "Session missing"}), 400
 
     data = request.get_json(silent=True) or {}
+
+    if "name" in data:
+        val_name = str(data["name"]).strip()
+        if not val_name or len(val_name) > 150:
+            return jsonify({"error": "Product name cannot be empty (max 150 chars)"}), 400
+        data["name"] = val_name
+
+    if "quantity" in data and data["quantity"] is not None:
+        try:
+            val_qty = float(data["quantity"])
+            if val_qty <= 0 or val_qty > 100000:
+                return jsonify({"error": "Quantity must be greater than zero"}), 400
+            data["quantity"] = val_qty
+        except (ValueError, TypeError):
+            return jsonify({"error": "Quantity must be a valid number"}), 400
+
+    if "cost" in data and data["cost"] is not None:
+        try:
+            val_cost = float(data["cost"])
+            if val_cost < 0 or val_cost > 1000000:
+                return jsonify({"error": "Cost cannot be negative"}), 400
+            data["cost"] = val_cost
+        except (ValueError, TypeError):
+            return jsonify({"error": "Cost must be a valid number"}), 400
+
+    if "expiry_date" in data and data["expiry_date"]:
+        if not validate_date_format(data["expiry_date"]):
+            return jsonify({"error": "Expiry date must be in YYYY-MM-DD format"}), 400
+
+    if "purchase_date" in data and data["purchase_date"]:
+        if not validate_date_format(data["purchase_date"]):
+            return jsonify({"error": "Purchase date must be in YYYY-MM-DD format"}), 400
+
     updated = inventory_service.update_item(session_id, item_id, **data)
     if not updated:
         return jsonify({"error": "Item not found or update failed"}), 404

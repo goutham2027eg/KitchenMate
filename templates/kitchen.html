@@ -40,7 +40,7 @@
           </svg>
           <span>Add Food</span>
         </button>
-        <button onclick="openModal('addFoodModal')" class="lak-btn-secondary" aria-label="Scan or Search Food">
+        <button onclick="openModal('addFoodModal'); switchScanTab('package');" class="lak-btn-secondary" aria-label="Scan or Search Food">
           <svg class="w-4 h-4 text-lime-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M3 7V5a2 2 0 0 1 2-2h2" />
             <path d="M17 3h2a2 2 0 0 1 2 2v2" />
@@ -255,124 +255,256 @@
 
 </div>
 
-<!-- AI Product Lookup & Ingredient Safety Modal -->
+<!-- AI Product Lookup & Complete Scan / Receipt OCR Modal -->
 <div id="addFoodModal"
   class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
   <div
-    class="bg-[var(--km-surface)] border border-[var(--km-border)] rounded-3xl max-w-lg w-full p-6 md:p-7 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+    class="bg-[var(--km-surface)] border border-[var(--km-border)] rounded-3xl max-w-xl w-full p-6 md:p-7 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
     <div class="flex items-center justify-between border-b border-[var(--km-border-light)] pb-3">
       <div>
-        <h3 class="font-extrabold text-lg text-[var(--km-text)] font-display">Product & Ingredient Lookup</h3>
-        <p class="text-[11px] text-[var(--km-text-muted)]">Search verified Indian brand items for safety, ingredients,
-          and storage</p>
+        <h3 class="font-extrabold text-lg text-[var(--km-text)] font-display">Pantry Manager & Scan Engine</h3>
+        <p class="text-[11px] text-[var(--km-text-muted)]">Search catalog, scan physical package labels, or import supermarket receipts</p>
       </div>
       <button onclick="closeModal('addFoodModal')"
         class="text-[var(--km-text-muted)] hover:text-[var(--km-text)] text-xl font-bold"
         aria-label="Close Modal">&times;</button>
     </div>
 
-    <!-- Product Name Input & Autosuggest -->
-    <div class="relative">
-      <label class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Product or Brand Name</label>
+    <!-- Modal Navigation Tabs -->
+    <div class="flex items-center gap-1.5 p-1 bg-[var(--km-surface-2)] rounded-2xl border border-[var(--km-border)] text-xs font-bold">
+      <button type="button" onclick="switchScanTab('lookup')" id="tabBtnLookup" class="flex-1 py-2 px-2.5 rounded-xl transition-all bg-[var(--km-surface)] text-emerald-400 border border-[var(--km-border)] shadow-xs">Search</button>
+      <button type="button" onclick="switchScanTab('package')" id="tabBtnPackage" class="flex-1 py-2 px-2.5 rounded-xl transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)]">Package Scan</button>
+      <button type="button" onclick="switchScanTab('receipt')" id="tabBtnReceipt" class="flex-1 py-2 px-2.5 rounded-xl transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)]">Receipt OCR</button>
+      <button type="button" onclick="switchScanTab('history')" id="tabBtnHistory" class="flex-1 py-2 px-2.5 rounded-xl transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)]">History</button>
+    </div>
+
+    <!-- PANE 1: Brand / Catalog Lookup -->
+    <div id="pane-lookup" class="space-y-4">
+      <!-- Product Name Input & Autosuggest -->
       <div class="relative">
-        <input type="text" id="product-name-input"
-          placeholder="e.g. Complan Nutrition, Maggi, Bournvita, Amul Milk, Tata Tea..." autocomplete="off"
-          class="w-full pl-4 pr-10 py-3 rounded-2xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-sm text-[var(--km-text)] focus:outline-none focus:border-emerald-500 font-medium">
+        <label class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Product or Brand Name</label>
+        <div class="relative">
+          <input type="text" id="product-name-input"
+            placeholder="e.g. Complan Nutrition, Maggi, Bournvita, Amul Milk, Tata Tea..." autocomplete="off"
+            class="w-full pl-4 pr-10 py-3 rounded-2xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-sm text-[var(--km-text)] focus:outline-none focus:border-emerald-500 font-medium">
+        </div>
+        <div id="product-suggestions"
+          class="hidden absolute left-0 right-0 top-full mt-1.5 bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl shadow-2xl z-50 max-h-60 overflow-y-auto divide-y divide-[var(--km-border-light)]">
+        </div>
       </div>
-      <div id="product-suggestions"
-        class="hidden absolute left-0 right-0 top-full mt-1.5 bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl shadow-2xl z-50 max-h-60 overflow-y-auto divide-y divide-[var(--km-border-light)]">
+
+      <!-- Loading Skeleton during lookup -->
+      <div id="product-lookup-spinner" class="hidden py-6 space-y-3 text-center">
+        <div class="skeleton h-12 w-full rounded-2xl"></div>
+        <div class="skeleton h-24 w-full rounded-2xl"></div>
+        <div class="text-xs font-bold text-emerald-400">Fetching verified ingredients, nutrition & health safety...</div>
       </div>
-    </div>
 
-    <!-- Loading Skeleton during lookup -->
-    <div id="product-lookup-spinner" class="hidden py-6 space-y-3 text-center">
-      <div class="skeleton h-12 w-full rounded-2xl"></div>
-      <div class="skeleton h-24 w-full rounded-2xl"></div>
-      <div class="text-xs font-bold text-emerald-400">Fetching verified ingredients, nutrition & health safety...</div>
-    </div>
+      <!-- Results Panel -->
+      <div id="product-results" class="hidden space-y-4 pt-2 border-t border-[var(--km-border-light)] animate-fade-in">
+        <div class="flex items-start justify-between">
+          <div>
+            <h4 id="resProductName" class="text-lg font-extrabold text-[var(--km-text)] font-display">Product Name</h4>
+            <div id="resProductSource" class="text-[11px] text-[var(--km-text-muted)] mt-0.5">Source: Verified Catalog</div>
+          </div>
+          <span
+            class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-500/30">
+            Verified Item
+          </span>
+        </div>
 
-    <!-- Results Panel -->
-    <div id="product-results" class="hidden space-y-4 pt-2 border-t border-[var(--km-border-light)] animate-fade-in">
-      <div class="flex items-start justify-between">
+        <!-- Health Alerts Container -->
+        <div id="resHealthAlertsBox" class="hidden space-y-2"></div>
+
+        <!-- Nutrition Grid -->
         <div>
-          <h4 id="resProductName" class="text-lg font-extrabold text-[var(--km-text)] font-display">Product Name</h4>
-          <div id="resProductSource" class="text-[11px] text-[var(--km-text-muted)] mt-0.5">Source: Verified Catalog
+          <div class="text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1.5">Nutrition Facts (per 100g)</div>
+          <div id="resNutritionGrid" class="grid grid-cols-4 gap-2"></div>
+        </div>
+
+        <!-- Verdict Panel -->
+        <div id="resVerdictPanel" class="space-y-2.5">
+          <div id="resVerdictUserBanner" class="hidden"></div>
+          <div class="text-xs font-extrabold text-[var(--km-text)] uppercase tracking-wide">
+            Dietary Compatibility & Health Profile
           </div>
-        </div>
-        <span
-          class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-500/30">
-          Verified Item
-        </span>
-      </div>
-
-      <!-- Health Alerts Container -->
-      <div id="resHealthAlertsBox" class="hidden space-y-2"></div>
-
-      <!-- Nutrition Grid -->
-      <div>
-        <div class="text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1.5">Nutrition Facts (per 100g)</div>
-        <div id="resNutritionGrid" class="grid grid-cols-4 gap-2"></div>
-      </div>
-
-      <!-- Verdict Panel -->
-      <div id="resVerdictPanel" class="space-y-2.5">
-        <div id="resVerdictUserBanner" class="hidden"></div>
-        <div class="text-xs font-extrabold text-[var(--km-text)] uppercase tracking-wide">
-          Dietary Compatibility & Health Profile
-        </div>
-        <div class="space-y-2">
-          <div id="resVerdictSafeContainer" class="verdict-bucket verdict-bucket-safe hidden space-y-1.5">
-            <div class="text-[11px] font-bold text-emerald-300 flex items-center justify-between">
-              <span>Safe for Profile</span>
-              <span id="resVerdictSafeCount" class="text-[10px] bg-emerald-900/60 px-2 py-0.5 rounded-full">0</span>
+          <div class="space-y-2">
+            <div id="resVerdictSafeContainer" class="verdict-bucket verdict-bucket-safe hidden space-y-1.5">
+              <div class="text-[11px] font-bold text-emerald-300 flex items-center justify-between">
+                <span>Safe for Profile</span>
+                <span id="resVerdictSafeCount" class="text-[10px] bg-emerald-900/60 px-2 py-0.5 rounded-full">0</span>
+              </div>
+              <div id="resVerdictSafe" class="space-y-1"></div>
             </div>
-            <div id="resVerdictSafe" class="space-y-1"></div>
-          </div>
-          <div id="resVerdictLimitContainer" class="verdict-bucket verdict-bucket-limit hidden space-y-1.5">
-            <div class="text-[11px] font-bold text-amber-300 flex items-center justify-between">
-              <span>Moderation Recommended</span>
-              <span id="resVerdictLimitCount" class="text-[10px] bg-amber-900/60 px-2 py-0.5 rounded-full">0</span>
+            <div id="resVerdictLimitContainer" class="verdict-bucket verdict-bucket-limit hidden space-y-1.5">
+              <div class="text-[11px] font-bold text-amber-300 flex items-center justify-between">
+                <span>Moderation Recommended</span>
+                <span id="resVerdictLimitCount" class="text-[10px] bg-amber-900/60 px-2 py-0.5 rounded-full">0</span>
+              </div>
+              <div id="resVerdictLimit" class="space-y-1"></div>
             </div>
-            <div id="resVerdictLimit" class="space-y-1"></div>
-          </div>
-          <div id="resVerdictAvoidContainer" class="verdict-bucket verdict-bucket-avoid hidden space-y-1.5">
-            <div class="text-[11px] font-bold text-rose-300 flex items-center justify-between">
-              <span>Avoid Due to Profile Conflicts</span>
-              <span id="resVerdictAvoidCount" class="text-[10px] bg-rose-900/60 px-2 py-0.5 rounded-full">0</span>
+            <div id="resVerdictAvoidContainer" class="verdict-bucket verdict-bucket-avoid hidden space-y-1.5">
+              <div class="text-[11px] font-bold text-rose-300 flex items-center justify-between">
+                <span>Avoid Due to Profile Conflicts</span>
+                <span id="resVerdictAvoidCount" class="text-[10px] bg-rose-900/60 px-2 py-0.5 rounded-full">0</span>
+              </div>
+              <div id="resVerdictAvoid" class="space-y-1"></div>
             </div>
-            <div id="resVerdictAvoid" class="space-y-1"></div>
+          </div>
+          <div id="resVerdictProfileSummary" class="verdict-profile-summary">
+            Profile verified
           </div>
         </div>
-        <div id="resVerdictProfileSummary" class="verdict-profile-summary">
-          Profile verified
-        </div>
-      </div>
 
-      <!-- Pantry Save Options -->
-      <div class="grid grid-cols-2 gap-3 pt-2">
+        <!-- Pantry Save Options -->
+        <div class="grid grid-cols-2 gap-3 pt-2">
+          <div>
+            <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Category</label>
+            <select id="resCategorySelect"
+              class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] focus:border-emerald-500">
+              <option value="Dairy">Dairy</option>
+              <option value="Produce">Produce</option>
+              <option value="Bakery">Bakery</option>
+              <option value="Pantry" selected>Pantry</option>
+              <option value="Snacks">Snacks</option>
+              <option value="Beverages">Beverages</option>
+              <option value="Spices">Spices</option>
+              <option value="Frozen">Frozen</option>
+              <option value="General">General</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Quantity & Unit</label>
+            <div class="flex gap-2">
+              <input type="number" id="resQuantityInput" value="1" min="0.1" step="0.5"
+                class="w-1/2 px-2.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)]">
+              <select id="resUnitSelect"
+                class="w-1/2 px-2 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)]">
+                <option value="pcs">pcs</option>
+                <option value="pack">pack</option>
+                <option value="kg">kg</option>
+                <option value="g">g</option>
+                <option value="L">L</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
         <div>
-          <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Category</label>
-          <select id="resCategorySelect"
+          <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Expiry Date</label>
+          <input type="date" id="resExpiryDate"
             class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] focus:border-emerald-500">
-            <option value="Dairy">Dairy</option>
-            <option value="Produce">Produce</option>
-            <option value="Bakery">Bakery</option>
-            <option value="Pantry" selected>Pantry</option>
-            <option value="Snacks">Snacks</option>
-            <option value="Beverages">Beverages</option>
-            <option value="Spices">Spices</option>
-            <option value="Frozen">Frozen</option>
-            <option value="General">General</option>
-          </select>
         </div>
 
-        <div>
-          <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Quantity & Unit</label>
-          <div class="flex gap-2">
-            <input type="number" id="resQuantityInput" value="1" min="0.1" step="0.5"
-              class="w-1/2 px-2.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)]">
-            <select id="resUnitSelect"
-              class="w-1/2 px-2 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)]">
+        <!-- Product Price Intelligence Fields -->
+        <div class="p-3 rounded-2xl bg-[var(--km-surface-2)] border border-[var(--km-border-light)] space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-lime-400">Price Intelligence</span>
+            <span class="text-[10px] text-[var(--km-text-muted)]">Optional &bull; INR (₹)</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Purchase Price (₹)</label>
+              <input type="number" id="resPriceInput" min="0" step="0.5" placeholder="₹0.00"
+                class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface)] border border-[var(--km-border)] text-xs font-semibold text-[var(--km-text)] focus:border-lime-400">
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Purchase Date</label>
+              <input type="date" id="resPurchaseDate"
+                class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] focus:border-lime-400">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Store / Supermarket</label>
+            <input type="text" id="resStoreName" placeholder="e.g. DMart, Zepto, Local Kirana"
+              class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] focus:border-lime-400">
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex gap-3 pt-3 border-t border-[var(--km-border-light)]">
+          <button type="button" onclick="closeModal('addFoodModal')"
+            class="w-1/3 py-3 rounded-xl bg-[var(--km-surface-2)] text-[var(--km-text)] font-bold text-xs border border-[var(--km-border)]">
+            Cancel
+          </button>
+          <button type="button" id="saveProductToKitchenBtn"
+            class="w-2/3 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-1.5">
+            <span>Add to My Kitchen</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PANE 2: Physical Package Photo OCR -->
+    <div id="pane-package" class="hidden space-y-4">
+      <div id="pkgUploadDropzone" class="p-6 rounded-2xl border-2 border-dashed border-[var(--km-border)] hover:border-emerald-500/70 bg-[var(--km-surface-2)]/60 text-center cursor-pointer transition-all">
+        <input type="file" id="pkgImageInput" accept="image/*" capture="environment" class="hidden">
+        <div class="w-12 h-12 mx-auto rounded-2xl bg-emerald-950/60 border border-emerald-500/30 flex items-center justify-center text-emerald-400 mb-2">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        </div>
+        <div class="text-xs font-bold text-[var(--km-text)]">Click to upload or drag food package photo</div>
+        <div class="text-[11px] text-[var(--km-text-muted)] mt-1">Extracts printed expiry date, batch no, brand, and ingredient safety</div>
+      </div>
+
+      <div id="pkgScanSpinner" class="hidden py-6 text-center space-y-2">
+        <div class="skeleton h-10 w-full rounded-2xl"></div>
+        <div class="text-xs font-bold text-emerald-400">Scanning package label with OCR...</div>
+      </div>
+
+      <div id="pkgScanResults" class="hidden space-y-3.5 pt-2 border-t border-[var(--km-border-light)]">
+        <div class="flex items-center justify-between">
+          <span id="pkgConfidenceBadge" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-emerald-950 text-emerald-300 border border-emerald-500/30">Detected</span>
+          <span id="pkgStatusMessage" class="text-xs text-[var(--km-text)] font-semibold"></span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Product Name</label>
+            <input type="text" id="pkgNameInput" class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] font-semibold">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Category</label>
+            <select id="pkgCategorySelect" class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+              <option value="Produce">Produce</option>
+              <option value="Dairy">Dairy</option>
+              <option value="Bakery">Bakery</option>
+              <option value="Pantry" selected>Pantry</option>
+              <option value="Snacks">Snacks</option>
+              <option value="Beverages">Beverages</option>
+              <option value="Spices">Spices</option>
+              <option value="General">General</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Printed Expiry Date</label>
+            <input type="date" id="pkgExpiryInput" class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Date Semantics</label>
+            <select id="pkgDateTypeSelect" class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+              <option value="expiry">Expiry Date</option>
+              <option value="best_before">Best Before</option>
+              <option value="use_by">Use By</option>
+              <option value="mfg_only">MFG Date Only</option>
+              <option value="unknown">Unknown</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Quantity</label>
+            <input type="number" id="pkgQuantityInput" value="1" min="0.1" step="0.5" class="w-full px-2 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-center text-[var(--km-text)]">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Unit</label>
+            <select id="pkgUnitSelect" class="w-full px-2 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
               <option value="pcs">pcs</option>
               <option value="pack">pack</option>
               <option value="kg">kg</option>
@@ -380,56 +512,107 @@
               <option value="L">L</option>
             </select>
           </div>
-        </div>
-      </div>
-
-      <div>
-        <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Expiry Date</label>
-        <input type="date" id="resExpiryDate"
-          class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] focus:border-emerald-500">
-      </div>
-
-      <!-- Product Price Intelligence Fields -->
-      <div class="p-3 rounded-2xl bg-[var(--km-surface-2)] border border-[var(--km-border-light)] space-y-3">
-        <div class="flex items-center justify-between">
-          <span class="text-[10px] font-extrabold uppercase tracking-wider text-lime-400">Price Intelligence</span>
-          <span class="text-[10px] text-[var(--km-text-muted)]">Optional &bull; INR (₹)</span>
+          <div>
+            <label class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Cost (₹)</label>
+            <input type="number" id="pkgCostInput" min="0" step="0.5" placeholder="₹0.00" class="w-full px-2 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-right text-lime-400 font-bold">
+          </div>
         </div>
 
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Purchase Price
-              (₹)</label>
-            <input type="number" id="resPriceInput" min="0" step="0.5" placeholder="₹0.00"
-              class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface)] border border-[var(--km-border)] text-xs font-semibold text-[var(--km-text)] focus:border-lime-400">
+            <label class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Store Name</label>
+            <input type="text" id="pkgStoreInput" placeholder="Store name" class="w-full px-2.5 py-1.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
           </div>
           <div>
-            <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Purchase Date</label>
-            <input type="date" id="resPurchaseDate"
-              class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] focus:border-lime-400">
+            <label class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Batch / Lot No</label>
+            <input type="text" id="pkgBatchInput" placeholder="Batch / Lot #" class="w-full px-2.5 py-1.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
           </div>
         </div>
 
-        <div>
-          <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Store /
-            Supermarket</label>
-          <input type="text" id="resStoreName" placeholder="e.g. DMart, Zepto, Local Kirana"
-            class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] focus:border-lime-400">
-        </div>
-      </div>
+        <!-- Ingredient safety analysis preview -->
+        <div id="pkgIngredientsAnalysisBox" class="hidden space-y-1.5 pt-2"></div>
 
-      <!-- Action Buttons -->
-      <div class="flex gap-3 pt-3 border-t border-[var(--km-border-light)]">
-        <button type="button" onclick="closeModal('addFoodModal')"
-          class="w-1/3 py-3 rounded-xl bg-[var(--km-surface-2)] text-[var(--km-text)] font-bold text-xs border border-[var(--km-border)]">
-          Cancel
-        </button>
-        <button type="button" id="saveProductToKitchenBtn"
-          class="w-2/3 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-1.5">
-          <span>Add to My Kitchen</span>
+        <button type="button" id="savePkgToKitchenBtn" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-1.5 mt-2">
+          <span>Confirm & Add to My Kitchen</span>
         </button>
       </div>
     </div>
+
+    <!-- PANE 3: Grocery Receipt OCR -->
+    <div id="pane-receipt" class="hidden space-y-4">
+      <div id="rctUploadDropzone" class="p-6 rounded-2xl border-2 border-dashed border-[var(--km-border)] hover:border-emerald-500/70 bg-[var(--km-surface-2)]/60 text-center cursor-pointer transition-all">
+        <input type="file" id="rctImageInput" accept="image/*" class="hidden">
+        <div class="w-12 h-12 mx-auto rounded-2xl bg-lime-950/60 border border-lime-500/30 flex items-center justify-center text-lime-400 mb-2">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+        </div>
+        <div class="text-xs font-bold text-[var(--km-text)]">Click or drag supermarket bill / receipt photo</div>
+        <div class="text-[11px] text-[var(--km-text-muted)] mt-1">Extracts purchased items, quantities, and prices automatically</div>
+      </div>
+
+      <div id="rctScanSpinner" class="hidden py-6 text-center space-y-2">
+        <div class="skeleton h-10 w-full rounded-2xl"></div>
+        <div class="text-xs font-bold text-lime-400">Extracting receipt line items & prices...</div>
+      </div>
+
+      <div id="rctScanResults" class="hidden space-y-3.5 pt-2 border-t border-[var(--km-border-light)]">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-[var(--km-text)] font-display">Receipt Review & Confirmation</span>
+          <span id="rctItemCountBadge" class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-lime-950 text-lime-300 border border-lime-500/30">0 Items</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Store / Supermarket</label>
+            <input type="text" id="rctStoreNameInput" placeholder="e.g. DMart, BigBasket, Zepto" class="w-full px-2.5 py-1.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] font-medium">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Receipt Date</label>
+            <input type="date" id="rctPurchaseDateInput" class="w-full px-2.5 py-1.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] font-medium">
+          </div>
+        </div>
+
+        <!-- Items Table -->
+        <div class="max-h-56 overflow-y-auto rounded-xl border border-[var(--km-border)]">
+          <table class="w-full text-left">
+            <thead class="bg-[var(--km-surface-2)] text-[10px] font-bold text-[var(--km-text-muted)] uppercase sticky top-0">
+              <tr>
+                <th class="py-1.5 px-2">Item</th>
+                <th class="py-1.5 px-2">Cat</th>
+                <th class="py-1.5 px-2 text-center">Qty</th>
+                <th class="py-1.5 px-2 text-right">Price (₹)</th>
+                <th class="py-1.5 px-2 text-center">Del</th>
+              </tr>
+            </thead>
+            <tbody id="rctItemsTableBody" class="divide-y divide-[var(--km-border-light)] px-1"></tbody>
+          </table>
+        </div>
+
+        <button type="button" id="confirmReceiptBtn" class="w-full py-3 rounded-xl bg-lime-500 hover:bg-lime-400 text-[#07150E] font-extrabold text-xs shadow-md transition-all flex items-center justify-center gap-1.5 mt-2">
+          <span>Confirm All to Pantry & Price Intelligence</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- PANE 4: Scan History & Report Inaccuracy -->
+    <div id="pane-history" class="hidden space-y-4">
+      <div class="text-xs font-bold text-[var(--km-text)]">Recent Catalog & OCR Scans</div>
+      <div id="scanHistoryList" class="space-y-2 max-h-56 overflow-y-auto"></div>
+
+      <!-- Report Inaccurate Catalog Data Section -->
+      <div class="pt-3 border-t border-[var(--km-border-light)] space-y-2.5">
+        <div class="text-xs font-bold text-amber-400 uppercase tracking-wide">Report Inaccurate Catalog Data</div>
+        <div class="grid grid-cols-2 gap-2">
+          <input type="text" id="reportProductName" placeholder="Product name" class="w-full px-2.5 py-1.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+          <input type="text" id="reportBarcode" placeholder="Barcode (optional)" class="w-full px-2.5 py-1.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+        </div>
+        <textarea id="reportCorrection" rows="2" placeholder="Describe the incorrect ingredient, price, or expiry detail..." class="w-full px-2.5 py-1.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]"></textarea>
+        <button type="button" id="submitWrongDataReportBtn" class="w-full py-2 rounded-xl bg-[var(--km-surface-2)] hover:bg-amber-950/60 text-amber-300 font-bold text-xs border border-amber-500/30 transition-all">
+          Submit Inaccuracy Report
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
   </div>
 </div>
 

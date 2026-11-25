@@ -61,12 +61,29 @@ def add_to_cart():
     data = request.get_json(silent=True) or {}
 
     name = str(data.get("name") or "").strip()
-    if not name:
-        return jsonify({"error": "Item name is required"}), 400
+    if not name or len(name) > 150:
+        return jsonify({"error": "Item name is required (max 150 characters)"}), 400
 
-    quantity = float(data.get("quantity") or 1.0)
-    unit = str(data.get("unit") or "pcs").strip()
-    price = float(data.get("price") or 0.0) if data.get("price") is not None else None
+    try:
+        quantity = float(data.get("quantity") if data.get("quantity") is not None else 1.0)
+    except (ValueError, TypeError):
+        return jsonify({"error": "Quantity must be a valid number"}), 400
+
+    if quantity <= 0 or quantity > 100000:
+        return jsonify({"error": "Quantity must be greater than zero and within reasonable limits"}), 400
+
+    unit = str(data.get("unit") or "pcs").strip()[:20]
+    
+    price = None
+    if data.get("price") is not None:
+        try:
+            p_val = float(data.get("price"))
+            if p_val < 0 or p_val > 1000000:
+                return jsonify({"error": "Price cannot be negative or exceed reasonable limits"}), 400
+            price = p_val
+        except (ValueError, TypeError):
+            return jsonify({"error": "Price must be a valid number"}), 400
+
     price_type = "verified" if price and price > 0 else "unknown"
     force = bool(data.get("force", False))
 
@@ -120,6 +137,31 @@ def update_cart(item_id):
         return jsonify({"error": "Session missing"}), 400
 
     data = request.get_json(silent=True) or {}
+
+    if "name" in data:
+        n_val = str(data["name"]).strip()
+        if not n_val or len(n_val) > 150:
+            return jsonify({"error": "Item name cannot be empty"}), 400
+        data["name"] = n_val
+
+    if "quantity" in data and data["quantity"] is not None:
+        try:
+            q_val = float(data["quantity"])
+            if q_val <= 0 or q_val > 100000:
+                return jsonify({"error": "Quantity must be greater than zero"}), 400
+            data["quantity"] = q_val
+        except (ValueError, TypeError):
+            return jsonify({"error": "Quantity must be a valid number"}), 400
+
+    if "estimated_price" in data and data["estimated_price"] is not None:
+        try:
+            ep_val = float(data["estimated_price"])
+            if ep_val < 0 or ep_val > 1000000:
+                return jsonify({"error": "Price cannot be negative"}), 400
+            data["estimated_price"] = ep_val
+        except (ValueError, TypeError):
+            return jsonify({"error": "Price must be a valid number"}), 400
+
     updated = update_cart_item(session_id, item_id, **data)
     if not updated:
         return jsonify({"error": "Item not found"}), 404

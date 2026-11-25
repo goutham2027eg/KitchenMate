@@ -1,6 +1,10 @@
 import json
+from datetime import datetime
 from flask import Blueprint, request, jsonify, session
-from database import get_db_connection, ensure_user_session
+from database import (
+    get_db_connection, ensure_user_session,
+    get_cart_items, get_cart_settings, get_product_purchases
+)
 from services.event_manager import event_manager
 from services.inventory_service import inventory_service
 
@@ -56,16 +60,67 @@ def reset_all_data():
         return jsonify({"error": "Session missing"}), 400
 
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM inventory WHERE session_id = ?", (session_id,))
-    cursor.execute("DELETE FROM product_scans WHERE session_id = ?", (session_id,))
-    cursor.execute("""
-        UPDATE users SET theme = 'light',
-        language = 'en', allergies = '[]', diet_mode = 'all', skill_level = 'beginner'
-        WHERE session_id = ?
-    """, (session_id,))
-    conn.commit()
-    conn.close()
+    try:
+        with conn:
+            cursor = conn.cursor()
+
+            # Helper for tables that may or may not exist across schema variants
+            def delete_if_exists(table_name):
+                cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table_name,))
+                if cursor.fetchone():
+                    cursor.execute(f"DELETE FROM {table_name} WHERE session_id = ?", (session_id,))
+
+            # 1. Pantry & inventory
+            delete_if_exists("inventory")
+            # 2. Shopping cart & history
+            delete_if_exists("shopping_list")
+            delete_if_exists("cart_undo_history")
+            delete_if_exists("cart_audit_log")
+
+            cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='cart_settings'")
+            if cursor.fetchone():
+                cursor.execute("""
+                    UPDATE cart_settings
+                    SET budget_limit = 0.0,
+                        auto_replenish_enabled = 1,
+                        threshold_days = 1,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE session_id = ?
+                """, (session_id,))
+
+            # 3. Product purchases & price history
+            delete_if_exists("product_purchases")
+            # 4. Food waste tracking
+            delete_if_exists("food_waste")
+            # 5. Scheduled reminders
+            delete_if_exists("reminders")
+            # 6. Scans & user reports
+            delete_if_exists("product_scans")
+            delete_if_exists("user_scans")
+            delete_if_exists("wrong_data_reports")
+            # 7. Health profile
+            delete_if_exists("user_health_profile")
+            # 8. Legacy rows if any
+            delete_if_exists("chat_history")
+            delete_if_exists("voice_sessions")
+            delete_if_exists("voice_transcripts")
+            delete_if_exists("jarvis_actions")
+            delete_if_exists("jarvis_undo")
+
+            # 9. User settings to defaults
+            cursor.execute("""
+                UPDATE users SET theme = 'light',
+                language = 'en', allergies = '[]', diet_mode = 'all', skill_level = 'beginner'
+                WHERE session_id = ?
+            """, (session_id,))
+    except Exception as e:
+        conn.close()
+        return jsonify({"error": f"Failed to reset data: {str(e)}"}), 500
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
 
     event_manager.broadcast_to_session(session_id, "data.reset", {"reset": True})
     return jsonify({"success": True, "message": "All session data has been reset to defaults"})
@@ -78,16 +133,37 @@ def export_data():
 
     user_info = ensure_user_session(session_id)
     inventory = inventory_service.get_inventory(session_id)
-    
+    cart_items = get_cart_items(session_id)
+    cart_settings = get_cart_settings(session_id)
+    purchases = get_product_purchases(session_id, limit=500)
+
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("SELECT barcode, product_name, health_score, verdict, scanned_at FROM product_scans WHERE session_id = ?", (session_id,))
     scans = [dict(r) for r in cursor.fetchall()]
+
+    cursor.execute("SELECT item_name, category, quantity, unit, reason, cost, wasted_at FROM food_waste WHERE session_id = ?", (session_id,))
+    waste = [dict(r) for r in cursor.fetchall()]
+
+    cursor.execute("SELECT reminder_type, scheduled_date, is_sent FROM reminders WHERE session_id = ?", (session_id,))
+    reminders = [dict(r) for r in cursor.fetchall()]
+
+    cursor.execute("SELECT conditions, diet, allergies FROM user_health_profile WHERE session_id = ?", (session_id,))
+    health_row = cursor.fetchone()
+    health_profile = dict(health_row) if health_row else {}
     conn.close()
 
     export_payload = {
+        "version": "2.0",
+        "exported_at": datetime.now().isoformat(),
         "user_profile": user_info,
         "kitchen_inventory": inventory,
-        "product_scans": scans
+        "shopping_cart": cart_items,
+        "cart_settings": cart_settings,
+        "product_purchases": purchases,
+        "food_waste": waste,
+        "reminders": reminders,
+        "product_scans": scans,
+        "health_profile": health_profile
     }
     return jsonify(export_payload)

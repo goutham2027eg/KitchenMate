@@ -15,6 +15,7 @@ from routes.products import products_bp
 from routes.cart import cart_bp
 from routes.insights import insights_bp
 from routes.price_intelligence import price_intelligence_bp
+from routes.maya import maya_bp
 
 def create_app():
     """Application factory for Kitchen Mate v2."""
@@ -34,6 +35,7 @@ def create_app():
     app.register_blueprint(cart_bp)
     app.register_blueprint(insights_bp)
     app.register_blueprint(price_intelligence_bp)
+    app.register_blueprint(maya_bp)
 
     # Start background scheduler for expiry tracking
     scheduler_service.start()

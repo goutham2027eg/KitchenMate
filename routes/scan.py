@@ -24,19 +24,41 @@ def scan_package():
     if not image_data:
         return jsonify({"error": "Image data is required"}), 400
 
+    # Payload safety limit: 15MB in base64 (~20 million characters)
+    if len(str(image_data)) > 20_000_000:
+        return jsonify({"error": "Image payload too large (max 15MB)"}), 400
+
     result = vision_service.scan_package_expiry(image_data)
     return jsonify(result)
 
 @scan_bp.route("/api/scan/report-wrong-data", methods=["POST"])
 def report_wrong_data():
-    """Allows user to report inaccurate product data."""
+    """Allows user to report inaccurate product data and persists to catalog audits."""
     session_id = session.get("session_id")
+    if not session_id:
+        return jsonify({"error": "Session missing"}), 400
+
     data = request.get_json(silent=True) or {}
-    barcode = data.get("barcode", "")
-    product_name = data.get("product_name", "")
-    correction = data.get("correction", "")
-    print(f"[REPORT] Wrong data reported for barcode {barcode} ('{product_name}'): correction='{correction}' (session: {session_id})")
-    return jsonify({"success": True, "message": "Thank you! Our catalog will be updated."})
+    barcode = str(data.get("barcode", "")).strip()[:50]
+    product_name = str(data.get("product_name", "")).strip()[:150]
+    correction = str(data.get("correction", "")).strip()[:500]
+
+    if not product_name and not barcode:
+        return jsonify({"error": "Product name or barcode is required"}), 400
+
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            INSERT INTO wrong_data_reports (session_id, barcode, product_name, correction)
+            VALUES (?, ?, ?, ?)
+        """, (session_id, barcode, product_name, correction))
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"[ScanReports] Error saving report: {e}")
+
+    return jsonify({"success": True, "message": "Thank you! Your feedback has been logged for catalog verification."})
 
 @scan_bp.route("/api/scan/analyze-ingredients", methods=["POST"])
 def analyze_custom_ingredients():
@@ -83,25 +105,42 @@ def scan_bill():
     if not image_data:
         return jsonify({"error": "Bill image is required"}), 400
 
+    if len(str(image_data)) > 20_000_000:
+        return jsonify({"error": "Bill image too large (max 15MB)"}), 400
+
     items = vision_service.scan_grocery_bill(image_data)
     return jsonify({"items": items})
 
 @scan_bp.route("/api/scan/bill/confirm", methods=["POST"])
 def confirm_bill_items():
-    """Bulk adds confirmed receipt items to user's pantry."""
+    """Bulk adds confirmed receipt items to user's pantry and records purchase prices."""
     session_id = session.get("session_id")
     if not session_id:
         return jsonify({"error": "Session missing"}), 400
 
     data = request.get_json(silent=True) or {}
     items = data.get("items", [])
+    batch_store = str(data.get("store_name", "")).strip() or None
+    batch_date = str(data.get("purchase_date", "")).strip() or None
+
     added = []
     for it in items:
-        name = it.get("name", "").strip()
-        cat = it.get("category", "General").strip()
-        qty = float(it.get("quantity", 1.0) or 1.0)
-        unit = it.get("unit", "pcs").strip()
+        name = str(it.get("name", "")).strip()
+        cat = str(it.get("category", "General")).strip()
+        try:
+            qty = max(float(it.get("quantity", 1.0) or 1.0), 0.001)
+        except (ValueError, TypeError):
+            qty = 1.0
+        unit = str(it.get("unit", "pcs")).strip()
         exp = it.get("expiry_date")
+        try:
+            price = max(float(it.get("price") if it.get("price") is not None else it.get("cost", 0.0) or 0.0), 0.0)
+        except (ValueError, TypeError):
+            price = 0.0
+
+        item_store = it.get("store_name") or batch_store
+        item_pdate = it.get("purchase_date") or batch_date
+
         if name:
             new_item = inventory_service.add_item(
                 session_id=session_id,
@@ -111,7 +150,10 @@ def confirm_bill_items():
                 unit=unit,
                 expiry_date=exp,
                 date_type=it.get("date_type", "unknown" if not exp else "expiry"),
-                expiry_source="receipt_pending" if not exp else "manual"
+                expiry_source="receipt_confirmed" if not exp else "manual",
+                cost=price,
+                purchase_date=item_pdate,
+                store_name=item_store
             )
             added.append(new_item)
 

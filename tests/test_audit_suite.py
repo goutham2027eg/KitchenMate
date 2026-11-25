@@ -261,3 +261,204 @@ def test_13_performance_and_latency_benchmarks(client):
     latency_inv_ms = (t1 - t0) * 1000
     assert res2.status_code == 200
     assert latency_inv_ms < 300, f"Inventory listing too slow: {latency_inv_ms:.2f}ms"
+
+
+# ─────────────────────────────────────────────────────────────
+# 8. REGRESSION & SECURITY REMEDIATION TESTS
+# ─────────────────────────────────────────────────────────────
+
+def test_14_cross_session_update_isolation_two_users():
+    """Phase 2A Regression: Verify cross-session update isolation and zero data leakage."""
+    from services.inventory_service import inventory_service
+    session_a = "user_isolation_session_A"
+    session_b = "user_isolation_session_B"
+    ensure_user_session(session_a)
+    ensure_user_session(session_b)
+
+    # Session A creates private item
+    item_a = inventory_service.add_item(
+        session_id=session_a,
+        name="Session A Private Saffron",
+        category="Spices",
+        quantity=2.0,
+        unit="g",
+        cost=450.0
+    )
+    assert item_a is not None
+    item_id = item_a["id"]
+
+    # Session B attempts unauthorized update on Session A's item ID
+    unauthorized_update = inventory_service.update_item(
+        session_id=session_b,
+        item_id=item_id,
+        name="Session B Overwrite Attempt",
+        cost=10.0
+    )
+    # Must reject with None - zero cross-session data leakage
+    assert unauthorized_update is None
+
+    # Verify item in database is intact and still owned by Session A
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM inventory WHERE id = ?", (item_id,))
+    row = cursor.fetchone()
+    conn.close()
+
+    assert row is not None
+    assert row["session_id"] == session_a
+    assert row["name"] == "Session A Private Saffron"
+    assert row["cost"] == 450.0
+
+
+def test_15_reset_all_data_scope_and_isolation(client):
+    """Phase 3 Regression: Verify Reset All Data scope and isolation across multiple users."""
+    session_target = "user_reset_scope_target"
+    session_bystander = "user_reset_scope_bystander"
+    ensure_user_session(session_target)
+    ensure_user_session(session_bystander)
+
+    # Clean pre-existing test fixture rows
+    conn = get_db_connection()
+    conn.execute("DELETE FROM inventory WHERE session_id IN (?, ?)", (session_target, session_bystander))
+    conn.execute("DELETE FROM shopping_list WHERE session_id IN (?, ?)", (session_target, session_bystander))
+    conn.execute("DELETE FROM product_purchases WHERE session_id IN (?, ?)", (session_target, session_bystander))
+    conn.commit()
+    conn.close()
+
+    from services.inventory_service import inventory_service
+    from database import add_cart_item, record_product_purchase
+
+    # Populate target user data across all tables
+    inventory_service.add_item(session_target, "Target Milk", "Dairy", 1.0, "L", cost=60.0)
+    add_cart_item(session_target, "Target Shopping Eggs", 12.0, "pcs")
+    record_product_purchase(session_target, "Target Purchase Tea", 1.0, "pack", 120.0)
+
+    # Populate bystander user data
+    inventory_service.add_item(session_bystander, "Bystander Rice", "Pantry", 5.0, "kg", cost=350.0)
+    add_cart_item(session_bystander, "Bystander Cart Sugar", 1.0, "kg")
+
+    # Run Reset on Target User
+    with client.session_transaction() as sess:
+        sess["session_id"] = session_target
+
+    res = client.post("/api/settings/reset")
+    assert res.status_code == 200
+
+    # Verify target user data is wiped
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT COUNT(*) as cnt FROM inventory WHERE session_id = ?", (session_target,))
+    assert cursor.fetchone()["cnt"] == 0
+    cursor.execute("SELECT COUNT(*) as cnt FROM shopping_list WHERE session_id = ?", (session_target,))
+    assert cursor.fetchone()["cnt"] == 0
+    cursor.execute("SELECT COUNT(*) as cnt FROM product_purchases WHERE session_id = ?", (session_target,))
+    assert cursor.fetchone()["cnt"] == 0
+
+    # Verify bystander user data was NOT touched
+    cursor.execute("SELECT COUNT(*) as cnt FROM inventory WHERE session_id = ?", (session_bystander,))
+    assert cursor.fetchone()["cnt"] == 1
+    cursor.execute("SELECT COUNT(*) as cnt FROM shopping_list WHERE session_id = ?", (session_bystander,))
+    assert cursor.fetchone()["cnt"] == 1
+
+    # Verify global recipes are preserved
+    cursor.execute("SELECT COUNT(*) as cnt FROM recipes")
+    assert cursor.fetchone()["cnt"] > 0
+    conn.close()
+
+
+def test_16_receipt_ocr_bulk_confirm_and_price_preservation(client):
+    """Phase 5 Regression: Verify receipt bulk confirm preserves prices and logs to price intelligence."""
+    session_id = "test_receipt_price_user"
+    ensure_user_session(session_id)
+
+    # Clean test session tables
+    conn = get_db_connection()
+    conn.execute("DELETE FROM inventory WHERE session_id = ?", (session_id,))
+    conn.execute("DELETE FROM product_purchases WHERE session_id = ?", (session_id,))
+    conn.commit()
+    conn.close()
+
+    with client.session_transaction() as sess:
+        sess["session_id"] = session_id
+
+    receipt_items = [
+        {"name": "Whole Wheat Atta", "category": "Pantry", "quantity": 5.0, "unit": "kg", "price": 240.0},
+        {"name": "Amul Pure Ghee", "category": "Dairy", "quantity": 1.0, "unit": "L", "price": 620.0}
+    ]
+
+    res = client.post("/api/scan/bill/confirm", json={
+        "items": receipt_items,
+        "store_name": "DMart Supermarket",
+        "purchase_date": "2026-11-20"
+    })
+    assert res.status_code == 201
+    data = res.get_json()
+    assert data["added_count"] == 2
+
+    # Verify recorded in pantry with cost
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT name, cost, store_name FROM inventory WHERE session_id = ? ORDER BY id ASC", (session_id,))
+    inv_rows = cursor.fetchall()
+    assert len(inv_rows) == 2
+    assert inv_rows[0]["name"] == "Whole Wheat Atta"
+    assert inv_rows[0]["cost"] == 240.0
+    assert inv_rows[0]["store_name"] == "DMart Supermarket"
+
+    # Verify purchase history was recorded
+    cursor.execute("SELECT product_name, purchase_price, unit_price, store_name FROM product_purchases WHERE session_id = ? ORDER BY id ASC", (session_id,))
+    purch_rows = cursor.fetchall()
+    assert len(purch_rows) == 2
+    assert purch_rows[0]["purchase_price"] == 240.0
+    assert purch_rows[0]["unit_price"] == round(240.0 / 5.0, 2)
+    assert purch_rows[1]["purchase_price"] == 620.0
+    conn.close()
+
+
+def test_17_input_validation_boundary_defense(client):
+    """Phase 2B Regression: Test endpoint rejection on malformed and out-of-bound inputs."""
+    with client.session_transaction() as sess:
+        sess["session_id"] = "input_val_test_user"
+
+    # 1. Negative quantity in inventory
+    res1 = client.post("/api/inventory", json={"name": "Apples", "quantity": -5.0})
+    assert res1.status_code == 400
+
+    # 2. String quantity in inventory
+    res2 = client.post("/api/inventory", json={"name": "Apples", "quantity": "invalid_num"})
+    assert res2.status_code == 400
+
+    # 3. Negative cost in inventory
+    res3 = client.post("/api/inventory", json={"name": "Apples", "quantity": 1.0, "cost": -25.0})
+    assert res3.status_code == 400
+
+    # 4. Empty product name
+    res4 = client.post("/api/inventory", json={"name": "   ", "quantity": 1.0})
+    assert res4.status_code == 400
+
+    # 5. Invalid date format
+    res5 = client.post("/api/inventory", json={"name": "Milk", "quantity": 1.0, "expiry_date": "not-a-date"})
+    assert res5.status_code == 400
+
+
+def test_18_unit_normalization_price_accuracy():
+    """Phase 6 Regression: Verify unit normalization for mass and volume price intelligence."""
+    from services.price_service import price_service
+
+    # 1. 500g at ₹55 -> should normalize to 0.5 kg at ₹110/kg
+    norm_qty1, base_u1, norm_unit_p1 = price_service.normalize_unit_and_price(500.0, "g", 55.0)
+    assert base_u1 == "kg"
+    assert norm_qty1 == 0.5
+    assert norm_unit_p1 == 110.0
+
+    # 2. 1kg at ₹100 -> should normalize to 1.0 kg at ₹100/kg
+    norm_qty2, base_u2, norm_unit_p2 = price_service.normalize_unit_and_price(1.0, "kg", 100.0)
+    assert base_u2 == "kg"
+    assert norm_qty2 == 1.0
+    assert norm_unit_p2 == 100.0
+
+    # 3. 500ml at ₹30 -> should normalize to 0.5 L at ₹60/L
+    norm_qty3, base_u3, norm_unit_p3 = price_service.normalize_unit_and_price(500.0, "ml", 30.0)
+    assert base_u3 == "L"
+    assert norm_qty3 == 0.5
+    assert norm_unit_p3 == 60.0

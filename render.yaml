@@ -3,9 +3,15 @@ services:
     name: kitchen-mate-v2
     env: python
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn wsgi:app --workers 2 --threads 4 --timeout 120
+    # Single worker with 8 threads ensures reliable in-memory SSE queue delivery & single scheduler execution
+    startCommand: gunicorn wsgi:app --workers 1 --threads 8 --timeout 120
     plan: free
     healthCheckPath: /health
+    # Optional persistent disk for production SQLite persistence across deployments
+    # disk:
+    #   name: kitchenmate-data
+    #   mountPath: /data
+    #   sizeGB: 1
     envVars:
       - key: FLASK_ENV
         value: production

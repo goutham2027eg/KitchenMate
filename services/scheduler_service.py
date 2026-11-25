@@ -1,3 +1,5 @@
+import os
+import tempfile
 import atexit
 from datetime import datetime, date
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -8,11 +10,38 @@ from services.inventory_service import InventoryService
 class SchedulerService:
     """
     Background scheduler that scans idempotent reminders and inventory for real expiry alerts.
+    Enforces a cross-platform single-scheduler process lock across multi-worker deployments.
     """
 
     def __init__(self):
         self.scheduler = BackgroundScheduler(daemon=True)
         self._started = False
+        self._lock_fp = None
+
+    def _acquire_scheduler_lock(self) -> bool:
+        """
+        Attempts to acquire an exclusive lock file to guarantee exactly one
+        scheduler process runs across multiple Gunicorn workers.
+        """
+        lock_file_path = os.path.join(tempfile.gettempdir(), "kitchenmate_scheduler.lock")
+        try:
+            self._lock_fp = open(lock_file_path, "a+")
+            if os.name == "nt":
+                import msvcrt
+                try:
+                    msvcrt.locking(self._lock_fp.fileno(), msvcrt.LK_NBLCK, 1)
+                    return True
+                except (OSError, IOError):
+                    return False
+            else:
+                import fcntl
+                try:
+                    fcntl.flock(self._lock_fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    return True
+                except (OSError, IOError):
+                    return False
+        except Exception:
+            return True  # Fallback if filesystem locking is not permitted
 
     def check_expiries_and_reminders(self):
         """Checks scheduled reminders due today and broadcasts real-time SSE alerts."""
@@ -87,13 +116,33 @@ class SchedulerService:
             print(f"[SchedulerService] Reminder dispatch error: {e}")
 
     def start(self):
-        """Starts the background scheduler if not already running."""
-        if not self._started:
-            self.scheduler.add_job(self.check_expiries_and_reminders, 'interval', seconds=60, id='expiry_checker', replace_existing=True)
-            self.scheduler.start()
-            self._started = True
-            atexit.register(lambda: self.scheduler.shutdown(wait=False))
-            print("[SchedulerService] Background expiry & reminder scheduler started.")
+        """Starts the background scheduler if not already running and lock is held."""
+        if self._started:
+            return
+
+        if not self._acquire_scheduler_lock():
+            print("[SchedulerService] Another worker holds the scheduler lock. Skipping background scheduler in this worker.")
+            return
+
+        self.scheduler.add_job(self.check_expiries_and_reminders, 'interval', seconds=60, id='expiry_checker', replace_existing=True)
+        self.scheduler.start()
+        self._started = True
+        atexit.register(self.shutdown)
+        print("[SchedulerService] Background expiry & reminder scheduler started.")
+
+    def shutdown(self):
+        """Gracefully shuts down scheduler and releases lock."""
+        try:
+            if self.scheduler.running:
+                self.scheduler.shutdown(wait=False)
+        except Exception:
+            pass
+        try:
+            if self._lock_fp:
+                self._lock_fp.close()
+                self._lock_fp = None
+        except Exception:
+            pass
 
 # Global singleton
 scheduler_service = SchedulerService()

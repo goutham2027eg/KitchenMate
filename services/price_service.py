@@ -17,6 +17,71 @@ class PriceService:
     DEFAULT_CURRENCY = "INR"
     CURRENCY_SYMBOL = "₹"
 
+    UNIT_NORMALIZATION = {
+        # Mass (normalized to kg)
+        "kg": ("kg", 1.0),
+        "kgs": ("kg", 1.0),
+        "kilogram": ("kg", 1.0),
+        "kilograms": ("kg", 1.0),
+        "g": ("kg", 0.001),
+        "gm": ("kg", 0.001),
+        "gms": ("kg", 0.001),
+        "gram": ("kg", 0.001),
+        "grams": ("kg", 0.001),
+        # Volume (normalized to L)
+        "l": ("L", 1.0),
+        "ltr": ("L", 1.0),
+        "liter": ("L", 1.0),
+        "liters": ("L", 1.0),
+        "litre": ("L", 1.0),
+        "litres": ("L", 1.0),
+        "ml": ("L", 0.001),
+        "milliliter": ("L", 0.001),
+        "milliliters": ("L", 0.001),
+    }
+
+    @classmethod
+    def normalize_unit_and_price(cls, quantity: float, unit: str, total_price: float) -> Tuple[float, str, float]:
+        """
+        Normalizes quantity, unit and price to standard base units for accurate historical comparisons.
+        Returns (normalized_quantity, base_unit, normalized_unit_price).
+        """
+        u_clean = str(unit or "pcs").strip().lower()
+        norm_info = cls.UNIT_NORMALIZATION.get(u_clean)
+        if norm_info:
+            base_unit, factor = norm_info
+            norm_qty = quantity * factor
+            if norm_qty > 0:
+                norm_unit_price = total_price / norm_qty
+                return norm_qty, base_unit, round(norm_unit_price, 2)
+        qty = max(float(quantity or 1.0), 0.001)
+        return qty, u_clean, round(total_price / qty, 2)
+
+    @classmethod
+    def normalize_store_name(cls, store: Optional[str]) -> Optional[str]:
+        """Standardizes retailer names for coherent multi-store analytics without truncating descriptive names."""
+        if not store:
+            return None
+        s = re.sub(r"\s+", " ", str(store).strip())
+        if not s or s.lower() in ["none", "null", "undefined", "unknown", "not specified"]:
+            return None
+        
+        words = s.split(" ")
+        formatted = []
+        for w in words:
+            w_lower = w.lower()
+            if w_lower in ["dmart", "d-mart"]:
+                formatted.append("DMart")
+            elif w_lower in ["bigbasket"]:
+                formatted.append("BigBasket")
+            elif w_lower in ["zepto"]:
+                formatted.append("Zepto")
+            elif w_lower in ["blinkit"]:
+                formatted.append("Blinkit")
+            else:
+                formatted.append(w.capitalize())
+        return " ".join(formatted)
+
     @classmethod
     def normalize_name(cls, name: str) -> str:
         """Normalizes product name for consistent price history matching."""
@@ -56,13 +121,17 @@ class PriceService:
         if price == 0.0:
             return None
 
+        # Validate purchase date
         p_date = str(purchase_date or "").strip()
         if not p_date or p_date.lower() in ["none", "null", "undefined"]:
             p_date = datetime.now().strftime("%Y-%m-%d")
+        else:
+            try:
+                datetime.strptime(p_date, "%Y-%m-%d")
+            except (ValueError, TypeError):
+                p_date = datetime.now().strftime("%Y-%m-%d")
 
-        clean_store = str(store_name).strip() if store_name else None
-        if clean_store and clean_store.lower() in ["none", "null", "undefined", ""]:
-            clean_store = None
+        clean_store = cls.normalize_store_name(store_name)
 
         return record_product_purchase(
             session_id=session_id,
@@ -230,46 +299,73 @@ class PriceService:
         chrono = sorted(purchases, key=lambda x: (x.get("purchase_date") or "", x.get("id") or 0))
 
         latest = chrono[-1]
-        latest_unit_p = float(latest.get("unit_price") or (latest.get("purchase_price", 0) / max(latest.get("quantity", 1), 0.001)))
+        _, latest_base_u, latest_norm_unit_p = cls.normalize_unit_and_price(
+            float(latest.get("quantity") or 1.0),
+            latest.get("unit") or "pcs",
+            float(latest.get("purchase_price") or 0.0)
+        )
         latest_p = float(latest.get("purchase_price") or 0.0)
 
-        all_unit_prices = [
-            float(p.get("unit_price") or (p.get("purchase_price", 0) / max(p.get("quantity", 1), 0.001)))
-            for p in chrono
-        ]
-        avg_unit_p = round(sum(all_unit_prices) / len(all_unit_prices), 2)
-        min_unit_p = round(min(all_unit_prices), 2)
-        max_unit_p = round(max(all_unit_prices), 2)
+        # Normalize all historical unit prices to standardized base units (kg, L, pcs)
+        normalized_unit_prices = []
+        for p in chrono:
+            _, _, p_norm_unit_p = cls.normalize_unit_and_price(
+                float(p.get("quantity") or 1.0),
+                p.get("unit") or "pcs",
+                float(p.get("purchase_price") or 0.0)
+            )
+            normalized_unit_prices.append(p_norm_unit_p)
+
+        avg_unit_p = round(sum(normalized_unit_prices) / len(normalized_unit_prices), 2)
+        min_unit_p = round(min(normalized_unit_prices), 2)
+        max_unit_p = round(max(normalized_unit_prices), 2)
 
         if len(chrono) > 1:
             prev = chrono[-2]
-            prev_unit_p = float(prev.get("unit_price") or (prev.get("purchase_price", 0) / max(prev.get("quantity", 1), 0.001)))
+            _, prev_base_u, prev_norm_unit_p = cls.normalize_unit_and_price(
+                float(prev.get("quantity") or 1.0),
+                prev.get("unit") or "pcs",
+                float(prev.get("purchase_price") or 0.0)
+            )
             prev_p = float(prev.get("purchase_price") or 0.0)
-            diff = round(latest_unit_p - prev_unit_p, 2)
-            pct_change = round(((latest_unit_p - prev_unit_p) / prev_unit_p) * 100, 1) if prev_unit_p > 0 else 0.0
 
-            if diff > 0.05:
-                trend = "increased"
-            elif diff < -0.05:
-                trend = "decreased"
+            # Prevent comparing unrelated units (e.g. pcs vs kg)
+            if latest_base_u == prev_base_u:
+                diff = round(latest_norm_unit_p - prev_norm_unit_p, 2)
+                pct_change = round(((latest_norm_unit_p - prev_norm_unit_p) / prev_norm_unit_p) * 100, 1) if prev_norm_unit_p > 0 else 0.0
+
+                if diff > 0.05:
+                    trend = "increased"
+                elif diff < -0.05:
+                    trend = "decreased"
+                else:
+                    trend = "stable"
             else:
-                trend = "stable"
+                diff = 0.0
+                pct_change = 0.0
+                trend = "unit_mismatch"
         else:
             prev_p = latest_p
-            prev_unit_p = latest_unit_p
+            prev_norm_unit_p = latest_norm_unit_p
             diff = 0.0
             pct_change = 0.0
             trend = "single_purchase"
 
         formatted_history = []
         for p in reversed(chrono):  # newest first for table display
+            _, p_base_u, p_norm_u_p = cls.normalize_unit_and_price(
+                float(p.get("quantity") or 1.0),
+                p.get("unit") or "pcs",
+                float(p.get("purchase_price") or 0.0)
+            )
             formatted_history.append({
                 "id": p.get("id"),
                 "date": p.get("purchase_date") or "Unknown",
                 "quantity": float(p.get("quantity") or 1.0),
                 "unit": p.get("unit") or "pcs",
+                "base_unit": p_base_u,
                 "purchase_price": round(float(p.get("purchase_price") or 0.0), 2),
-                "unit_price": round(float(p.get("unit_price") or 0.0), 2),
+                "unit_price": round(p_norm_u_p, 2),
                 "store_name": p.get("store_name") or "Not specified",
                 "category": p.get("category") or "General"
             })
@@ -280,10 +376,11 @@ class PriceService:
             "records_count": len(chrono),
             "history": formatted_history,
             "latest_price": round(latest_p, 2),
-            "latest_unit_price": round(latest_unit_p, 2),
+            "latest_unit_price": round(latest_norm_unit_p, 2),
             "latest_unit": latest.get("unit", "pcs"),
+            "base_unit": latest_base_u,
             "previous_price": round(prev_p, 2),
-            "previous_unit_price": round(prev_unit_p, 2),
+            "previous_unit_price": round(prev_norm_unit_p, 2),
             "price_diff": diff,
             "percentage_change": pct_change,
             "average_unit_price": avg_unit_p,

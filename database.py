@@ -354,6 +354,16 @@ def init_db():
         )
     """)
 
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS cart_audit_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id TEXT NOT NULL,
+            action TEXT NOT NULL,
+            details TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
     # 7. Product Purchases & Price Intelligence History Table
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS product_purchases (
@@ -376,6 +386,19 @@ def init_db():
     """)
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_purchases_session_product ON product_purchases(session_id, product_name)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_purchases_date ON product_purchases(session_id, purchase_date)")
+
+    # 8. Product Data Reports Table (Stores user-reported catalog inaccuracies)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS wrong_data_reports (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id TEXT NOT NULL,
+            barcode TEXT,
+            product_name TEXT,
+            correction TEXT,
+            reported_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (session_id) REFERENCES users (session_id) ON DELETE CASCADE
+        )
+    """)
 
     # Clean up obsolete legacy tables if they exist
     cursor.execute("DROP TABLE IF EXISTS kitchen_complaints")
@@ -1182,7 +1205,7 @@ def add_cart_item(session_id: str, name: str, quantity: float = 1.0, unit: str =
     item_id = cursor.lastrowid
     conn.commit()
 
-    cursor.execute("SELECT * FROM shopping_list WHERE id = ?", (item_id,))
+    cursor.execute("SELECT * FROM shopping_list WHERE id = ? AND session_id = ?", (item_id, session_id))
     row = dict(cursor.fetchone())
     conn.close()
 
@@ -1421,6 +1444,25 @@ def record_product_purchase(session_id: str, product_name: str, quantity: float,
 
     conn = get_db_connection()
     cursor = conn.cursor()
+
+    # Prevent duplicate records for the same inventory item
+    if inventory_id:
+        cursor.execute("SELECT id FROM product_purchases WHERE session_id = ? AND inventory_id = ?", (session_id, int(inventory_id)))
+        existing = cursor.fetchone()
+        if existing:
+            cursor.execute("""
+                UPDATE product_purchases
+                SET product_name = ?, category = ?, quantity = ?, unit = ?,
+                    purchase_price = ?, unit_price = ?, purchase_date = ?, store_name = ?, currency = ?
+                WHERE id = ? AND session_id = ?
+            """, (clean_name, category or "General", qty, unit or "pcs",
+                  price, unit_price, p_date, clean_store, currency or "INR", existing["id"], session_id))
+            conn.commit()
+            cursor.execute("SELECT * FROM product_purchases WHERE id = ? AND session_id = ?", (existing["id"], session_id))
+            row = cursor.fetchone()
+            conn.close()
+            return dict(row) if row else {}
+
     cursor.execute("""
         INSERT INTO product_purchases (
             session_id, inventory_id, product_name, category, quantity, unit,
@@ -1433,7 +1475,7 @@ def record_product_purchase(session_id: str, product_name: str, quantity: float,
     record_id = cursor.lastrowid
     conn.commit()
 
-    cursor.execute("SELECT * FROM product_purchases WHERE id = ?", (record_id,))
+    cursor.execute("SELECT * FROM product_purchases WHERE id = ? AND session_id = ?", (record_id, session_id))
     row = cursor.fetchone()
     conn.close()
     return dict(row) if row else {
