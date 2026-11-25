@@ -30,26 +30,26 @@
   }
 
   const PALETTE = {
-    positive: '#10B981', // Verified savings / fresh / safe
+    positive: '#10B981', // Emerald
     positiveLight: '#34D399',
-    warning: '#F59E0B',  // Approaching expiry / warning
+    warning: '#F59E0B',  // Amber
     warningLight: '#FBBF24',
-    urgent: '#EF4444',   // Expired / urgent / waste
+    urgent: '#EF4444',   // Rose
     urgentLight: '#F87171',
-    insight: '#8B5CF6',  // AI & analytics
+    insight: '#8B5CF6',  // Purple
     insightLight: '#A78BFA',
     teal: '#06B6D4',
     tealLight: '#22D3EE',
     categories: {
-      Dairy: '#3B82F6',
+      Dairy: '#38BDF8',
       Produce: '#10B981',
       Bakery: '#F59E0B',
       Pantry: '#8B5CF6',
-      Snacks: '#F97316',
+      Snacks: '#FB923C',
       Beverages: '#06B6D4',
-      Spices: '#E11D48',
-      Frozen: '#0284C7',
-      General: '#78716C'
+      Spices: '#F43F5E',
+      Frozen: '#60A5FA',
+      General: '#94A3B8'
     }
   };
 
@@ -81,7 +81,7 @@
     destroyChart: destroyExistingChart,
 
     /**
-     * Create or update a Donut Chart
+     * Create or update a Donut Chart with Center Stat Plugin and Rounded Slices
      */
     createDonutChart(canvasOrId, options = {}) {
       if (typeof Chart === 'undefined') {
@@ -101,14 +101,47 @@
       if (!data.length || data.every(v => v === 0)) {
         canvas.parentElement.innerHTML = `
           <div class="km-chart-empty">
-            <span class="km-chart-empty-icon">🍩</span>
+            <span class="km-chart-empty-icon">
+              <svg class="w-8 h-8 text-[var(--km-text-muted)] opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 10 10h-10z"/>
+              </svg>
+            </span>
             <span class="km-chart-empty-text">No active data to display</span>
           </div>`;
         return null;
       }
 
+      // Center stat doughnut plugin
+      const centerPlugin = {
+        id: `centerStat_${id}`,
+        beforeDraw(ch) {
+          const { ctx, chartArea } = ch;
+          if (!chartArea) return;
+          ctx.save();
+          const centerX = (chartArea.left + chartArea.right) / 2;
+          const centerY = (chartArea.top + chartArea.bottom) / 2;
+          const total = (ch.data.datasets[0]?.data || []).reduce((a, b) => a + (Number(b) || 0), 0);
+
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          // Big total number
+          ctx.font = '800 24px "Plus Jakarta Sans", Inter, -apple-system, sans-serif';
+          ctx.fillStyle = theme.textColor;
+          ctx.fillText(total, centerX, centerY - 8);
+
+          // Subtext label
+          ctx.font = '600 11px Inter, -apple-system, sans-serif';
+          ctx.fillStyle = theme.mutedColor;
+          ctx.fillText(options.centerLabel || 'Items', centerX, centerY + 14);
+
+          ctx.restore();
+        }
+      };
+
       const chart = new Chart(canvas, {
         type: 'doughnut',
+        plugins: [centerPlugin],
         data: {
           labels: labels,
           datasets: [{
@@ -116,13 +149,15 @@
             backgroundColor: colors,
             borderColor: theme.cardBg,
             borderWidth: 2,
-            hoverOffset: 6
+            spacing: 3,
+            borderRadius: 6,
+            hoverOffset: 8
           }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          cutout: options.cutout || '70%',
+          cutout: options.cutout || '72%',
           plugins: {
             legend: {
               position: options.legendPosition || 'bottom',
@@ -156,7 +191,7 @@
             }
           },
           animation: {
-            duration: 750,
+            duration: 800,
             easing: 'easeOutQuart'
           }
         }
@@ -193,7 +228,7 @@
           labels: labels,
           datasets: datasets.map(ds => ({
             ...ds,
-            borderRadius: options.borderRadius !== undefined ? options.borderRadius : 6,
+            borderRadius: options.borderRadius !== undefined ? options.borderRadius : 8,
             borderSkipped: false
           }))
         },
@@ -204,15 +239,15 @@
           scales: {
             x: {
               stacked: isStacked,
-              grid: { color: theme.gridColor, drawBorder: false },
-              ticks: { color: theme.mutedColor, font: { family: 'Inter', size: 10 } }
+              grid: { color: theme.gridColor, drawBorder: false, borderDash: [4, 4] },
+              ticks: { color: theme.mutedColor, font: { family: 'Inter', size: 10, weight: 500 } }
             },
             y: {
               stacked: isStacked,
-              grid: { color: theme.gridColor, drawBorder: false },
+              grid: { color: theme.gridColor, drawBorder: false, borderDash: [4, 4] },
               ticks: {
                 color: theme.mutedColor,
-                font: { family: 'Inter', size: 10 },
+                font: { family: 'Inter', size: 10, weight: 500 },
                 callback: function (val) {
                   if (options.yPrefix) return `${options.yPrefix}${val}`;
                   if (options.ySuffix) return `${val}${options.ySuffix}`;
@@ -240,11 +275,12 @@
               borderColor: theme.tooltipBorder,
               borderWidth: 1,
               cornerRadius: 12,
-              padding: 10
+              padding: 10,
+              boxPadding: 4
             }
           },
           animation: {
-            duration: 700,
+            duration: 800,
             easing: 'easeOutQuart'
           }
         }

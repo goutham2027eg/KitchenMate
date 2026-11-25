@@ -22,7 +22,7 @@ class MayaAssistantController {
 
     // State mapping descriptions (English / Tamil)
     this.stateDescriptions = {
-      IDLE: { en: "Tap orb or say 'Hey Maya'", ta: "ஆர்பை தொடவும் அல்லது 'Hey Maya' என கூறவும்" },
+      IDLE: { en: "Tap wave or say 'Hey Maya'", ta: "அலையைத் தொடவும் அல்லது 'Hey Maya' என கூறவும்" },
       WAKE_WORD_LISTENING: { en: "Listening for 'Hey Maya'...", ta: "'Hey Maya' என அழைக்க காத்திருக்கிறது..." },
       ACTIVATED: { en: "Listening to you...", ta: "நான் கேட்கிறேன்..." },
       USER_SPEAKING: { en: "Listening...", ta: "கேட்கிறது..." },
@@ -56,9 +56,15 @@ class MayaAssistantController {
     container.id = "mayaFloatingContainer";
     container.className = "state-idle";
     container.innerHTML = `
-      <!-- Floating Orb Trigger Button -->
+      <!-- Floating Waveform Trigger Button -->
       <button class="maya-trigger-btn" id="mayaTriggerBtn" aria-label="Open Maya Voice Assistant" title="Maya AI 3.0 (Alt+M)">
-        <div class="maya-mini-orb"></div>
+        <div class="maya-btn-waveform">
+          <span class="m-bar m-bar-1"></span>
+          <span class="m-bar m-bar-2"></span>
+          <span class="m-bar m-bar-3"></span>
+          <span class="m-bar m-bar-4"></span>
+          <span class="m-bar m-bar-5"></span>
+        </div>
       </button>
 
       <!-- Glassmorphism Assistant Window -->
@@ -82,18 +88,23 @@ class MayaAssistantController {
           </div>
         </div>
 
-        <!-- Siri Orb Section -->
-        <div class="maya-orb-section">
-          <div class="maya-orb-stage">
-            <div class="maya-orb-halo"></div>
-            <div class="maya-siri-orb" id="mayaMainOrb"></div>
+        <!-- Waveform Assistant Arena -->
+        <div class="maya-waveform-section">
+          <div class="maya-waveform-stage" id="mayaMainOrb" role="button" aria-label="Audio Waveform - Click to speak" title="Click to speak">
+            <div class="maya-wave-ambient-glow"></div>
+            <canvas id="mayaWaveformCanvas" width="320" height="96"></canvas>
+            <div class="maya-waveform-hint">
+              <span class="mwh-pulse"></span>
+              <span class="mwh-label">Live Voice Waveform</span>
+            </div>
           </div>
-          <div class="maya-waveform-wrap">
-            <canvas id="mayaWaveformCanvas" width="300" height="34"></canvas>
-          </div>
-          <div class="maya-status-text" id="mayaStatusText">Tap orb or say 'Hey Maya'</div>
+          <div class="maya-status-text" id="mayaStatusText">Tap wave or say 'Hey Maya'</div>
           <button class="maya-tap-speak-btn" id="mayaTapSpeakBtn" title="Click to speak">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+            <div class="maya-btn-mini-wave">
+              <span class="mbw-bar"></span>
+              <span class="mbw-bar"></span>
+              <span class="mbw-bar"></span>
+            </div>
             <span id="mayaTapSpeakText">Tap to Speak</span>
           </button>
         </div>
@@ -693,22 +704,27 @@ class MayaAssistantController {
   }
 
   /**
-   * Real-time canvas waveform and Siri Orb physical reactivity.
+   * Real-time canvas waveform and voice assistant reactivity.
+   * Renders mirrored dynamic spectrum bars and multi-harmonic glowing fluid waves.
    */
   _startWaveformRenderer() {
     const canvas = document.getElementById("mayaWaveformCanvas");
-    const orb = document.getElementById("mayaMainOrb");
+    const stage = document.getElementById("mayaMainOrb");
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
 
+    let phase = 0;
+
     const render = () => {
       this.animationFrameId = requestAnimationFrame(render);
+      phase += 0.045;
 
       const width = canvas.width;
       const height = canvas.height;
+      const midY = height / 2;
       ctx.clearRect(0, 0, width, height);
 
-      // Get real audio energy level
+      // 1. Get real audio energy level & frequency spectrum
       let level = 0.0;
       let freqData = new Uint8Array(0);
       if (window.mayaAudio && window.mayaAudio.isMicActive) {
@@ -716,48 +732,130 @@ class MayaAssistantController {
         freqData = window.mayaAudio.getFrequencyData();
       }
 
-      // 1. Physically scale the Siri Orb to actual microphone energy
-      if (orb) {
+      // Dynamic base energy based on state
+      let baseEnergy = 0.12;
+      if (this.state === "USER_SPEAKING") {
+        baseEnergy = Math.max(0.35, level * 2.2);
+      } else if (this.state === "MAYA_SPEAKING") {
+        baseEnergy = 0.75;
+      } else if (this.state === "WAKE_WORD_LISTENING" || this.state === "ACTIVATED") {
+        baseEnergy = 0.22;
+      }
+
+      // Scale the waveform stage on speaking
+      if (stage) {
         if (this.state === "USER_SPEAKING") {
-          const orbScale = 1.0 + level * 0.45;
-          orb.style.transform = `scale(${orbScale.toFixed(3)})`;
-        } else if (this.state !== "MAYA_SPEAKING" && this.state !== "ACTIVATED") {
-          orb.style.transform = "scale(1)";
-        }
-      }
-
-      // 2. Draw live curved audio waveform on canvas
-      ctx.lineWidth = 2.5;
-      const gradient = ctx.createLinearGradient(0, 0, width, 0);
-      gradient.addColorStop(0, "rgba(56, 189, 248, 0.2)");
-      gradient.addColorStop(0.5, "rgba(129, 140, 248, 0.9)");
-      gradient.addColorStop(1, "rgba(52, 211, 153, 0.8)");
-      ctx.strokeStyle = gradient;
-
-      ctx.beginPath();
-      const points = 32;
-      const sliceWidth = width / (points - 1);
-
-      for (let i = 0; i < points; i++) {
-        const x = i * sliceWidth;
-        let amp = 0.0;
-
-        if (freqData.length > 0 && (this.state === "USER_SPEAKING" || this.state === "WAKE_WORD_LISTENING")) {
-          const freqIndex = Math.floor((i / points) * (freqData.length / 2));
-          amp = (freqData[freqIndex] / 255.0) * (height / 2.2);
+          const scale = 1.0 + level * 0.18;
+          stage.style.transform = `scale(${scale.toFixed(3)})`;
         } else if (this.state === "MAYA_SPEAKING") {
-          // Synthetic pulse rhythm
-          amp = Math.sin(Date.now() / 150 + i * 0.5) * 8.0;
-        }
-
-        const y = height / 2 + (i % 2 === 0 ? amp : -amp);
-        if (i === 0) {
-          ctx.moveTo(x, y);
+          const pulse = 1.0 + Math.sin(phase * 3.5) * 0.04;
+          stage.style.transform = `scale(${pulse.toFixed(3)})`;
         } else {
-          ctx.lineTo(x, y);
+          stage.style.transform = "scale(1)";
         }
       }
-      ctx.stroke();
+
+      // 2. Draw Symmetrical Mirrored Frequency Equalizer Bars (Behind Waves)
+      const numBars = 36;
+      const barSpacing = width / (numBars + 1);
+      const barWidth = 3.5;
+
+      for (let b = 0; b < numBars; b++) {
+        const barX = (b + 1) * barSpacing;
+        const distFromCenter = Math.abs(b - numBars / 2) / (numBars / 2);
+        const centerBell = Math.cos(distFromCenter * (Math.PI / 2.3));
+
+        let barHeight = 4;
+        if (freqData.length > 0 && this.state === "USER_SPEAKING") {
+          const fIndex = Math.floor((b / numBars) * (freqData.length * 0.45));
+          const freqMag = freqData[fIndex] / 255.0;
+          barHeight = 4 + freqMag * (height * 0.7) * centerBell;
+        } else if (this.state === "MAYA_SPEAKING") {
+          barHeight = 5 + (Math.sin(phase * 4 + b * 0.35) * 0.5 + 0.5) * (height * 0.52) * centerBell;
+        } else if (this.state === "WAKE_WORD_LISTENING" || this.state === "ACTIVATED") {
+          barHeight = 4 + (Math.sin(phase * 2.2 + b * 0.3) * 0.5 + 0.5) * 18 * centerBell;
+        } else {
+          barHeight = 3 + (Math.sin(phase * 1.5 + b * 0.2) * 0.5 + 0.5) * 10 * centerBell;
+        }
+
+        const barGradient = ctx.createLinearGradient(barX, midY - barHeight / 2, barX, midY + barHeight / 2);
+        barGradient.addColorStop(0, "rgba(56, 189, 248, 0.35)");
+        barGradient.addColorStop(0.5, "rgba(168, 85, 247, 0.7)");
+        barGradient.addColorStop(1, "rgba(52, 211, 153, 0.35)");
+
+        ctx.fillStyle = barGradient;
+        const rx = barX - barWidth / 2;
+        const ry = midY - barHeight / 2;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === "function") {
+          ctx.roundRect(rx, ry, barWidth, barHeight, 2);
+        } else {
+          ctx.rect(rx, ry, barWidth, barHeight);
+        }
+        ctx.fill();
+      }
+
+      // 3. Draw 3 Multi-Harmonic Glowing Fluid Sine Waves (Foreground)
+      const waves = [
+        {
+          color: "rgba(56, 189, 248, 0.95)", // Sky Blue
+          glow: "rgba(56, 189, 248, 0.85)",
+          lineWidth: 2.8,
+          freq: 2.2,
+          speed: 1.0,
+          phaseOffset: 0
+        },
+        {
+          color: "rgba(168, 85, 247, 0.9)", // Electric Violet
+          glow: "rgba(168, 85, 247, 0.75)",
+          lineWidth: 2.2,
+          freq: 3.2,
+          speed: -1.2,
+          phaseOffset: 1.8
+        },
+        {
+          color: "rgba(52, 211, 153, 0.95)", // Mint Emerald
+          glow: "rgba(52, 211, 153, 0.8)",
+          lineWidth: 2.4,
+          freq: 1.8,
+          speed: 1.4,
+          phaseOffset: 3.5
+        }
+      ];
+
+      waves.forEach(w => {
+        ctx.save();
+        ctx.lineWidth = w.lineWidth;
+        ctx.strokeStyle = w.color;
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = w.glow;
+        ctx.beginPath();
+
+        const step = 4;
+        const maxAmp = (height / 2) - 8;
+
+        for (let x = 0; x <= width; x += step) {
+          const progress = x / width;
+          const envelope = Math.sin(progress * Math.PI); // Smooth zero at edges
+
+          let freqBoost = 1.0;
+          if (freqData.length > 0 && this.state === "USER_SPEAKING") {
+            const fIdx = Math.floor(progress * (freqData.length / 4));
+            freqBoost = 1.0 + (freqData[fIdx] / 255.0) * 1.6;
+          }
+
+          const angle = (progress * Math.PI * 2 * w.freq) + (phase * w.speed) + w.phaseOffset;
+          const y = midY + Math.sin(angle) * maxAmp * baseEnergy * envelope * freqBoost;
+
+          if (x === 0) {
+            ctx.moveTo(x, y);
+          } else {
+            ctx.lineTo(x, y);
+          }
+        }
+        ctx.stroke();
+        ctx.restore();
+      });
     };
 
     render();

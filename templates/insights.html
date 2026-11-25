@@ -367,7 +367,8 @@
     KMVisuals.createDonutChart('chartPantryDistribution', {
       labels: pDist.categories || [],
       data: pDist.counts || [],
-      unit: 'items'
+      unit: 'items',
+      centerLabel: 'In Pantry'
     });
 
     // 3. Chart 2: Expiry Urgency Spectrum (Stacked Bar)
