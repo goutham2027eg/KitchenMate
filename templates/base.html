@@ -9,7 +9,7 @@
   <!-- Google Fonts Preconnect & Stylesheets -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;0,9..144,800;1,9..144,500;1,9..144,600&family=Inter:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;0,9..144,800;1,9..144,500;1,9..144,600&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -19,10 +19,11 @@
       theme: {
         extend: {
           fontFamily: {
-            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            sans: ['Plus Jakarta Sans', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
             display: ['Fraunces', 'Georgia', 'serif'],
             heading: ['Fraunces', 'Georgia', 'serif'],
-            ui: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
+            ui: ['Plus Jakarta Sans', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
           },
           colors: {
             forest: {
@@ -91,23 +92,31 @@
   <aside class="hidden md:flex flex-col w-64 bg-[var(--surface)] border-r border-[var(--border)] h-screen sticky top-0 px-5 py-6 justify-between shadow-lg z-30">
     <div>
       <!-- Brand Logo & Tagline -->
-      <a href="/" class="flex items-center gap-3 group mb-8">
+      <a href="/" class="flex items-center gap-3 group mb-5">
         <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-[#0F5132] to-[#15803D] flex items-center justify-center text-white shadow-md group-hover:scale-105 transition-transform border border-lime-400/40 relative">
           <svg class="w-6 h-6 text-lime-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 2a5 5 0 0 1 5 5v3a2 2 0 0 1-2 2h-6a2 2 0 0 1-2-2V7a5 5 0 0 1 5-5z"/>
             <path d="M6 14h12a3 3 0 0 1 3 3v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a3 3 0 0 1 3-3z"/>
             <line x1="12" y1="14" x2="12" y2="21"/>
           </svg>
-          <span class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-lime-400 ring-2 ring-[var(--km-bg)]"></span>
         </div>
         <div>
           <h1 class="font-display font-extrabold text-xl leading-none tracking-tight text-[var(--km-text)]">Kitchen Mate</h1>
-          <p class="text-[10px] text-lime-400 dark:text-lime-300 font-bold uppercase tracking-widest mt-1">Smart Kitchen Manager</p>
+          <p class="text-[10px] text-emerald-700 dark:text-lime-300 font-bold uppercase tracking-widest mt-1">Smart Kitchen Manager</p>
         </div>
       </a>
 
+      <!-- Global Quick Search Trigger -->
+      <button type="button" onclick="window.kmCommandPalette?.open()" class="w-full mb-5 flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] hover:bg-emerald-500/10 border border-[var(--border)] text-xs text-[var(--km-text-muted)] transition-colors">
+        <span class="flex items-center gap-2 font-medium">
+          <svg class="w-3.5 h-3.5 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <span>Quick Search...</span>
+        </span>
+        <kbd class="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--surface)] border border-[var(--border)] text-[var(--km-text-muted)]">⌘K</kbd>
+      </button>
+
       <!-- Navigation Links (Kitchen Hierarchy with Vector Icons) -->
-      <nav class="space-y-1.5" aria-label="Main Navigation">
+      <nav class="space-y-1" aria-label="Main Navigation">
 
         <!-- My Kitchen / Inventory -->
         <a href="/kitchen" class="flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all {% if active_page == 'kitchen' %}bg-emerald-800/12 dark:bg-emerald-950/60 text-emerald-900 dark:text-lime-300 font-extrabold border border-emerald-600/30 dark:border-lime-400/30 shadow-xs{% else %}text-[var(--km-text-muted)] hover:bg-[var(--km-surface-2)] hover:text-[var(--km-text)]{% endif %}">
@@ -148,6 +157,17 @@
           <span>Food Rescue</span>
         </a>
 
+        <!-- Weekly Meal Planner -->
+        <a href="/meal-planner" class="flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all {% if active_page == 'meal_planner' %}bg-emerald-800/12 dark:bg-emerald-950/60 text-emerald-900 dark:text-lime-300 font-extrabold border border-emerald-600/30 dark:border-lime-400/30 shadow-xs{% else %}text-[var(--km-text-muted)] hover:bg-[var(--km-surface-2)] hover:text-[var(--km-text)]{% endif %}">
+          <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/>
+            <line x1="16" y1="2" x2="16" y2="6"/>
+            <line x1="8" y1="2" x2="8" y2="6"/>
+            <line x1="3" y1="10" x2="21" y2="10"/>
+          </svg>
+          <span>Meal Planner</span>
+        </a>
+
 
         <!-- Price Intelligence -->
         <a href="/price-intelligence" class="flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all {% if active_page == 'price_intelligence' %}bg-emerald-800/12 dark:bg-emerald-950/60 text-emerald-900 dark:text-lime-300 font-extrabold border border-emerald-600/30 dark:border-lime-400/30 shadow-xs{% else %}text-[var(--km-text-muted)] hover:bg-[var(--km-surface-2)] hover:text-[var(--km-text)]{% endif %}">
@@ -179,14 +199,43 @@
       </nav>
     </div>
 
-    <!-- Connection Status & Theme Toggle -->
-    <div class="space-y-4 pt-4 border-t border-[var(--border)]">
-      <div class="flex items-center justify-between px-2">
-        <div class="flex items-center gap-2">
-          <span id="sseStatusDot" class="w-2.5 h-2.5 rounded-full bg-lime-400 animate-pulse"></span>
-          <span id="sseStatusText" class="text-xs font-semibold text-[var(--km-text-muted)]">Live Sync</span>
+    <!-- Google Account, Cloud Sync & Theme Toggle -->
+    <div class="space-y-3 pt-4 border-t border-[var(--border)]">
+      <!-- Signed Out State -->
+      <div id="kmAuthSignedOut">
+        <button type="button" onclick="window.kmFirebase?.signInWithGoogle()" class="w-full flex items-center justify-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] hover:bg-emerald-500/10 border border-[var(--border)] text-xs font-bold text-[var(--km-text)] transition-colors">
+          <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+            <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+          </svg>
+          <span>Sign in with Google</span>
+        </button>
+      </div>
+
+      <!-- Signed In State -->
+      <div id="kmAuthSignedIn" class="hidden p-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] space-y-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <img id="kmAuthAvatar" src="" alt="Account avatar" referrerpolicy="no-referrer" class="hidden w-8 h-8 rounded-full object-cover border border-[var(--border)] flex-shrink-0">
+          <div class="min-w-0 flex-1">
+            <div id="kmAuthName" class="text-xs font-bold text-[var(--km-text)] truncate">Kitchen Member</div>
+            <div id="kmAuthEmail" class="text-[10px] text-[var(--km-text-muted)] truncate"></div>
+          </div>
         </div>
-        <button id="themeToggleBtn" class="p-2 rounded-lg bg-[var(--km-surface-2)] text-[var(--km-text-muted)] hover:text-lime-400 transition-colors border border-[var(--border)]" title="Toggle Theme" aria-label="Toggle Theme">
+        <div class="flex items-center justify-between gap-1.5 pt-1 border-t border-[var(--border)]">
+          <button type="button" onclick="window.kmFirebase?.syncNow()" class="text-[10px] font-bold text-emerald-600 dark:text-lime-300 hover:underline">Sync Cloud</button>
+          <button type="button" onclick="window.kmFirebase?.signOut()" class="text-[10px] font-semibold text-[var(--km-text-muted)] hover:text-rose-500">Sign Out</button>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between px-1">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="sseStatusDot" class="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0"></span>
+          <span id="kmCloudSyncStatus" class="text-[11px] font-semibold text-[var(--km-text-muted)] truncate">Local Session</span>
+          <span id="sseStatusText" class="sr-only">Live Sync</span>
+        </div>
+        <button id="themeToggleBtn" class="p-2 rounded-lg bg-[var(--km-surface-2)] text-[var(--km-text-muted)] hover:text-lime-400 transition-colors border border-[var(--border)] flex-shrink-0" title="Toggle Theme" aria-label="Toggle Theme">
           <span id="themeToggleIcon">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
@@ -212,6 +261,12 @@
       </div>
     </a>
     <div class="flex items-center gap-2">
+      <button id="kmMobileAuthBtn" type="button" onclick="window.kmFirebase?.getState()?.signedIn ? (window.location.href='/settings') : window.kmFirebase?.signInWithGoogle()" class="px-2.5 py-1.5 rounded-lg bg-[var(--km-surface-2)] text-[var(--km-text)] text-xs font-bold border border-[var(--border)] whitespace-nowrap">
+        Sign In
+      </button>
+      <button type="button" onclick="window.kmCommandPalette?.open()" class="p-2 rounded-lg bg-[var(--km-surface-2)] text-[var(--km-text-muted)] text-sm border border-[var(--border)]" aria-label="Quick Search">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      </button>
       <button onclick="document.getElementById('themeToggleBtn').click()" class="p-2 rounded-lg bg-[var(--km-surface-2)] text-[var(--km-text-muted)] text-sm border border-[var(--border)]" aria-label="Toggle Theme">
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
@@ -228,44 +283,78 @@
   </main>
 
   <!-- Mobile Bottom Navigation Bar (Clean SVG vector icons) -->
-  <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-[var(--surface)] border-t border-[var(--border)] px-2 py-2 flex items-center justify-around z-30 shadow-lg" aria-label="Mobile Navigation">
+  <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-[var(--surface)] border-t border-[var(--border)] px-1 py-1.5 flex items-center justify-around z-30 shadow-lg overflow-x-auto" aria-label="Mobile Navigation">
 
-    <a href="/kitchen" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'kitchen' %}text-emerald-400 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
+    <a href="/kitchen" class="flex flex-col items-center gap-0.5 py-1 px-1.5 rounded-xl text-xs whitespace-nowrap {% if active_page == 'kitchen' %}text-emerald-600 dark:text-lime-300 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
       <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/></svg>
       <span class="text-[9px]">Kitchen</span>
     </a>
-    <a href="/use-first" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'use_first' %}text-emerald-400 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
+    <a href="/use-first" class="flex flex-col items-center gap-0.5 py-1 px-1.5 rounded-xl text-xs whitespace-nowrap {% if active_page == 'use_first' %}text-emerald-600 dark:text-lime-300 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
       <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
       <span class="text-[9px]">Use First</span>
     </a>
-    <a href="/cart" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'cart' %}text-emerald-400 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
-      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
-      <span class="text-[9px]">Cart</span>
+    <a href="/meal-planner" class="flex flex-col items-center gap-0.5 py-1 px-1.5 rounded-xl text-xs whitespace-nowrap {% if active_page == 'meal_planner' %}text-emerald-600 dark:text-lime-300 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
+      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      <span class="text-[9px]">Plan</span>
     </a>
-    <a href="/food-rescue" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'food_rescue' %}text-emerald-400 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
+    <a href="/food-rescue" class="flex flex-col items-center gap-0.5 py-1 px-1.5 rounded-xl text-xs whitespace-nowrap {% if active_page == 'food_rescue' %}text-emerald-600 dark:text-lime-300 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
       <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
       <span class="text-[9px]">Rescue</span>
     </a>
-    <a href="/price-intelligence" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'price_intelligence' %}text-emerald-400 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
-      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-      <span class="text-[9px]">Prices</span>
+    <a href="/cart" class="flex flex-col items-center gap-0.5 py-1 px-1.5 rounded-xl text-xs whitespace-nowrap {% if active_page == 'cart' %}text-emerald-600 dark:text-lime-300 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
+      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+      <span class="text-[9px]">Cart</span>
     </a>
-    <a href="/insights" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'insights' %}text-emerald-400 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
+    <a href="/insights" class="flex flex-col items-center gap-0.5 py-1 px-1.5 rounded-xl text-xs whitespace-nowrap {% if active_page == 'insights' %}text-emerald-600 dark:text-lime-300 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
       <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
       <span class="text-[9px]">Insights</span>
     </a>
-    <a href="/settings" class="flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs {% if active_page == 'settings' %}text-emerald-400 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
+    <a href="/settings" class="flex flex-col items-center gap-0.5 py-1 px-1.5 rounded-xl text-xs whitespace-nowrap {% if active_page == 'settings' %}text-emerald-600 dark:text-lime-300 font-bold{% else %}text-[var(--km-text-muted)]{% endif %}">
       <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
       <span class="text-[9px]">Settings</span>
     </a>
   </nav>
 
+  <!-- Global Command Palette Modal (Ctrl+K / Cmd+K) -->
+  <div id="kmCommandPaletteModal" class="hidden fixed inset-0 z-50 flex items-start justify-center bg-black/55 backdrop-blur-sm p-4 pt-16 sm:pt-24">
+    <div class="w-full max-w-xl bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[75vh]">
+      <div class="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)]">
+        <svg class="w-4 h-4 text-[var(--km-text-muted)] flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="kmCmdInput" type="text" autocomplete="off" placeholder="Search pantry, recipes, pages, or ask Google Search..." class="flex-1 bg-transparent text-sm text-[var(--km-text)] placeholder:text-[var(--km-text-muted)] outline-none">
+        <button id="kmCmdWebSearchBtn" type="button" onclick="window.kmCommandPalette?.runGroundedWebSearch()" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold whitespace-nowrap transition-colors">
+          Ask Google
+        </button>
+        <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--km-surface-2)] border border-[var(--border)] text-[var(--km-text-muted)]">ESC</kbd>
+      </div>
+      <div id="kmCmdGroundedBox" class="hidden px-4 py-3 border-b border-[var(--border)] bg-[var(--km-surface-2)]/70 space-y-2 max-h-60 overflow-y-auto"></div>
+      <div id="kmCmdResults" class="overflow-y-auto p-2 space-y-2 text-sm"></div>
+      <div class="px-4 py-2 border-t border-[var(--border)] bg-[var(--km-surface-2)] flex items-center justify-between text-[11px] text-[var(--km-text-muted)]">
+        <span>↑ ↓ navigate · Enter open · Ask Google for live web prices & safety</span>
+        <span class="font-mono">Google Search Grounded</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reusable In-App Confirmation Modal (replaces native confirm/alert) -->
+  <div id="kmConfirmModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl p-6 space-y-4">
+      <div class="space-y-1.5">
+        <h3 id="kmConfirmTitle" class="font-display font-bold text-lg text-[var(--km-text)]">Confirm Action</h3>
+        <p id="kmConfirmMessage" class="text-sm text-[var(--km-text-muted)] leading-relaxed"></p>
+      </div>
+      <div class="flex items-center justify-end gap-2.5 pt-2">
+        <button id="kmConfirmCancelBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[var(--km-surface-2)] hover:bg-[var(--border)] text-[var(--km-text)] transition-colors">Cancel</button>
+        <button id="kmConfirmOkBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors">Confirm</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Core Scripts -->
-  <script src="/static/js/app.js?v=2.5"></script>
+  <script src="/static/js/app.js?v=3.0"></script>
   <script src="/static/js/sse.js?v=2.5"></script>
   <script src="/static/js/product_lookup.js"></script>
   <script src="/static/js/scan.js?v=2.5"></script>
-  <script src="/static/js/cart.js"></script>
+  <script src="/static/js/cart.js?v=3.0"></script>
 
   <!-- Maya AI 3.0 Voice Assistant Engine -->
   <script src="/static/js/maya_audio.js"></script>
@@ -275,6 +364,10 @@
   <!-- Chart.js Engine & Kitchen Mate Interactive Visualizations System -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script src="/static/js/visualizations.js"></script>
-  {% block scripts %}{% endblock %}
+
+  <!-- Firebase Auth (Google Sign-In) & Firestore Cloud Persistence -->
+  <script src="/static/js/firebase-client.bundle.js" defer></script>
+
+  <div id="kmPageScripts">{% block scripts %}{% endblock %}</div>
 </body>
 </html>

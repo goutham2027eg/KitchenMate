@@ -1,0 +1,6 @@
+{
+  "name": "Kitchen Mate",
+  "description": "Smart Food Safety + Expiry Pantry Manager tracking pantry inventory, expiry intelligence, zero-waste meal recipes, price intelligence, smart grocery replenishment, and Maya AI 3.0 voice assistant.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

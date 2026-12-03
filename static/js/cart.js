@@ -275,15 +275,15 @@ function renderAutoReplacements(items) {
     const priceTagClass = isVerified ? "text-emerald-600 dark:text-emerald-400 font-bold" : "text-amber-600 dark:text-amber-400";
     const priceSubtext = item.price_type === "verified_history" ? "Verified history" : (item.price_type === "verified" ? "Verified price" : "Est. benchmark");
 
+    const isChecked = Boolean(item.is_checked);
     return `
       <div class="rounded-2xl border border-amber-300/60 dark:border-amber-800/60 bg-[var(--km-surface)] p-4 shadow-sm hover:shadow-md transition-all space-y-3 relative overflow-hidden group">
         <div class="flex items-start justify-between gap-3">
           <div class="flex items-center gap-2.5">
-            <div class="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/60 flex items-center justify-center text-xl flex-shrink-0">
-              🛒
-            </div>
+            <input type="checkbox" ${isChecked ? "checked" : ""} onchange="toggleCartItemChecked(${item.id})"
+                   class="w-4 h-4 accent-emerald-600 rounded cursor-pointer flex-shrink-0">
             <div>
-              <div class="font-bold text-sm text-stone-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+              <div class="font-bold text-sm ${isChecked ? "opacity-60 line-through text-stone-400" : "text-stone-900 dark:text-white"} flex items-center gap-1.5 flex-wrap">
                 <span>${escapeHtml(item.name)}</span>
                 <span class="px-2 py-0.5 text-[9px] font-bold rounded-full border ${badgeBg}">${badgeLabel}</span>
               </div>
@@ -292,7 +292,7 @@ function renderAutoReplacements(items) {
               </div>
             </div>
           </div>
-          <button onclick="deleteCartItem(${item.id})" class="text-stone-400 hover:text-rose-500 text-xs p-1" title="Dismiss suggestion">✕</button>
+          <button onclick="deleteCartItem(${item.id})" class="text-stone-400 hover:text-rose-500 text-xs p-1" title="Dismiss suggestion">&times;</button>
         </div>
 
         <div class="flex items-center justify-between pt-2 border-t border-[var(--km-border)] text-xs">
@@ -373,7 +373,8 @@ function renderManualItems(items) {
 
 async function adjustQuantity(itemId, newQty, unit) {
   if (newQty <= 0) {
-    if (confirm("Remove this item from your cart?")) {
+    const ok = await window.kmConfirm("Remove Item?", "Remove this item from your Smart Cart?", "Remove", "danger");
+    if (ok) {
       deleteCartItem(itemId);
     }
     return;
@@ -406,9 +407,8 @@ async function toggleCartItemChecked(itemId) {
 async function deleteCartItem(itemId) {
   try {
     const res = await fetch(`/api/cart/${itemId}`, { method: "DELETE" });
-    const data = await res.json();
     if (res.ok) {
-      showToast("Removed from cart 🛒", "info");
+      showToast("Removed from cart", "info");
       loadCartData();
     }
   } catch (err) {
@@ -417,17 +417,93 @@ async function deleteCartItem(itemId) {
 }
 
 async function clearAllCartItems() {
-  if (!confirm("Clear all items in your cart? You can undo this action.")) return;
+  const ok = await window.kmConfirm("Clear Smart Cart?", "Clear all items from your shopping list? You can undo this action right away.", "Clear Cart", "danger");
+  if (!ok) return;
   try {
     const res = await fetch("/api/cart/clear", { method: "POST" });
     if (res.ok) {
-      showToast("Cart cleared (Undo available) 🗑️", "info");
+      showToast("Cart cleared (Undo available)", "info");
       loadCartData();
     }
   } catch (err) {
     console.error("[SmartCart] Error clearing cart:", err);
   }
 }
+
+async function checkoutCartToPantry() {
+  const items = cartState.items || [];
+  if (items.length === 0) {
+    showToast("Your Smart Cart is empty.", "warning");
+    return;
+  }
+  const checked = items.filter(it => Boolean(it.is_checked));
+  const countLabel = checked.length > 0 ? `${checked.length} checked item(s)` : `all ${items.length} cart item(s)`;
+  const ok = await window.kmConfirm(
+    "Restock Groceries to Pantry?",
+    `Move ${countLabel} straight into My Kitchen inventory and record estimated costs in Price Intel?`,
+    "Move to Pantry"
+  );
+  if (!ok) return;
+
+  const btn = document.getElementById("cartCheckoutPantryBtn");
+  if (btn) window.setButtonLoading?.(btn, true);
+  try {
+    const res = await fetch("/api/cart/checkout-to-pantry", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        item_ids: checked.length > 0 ? checked.map(c => c.id) : undefined,
+        default_expiry_days: 7
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Checkout failed");
+    showToast(data.message || "Groceries restocked into My Kitchen!", "success", {
+      label: "Open Kitchen",
+      callback: () => window.kmSmoothRouter ? window.kmSmoothRouter.navigate("/kitchen", true) : (window.location.href = "/kitchen")
+    });
+    window.burstConfetti?.();
+    loadCartData();
+  } catch (err) {
+    showToast(err.message || "Could not restock items", "error");
+  } finally {
+    if (btn) window.setButtonLoading?.(btn, false);
+  }
+}
+
+async function copyShoppingList() {
+  const items = cartState.items || [];
+  if (items.length === 0) {
+    showToast("Your shopping list is empty.", "warning");
+    return;
+  }
+  const lines = [
+    "Kitchen Mate Shopping List",
+    "--------------------------",
+    ...items.map(it => {
+      const box = it.is_checked ? "[x]" : "[ ]";
+      const price = it.estimated_price > 0 ? ` — ₹${Number(it.estimated_price).toFixed(0)}` : "";
+      return `${box} ${it.name} (${it.quantity} ${it.unit})${price}`;
+    })
+  ];
+  const text = lines.join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(`Copied ${items.length} shopping list item(s) to clipboard`, "success");
+  } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+    showToast(`Copied ${items.length} shopping list item(s)`, "success");
+  }
+}
+
+window.checkoutCartToPantry = checkoutCartToPantry;
+window.copyShoppingList = copyShoppingList;
+window.toggleCartItemChecked = toggleCartItemChecked;
 
 async function applyCartUndoAction() {
   try {

@@ -1,0 +1,427 @@
+{% extends "base.html" %}
+{% block title %}Meal Planner — Kitchen Mate{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+  <!-- Hero Banner -->
+  <section class="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface)] shadow-md">
+    <div class="p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <div class="space-y-2 max-w-2xl">
+        <div class="text-[11px] font-bold uppercase tracking-widest text-emerald-700 dark:text-lime-300">
+          Smart 7-Day Nutrition & Zero-Waste Schedule
+        </div>
+        <h1 class="font-display font-extrabold text-3xl sm:text-4xl tracking-tight text-[var(--km-text)]">
+          Weekly Meal Planner
+        </h1>
+        <p id="mpSummaryText" class="text-sm text-[var(--km-text-muted)] leading-relaxed">
+          Prioritizing expiring pantry items first while matching your dietary preferences and daily nutrition targets.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <select id="mpFocusSelect" aria-label="Meal Plan Focus" class="px-3.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] text-xs font-semibold text-[var(--km-text)] outline-none focus:border-emerald-500">
+          <option value="balanced">Balanced Homestyle</option>
+          <option value="zero-waste">Zero-Waste Priority</option>
+          <option value="high-protein">High-Protein Focus</option>
+          <option value="quick">Quick Under 20 Mins</option>
+        </select>
+
+        <button id="mpGenerateBtn" type="button" onclick="window.generateWeeklyMealPlan()" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm transition-colors flex items-center gap-2">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+          <span>Generate 7-Day Plan</span>
+        </button>
+
+        <button id="mpSyncCartBtn" type="button" onclick="window.syncMealPlanToCart()" class="px-4 py-2.5 rounded-xl bg-[var(--km-surface-2)] hover:bg-emerald-500/10 border border-[var(--border)] text-[var(--km-text)] text-xs font-bold transition-colors flex items-center gap-2">
+          <svg class="w-4 h-4 text-emerald-600 dark:text-lime-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+          <span>Sync Missing to Cart</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Weekly KPI Strip -->
+  <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+    <div class="rounded-2xl bg-[var(--surface)] border border-[var(--border)] p-4">
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--km-text-muted)]">Avg Daily Calories</div>
+      <div class="mt-1.5 flex items-baseline gap-1.5">
+        <span id="mpAvgCal" class="font-mono tabular-nums text-2xl font-bold text-[var(--km-text)]">—</span>
+        <span class="text-xs text-[var(--km-text-muted)]">kcal</span>
+      </div>
+      <div class="mt-1 text-[11px] text-[var(--km-text-muted)]">Target: <span class="font-mono tabular-nums">{{ user.daily_calorie_target or 2000 }}</span> kcal</div>
+    </div>
+
+    <div class="rounded-2xl bg-[var(--surface)] border border-[var(--border)] p-4">
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--km-text-muted)]">Avg Daily Protein</div>
+      <div class="mt-1.5 flex items-baseline gap-1.5">
+        <span id="mpAvgProtein" class="font-mono tabular-nums text-2xl font-bold text-emerald-700 dark:text-lime-300">—</span>
+        <span class="text-xs text-[var(--km-text-muted)]">g</span>
+      </div>
+      <div class="mt-1 text-[11px] text-[var(--km-text-muted)]">Target: <span class="font-mono tabular-nums">{{ user.daily_protein_target or 65 }}</span> g</div>
+    </div>
+
+    <div class="rounded-2xl bg-[var(--surface)] border border-[var(--border)] p-4">
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--km-text-muted)]">Meals Cooked</div>
+      <div class="mt-1.5 flex items-baseline gap-1.5">
+        <span id="mpCookedCount" class="font-mono tabular-nums text-2xl font-bold text-[var(--km-text)]">0</span>
+        <span class="text-xs text-[var(--km-text-muted)]">/ 21 planned</span>
+      </div>
+      <div class="mt-2 h-1.5 w-full rounded-full bg-[var(--km-surface-2)] overflow-hidden">
+        <div id="mpCookedBar" class="h-full bg-emerald-600 dark:bg-lime-400 transition-all duration-300" style="width: 0%"></div>
+      </div>
+    </div>
+
+    <div class="rounded-2xl bg-[var(--surface)] border border-[var(--border)] p-4">
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--km-text-muted)]">Missing Ingredients</div>
+      <div class="mt-1.5 flex items-baseline gap-1.5">
+        <span id="mpMissingCount" class="font-mono tabular-nums text-2xl font-bold text-amber-600 dark:text-amber-300">0</span>
+        <span class="text-xs text-[var(--km-text-muted)]">to buy</span>
+      </div>
+      <div class="mt-1 text-[11px] text-[var(--km-text-muted)]">One-click sync to Smart Cart</div>
+    </div>
+  </section>
+
+  <!-- Day Filter Tabs -->
+  <section class="flex items-center gap-2 overflow-x-auto pb-1" id="mpDayTabs" role="tablist" aria-label="Filter by day">
+    <button type="button" data-day="all" class="mp-day-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-700 text-white transition-colors whitespace-nowrap">Full Week</button>
+    <button type="button" data-day="0" class="mp-day-tab px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--surface)] border border-[var(--border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors whitespace-nowrap">Monday</button>
+    <button type="button" data-day="1" class="mp-day-tab px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--surface)] border border-[var(--border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors whitespace-nowrap">Tuesday</button>
+    <button type="button" data-day="2" class="mp-day-tab px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--surface)] border border-[var(--border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors whitespace-nowrap">Wednesday</button>
+    <button type="button" data-day="3" class="mp-day-tab px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--surface)] border border-[var(--border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors whitespace-nowrap">Thursday</button>
+    <button type="button" data-day="4" class="mp-day-tab px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--surface)] border border-[var(--border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors whitespace-nowrap">Friday</button>
+    <button type="button" data-day="5" class="mp-day-tab px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--surface)] border border-[var(--border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors whitespace-nowrap">Saturday</button>
+    <button type="button" data-day="6" class="mp-day-tab px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--surface)] border border-[var(--border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors whitespace-nowrap">Sunday</button>
+  </section>
+
+  <!-- 7-Day Meal Grid -->
+  <section id="mpDaysContainer" class="space-y-4">
+    <div class="rounded-2xl bg-[var(--surface)] border border-[var(--border)] p-10 text-center text-sm text-[var(--km-text-muted)]">
+      Loading your 7-day meal schedule...
+    </div>
+  </section>
+
+</div>
+
+<!-- Edit / Swap Meal Slot Modal -->
+<div id="mealSlotEditModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4">
+  <div class="w-full max-w-md bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl p-6 space-y-4">
+    <div class="flex items-center justify-between">
+      <div>
+        <h3 class="font-display font-bold text-lg text-[var(--km-text)]">Edit Meal</h3>
+        <p id="mpEditContext" class="text-xs text-[var(--km-text-muted)]"></p>
+      </div>
+      <button type="button" onclick="window.closeModal('mealSlotEditModal')" class="p-1.5 rounded-lg text-[var(--km-text-muted)] hover:text-[var(--km-text)]" aria-label="Close modal">&times;</button>
+    </div>
+
+    <form id="mpEditForm" class="space-y-3.5">
+      <input type="hidden" id="mpEditDayIndex">
+      <input type="hidden" id="mpEditMealType">
+
+      <div>
+        <label for="mpEditTitle" class="block text-xs font-semibold text-[var(--km-text-muted)] mb-1">Dish Name</label>
+        <input id="mpEditTitle" type="text" required class="w-full px-3.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] text-sm text-[var(--km-text)] outline-none focus:border-emerald-500">
+      </div>
+
+      <div class="grid grid-cols-3 gap-2.5">
+        <div>
+          <label for="mpEditPrep" class="block text-xs font-semibold text-[var(--km-text-muted)] mb-1">Prep (min)</label>
+          <input id="mpEditPrep" type="number" min="5" max="180" class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] text-sm font-mono text-[var(--km-text)] outline-none focus:border-emerald-500">
+        </div>
+        <div>
+          <label for="mpEditCal" class="block text-xs font-semibold text-[var(--km-text-muted)] mb-1">Calories</label>
+          <input id="mpEditCal" type="number" min="100" max="2000" class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] text-sm font-mono text-[var(--km-text)] outline-none focus:border-emerald-500">
+        </div>
+        <div>
+          <label for="mpEditProtein" class="block text-xs font-semibold text-[var(--km-text-muted)] mb-1">Protein (g)</label>
+          <input id="mpEditProtein" type="number" min="1" max="150" class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] text-sm font-mono text-[var(--km-text)] outline-none focus:border-emerald-500">
+        </div>
+      </div>
+
+      <div>
+        <label for="mpEditNotes" class="block text-xs font-semibold text-[var(--km-text-muted)] mb-1">Chef Notes</label>
+        <textarea id="mpEditNotes" rows="2" class="w-full px-3.5 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] text-xs text-[var(--km-text)] outline-none focus:border-emerald-500"></textarea>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button type="button" onclick="window.closeModal('mealSlotEditModal')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text)]">Cancel</button>
+        <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  let currentPlan = null;
+  let selectedDayFilter = 'all';
+
+  window.loadMealPlanner = async function() {
+    try {
+      const res = await fetch('/api/meal-planner');
+      if (!res.ok) throw new Error('Failed to load plan');
+      currentPlan = await res.json();
+      renderMealPlan();
+    } catch (err) {
+      const box = document.getElementById('mpDaysContainer');
+      if (box) box.innerHTML = '<div class="rounded-2xl bg-[var(--surface)] border border-rose-500/30 p-8 text-center text-sm text-rose-500">Could not load your meal plan. Please try generating a new one.</div>';
+    }
+  };
+
+  window.generateWeeklyMealPlan = async function() {
+    const btn = document.getElementById('mpGenerateBtn');
+    const focus = document.getElementById('mpFocusSelect')?.value || 'balanced';
+    const maxPrep = focus === 'quick' ? 20 : 35;
+
+    if (btn) window.setButtonLoading?.(btn, true);
+    try {
+      const res = await fetch('/api/meal-planner/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ focus, max_prep_minutes: maxPrep })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Generation failed');
+      currentPlan = data.plan;
+      renderMealPlan();
+      window.showToast?.('Generated fresh 7-day pantry-aware meal plan!', 'success');
+    } catch (err) {
+      window.showToast?.(err.message || 'Failed to generate meal plan', 'error');
+    } finally {
+      if (btn) window.setButtonLoading?.(btn, false);
+    }
+  };
+
+  window.syncMealPlanToCart = async function() {
+    const btn = document.getElementById('mpSyncCartBtn');
+    if (btn) window.setButtonLoading?.(btn, true);
+    try {
+      const res = await fetch('/api/meal-planner/sync-cart', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Sync failed');
+      window.updateNavCartBadge?.();
+      window.showToast?.(data.message || 'Synced missing ingredients to Smart Cart', 'success', {
+        label: 'View Cart',
+        callback: () => window.kmSmoothRouter ? window.kmSmoothRouter.navigate('/cart', true) : (window.location.href = '/cart')
+      });
+    } catch (err) {
+      window.showToast?.(err.message || 'Could not sync to cart', 'error');
+    } finally {
+      if (btn) window.setButtonLoading?.(btn, false);
+    }
+  };
+
+  window.toggleMealCooked = async function(dayIndex, mealType, currentlyCooked) {
+    try {
+      const res = await fetch('/api/meal-planner/slot', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ day_index: dayIndex, meal_type: mealType, cooked: !currentlyCooked })
+      });
+      const data = await res.json();
+      if (res.ok && data.plan) {
+        currentPlan = data.plan;
+        renderMealPlan();
+        window.showToast?.(!currentlyCooked ? 'Marked meal as cooked' : 'Marked meal as planned', 'success');
+      }
+    } catch (e) {
+      window.showToast?.('Failed to update meal status', 'error');
+    }
+  };
+
+  window.openEditMealModal = function(dayIndex, mealType) {
+    if (!currentPlan || !currentPlan.days[dayIndex]) return;
+    const dayObj = currentPlan.days[dayIndex];
+    const slot = dayObj[mealType];
+    if (!slot) return;
+
+    document.getElementById('mpEditDayIndex').value = String(dayIndex);
+    document.getElementById('mpEditMealType').value = mealType;
+    document.getElementById('mpEditContext').textContent = `${dayObj.day} · ${mealType.charAt(0).toUpperCase() + mealType.slice(1)}`;
+    document.getElementById('mpEditTitle').value = slot.title || '';
+    document.getElementById('mpEditPrep').value = slot.prep_minutes || 20;
+    document.getElementById('mpEditCal').value = slot.calories || 450;
+    document.getElementById('mpEditProtein').value = slot.protein_g || 18;
+    document.getElementById('mpEditNotes').value = slot.notes || '';
+    window.openModal('mealSlotEditModal');
+  };
+
+  window.startMealCookTimer = function(title, minutes) {
+    if (window.maya && typeof window.maya.startTimer === 'function') {
+      window.maya.startTimer(title, Math.max(1, Number(minutes) || 15) * 60);
+      window.maya.openPanel?.();
+      window.showToast?.(`Started ${minutes}m cooking timer for ${title}`, 'success');
+    } else {
+      window.showToast?.(`Prep time: ${minutes} minutes for ${title}`, 'info');
+    }
+  };
+
+  function renderMealPlan() {
+    if (!currentPlan || !Array.isArray(currentPlan.days)) return;
+
+    const summaryEl = document.getElementById('mpSummaryText');
+    if (summaryEl && currentPlan.summary) summaryEl.textContent = currentPlan.summary;
+
+    const focusSelect = document.getElementById('mpFocusSelect');
+    if (focusSelect && currentPlan.focus) {
+      const opt = Array.from(focusSelect.options).find(o => o.value === currentPlan.focus);
+      if (opt) focusSelect.value = currentPlan.focus;
+    }
+
+    // Compute weekly metrics
+    let totalCal = 0, totalPro = 0, cookedCount = 0;
+    const missingSet = new Set();
+    currentPlan.days.forEach(d => {
+      ['breakfast', 'lunch', 'dinner'].forEach(mt => {
+        const s = d[mt];
+        if (!s) return;
+        totalCal += Number(s.calories || 0);
+        totalPro += Number(s.protein_g || 0);
+        if (s.cooked) cookedCount++;
+        else (s.missing_ingredients || []).forEach(m => { if (m) missingSet.add(m.toLowerCase()); });
+      });
+    });
+
+    const dayCount = currentPlan.days.length || 7;
+    const avgCalEl = document.getElementById('mpAvgCal');
+    const avgProEl = document.getElementById('mpAvgProtein');
+    const cookedEl = document.getElementById('mpCookedCount');
+    const cookedBar = document.getElementById('mpCookedBar');
+    const missingEl = document.getElementById('mpMissingCount');
+
+    if (avgCalEl) avgCalEl.textContent = Math.round(totalCal / dayCount).toLocaleString();
+    if (avgProEl) avgProEl.textContent = Math.round(totalPro / dayCount);
+    if (cookedEl) cookedEl.textContent = String(cookedCount);
+    if (cookedBar) cookedBar.style.width = `${Math.round((cookedCount / 21) * 100)}%`;
+    if (missingEl) missingEl.textContent = String(missingSet.size);
+
+    const container = document.getElementById('mpDaysContainer');
+    if (!container) return;
+
+    const daysToRender = selectedDayFilter === 'all'
+      ? currentPlan.days.map((d, idx) => ({ d, idx }))
+      : [{ d: currentPlan.days[Number(selectedDayFilter)], idx: Number(selectedDayFilter) }].filter(x => x.d);
+
+    container.innerHTML = daysToRender.map(({ d, idx }) => {
+      const dayCal = (d.breakfast?.calories || 0) + (d.lunch?.calories || 0) + (d.dinner?.calories || 0);
+      const dayPro = (d.breakfast?.protein_g || 0) + (d.lunch?.protein_g || 0) + (d.dinner?.protein_g || 0);
+
+      const slotsHtml = ['breakfast', 'lunch', 'dinner'].map(mt => {
+        const slot = d[mt];
+        if (!slot) return '';
+        const label = mt.charAt(0).toUpperCase() + mt.slice(1);
+        const pantryList = (slot.pantry_ingredients || []).slice(0, 4);
+        const missingList = (slot.missing_ingredients || []).slice(0, 3);
+        const safeTitle = window.escapeHtml(slot.title || '');
+
+        return `
+          <div class="rounded-2xl border ${slot.cooked ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-[var(--border)] bg-[var(--km-surface-2)]/50'} p-4 flex flex-col justify-between gap-3 transition-colors">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-bold uppercase tracking-widest text-emerald-700 dark:text-lime-300">${label}</span>
+                <span class="font-mono tabular-nums text-[11px] text-[var(--km-text-muted)]">${slot.prep_minutes || 20}m · ${slot.calories || 0} kcal · ${slot.protein_g || 0}g P</span>
+              </div>
+              <h3 class="font-display font-bold text-base leading-snug text-[var(--km-text)] ${slot.cooked ? 'line-through opacity-75' : ''}">${safeTitle}</h3>
+              ${slot.notes ? `<p class="text-xs text-[var(--km-text-muted)] leading-relaxed">${window.escapeHtml(slot.notes)}</p>` : ''}
+              ${pantryList.length ? `
+                <div class="flex flex-wrap gap-1 pt-1">
+                  ${pantryList.map(i => `<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/12 text-emerald-800 dark:text-emerald-300 border border-emerald-500/20">In pantry: ${window.escapeHtml(i)}</span>`).join('')}
+                </div>` : ''}
+              ${missingList.length ? `
+                <div class="flex flex-wrap gap-1">
+                  ${missingList.map(i => `<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/12 text-amber-800 dark:text-amber-300 border border-amber-500/25">Buy: ${window.escapeHtml(i)}</span>`).join('')}
+                </div>` : ''}
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border)]/70">
+              <button type="button" onclick="window.toggleMealCooked(${idx}, '${mt}', ${Boolean(slot.cooked)})" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${slot.cooked ? 'bg-emerald-600 text-white' : 'bg-[var(--surface)] border border-[var(--border)] text-[var(--km-text)] hover:border-emerald-500/50'}">
+                ${slot.cooked ? 'Cooked ✓' : 'Mark Cooked'}
+              </button>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="window.startMealCookTimer('${safeTitle.replace(/'/g, "\\'")}', ${slot.prep_minutes || 20})" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[var(--surface)] border border-[var(--border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)]" title="Start Maya cooking timer">
+                  Timer
+                </button>
+                <button type="button" onclick="window.openEditMealModal(${idx}, '${mt}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[var(--surface)] border border-[var(--border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)]">
+                  Edit
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <article class="rounded-3xl bg-[var(--surface)] border border-[var(--border)] p-5 shadow-xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-baseline gap-2.5">
+              <h2 class="font-display font-bold text-xl text-[var(--km-text)]">${window.escapeHtml(d.day)}</h2>
+              <span class="font-mono text-xs text-[var(--km-text-muted)]">${window.escapeHtml(d.date || '')}</span>
+            </div>
+            <div class="flex items-center gap-3 font-mono tabular-nums text-xs text-[var(--km-text-muted)]">
+              <span>${dayCal} kcal</span>
+              <span>·</span>
+              <span class="text-emerald-700 dark:text-lime-300 font-semibold">${dayPro}g protein</span>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            ${slotsHtml}
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  // Day filter tabs
+  document.querySelectorAll('.mp-day-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      selectedDayFilter = btn.getAttribute('data-day') || 'all';
+      document.querySelectorAll('.mp-day-tab').forEach(b => {
+        const active = b.getAttribute('data-day') === selectedDayFilter;
+        b.className = active
+          ? 'mp-day-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-700 text-white transition-colors whitespace-nowrap'
+          : 'mp-day-tab px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--surface)] border border-[var(--border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors whitespace-nowrap';
+      });
+      renderMealPlan();
+    });
+  });
+
+  // Edit slot form submission
+  const editForm = document.getElementById('mpEditForm');
+  if (editForm) {
+    editForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const dayIndex = Number(document.getElementById('mpEditDayIndex').value);
+      const mealType = document.getElementById('mpEditMealType').value;
+      const payload = {
+        day_index: dayIndex,
+        meal_type: mealType,
+        title: document.getElementById('mpEditTitle').value.trim(),
+        prep_minutes: Number(document.getElementById('mpEditPrep').value) || 20,
+        calories: Number(document.getElementById('mpEditCal').value) || 450,
+        protein_g: Number(document.getElementById('mpEditProtein').value) || 18,
+        notes: document.getElementById('mpEditNotes').value.trim(),
+      };
+      try {
+        const res = await fetch('/api/meal-planner/slot', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.ok && data.plan) {
+          currentPlan = data.plan;
+          renderMealPlan();
+          window.closeModal('mealSlotEditModal');
+          window.showToast?.('Updated meal plan slot', 'success');
+        }
+      } catch (err) {
+        window.showToast?.('Failed to save changes', 'error');
+      }
+    });
+  }
+
+  window.loadMealPlanner();
+})();
+</script>
+{% endblock %}

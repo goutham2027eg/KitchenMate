@@ -1,0 +1,449 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private kitchen account, dietary settings, targets, and cart configuration for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "User display name from Google Sign-In."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Private user email address (PII, owner-only read)."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional profile avatar URL."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["dark", "light"],
+          "maxLength": 16
+        },
+        "language": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "dietMode": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "skillLevel": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "allergies": {
+          "type": "array",
+          "description": "Up to 20 dietary allergies."
+        },
+        "conditions": {
+          "type": "array",
+          "description": "Up to 20 health conditions."
+        },
+        "dailyCalorieTarget": {
+          "type": "number"
+        },
+        "dailyProteinTarget": {
+          "type": "number"
+        },
+        "budgetLimit": {
+          "type": "number"
+        },
+        "budgetCurrency": {
+          "type": "string",
+          "maxLength": 8
+        },
+        "autoReplenishEnabled": {
+          "type": "boolean"
+        },
+        "thresholdDays": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "email",
+        "theme",
+        "language",
+        "dietMode",
+        "skillLevel",
+        "allergies",
+        "conditions",
+        "dailyCalorieTarget",
+        "dailyProteinTarget",
+        "budgetLimit",
+        "budgetCurrency",
+        "autoReplenishEnabled",
+        "thresholdDays",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PantryItem": {
+      "title": "PantryItem",
+      "description": "A grocery item tracked in the user's pantry inventory with expiry intelligence.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "legacyId": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "initialQuantity": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "expiryDate": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "dateType": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "consumed", "discarded"],
+          "maxLength": 20
+        },
+        "cost": {
+          "type": "number"
+        },
+        "purchaseDate": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "storeName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "legacyId",
+        "name",
+        "category",
+        "quantity",
+        "initialQuantity",
+        "unit",
+        "expiryDate",
+        "dateType",
+        "status",
+        "cost",
+        "purchaseDate",
+        "storeName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CartItem": {
+      "title": "CartItem",
+      "description": "An item in the user's Smart Replenishment Cart.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "legacyId": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "isChecked": {
+          "type": "boolean"
+        },
+        "origin": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "estimatedPrice": {
+          "type": "number"
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "legacyId",
+        "name",
+        "quantity",
+        "unit",
+        "isChecked",
+        "origin",
+        "reason",
+        "estimatedPrice",
+        "category",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MealPlan": {
+      "title": "MealPlan",
+      "description": "A user's 7-day weekly meal plan with pantry rescue highlights.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "focus": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "diet": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "engine": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "pantryItemsRescued": {
+          "type": "array",
+          "description": "Up to 30 pantry item names prioritized in the plan."
+        },
+        "days": {
+          "type": "array",
+          "description": "Exactly up to 7 day schedules containing breakfast, lunch, and dinner maps."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "focus",
+        "diet",
+        "engine",
+        "pantryItemsRescued",
+        "days",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PurchaseRecord": {
+      "title": "PurchaseRecord",
+      "description": "A grocery purchase log used for price intelligence and inflation tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "legacyId": {
+          "type": "number"
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "purchasePrice": {
+          "type": "number"
+        },
+        "unitPrice": {
+          "type": "number"
+        },
+        "purchaseDate": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "storeName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "currency": {
+          "type": "string",
+          "maxLength": 8
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "legacyId",
+        "productName",
+        "category",
+        "quantity",
+        "unit",
+        "purchasePrice",
+        "unitPrice",
+        "purchaseDate",
+        "storeName",
+        "currency",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SearchGroundingEntry": {
+      "title": "SearchGroundingEntry",
+      "description": "A saved Google Search grounded lookup (market prices, food safety, nutrition, or recipe tips).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["price", "safety", "nutrition", "recipe", "general"],
+          "maxLength": 24
+        },
+        "answerSummary": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "sources": {
+          "type": "array",
+          "description": "Up to 10 web source citation maps ({ title, uri })."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "query",
+        "mode",
+        "answerSummary",
+        "sources",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account, profile settings, health preferences, and cart budget limits."
+    },
+    "/users/{userId}/pantryItems/{itemId}": {
+      "schema": { "$ref": "#/entities/PantryItem" },
+      "description": "User's private pantry inventory items with expiry dates and status."
+    },
+    "/users/{userId}/cartItems/{cartItemId}": {
+      "schema": { "$ref": "#/entities/CartItem" },
+      "description": "User's Smart Cart grocery replenishment items."
+    },
+    "/users/{userId}/mealPlans/{planId}": {
+      "schema": { "$ref": "#/entities/MealPlan" },
+      "description": "User's weekly 7-day meal plans."
+    },
+    "/users/{userId}/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/PurchaseRecord" },
+      "description": "User's historical grocery purchase logs for price intelligence."
+    },
+    "/users/{userId}/searchHistory/{searchId}": {
+      "schema": { "$ref": "#/entities/SearchGroundingEntry" },
+      "description": "User's saved Google Search grounded lookups."
+    }
+  }
+}

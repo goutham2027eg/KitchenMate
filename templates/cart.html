@@ -26,20 +26,28 @@
         </p>
       </div>
 
-      <div class="flex items-center gap-2.5 flex-wrap">
-        <button onclick="openAddCartModal()" class="flex items-center gap-2 px-5 py-2.5 rounded-xl lak-btn-primary font-bold text-xs shadow-md transition-transform hover:scale-[1.02] active:scale-95">
+      <div class="flex items-center gap-2 flex-wrap">
+        <button onclick="openAddCartModal()" class="flex items-center gap-2 px-4 py-2.5 rounded-xl lak-btn-primary font-bold text-xs shadow-md transition-transform hover:scale-[1.02] active:scale-95">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
           </svg>
           <span>Add Item</span>
         </button>
-        <button onclick="triggerAutoReplenishScan()" class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] hover:bg-[var(--lak-bg-surface)] text-[var(--lak-text-primary)] border border-[var(--lak-border)] font-semibold text-xs transition-all" title="Scan pantry for items needing replenishment">
+        <button id="cartCheckoutPantryBtn" onclick="checkoutCartToPantry()" class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-sm transition-colors" title="Move checked (or all) cart items straight into My Kitchen">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+          <span>Restock to Pantry</span>
+        </button>
+        <button onclick="copyShoppingList()" class="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] hover:bg-[var(--lak-bg-surface)] text-[var(--lak-text-primary)] border border-[var(--lak-border)] font-semibold text-xs transition-all" title="Copy checklist to clipboard">
+          <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+          <span class="hidden sm:inline">Copy List</span>
+        </button>
+        <button onclick="triggerAutoReplenishScan()" class="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] hover:bg-[var(--lak-bg-surface)] text-[var(--lak-text-primary)] border border-[var(--lak-border)] font-semibold text-xs transition-all" title="Scan pantry for items needing replenishment">
           <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
           </svg>
           <span class="hidden sm:inline">Check Expiries</span>
         </button>
-        <button onclick="openCartSettingsModal()" class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] hover:bg-[var(--lak-bg-surface)] text-[var(--lak-text-primary)] border border-[var(--lak-border)] font-semibold text-xs transition-all" title="Configure budget and threshold">
+        <button onclick="openCartSettingsModal()" class="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] hover:bg-[var(--lak-bg-surface)] text-[var(--lak-text-primary)] border border-[var(--lak-border)] font-semibold text-xs transition-all" title="Configure budget and threshold">
           <svg class="w-4 h-4 text-[var(--lak-text-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
           </svg>
@@ -89,17 +97,7 @@
     </div>
   </div>
 
-{% set auto_items = [] %}
-{% set manual_items = [] %}
-{% if cart_items %}
-  {% for it in cart_items %}
-    {% if it.origin == 'auto_expiry' %}
-      {% set _ = auto_items.append(it) %}
-    {% else %}
-      {% set _ = manual_items.append(it) %}
-    {% endif %}
-  {% endfor %}
-{% endif %}
+  <!-- auto_items and manual_items provided by server route -->
 
   <!-- Budget Protector Widget -->
   <div class="rounded-3xl border border-[var(--lak-border)] lak-card p-6 shadow-sm relative overflow-hidden">
@@ -137,7 +135,7 @@
       <div class="lg:w-96 space-y-2">
         <div class="flex justify-between text-xs font-bold text-[var(--lak-text-secondary)]">
           <span>Budget Used</span>
-          <span id="budgetPercentageDisplay" class="font-mono">{% if budget and budget.budget_used_percentage is not none %}{{ budget.budget_used_percentage }}%{% else %}N/A{% endif %}</span>
+          <span id="budgetPercentageDisplay" class="font-mono">{% if budget and budget.budget_used_percentage != null %}{{ budget.budget_used_percentage }}%{% else %}N/A{% endif %}</span>
         </div>
         <div class="w-full h-3 rounded-full bg-[var(--lak-bg-surface-elevated)] overflow-hidden border border-[var(--lak-border)]">
           <div id="budgetProgressBar" class="h-full bg-gradient-to-r from-[var(--lak-accent-emerald)] to-amber-500 rounded-full transition-all duration-500" style="width: {{ [budget.budget_used_percentage or 0, 100]|min }}%;"></div>
@@ -266,7 +264,7 @@
           <div class="rounded-2xl border border-[var(--lak-border)] lak-card p-4 shadow-sm hover:border-[var(--lak-accent-emerald)]/40 transition-all space-y-3 relative group">
             <div class="flex items-start justify-between gap-3">
               <label class="flex items-center gap-3 cursor-pointer">
-                <input type="checkbox" onchange="toggleItemChecked({{ item.id }})" {% if is_checked %}checked{% endif %} class="w-4 h-4 rounded accent-[var(--lak-accent-emerald)] cursor-pointer">
+                <input type="checkbox" onchange="toggleCartItemChecked({{ item.id }})" {% if is_checked %}checked{% endif %} class="w-4 h-4 rounded accent-[var(--lak-accent-emerald)] cursor-pointer">
                 <span class="font-bold text-sm {% if is_checked %}opacity-60 line-through text-[var(--lak-text-muted)]{% else %}text-[var(--lak-text-primary)]{% endif %}">{{ item.name }}</span>
               </label>
               <button onclick="deleteCartItem({{ item.id }})" class="text-[var(--lak-text-muted)] hover:text-rose-400 text-xs p-1" title="Delete">&times;</button>
@@ -492,5 +490,9 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/cart.js"></script>
+<script>
+  if (typeof window.loadCartData === 'function') {
+    window.loadCartData();
+  }
+</script>
 {% endblock %}

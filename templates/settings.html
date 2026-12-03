@@ -25,6 +25,28 @@
     </div>
   </div>
 
+  <!-- Google Account & Firestore Cloud Persistence -->
+  <div class="lak-panel p-5 md:p-6 shadow-sm border border-[var(--lak-border)] rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="space-y-1">
+      <div class="text-[11px] font-bold uppercase tracking-widest text-emerald-700 dark:text-lime-300">Firebase Auth & Cloud Firestore</div>
+      <h3 class="font-extrabold text-base text-[var(--lak-text-primary)] font-heading">Google Account & Cloud Sync</h3>
+      <p id="settingsCloudStatus" class="text-xs text-[var(--lak-text-muted)] leading-relaxed">
+        Not signed in. Sign in with Google to save your pantry, cart, meal plan, and price history to Firestore across devices.
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 flex-shrink-0">
+      <button id="settingsGoogleSignInBtn" type="button" onclick="window.kmFirebase?.signInWithGoogle()" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold whitespace-nowrap transition-colors">
+        Sign in with Google
+      </button>
+      <button id="settingsSyncNowBtn" type="button" onclick="window.kmFirebase?.syncNow()" class="hidden px-4 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] hover:bg-emerald-500/10 border border-[var(--lak-border)] text-xs font-bold text-[var(--lak-text-primary)] whitespace-nowrap transition-colors">
+        Sync Cloud Now
+      </button>
+      <button id="settingsGoogleSignOutBtn" type="button" onclick="window.kmFirebase?.signOut()" class="hidden px-4 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-bold text-rose-500 whitespace-nowrap transition-colors">
+        Sign Out
+      </button>
+    </div>
+  </div>
+
   <!-- Profile Readiness & Dietary Safety Indicator -->
   <div class="lak-panel animate-fade-in p-5 md:p-6 shadow-sm border border-[var(--lak-border)] rounded-3xl space-y-4">
     <div class="flex items-center justify-between mb-2 flex-wrap gap-2">
@@ -150,13 +172,40 @@
     <div class="space-y-2">
       <label class="block text-xs font-bold text-[var(--lak-text-muted)] uppercase">Registered Food Allergens:</label>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="allergensCheckboxGroup">
-        {% set registered_allergies = user.allergies if user.allergies is iterable else [] %}
+        {% set registered_allergies = user.allergies or [] %}
         {% for allergen in ['Milk', 'Peanuts', 'Soy', 'Gluten', 'Nuts', 'Egg', 'Fish', 'Shellfish'] %}
         <label class="flex items-center gap-2 p-3 rounded-xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] cursor-pointer text-xs font-semibold text-[var(--lak-text-secondary)] hover:border-[var(--lak-accent-emerald)]/40">
           <input type="checkbox" value="{{ allergen | lower }}" class="allergen-cb w-4 h-4 accent-[var(--lak-accent-emerald)] rounded" {% if allergen | lower in registered_allergies or allergen in registered_allergies or (allergen == 'Milk' and 'dairy' in registered_allergies) %}checked{% endif %}>
           <span>{{ allergen }}</span>
         </label>
         {% endfor %}
+      </div>
+    </div>
+
+    <!-- General Cooking & Nutrition Targets -->
+    <div class="pt-4 border-t border-[var(--lak-border)] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div>
+        <label for="prefLanguage" class="block text-xs font-bold text-[var(--lak-text-muted)] uppercase mb-1">Voice & UI Language</label>
+        <select id="prefLanguage" class="w-full px-3 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-xs font-semibold text-[var(--lak-text-primary)] outline-none focus:border-[var(--lak-accent-emerald)]">
+          <option value="en" {% if (user.language or 'en') == 'en' %}selected{% endif %}>English</option>
+          <option value="ta" {% if user.language == 'ta' %}selected{% endif %}>தமிழ் (Tamil)</option>
+        </select>
+      </div>
+      <div>
+        <label for="prefSkillLevel" class="block text-xs font-bold text-[var(--lak-text-muted)] uppercase mb-1">Cooking Skill</label>
+        <select id="prefSkillLevel" class="w-full px-3 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-xs font-semibold text-[var(--lak-text-primary)] outline-none focus:border-[var(--lak-accent-emerald)]">
+          <option value="beginner" {% if (user.skill_level or 'beginner') == 'beginner' %}selected{% endif %}>Beginner</option>
+          <option value="intermediate" {% if user.skill_level == 'intermediate' %}selected{% endif %}>Home Cook</option>
+          <option value="advanced" {% if user.skill_level == 'advanced' %}selected{% endif %}>Confident Chef</option>
+        </select>
+      </div>
+      <div>
+        <label for="prefCalorieTarget" class="block text-xs font-bold text-[var(--lak-text-muted)] uppercase mb-1">Daily Calories (kcal)</label>
+        <input id="prefCalorieTarget" type="number" min="1000" max="5000" step="50" value="{{ user.daily_calorie_target or 2000 }}" class="w-full px-3 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-xs font-mono font-bold text-[var(--lak-text-primary)] outline-none focus:border-[var(--lak-accent-emerald)]">
+      </div>
+      <div>
+        <label for="prefProteinTarget" class="block text-xs font-bold text-[var(--lak-text-muted)] uppercase mb-1">Daily Protein (g)</label>
+        <input id="prefProteinTarget" type="number" min="20" max="300" step="5" value="{{ user.daily_protein_target or 65 }}" class="w-full px-3 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-xs font-mono font-bold text-[var(--lak-text-primary)] outline-none focus:border-[var(--lak-accent-emerald)]">
       </div>
     </div>
 
@@ -171,15 +220,19 @@
       <svg class="w-5 h-5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
       </svg>
-      <h3 class="font-extrabold text-lg text-[var(--lak-text-primary)] font-heading">Data Management</h3>
+      <h3 class="font-extrabold text-lg text-[var(--lak-text-primary)] font-heading">Data Management & Backup</h3>
     </div>
-    <p class="text-xs text-[var(--lak-text-muted)]">Kitchen Mate stores your session securely in your browser without requiring external third-party logins.</p>
+    <p class="text-xs text-[var(--lak-text-muted)]">Export your pantry, Smart Cart, health profile, and 7-day meal plan as JSON — or restore an existing backup anytime.</p>
 
     <div class="flex flex-wrap items-center gap-3 pt-2">
-      <button onclick="exportUserData()" class="px-5 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] hover:bg-[var(--lak-bg-surface)] text-[var(--lak-text-primary)] border border-[var(--lak-border)] font-bold text-xs shadow-sm">
+      <button type="button" onclick="exportUserData()" class="px-5 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] hover:bg-[var(--lak-bg-surface)] text-[var(--lak-text-primary)] border border-[var(--lak-border)] font-bold text-xs shadow-sm">
         Export My Data (JSON)
       </button>
-      <button onclick="resetAllData()" class="px-5 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-bold text-xs shadow-sm">
+      <button type="button" onclick="document.getElementById('importBackupFileInput').click()" class="px-5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-bold text-xs shadow-sm">
+        Import Backup (JSON)
+      </button>
+      <input type="file" id="importBackupFileInput" accept="application/json,.json" class="hidden" onchange="importUserDataFile(event)">
+      <button type="button" onclick="resetAllData()" class="px-5 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-500/30 font-bold text-xs shadow-sm">
         Reset Everything to Defaults
       </button>
     </div>
@@ -191,6 +244,8 @@
   async function saveAllPreferences() {
     const language = document.getElementById('prefLanguage')?.value || 'en';
     const skill_level = document.getElementById('prefSkillLevel')?.value || 'beginner';
+    const daily_calorie_target = Number(document.getElementById('prefCalorieTarget')?.value || 2000) || 2000;
+    const daily_protein_target = Number(document.getElementById('prefProteinTarget')?.value || 65) || 65;
     
     // Diet from radio
     const selectedDietRadio = document.querySelector('input[name="healthDietRadio"]:checked');
@@ -213,7 +268,9 @@
           language,
           diet_mode,
           skill_level,
-          allergies
+          allergies,
+          daily_calorie_target,
+          daily_protein_target
         })
       });
 
@@ -229,7 +286,7 @@
       });
 
       if (hpRes.ok) {
-        window.showToast('Settings & Health Profile saved.', 'success');
+        window.showToast('Settings, Nutrition Targets & Health Profile saved.', 'success');
       }
     } catch(e) {
       window.showToast('Error saving settings', 'danger');
@@ -346,8 +403,45 @@
     } catch(e) {}
   }
 
+  async function importUserDataFile(event) {
+    const file = event.target?.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const ok = await window.kmConfirm(
+        'Restore Kitchen Backup?',
+        `Restore pantry inventory, Smart Cart, and preferences from "${file.name}"? This replaces your current session data.`,
+        'Restore Backup'
+      );
+      if (!ok) {
+        event.target.value = '';
+        return;
+      }
+      const res = await fetch('/api/settings/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(parsed)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Import failed');
+      window.showToast(data.message || 'Backup restored!', 'success');
+      setTimeout(() => window.location.reload(), 600);
+    } catch (err) {
+      window.showToast(err.message || 'Invalid backup JSON file.', 'error');
+    } finally {
+      if (event.target) event.target.value = '';
+    }
+  }
+
   async function resetAllData() {
-    if (!confirm('Are you sure you want to reset all inventory items and preferences to defaults? This cannot be undone.')) return;
+    const ok = await window.kmConfirm(
+      'Reset Everything to Defaults?',
+      'This will clear all inventory items, Smart Cart items, meal plans, and preferences back to defaults.',
+      'Reset All Data',
+      'danger'
+    );
+    if (!ok) return;
     try {
       const res = await fetch('/api/settings/reset', { method: 'POST' });
       if (res.ok) {

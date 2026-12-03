@@ -146,19 +146,19 @@ window.showToast = function(message, type = 'info', action = null) {
   toast.dataset.msg = cleanMsg;
 
   const icons = {
-    success: '✅',
-    warning: '⚠️',
-    danger: '🚨',
-    error: '🚨',
-    info: '💡'
+    success: '<span class="w-5 h-5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>',
+    warning: '<span class="w-5 h-5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center flex-shrink-0"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg></span>',
+    danger: '<span class="w-5 h-5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center flex-shrink-0"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></span>',
+    error: '<span class="w-5 h-5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center flex-shrink-0"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></span>',
+    info: '<span class="w-5 h-5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-lime-400 flex items-center justify-center flex-shrink-0"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span>'
   };
 
   const borderColors = {
-    success: 'border-l-4 border-l-emerald-500',
-    warning: 'border-l-4 border-l-amber-500',
-    danger: 'border-l-4 border-l-rose-500',
-    error: 'border-l-4 border-l-rose-500',
-    info: 'border-l-4 border-l-amber-500'
+    success: 'border border-emerald-500/35',
+    warning: 'border border-amber-500/40',
+    danger: 'border border-rose-500/40',
+    error: 'border border-rose-500/40',
+    info: 'border border-emerald-500/25'
   };
 
   const borderClass = borderColors[type] || borderColors.info;
@@ -167,7 +167,7 @@ window.showToast = function(message, type = 'info', action = null) {
   let actionHtml = '';
   if (action && action.label && action.callback) {
     const actionId = `toast_action_${Date.now()}_${Math.floor(Math.random()*1000)}`;
-    actionHtml = `<button id="${actionId}" class="ml-2 px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-900 dark:text-amber-200 text-xs font-bold hover:bg-amber-500/30 transition-colors">${action.label}</button>`;
+    actionHtml = `<button id="${actionId}" class="ml-2 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-800 dark:text-lime-300 text-xs font-bold hover:bg-emerald-500/25 transition-colors">${window.escapeHtml(action.label)}</button>`;
     setTimeout(() => {
       document.getElementById(actionId)?.addEventListener('click', () => {
         action.callback();
@@ -177,8 +177,8 @@ window.showToast = function(message, type = 'info', action = null) {
   }
 
   toast.innerHTML = `
-    <span class="text-xl flex-shrink-0">${icons[type] || '💡'}</span>
-    <div class="flex-1 text-xs font-semibold text-stone-900 dark:text-stone-100">${message}</div>
+    ${icons[type] || icons.info}
+    <div class="flex-1 text-xs font-semibold text-stone-900 dark:text-stone-100">${window.escapeHtml(message)}</div>
     ${actionHtml}
     <button class="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 text-lg leading-none p-1" aria-label="Close notification">&times;</button>
   `;
@@ -846,11 +846,11 @@ window.kmSmoothRouter = {
     document.querySelectorAll('aside nav a').forEach(a => {
       try {
         const aPath = new URL(a.href, window.location.origin).pathname;
-        const isActive = (aPath === path) || (path === '/' && aPath === '/') || (path !== '/' && aPath !== '/' && path.startsWith(aPath));
+        const isActive = (aPath === path) || (path === '/' && aPath === '/kitchen') || (path !== '/' && aPath !== '/' && path.startsWith(aPath));
         if (isActive) {
-          a.className = "flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all bg-amber-100/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold shadow-sm";
+          a.className = "flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all bg-emerald-800/12 dark:bg-emerald-950/60 text-emerald-900 dark:text-lime-300 font-extrabold border border-emerald-600/30 dark:border-lime-400/30 shadow-xs";
         } else {
-          a.className = "flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800/60";
+          a.className = "flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all text-[var(--km-text-muted)] hover:bg-[var(--km-surface-2)] hover:text-[var(--km-text)]";
         }
       } catch(e) {}
     });
@@ -859,23 +859,32 @@ window.kmSmoothRouter = {
     document.querySelectorAll('nav.fixed a, nav.md\\:hidden a').forEach(a => {
       try {
         const aPath = new URL(a.href, window.location.origin).pathname;
-        const isActive = (aPath === path) || (path === '/' && aPath === '/') || (path !== '/' && aPath !== '/' && path.startsWith(aPath));
+        const isActive = (aPath === path) || (path === '/' && aPath === '/kitchen') || (path !== '/' && aPath !== '/' && path.startsWith(aPath));
         if (isActive) {
-          a.className = "flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs text-amber-600 font-bold";
+          a.className = "flex flex-col items-center gap-0.5 py-1 px-1.5 rounded-xl text-xs whitespace-nowrap text-emerald-600 dark:text-lime-300 font-bold";
         } else {
-          a.className = "flex flex-col items-center gap-1 py-1 px-2 rounded-xl text-xs text-stone-500";
+          a.className = "flex flex-col items-center gap-0.5 py-1 px-1.5 rounded-xl text-xs whitespace-nowrap text-[var(--km-text-muted)]";
         }
       } catch(e) {}
     });
   },
 
   reinitPage(doc, url) {
-    // 1. Dispatch custom events
-    document.dispatchEvent(new CustomEvent('km:pageloaded', { detail: { url } }));
-    document.dispatchEvent(new Event('DOMContentLoaded'));
+    // 0. Sync body data-page and background image class
+    const nextPage = doc.body?.getAttribute('data-page');
+    if (nextPage) {
+      document.body.setAttribute('data-page', nextPage);
+      const bgImg = document.querySelector('.km-global-bg-image');
+      if (bgImg) {
+        bgImg.className = `km-global-bg-image km-bg-${nextPage}`;
+      }
+    }
 
-    // 2. Evaluate script tags found inside <main>
-    const scripts = doc.querySelectorAll('main script');
+    // 1. Evaluate page-specific scripts from <main> and #kmPageScripts
+    const scripts = [
+      ...Array.from(doc.querySelectorAll('main script')),
+      ...Array.from(doc.querySelectorAll('#kmPageScripts script')),
+    ];
     scripts.forEach(oldScript => {
       try {
         const newScript = document.createElement('script');
@@ -885,6 +894,9 @@ window.kmSmoothRouter = {
         setTimeout(() => newScript.remove(), 40);
       } catch(e) {}
     });
+
+    // 2. Dispatch custom events
+    document.dispatchEvent(new CustomEvent('km:pageloaded', { detail: { url } }));
 
     // 3. Known page controllers
     const path = new URL(url, window.location.origin).pathname;
@@ -897,10 +909,11 @@ window.kmSmoothRouter = {
     } else if (path === '/food-rescue') {
       if (typeof window.loadFoodRescue === 'function') window.loadFoodRescue();
       if (typeof window.loadPantryChips === 'function') window.loadPantryChips();
-    } else if (path.startsWith('/recipes') || path.startsWith('/recipe/')) {
-      if (window.FamilyRecipeManager) {
-        window.recipeManager = new window.FamilyRecipeManager();
-      }
+    } else if (path === '/meal-planner') {
+      if (typeof window.loadMealPlanner === 'function') window.loadMealPlanner();
+    } else if (path === '/insights') {
+      if (typeof window.loadInsights === 'function') window.loadInsights();
+      if (typeof window.loadKitchenCoach === 'function') window.loadKitchenCoach();
     } else if (path === '/settings') {
       if (typeof window.loadHealthProfile === 'function') window.loadHealthProfile();
     } else if (path === '/cart') {
@@ -976,6 +989,297 @@ window.updateNavCartBadge = async function(count) {
   } catch(e) {}
 };
 
+// Reusable In-App Confirmation Dialog (iframe-safe replacement for window.confirm)
+window.kmConfirm = function(title, message, confirmLabel = 'Confirm', tone = 'primary') {
+  return new Promise((resolve) => {
+    const modal = document.getElementById('kmConfirmModal');
+    const titleEl = document.getElementById('kmConfirmTitle');
+    const msgEl = document.getElementById('kmConfirmMessage');
+    const okBtn = document.getElementById('kmConfirmOkBtn');
+    const cancelBtn = document.getElementById('kmConfirmCancelBtn');
+
+    if (!modal || !okBtn || !cancelBtn) {
+      resolve(true);
+      return;
+    }
+
+    titleEl.textContent = title || 'Confirm Action';
+    msgEl.textContent = message || '';
+    okBtn.textContent = confirmLabel || 'Confirm';
+    okBtn.className = tone === 'danger'
+      ? 'px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white transition-colors'
+      : 'px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors';
+
+    const cleanup = (result) => {
+      okBtn.removeEventListener('click', onOk);
+      cancelBtn.removeEventListener('click', onCancel);
+      window.closeModal('kmConfirmModal');
+      resolve(result);
+    };
+    const onOk = () => cleanup(true);
+    const onCancel = () => cleanup(false);
+
+    okBtn.addEventListener('click', onOk);
+    cancelBtn.addEventListener('click', onCancel);
+    window.openModal('kmConfirmModal');
+  });
+};
+
+// Global Command Palette (Ctrl+K / Cmd+K)
+window.kmCommandPalette = {
+  items: [],
+  activeIndex: 0,
+  searchTimer: null,
+
+  init() {
+    const input = document.getElementById('kmCmdInput');
+    if (!input) return;
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        this.open();
+      }
+    });
+
+    input.addEventListener('input', () => {
+      clearTimeout(this.searchTimer);
+      this.searchTimer = setTimeout(() => this.search(input.value.trim()), 120);
+    });
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (this.items.length > 0) {
+          this.activeIndex = (this.activeIndex + 1) % this.items.length;
+          this.highlight();
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (this.items.length > 0) {
+          this.activeIndex = (this.activeIndex - 1 + this.items.length) % this.items.length;
+          this.highlight();
+        }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const selected = this.items[this.activeIndex];
+        if (selected) this.execute(selected);
+      }
+    });
+  },
+
+  open() {
+    window.openModal('kmCommandPaletteModal');
+    const input = document.getElementById('kmCmdInput');
+    const groundedBox = document.getElementById('kmCmdGroundedBox');
+    if (groundedBox) {
+      groundedBox.classList.add('hidden');
+      groundedBox.innerHTML = '';
+    }
+    if (input) {
+      input.value = '';
+      setTimeout(() => input.focus(), 60);
+    }
+    this.search('');
+  },
+
+  close() {
+    window.closeModal('kmCommandPaletteModal');
+  },
+
+  async runGroundedWebSearch(overrideQuery, mode = 'general') {
+    const input = document.getElementById('kmCmdInput');
+    const box = document.getElementById('kmCmdGroundedBox');
+    const query = String(overrideQuery || input?.value || '').trim();
+    if (!query || !box) {
+      if (window.showToast) window.showToast('Type a food, price, or safety question first.', 'info');
+      return;
+    }
+
+    box.classList.remove('hidden');
+    box.innerHTML = `<div class="text-xs text-[var(--km-text-muted)] py-1">Searching live web via Google Search for "${window.escapeHtml(query)}"...</div>`;
+
+    try {
+      const res = await fetch('/api/search/grounded', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query, mode }),
+      });
+      const payload = await res.json();
+      if (!res.ok || !payload.success) {
+        throw new Error(payload.error || 'Google Search lookup failed');
+      }
+      const result = payload.result;
+      const safeAnswer = window.escapeHtml(result.answer || '').replace(/\n/g, '<br>');
+      const sourcesHtml = (result.sources || []).length
+        ? `<div class="pt-2 border-t border-[var(--border)] flex flex-wrap gap-2 items-center">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--km-text-muted)]">Sources:</span>
+            ${result.sources
+              .slice(0, 5)
+              .map(
+                (s) =>
+                  `<a href="${window.escapeHtml(s.uri)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-emerald-700 dark:text-lime-300 hover:underline truncate max-w-[220px]">${window.escapeHtml(s.title || s.uri)} ↗</a>`
+              )
+              .join('<span class="text-[var(--km-text-muted)]">·</span>')}
+          </div>`
+        : '';
+
+      box.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-[11px] font-bold text-emerald-700 dark:text-lime-300">Live Google Search Answer · ${window.escapeHtml(result.model || 'gemini-4-hydrogen')}</div>
+          <button type="button" onclick="document.getElementById('kmCmdGroundedBox')?.classList.add('hidden')" class="text-xs text-[var(--km-text-muted)] hover:text-[var(--km-text)]">Dismiss</button>
+        </div>
+        <div class="text-xs text-[var(--km-text)] leading-relaxed">${safeAnswer}</div>
+        ${sourcesHtml}
+      `;
+
+      if (window.kmFirebase?.saveSearchHistory) {
+        void window.kmFirebase.saveSearchHistory({
+          query: result.query,
+          mode: result.mode,
+          answer: result.answer,
+          sources: result.sources || [],
+        });
+      }
+    } catch (err) {
+      box.innerHTML = `<div class="text-xs text-rose-500">Live web search error: ${window.escapeHtml(err?.message || 'Unable to fetch Google Search data')}</div>`;
+    }
+  },
+
+  async search(query) {
+    const container = document.getElementById('kmCmdResults');
+    if (!container) return;
+
+    const quickActions = [
+      ...(query && query.length >= 3
+        ? [
+            {
+              group: 'Live Google Search',
+              title: `Search Google for "${query}"`,
+              subtitle: 'Get up-to-date grocery prices, food safety & nutrition with verified web sources',
+              keepOpen: true,
+              action: () => this.runGroundedWebSearch(query, 'general'),
+            },
+          ]
+        : [
+            {
+              group: 'Live Google Search',
+              title: 'Check today’s milk, tomato & onion market prices',
+              subtitle: 'Grounded in live Google Search data',
+              keepOpen: true,
+              action: () => this.runGroundedWebSearch('Current retail prices of milk, tomatoes, and onions in India today', 'price'),
+            },
+            {
+              group: 'Live Google Search',
+              title: 'Check safe fridge storage life for cooked rice & paneer',
+              subtitle: 'USDA / FSSAI food safety guidelines via Google Search',
+              keepOpen: true,
+              action: () => this.runGroundedWebSearch('How long can cooked rice and fresh paneer be safely stored in the refrigerator?', 'safety'),
+            },
+          ]),
+      { group: 'Quick Actions', title: 'Open Maya AI Voice Assistant', subtitle: 'Ask Maya to add items, check expiry, or search the web', action: () => window.maya?.openPanel?.() },
+      { group: 'Quick Actions', title: 'Generate 7-Day Meal Plan', subtitle: 'Plan meals around expiring pantry items', url: '/meal-planner' },
+      { group: 'Quick Actions', title: 'Switch Theme (Light / Dark)', subtitle: 'Toggle Kitchen Mate appearance', action: () => document.getElementById('themeToggleBtn')?.click() },
+    ].filter(a => !query || a.group === 'Live Google Search' || a.title.toLowerCase().includes(query.toLowerCase()) || a.subtitle.toLowerCase().includes(query.toLowerCase()));
+
+    try {
+      const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+      const data = res.ok ? await res.json() : { pages: [], pantry: [], recipes: [], catalog: [] };
+
+      const flat = [];
+      quickActions.forEach(a => flat.push(a));
+      (data.pages || []).forEach(p => flat.push({ group: 'Pages', title: p.title, subtitle: p.subtitle, url: p.url }));
+      (data.pantry || []).forEach(it => flat.push({
+        group: 'Pantry Stock',
+        title: it.name,
+        subtitle: `${it.quantity} ${it.unit} · ${it.badge_text || it.category}`,
+        url: it.url
+      }));
+      (data.recipes || []).forEach(r => flat.push({
+        group: 'Food Rescue Recipes',
+        title: r.title,
+        subtitle: `${r.match_percentage || 0}% pantry match · ${r.prep_time || '20 mins'}`,
+        url: r.url
+      }));
+      (data.catalog || []).forEach(c => flat.push({
+        group: 'Product Catalog',
+        title: c.product_name,
+        subtitle: `Health lookup · ${c.category}`,
+        url: c.url
+      }));
+
+      this.items = flat;
+      this.activeIndex = 0;
+
+      if (flat.length === 0) {
+        container.innerHTML = `<div class="py-10 text-center text-xs text-[var(--km-text-muted)]">No matches found for "${window.escapeHtml(query)}"</div>`;
+        return;
+      }
+
+      const grouped = {};
+      flat.forEach((item, idx) => {
+        if (!grouped[item.group]) grouped[item.group] = [];
+        grouped[item.group].push({ ...item, idx });
+      });
+
+      container.innerHTML = Object.entries(grouped).map(([group, rows]) => `
+        <div class="mb-2">
+          <div class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--km-text-muted)]">${window.escapeHtml(group)}</div>
+          <div class="space-y-0.5">
+            ${rows.map(r => `
+              <button type="button" data-cmd-idx="${r.idx}" class="km-cmd-row w-full text-left px-3 py-2 rounded-xl flex items-center justify-between gap-3 transition-colors hover:bg-emerald-500/10">
+                <div class="min-w-0">
+                  <div class="text-xs font-bold text-[var(--km-text)] truncate">${window.escapeHtml(r.title)}</div>
+                  <div class="text-[11px] text-[var(--km-text-muted)] truncate">${window.escapeHtml(r.subtitle || '')}</div>
+                </div>
+                <span class="text-[10px] font-mono text-[var(--km-text-muted)] flex-shrink-0">↵</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+
+      container.querySelectorAll('.km-cmd-row').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-cmd-idx'));
+          if (this.items[idx]) this.execute(this.items[idx]);
+        });
+      });
+
+      this.highlight();
+    } catch (e) {
+      container.innerHTML = `<div class="py-6 text-center text-xs text-rose-500">Search unavailable right now.</div>`;
+    }
+  },
+
+  highlight() {
+    document.querySelectorAll('.km-cmd-row').forEach(el => {
+      const idx = Number(el.getAttribute('data-cmd-idx'));
+      if (idx === this.activeIndex) {
+        el.classList.add('bg-emerald-500/15');
+        el.scrollIntoView({ block: 'nearest' });
+      } else {
+        el.classList.remove('bg-emerald-500/15');
+      }
+    });
+  },
+
+  execute(item) {
+    if (!item.keepOpen) {
+      this.close();
+    }
+    if (typeof item.action === 'function') {
+      item.action();
+    } else if (item.url) {
+      if (window.kmSmoothRouter) {
+        window.kmSmoothRouter.navigate(item.url, true);
+      } else {
+        window.location.href = item.url;
+      }
+    }
+  }
+};
+
 // Initialize everything on DOMContentLoaded
 document.addEventListener('DOMContentLoaded', () => {
   window.themeManager.init();
@@ -983,5 +1287,6 @@ document.addEventListener('DOMContentLoaded', () => {
   window.initRipples();
   window.motionEngine.init();
   window.kmSmoothRouter.init();
+  window.kmCommandPalette.init();
   window.updateNavCartBadge();
 });

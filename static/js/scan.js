@@ -530,7 +530,7 @@ class ScanManager {
 
 // Global Tab Switcher for Scan & Lookup Modal
 window.switchScanTab = function(tabName) {
-  const tabs = ['lookup', 'package', 'receipt', 'history'];
+  const tabs = ['lookup', 'manual', 'package', 'receipt', 'history'];
   tabs.forEach(t => {
     const pane = document.getElementById(`pane-${t}`);
     const btn = document.getElementById(`tabBtn${t.charAt(0).toUpperCase() + t.slice(1)}`);
@@ -543,9 +543,9 @@ window.switchScanTab = function(tabName) {
     }
     if (btn) {
       if (t === tabName) {
-        btn.className = 'flex-1 py-2 px-2.5 rounded-xl transition-all bg-[var(--km-surface)] text-emerald-400 border border-[var(--km-border)] shadow-xs';
+        btn.className = 'flex-1 py-2 px-2 rounded-xl transition-all bg-[var(--km-surface)] text-emerald-600 dark:text-emerald-400 border border-[var(--km-border)] shadow-xs whitespace-nowrap';
       } else {
-        btn.className = 'flex-1 py-2 px-2.5 rounded-xl transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)]';
+        btn.className = 'flex-1 py-2 px-2 rounded-xl transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)] whitespace-nowrap';
       }
     }
   });

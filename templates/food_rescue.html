@@ -168,10 +168,94 @@
     </div>
 
     <!-- Cooking CTA -->
-    <div class="pt-3 border-t border-[var(--lak-border)]">
-      <button onclick="closeModal('recipeModal')" class="w-full py-3.5 rounded-2xl lak-btn-primary font-bold text-sm shadow-lg flex items-center justify-center gap-2">
-        <span>Close Recipe</span>
+    <div class="pt-3 border-t border-[var(--lak-border)] space-y-2.5">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <button type="button" id="btnStartCookingMode" onclick="window.startCookingMode()" class="py-3 px-4 rounded-2xl lak-btn-primary font-bold text-xs shadow-md flex items-center justify-center gap-2">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          <span>Start Cooking Mode</span>
+        </button>
+        <button type="button" id="btnAddMissingToCart" onclick="window.addRecipeMissingToCart()" class="py-3 px-4 rounded-2xl bg-[var(--lak-bg-surface-elevated)] hover:bg-[var(--lak-bg-surface)] border border-[var(--lak-border)] text-[var(--lak-text-primary)] font-bold text-xs flex items-center justify-center gap-2">
+          <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+          <span>Add Missing to Cart</span>
+        </button>
+      </div>
+      <div class="flex items-center justify-between gap-2">
+        <button type="button" onclick="window.markActiveRecipeCooked()" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-xs">
+          Mark Cooked (Update Pantry)
+        </button>
+        <button type="button" onclick="closeModal('recipeDetailModal')" class="px-5 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-muted)] hover:text-[var(--lak-text-primary)] font-semibold text-xs border border-[var(--lak-border)]">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Interactive Step-by-Step Cooking Mode Modal -->
+<div id="cookingModeModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+  <div class="w-full max-w-3xl bg-[var(--surface)] border border-[var(--border)] rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+    <!-- Top Header -->
+    <div class="px-6 py-4 border-b border-[var(--border)] flex items-center justify-between gap-3">
+      <div>
+        <div class="text-[11px] font-bold uppercase tracking-widest text-emerald-600 dark:text-lime-300">Guided Cooking Mode</div>
+        <h3 id="cookModeTitle" class="font-display font-extrabold text-xl text-[var(--km-text)]">Recipe</h3>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="cookModeStepBadge" class="font-mono tabular-nums text-xs font-bold px-3 py-1 rounded-full bg-[var(--km-surface-2)] border border-[var(--border)] text-[var(--km-text)]">Step 1 / 1</span>
+        <button type="button" onclick="window.exitCookingMode()" class="p-2 rounded-xl text-[var(--km-text-muted)] hover:text-[var(--km-text)] text-xl font-bold leading-none" aria-label="Exit Cooking Mode">&times;</button>
+      </div>
+    </div>
+
+    <!-- Progress Bar -->
+    <div class="h-1.5 w-full bg-[var(--km-surface-2)]">
+      <div id="cookModeProgressBar" class="h-full bg-emerald-600 dark:bg-lime-400 transition-all duration-300" style="width: 20%;"></div>
+    </div>
+
+    <!-- Main Body -->
+    <div class="grid grid-cols-1 md:grid-cols-12 flex-1 overflow-y-auto">
+      <!-- Active Step Focus -->
+      <div class="md:col-span-8 p-6 sm:p-8 flex flex-col justify-between gap-6">
+        <div class="space-y-4">
+          <div id="cookModeStepNumber" class="text-xs font-bold uppercase tracking-widest text-[var(--km-text-muted)]">Step 1</div>
+          <p id="cookModeInstruction" class="font-display text-xl sm:text-2xl font-semibold text-[var(--km-text)] leading-relaxed"></p>
+          <div id="cookModeTip" class="hidden p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-800 dark:text-emerald-300"></div>
+        </div>
+
+        <!-- Step Controls: Read Aloud & Step Timer -->
+        <div class="flex flex-wrap items-center gap-2.5 pt-4 border-t border-[var(--border)]">
+          <button type="button" onclick="window.readCurrentCookStep()" class="px-3.5 py-2 rounded-xl bg-[var(--km-surface-2)] hover:bg-emerald-500/10 border border-[var(--border)] text-xs font-bold text-[var(--km-text)] flex items-center gap-2">
+            <svg class="w-4 h-4 text-emerald-600 dark:text-lime-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            <span>Read Step Aloud</span>
+          </button>
+
+          <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)]">
+            <span id="cookModeTimerDisplay" class="font-mono tabular-nums text-sm font-bold text-[var(--km-text)]">05:00</span>
+            <button type="button" id="cookModeTimerBtn" onclick="window.toggleCookModeTimer()" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold">Start</button>
+            <button type="button" onclick="window.resetCookModeTimer()" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-[var(--km-text-muted)] hover:text-[var(--km-text)]">Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ingredients Checklist Sidebar -->
+      <div class="md:col-span-4 border-t md:border-t-0 md:border-l border-[var(--border)] bg-[var(--km-surface-2)]/50 p-5 space-y-3">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--km-text-muted)]">Ingredients Checklist</div>
+        <div id="cookModeIngredients" class="space-y-2 text-xs"></div>
+      </div>
+    </div>
+
+    <!-- Bottom Step Navigation -->
+    <div class="px-6 py-4 border-t border-[var(--border)] flex items-center justify-between gap-3 bg-[var(--surface)]">
+      <button type="button" id="cookModePrevBtn" onclick="window.prevCookStep()" class="px-4 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] text-xs font-bold text-[var(--km-text)] disabled:opacity-40">
+        ← Previous Step
       </button>
+      <div class="flex items-center gap-2">
+        <button type="button" id="cookModeNextBtn" onclick="window.nextCookStep()" class="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm">
+          Next Step →
+        </button>
+        <button type="button" id="cookModeFinishBtn" onclick="window.finishCookingMode()" class="hidden px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm">
+          Finish & Update Pantry ✓
+        </button>
+      </div>
     </div>
   </div>
 </div>
@@ -545,8 +629,212 @@
       }
     }
 
+    window.activeFoodRescueRecipe = recipe;
+    const missingBtn = document.getElementById('btnAddMissingToCart');
+    if (missingBtn) {
+      const missingCnt = Array.isArray(recipe.missing_ingredients) ? recipe.missing_ingredients.length : 0;
+      missingBtn.innerHTML = `<svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg><span>${missingCnt > 0 ? `Add ${missingCnt} Missing to Cart` : 'All Ingredients Ready'}</span>`;
+      missingBtn.disabled = missingCnt === 0;
+      missingBtn.classList.toggle('opacity-50', missingCnt === 0);
+    }
+
     modal.classList.remove('hidden');
   }
+
+  // Add Missing Recipe Ingredients to Smart Cart
+  window.addRecipeMissingToCart = async function() {
+    const rec = window.activeFoodRescueRecipe;
+    if (!rec || !rec.id) return;
+    try {
+      const res = await fetch(`/api/recipes/${rec.id}/add-missing-to-cart`, { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        window.updateNavCartBadge?.();
+        window.showToast?.(data.message || 'Missing ingredients added to Smart Cart', 'success', {
+          label: 'View Cart',
+          callback: () => window.kmSmoothRouter ? window.kmSmoothRouter.navigate('/cart', true) : (window.location.href = '/cart')
+        });
+      } else {
+        window.showToast?.(data.error || 'Could not add ingredients', 'error');
+      }
+    } catch (e) {
+      window.showToast?.('Failed to update Smart Cart', 'error');
+    }
+  };
+
+  window.markActiveRecipeCooked = async function() {
+    const rec = window.activeFoodRescueRecipe;
+    if (!rec || !rec.id) return;
+    try {
+      const res = await fetch(`/api/recipes/${rec.id}/mark-cooked`, { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        window.showToast?.(data.message || 'Marked recipe as cooked!', 'success');
+        window.closeModal('recipeDetailModal');
+        window.loadFoodRescue();
+        loadPantryChips();
+      }
+    } catch (e) {
+      window.showToast?.('Could not update pantry status', 'error');
+    }
+  };
+
+  // Interactive Step-by-Step Cooking Mode State
+  const cookState = {
+    steps: [],
+    stepIdx: 0,
+    timerSeconds: 300,
+    defaultSeconds: 300,
+    timerRunning: false,
+    timerInterval: null,
+  };
+
+  function formatCookTime(secs) {
+    const m = Math.floor(Math.max(0, secs) / 60);
+    const s = Math.max(0, secs) % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function renderCookStep() {
+    const step = cookState.steps[cookState.stepIdx];
+    const total = cookState.steps.length || 1;
+    const isObj = typeof step === 'object' && step !== null;
+    const text = isObj ? (step.instruction || step.step || step.text || '') : String(step || 'Cook until fragrant and ready to serve.');
+    const mins = (isObj && step.duration_minutes) ? Number(step.duration_minutes) : 5;
+    const tip = isObj && step.tips ? step.tips : '';
+
+    document.getElementById('cookModeStepBadge').textContent = `Step ${cookState.stepIdx + 1} / ${total}`;
+    document.getElementById('cookModeStepNumber').textContent = `Step ${cookState.stepIdx + 1} of ${total}`;
+    document.getElementById('cookModeInstruction').textContent = text;
+    document.getElementById('cookModeProgressBar').style.width = `${Math.round(((cookState.stepIdx + 1) / total) * 100)}%`;
+
+    const tipEl = document.getElementById('cookModeTip');
+    if (tip) {
+      tipEl.textContent = `Chef Tip: ${tip}`;
+      tipEl.classList.remove('hidden');
+    } else {
+      tipEl.classList.add('hidden');
+    }
+
+    stopCookTimer();
+    cookState.defaultSeconds = Math.max(60, mins * 60);
+    cookState.timerSeconds = cookState.defaultSeconds;
+    document.getElementById('cookModeTimerDisplay').textContent = formatCookTime(cookState.timerSeconds);
+
+    const prevBtn = document.getElementById('cookModePrevBtn');
+    const nextBtn = document.getElementById('cookModeNextBtn');
+    const finBtn = document.getElementById('cookModeFinishBtn');
+    prevBtn.disabled = cookState.stepIdx === 0;
+    const isLast = cookState.stepIdx >= total - 1;
+    nextBtn.classList.toggle('hidden', isLast);
+    finBtn.classList.toggle('hidden', !isLast);
+  }
+
+  function stopCookTimer() {
+    if (cookState.timerInterval) {
+      clearInterval(cookState.timerInterval);
+      cookState.timerInterval = null;
+    }
+    cookState.timerRunning = false;
+    const btn = document.getElementById('cookModeTimerBtn');
+    if (btn) btn.textContent = 'Start';
+  }
+
+  window.startCookingMode = function() {
+    const rec = window.activeFoodRescueRecipe;
+    if (!rec) return;
+    window.closeModal('recipeDetailModal');
+
+    cookState.steps = Array.isArray(rec.steps) && rec.steps.length > 0
+      ? rec.steps
+      : ['Prep and wash all ingredients.', 'Sauté aromatics and spices over medium heat.', 'Combine remaining ingredients and cook until done.'];
+    cookState.stepIdx = 0;
+
+    document.getElementById('cookModeTitle').textContent = rec.title || rec.name || 'Guided Recipe';
+
+    const ingList = document.getElementById('cookModeIngredients');
+    const ings = Array.isArray(rec.ingredients) ? rec.ingredients : [];
+    ingList.innerHTML = ings.length > 0
+      ? ings.map((ing) => {
+          const isObj = typeof ing === 'object' && ing !== null;
+          const label = isObj ? `${ing.name || ing.ingredient || ''} ${ing.qty || ing.quantity || ''}`.trim() : String(ing);
+          return `<label class="flex items-start gap-2 cursor-pointer text-[var(--km-text)]"><input type="checkbox" class="mt-0.5 rounded accent-emerald-600"><span>${window.escapeHtml(label)}</span></label>`;
+        }).join('')
+      : '<div class="text-[var(--km-text-muted)] italic">Standard pantry staples.</div>';
+
+    renderCookStep();
+    window.openModal('cookingModeModal');
+  };
+
+  window.exitCookingMode = function() {
+    stopCookTimer();
+    window.speechSynthesis?.cancel?.();
+    window.closeModal('cookingModeModal');
+  };
+
+  window.nextCookStep = function() {
+    if (cookState.stepIdx < cookState.steps.length - 1) {
+      cookState.stepIdx++;
+      renderCookStep();
+    }
+  };
+
+  window.prevCookStep = function() {
+    if (cookState.stepIdx > 0) {
+      cookState.stepIdx--;
+      renderCookStep();
+    }
+  };
+
+  window.toggleCookModeTimer = function() {
+    if (cookState.timerRunning) {
+      stopCookTimer();
+      return;
+    }
+    cookState.timerRunning = true;
+    const btn = document.getElementById('cookModeTimerBtn');
+    if (btn) btn.textContent = 'Pause';
+    cookState.timerInterval = setInterval(() => {
+      cookState.timerSeconds = Math.max(0, cookState.timerSeconds - 1);
+      const disp = document.getElementById('cookModeTimerDisplay');
+      if (disp) disp.textContent = formatCookTime(cookState.timerSeconds);
+      if (cookState.timerSeconds === 0) {
+        stopCookTimer();
+        window.showToast?.('Step timer complete!', 'success');
+        try {
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          const osc = ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.value = 880;
+          osc.connect(ctx.destination);
+          osc.start();
+          setTimeout(() => { osc.stop(); ctx.close(); }, 350);
+        } catch (e) {}
+      }
+    }, 1000);
+  };
+
+  window.resetCookModeTimer = function() {
+    stopCookTimer();
+    cookState.timerSeconds = cookState.defaultSeconds;
+    const disp = document.getElementById('cookModeTimerDisplay');
+    if (disp) disp.textContent = formatCookTime(cookState.timerSeconds);
+  };
+
+  window.readCurrentCookStep = function() {
+    const text = document.getElementById('cookModeInstruction')?.textContent;
+    if (!text || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.96;
+    window.speechSynthesis.speak(u);
+  };
+
+  window.finishCookingMode = async function() {
+    window.exitCookingMode();
+    await window.markActiveRecipeCooked();
+    window.burstConfetti?.();
+  };
 
   function initFoodRescuePage() {
     window.loadFoodRescue();

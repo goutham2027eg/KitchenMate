@@ -167,6 +167,25 @@
 
     <!-- Left Main Column (70% on lg) -->
     <div class="lg:col-span-8 space-y-4">
+      <!-- Urgency Filter & Sort Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2.5 px-1">
+        <div class="flex items-center gap-1.5 flex-wrap" id="urgencyFilterBar">
+          <button type="button" data-urgency="all" class="km-urg-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-700 text-white transition-colors">All Stock</button>
+          <button type="button" data-urgency="expiring" class="km-urg-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--km-surface)] border border-[var(--km-border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors">Expiring Soon</button>
+          <button type="button" data-urgency="expired" class="km-urg-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--km-surface)] border border-[var(--km-border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors">Expired</button>
+          <button type="button" data-urgency="nodate" class="km-urg-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--km-surface)] border border-[var(--km-border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors">No Expiry Date</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <label for="inventorySortSelect" class="text-[11px] font-semibold text-[var(--km-text-muted)]">Sort:</label>
+          <select id="inventorySortSelect" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--km-surface)] border border-[var(--km-border)] text-[var(--km-text)] outline-none focus:border-emerald-500">
+            <option value="expiry">Expiry Soonest</option>
+            <option value="value">Highest Value</option>
+            <option value="name">Name (A–Z)</option>
+            <option value="recent">Recently Added</option>
+          </select>
+        </div>
+      </div>
+
       <!-- Inventory Cards Grid -->
       <div id="inventoryGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <!-- Dynamically loaded via JS -->
@@ -271,12 +290,69 @@
     </div>
 
     <!-- Modal Navigation Tabs -->
-    <div class="flex items-center gap-1.5 p-1 bg-[var(--km-surface-2)] rounded-2xl border border-[var(--km-border)] text-xs font-bold">
-      <button type="button" onclick="switchScanTab('lookup')" id="tabBtnLookup" class="flex-1 py-2 px-2.5 rounded-xl transition-all bg-[var(--km-surface)] text-emerald-400 border border-[var(--km-border)] shadow-xs">Search</button>
-      <button type="button" onclick="switchScanTab('package')" id="tabBtnPackage" class="flex-1 py-2 px-2.5 rounded-xl transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)]">Package Scan</button>
-      <button type="button" onclick="switchScanTab('receipt')" id="tabBtnReceipt" class="flex-1 py-2 px-2.5 rounded-xl transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)]">Receipt OCR</button>
-      <button type="button" onclick="switchScanTab('history')" id="tabBtnHistory" class="flex-1 py-2 px-2.5 rounded-xl transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)]">History</button>
+    <div class="flex items-center gap-1 p-1 bg-[var(--km-surface-2)] rounded-2xl border border-[var(--km-border)] text-xs font-bold overflow-x-auto">
+      <button type="button" onclick="switchScanTab('lookup')" id="tabBtnLookup" class="flex-1 py-2 px-2 rounded-xl transition-all bg-[var(--km-surface)] text-emerald-600 dark:text-emerald-400 border border-[var(--km-border)] shadow-xs whitespace-nowrap">Search</button>
+      <button type="button" onclick="switchScanTab('manual')" id="tabBtnManual" class="flex-1 py-2 px-2 rounded-xl transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)] whitespace-nowrap">Quick Add</button>
+      <button type="button" onclick="switchScanTab('package')" id="tabBtnPackage" class="flex-1 py-2 px-2 rounded-xl transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)] whitespace-nowrap">Package Scan</button>
+      <button type="button" onclick="switchScanTab('receipt')" id="tabBtnReceipt" class="flex-1 py-2 px-2 rounded-xl transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)] whitespace-nowrap">Receipt OCR</button>
+      <button type="button" onclick="switchScanTab('history')" id="tabBtnHistory" class="flex-1 py-2 px-2 rounded-xl transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)] whitespace-nowrap">History</button>
     </div>
+
+    <!-- PANE 1B: Direct Quick Manual Add -->
+    <form id="pane-manual" class="hidden space-y-3.5" onsubmit="submitQuickManualAdd(event)">
+      <div>
+        <label for="quickAddName" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Food Item Name *</label>
+        <input id="quickAddName" type="text" required placeholder="e.g. Fresh Spinach, Paneer, Brown Bread, Eggs..." class="w-full px-3.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-sm text-[var(--km-text)] outline-none focus:border-emerald-500">
+      </div>
+      <div class="grid grid-cols-3 gap-2.5">
+        <div>
+          <label for="quickAddCategory" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Category</label>
+          <select id="quickAddCategory" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-semibold text-[var(--km-text)] outline-none focus:border-emerald-500">
+            <option value="Produce">Produce</option>
+            <option value="Dairy">Dairy</option>
+            <option value="Pantry">Pantry</option>
+            <option value="Bakery">Bakery</option>
+            <option value="Snacks">Snacks</option>
+            <option value="Beverages">Beverages</option>
+            <option value="Spices">Spices</option>
+            <option value="General">General</option>
+          </select>
+        </div>
+        <div>
+          <label for="quickAddQty" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Quantity</label>
+          <input id="quickAddQty" type="number" step="0.5" min="0.1" value="1" required class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-sm font-mono text-[var(--km-text)] outline-none focus:border-emerald-500">
+        </div>
+        <div>
+          <label for="quickAddUnit" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Unit</label>
+          <select id="quickAddUnit" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-semibold text-[var(--km-text)] outline-none focus:border-emerald-500">
+            <option value="pcs">pcs</option>
+            <option value="kg">kg</option>
+            <option value="g">g</option>
+            <option value="L">L</option>
+            <option value="ml">ml</option>
+            <option value="pack">pack</option>
+            <option value="bunch">bunch</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-2.5">
+        <div>
+          <label for="quickAddExpiry" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Expiry Date</label>
+          <input id="quickAddExpiry" type="date" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-mono text-[var(--km-text)] outline-none focus:border-emerald-500">
+        </div>
+        <div>
+          <label for="quickAddCost" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Price (₹)</label>
+          <input id="quickAddCost" type="number" min="0" step="1" placeholder="e.g. 65" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-sm font-mono text-[var(--km-text)] outline-none focus:border-emerald-500">
+        </div>
+        <div>
+          <label for="quickAddStore" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Store</label>
+          <input id="quickAddStore" type="text" placeholder="e.g. BigBasket" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] outline-none focus:border-emerald-500">
+        </div>
+      </div>
+      <button type="submit" class="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-sm transition-colors">
+        Add Directly to My Kitchen
+      </button>
+    </form>
 
     <!-- PANE 1: Brand / Catalog Lookup -->
     <div id="pane-lookup" class="space-y-4">
@@ -613,12 +689,74 @@
     </div>
   </div>
 </div>
+
+<!-- Edit Pantry Item Modal (replaces native prompt/alert) -->
+<div id="editFoodModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+  <div class="bg-[var(--km-surface)] border border-[var(--km-border)] rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+    <div class="flex items-center justify-between border-b border-[var(--km-border-light)] pb-3">
+      <div>
+        <h3 class="font-display font-extrabold text-lg text-[var(--km-text)]">Edit Pantry Item</h3>
+        <p class="text-[11px] text-[var(--km-text-muted)]">Update quantity, expiry date, store, or cost</p>
+      </div>
+      <button type="button" onclick="closeModal('editFoodModal')" class="text-[var(--km-text-muted)] hover:text-[var(--km-text)] text-xl font-bold" aria-label="Close">&times;</button>
+    </div>
+
+    <form id="editFoodForm" class="space-y-3.5" onsubmit="submitEditFoodForm(event)">
+      <input type="hidden" id="editFoodId">
+      <div>
+        <label for="editFoodName" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Item Name</label>
+        <input id="editFoodName" type="text" required class="w-full px-3.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-sm text-[var(--km-text)] outline-none focus:border-emerald-500">
+      </div>
+      <div class="grid grid-cols-3 gap-2.5">
+        <div>
+          <label for="editFoodCategory" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Category</label>
+          <select id="editFoodCategory" class="w-full px-2.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-semibold text-[var(--km-text)] outline-none focus:border-emerald-500">
+            <option value="Produce">Produce</option>
+            <option value="Dairy">Dairy</option>
+            <option value="Pantry">Pantry</option>
+            <option value="Bakery">Bakery</option>
+            <option value="Snacks">Snacks</option>
+            <option value="Beverages">Beverages</option>
+            <option value="Spices">Spices</option>
+            <option value="General">General</option>
+          </select>
+        </div>
+        <div>
+          <label for="editFoodQty" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Qty</label>
+          <input id="editFoodQty" type="number" step="0.5" min="0.1" required class="w-full px-2.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-sm font-mono text-[var(--km-text)] outline-none focus:border-emerald-500">
+        </div>
+        <div>
+          <label for="editFoodUnit" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Unit</label>
+          <input id="editFoodUnit" type="text" required class="w-full px-2.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] outline-none focus:border-emerald-500">
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-2.5">
+        <div>
+          <label for="editFoodExpiry" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Expiry Date</label>
+          <input id="editFoodExpiry" type="date" class="w-full px-2.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-mono text-[var(--km-text)] outline-none focus:border-emerald-500">
+        </div>
+        <div>
+          <label for="editFoodCost" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Cost (₹)</label>
+          <input id="editFoodCost" type="number" min="0" step="1" class="w-full px-2.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-sm font-mono text-[var(--km-text)] outline-none focus:border-emerald-500">
+        </div>
+        <div>
+          <label for="editFoodStore" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Store</label>
+          <input id="editFoodStore" type="text" class="w-full px-2.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] outline-none focus:border-emerald-500">
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button type="button" onclick="closeModal('editFoodModal')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text)]">Cancel</button>
+        <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white">Save Changes</button>
+      </div>
+    </form>
   </div>
 </div>
 
 <script>
   window.currentInventory = window.currentInventory || [];
   window.activeCategory = 'All';
+  window.activeUrgency = 'all';
+  window.activeSort = 'expiry';
 
   window.loadInventory = async function () {
     try {
@@ -738,11 +876,28 @@
     const empty = document.getElementById('inventoryEmptyState');
     const searchVal = (document.getElementById('inventorySearchInput')?.value || '').toLowerCase();
 
-    const filtered = (window.currentInventory || []).filter(item => {
+    let filtered = (window.currentInventory || []).filter(item => {
       const curCat = window.activeCategory || 'All';
       const matchCat = curCat === 'All' || item.category === curCat;
-      const matchSearch = item.name.toLowerCase().includes(searchVal) || item.category.toLowerCase().includes(searchVal);
-      return matchCat && matchSearch;
+      const matchSearch = item.name.toLowerCase().includes(searchVal) || (item.category || '').toLowerCase().includes(searchVal);
+
+      const urg = window.activeUrgency || 'all';
+      let matchUrg = true;
+      if (urg === 'expiring') matchUrg = item.status === 'today' || item.status === 'soon';
+      else if (urg === 'expired') matchUrg = item.status === 'expired';
+      else if (urg === 'nodate') matchUrg = !item.expiry_date;
+
+      return matchCat && matchSearch && matchUrg;
+    });
+
+    const sortBy = window.activeSort || 'expiry';
+    filtered.sort((a, b) => {
+      if (sortBy === 'value') return Number(b.current_value ?? b.cost ?? 0) - Number(a.current_value ?? a.cost ?? 0);
+      if (sortBy === 'name') return String(a.name || '').localeCompare(String(b.name || ''));
+      if (sortBy === 'recent') return Number(b.id || 0) - Number(a.id || 0);
+      const da = a.days_left !== undefined && a.days_left !== null ? Number(a.days_left) : 9999;
+      const db = b.days_left !== undefined && b.days_left !== null ? Number(b.days_left) : 9999;
+      return da - db;
     });
 
     if (filtered.length === 0) {
@@ -756,7 +911,6 @@
 
     filtered.forEach((item, index) => {
       const card = document.createElement('div');
-      const catLower = (item.category || 'other').toLowerCase();
       card.id = `inventory-item-${item.id}`;
       card.className = `lak-card overflow-hidden flex flex-col justify-between km-fade-in-up`;
       card.style.animationDelay = `${Math.min(index * 30, 300)}ms`;
@@ -782,11 +936,14 @@
         return '/static/img/canva_pantry_showcase.webp';
       }
 
+      const safeName = window.escapeHtml(item.name || '');
+      const safeNameJs = (item.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
       card.innerHTML = `
         <div>
           <!-- Card Header with Real Photography -->
           <div class="relative h-28 overflow-hidden">
-            <img src="${getCategoryBannerImage(item.category)}" alt="${item.category}" class="w-full h-full object-cover filter brightness-[0.75] hover:scale-105 transition-transform duration-500">
+            <img src="${getCategoryBannerImage(item.category)}" alt="${window.escapeHtml(item.category || 'Food')}" class="w-full h-full object-cover filter brightness-[0.75] hover:scale-105 transition-transform duration-500">
             <div class="absolute inset-0 bg-gradient-to-t from-[var(--km-surface)] via-transparent to-black/30"></div>
             
             <div class="absolute top-2.5 right-2.5 flex items-center gap-1.5 flex-wrap justify-end">
@@ -795,33 +952,41 @@
                   In Smart Cart
                 </a>
               ` : ''}
-              <span class="lak-badge ${badgeClass}">${item.badge_text || 'Active'}</span>
+              <span class="lak-badge ${badgeClass}">${window.escapeHtml(item.badge_text || 'Active')}</span>
             </div>
           </div>
 
           <!-- Card Body Content -->
           <div class="p-4 space-y-2">
             <div>
-              <h4 class="font-extrabold text-sm text-[var(--km-text)] font-display">${item.name}</h4>
-              <div class="text-xs text-[var(--km-text-muted)] mt-0.5 flex items-center justify-between">
-                <span>${item.category} &bull; ${item.quantity} ${item.unit}</span>
-                ${item.cost > 0 ? `<span class="font-extrabold text-emerald-400">₹${item.current_value !== undefined ? item.current_value : item.cost}</span>` : ''}
+              <h4 class="font-extrabold text-sm text-[var(--km-text)] font-display">${safeName}</h4>
+              <div class="text-xs text-[var(--km-text-muted)] mt-1 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5">
+                  <span>${window.escapeHtml(item.category || 'General')}</span>
+                  <span>&bull;</span>
+                  <span class="inline-flex items-center gap-1 bg-[var(--km-surface-2)] border border-[var(--km-border)] rounded-lg px-1.5 py-0.5">
+                    <button type="button" onclick="adjustInventoryQty(${item.id}, -1)" class="px-1 font-bold hover:text-emerald-500" aria-label="Decrease quantity">&minus;</button>
+                    <span class="font-mono tabular-nums font-bold text-[var(--km-text)]">${item.quantity} ${window.escapeHtml(item.unit || 'pcs')}</span>
+                    <button type="button" onclick="adjustInventoryQty(${item.id}, 1)" class="px-1 font-bold hover:text-emerald-500" aria-label="Increase quantity">+</button>
+                  </span>
+                </div>
+                ${item.cost > 0 ? `<span class="font-mono tabular-nums font-extrabold text-emerald-600 dark:text-emerald-400">₹${item.current_value !== undefined ? item.current_value : item.cost}</span>` : ''}
               </div>
               ${item.cost > 0 ? `
                 <div class="text-[10px] text-[var(--km-text-muted)] flex items-center justify-between pt-0.5">
-                  <span>Cost: ₹${item.cost}${item.is_partially_consumed ? ` &bull; Value: ₹${item.current_value}` : ''}</span>
-                  ${item.store_name ? `<span class="italic text-[10px] text-lime-400/80">${item.store_name}</span>` : ''}
+                  <span class="font-mono tabular-nums">Cost: ₹${item.cost}${item.is_partially_consumed ? ` &bull; Value: ₹${item.current_value}` : ''}</span>
+                  ${item.store_name ? `<span class="italic text-[10px] text-emerald-700 dark:text-lime-400/80">${window.escapeHtml(item.store_name)}</span>` : ''}
                 </div>
               ` : ''}
             </div>
 
-            <div class="text-xs font-semibold ${!item.expiry_date ? 'text-amber-400' : 'text-[var(--km-text-muted)]'}">
-              ${expiryDisplay}
+            <div class="text-xs font-semibold ${!item.expiry_date ? 'text-amber-600 dark:text-amber-400' : 'text-[var(--km-text-muted)]'}">
+              ${window.escapeHtml(expiryDisplay)}
             </div>
 
             <!-- Freshness Timeline Bar -->
             <div class="w-full h-1.5 bg-[var(--km-surface-2)] rounded-full overflow-hidden mt-1">
-              <div class="h-full bg-emerald-500 rounded-full transition-all duration-700" style="width: ${lifeRemainingPct}%;"></div>
+              <div class="h-full ${item.urgency === 'danger' ? 'bg-rose-500' : (item.urgency === 'warning' ? 'bg-amber-500' : 'bg-emerald-500')} rounded-full transition-all duration-700" style="width: ${lifeRemainingPct}%;"></div>
             </div>
           </div>
         </div>
@@ -829,37 +994,138 @@
         <!-- Card Action Buttons -->
         <div class="px-4 pb-4 pt-2 border-t border-[var(--km-border-light)] space-y-2">
           ${!item.expiry_date ? `
-            <button onclick="promptSetExpiry(${item.id}, '${item.name.replace(/'/g, "\\'")}')" class="w-full py-1.5 px-2 rounded-xl bg-amber-950/40 border border-amber-500/30 text-amber-300 text-xs font-bold hover:bg-amber-900/50 transition-colors flex items-center justify-center gap-1">
+            <button type="button" onclick="openEditFoodModal(${item.id})" class="w-full py-1.5 px-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-bold hover:bg-amber-500/25 transition-colors flex items-center justify-center gap-1">
               <span>Set Expiry Date</span>
             </button>
           ` : ''}
           <div class="flex items-center justify-between text-xs gap-1">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <button onclick="consumeItem(${item.id}, event)" class="px-2.5 py-1.5 rounded-lg bg-emerald-950/40 text-emerald-300 font-bold hover:bg-emerald-900/60 border border-emerald-500/30 transition-all text-[11px]" title="Mark as consumed (saved from waste)">
+              <button type="button" onclick="consumeItem(${item.id}, event)" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-bold hover:bg-emerald-500/25 border border-emerald-500/30 transition-all text-[11px]" title="Mark as consumed (saved from waste)">
                 Consumed
               </button>
-              <button onclick="discardItem(${item.id})" class="px-2.5 py-1.5 rounded-lg bg-rose-950/40 text-rose-300 font-bold hover:bg-rose-900/60 border border-rose-500/30 transition-all text-[11px]" title="Mark as discarded (spoiled/wasted)">
+              <button type="button" onclick="discardItem(${item.id})" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 text-rose-700 dark:text-rose-300 font-bold hover:bg-rose-500/25 border border-rose-500/30 transition-all text-[11px]" title="Mark as discarded (spoiled/wasted)">
                 Spoiled
               </button>
               ${item.in_cart ? `
-                <a href="/cart" class="px-2 py-1 rounded-lg bg-emerald-950/40 text-emerald-300 font-bold border border-emerald-500/30 text-[11px]" title="Item is scheduled in Smart Cart">
+                <a href="/cart" class="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-500/30 text-[11px]" title="Item is scheduled in Smart Cart">
                   In Cart
                 </a>
               ` : `
-                <button onclick="quickAddToCart(${item.id}, '${item.name.replace(/'/g, "\\'")}', ${item.quantity}, '${item.unit}', '${item.category}')" class="px-2 py-1 rounded-lg bg-[var(--km-surface-2)] text-[var(--km-text)] font-bold border border-[var(--km-border)] hover:border-emerald-500/40 text-[11px] transition-colors" title="Add replacement to Smart Cart">
+                <button type="button" onclick="quickAddToCart(${item.id}, '${safeNameJs}', ${item.quantity}, '${window.escapeHtml(item.unit || 'pcs')}', '${window.escapeHtml(item.category || 'General')}')" class="px-2 py-1 rounded-lg bg-[var(--km-surface-2)] text-[var(--km-text)] font-bold border border-[var(--km-border)] hover:border-emerald-500/40 text-[11px] transition-colors" title="Add replacement to Smart Cart">
                   +Cart
                 </button>
               `}
             </div>
-            <button onclick="deleteInventoryItem(${item.id})" class="text-[var(--km-text-muted)] hover:text-rose-400 transition-colors p-1" title="Delete" aria-label="Delete Item">
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-            </button>
+            <div class="flex items-center gap-0.5">
+              <button type="button" onclick="openEditFoodModal(${item.id})" class="text-[var(--km-text-muted)] hover:text-emerald-500 transition-colors p-1" title="Edit Item" aria-label="Edit Item">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              </button>
+              <button type="button" onclick="deleteInventoryItem(${item.id})" class="text-[var(--km-text-muted)] hover:text-rose-400 transition-colors p-1" title="Delete" aria-label="Delete Item">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              </button>
+            </div>
           </div>
         </div>
       `;
       grid.appendChild(card);
     });
   }
+
+  window.submitQuickManualAdd = async function (e) {
+    e.preventDefault();
+    const name = document.getElementById('quickAddName')?.value.trim();
+    if (!name) return;
+    const payload = {
+      name,
+      category: document.getElementById('quickAddCategory')?.value || 'General',
+      quantity: Number(document.getElementById('quickAddQty')?.value || 1) || 1,
+      unit: document.getElementById('quickAddUnit')?.value || 'pcs',
+      expiry_date: document.getElementById('quickAddExpiry')?.value || null,
+      cost: Number(document.getElementById('quickAddCost')?.value || 0) || 0,
+      store_name: document.getElementById('quickAddStore')?.value.trim() || null,
+    };
+    try {
+      const res = await fetch('/api/inventory', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not add item');
+      document.getElementById('pane-manual')?.reset();
+      window.closeModal('addFoodModal');
+      window.showToast?.(`Added ${name} to My Kitchen`, 'success');
+      window.loadInventory();
+    } catch (err) {
+      window.showToast?.(err.message || 'Failed to add item', 'error');
+    }
+  };
+
+  window.adjustInventoryQty = async function (id, delta) {
+    const item = (window.currentInventory || []).find(i => i.id === id);
+    if (!item) return;
+    const nextQty = Number((Number(item.quantity || 1) + delta).toFixed(2));
+    if (nextQty <= 0) {
+      const ok = await window.kmConfirm('Mark Item Consumed?', `Quantity for "${item.name}" reached zero. Mark it as consumed and food saved?`, 'Mark Consumed');
+      if (ok) consumeItem(id);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/inventory/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ quantity: nextQty })
+      });
+      if (res.ok) {
+        window.loadInventory();
+      }
+    } catch (e) {}
+  };
+
+  window.openEditFoodModal = function (id) {
+    const item = (window.currentInventory || []).find(i => i.id === id);
+    if (!item) return;
+    document.getElementById('editFoodId').value = String(item.id);
+    document.getElementById('editFoodName').value = item.name || '';
+    document.getElementById('editFoodCategory').value = item.category || 'General';
+    document.getElementById('editFoodQty').value = item.quantity || 1;
+    document.getElementById('editFoodUnit').value = item.unit || 'pcs';
+    document.getElementById('editFoodExpiry').value = item.expiry_date || '';
+    document.getElementById('editFoodCost').value = item.cost || 0;
+    document.getElementById('editFoodStore').value = item.store_name || '';
+    window.openModal('editFoodModal');
+  };
+
+  window.submitEditFoodForm = async function (e) {
+    e.preventDefault();
+    const id = Number(document.getElementById('editFoodId').value);
+    const payload = {
+      name: document.getElementById('editFoodName').value.trim(),
+      category: document.getElementById('editFoodCategory').value,
+      quantity: Number(document.getElementById('editFoodQty').value) || 1,
+      unit: document.getElementById('editFoodUnit').value.trim() || 'pcs',
+      expiry_date: document.getElementById('editFoodExpiry').value || null,
+      cost: Number(document.getElementById('editFoodCost').value) || 0,
+      store_name: document.getElementById('editFoodStore').value.trim() || null,
+    };
+    try {
+      const res = await fetch(`/api/inventory/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        window.closeModal('editFoodModal');
+        window.showToast?.('Pantry item updated', 'success');
+        window.loadInventory();
+      } else {
+        const d = await res.json();
+        window.showToast?.(d.error || 'Update failed', 'error');
+      }
+    } catch (err) {
+      window.showToast?.('Failed to update item', 'error');
+    }
+  };
 
   window.quickAddToCart = async function (id, name, qty, unit, category) {
     try {
@@ -888,26 +1154,6 @@
     }
   };
 
-  async function promptSetExpiry(id, name) {
-    const newDate = prompt(`Enter verified expiry date for "${name}" (YYYY-MM-DD):`);
-    if (!newDate) return;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(newDate)) {
-      alert('Please enter a valid date in YYYY-MM-DD format');
-      return;
-    }
-    try {
-      const res = await fetch(`/api/inventory/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ expiry_date: newDate, date_type: 'expiry', expiry_source: 'manual_entry', expiry_confidence: 'high' })
-      });
-      if (res.ok) {
-        window.showToast('Expiry date updated & reminders scheduled', 'success');
-        loadInventory();
-      }
-    } catch (e) { }
-  }
-
   async function consumeItem(id, event) {
     try {
       const res = await fetch(`/api/inventory/${id}/consume`, { method: 'POST' });
@@ -919,7 +1165,8 @@
   }
 
   async function discardItem(id) {
-    if (!confirm('Record this item as spoiled/wasted?')) return;
+    const ok = await window.kmConfirm('Log Spoiled Item?', 'Record this pantry item as spoiled/wasted in your zero-waste tracker?', 'Log Spoiled', 'danger');
+    if (!ok) return;
     try {
       const res = await fetch(`/api/inventory/${id}/discard`, { method: 'POST' });
       if (res.ok) {
@@ -930,7 +1177,8 @@
   }
 
   async function deleteInventoryItem(id) {
-    if (!confirm('Remove this food item from kitchen?')) return;
+    const ok = await window.kmConfirm('Remove Pantry Item?', 'Remove this item permanently from your kitchen inventory?', 'Remove', 'danger');
+    if (!ok) return;
     const cardEl = document.getElementById(`inventory-item-${id}`);
     if (cardEl) {
       cardEl.classList.add('inventory-item-removing');
@@ -967,6 +1215,8 @@
     }
 
     document.querySelectorAll('.category-pill').forEach(btn => {
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = 'true';
       btn.addEventListener('click', () => {
         document.querySelectorAll('.category-pill').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
@@ -974,6 +1224,30 @@
         renderInventory();
       });
     });
+
+    document.querySelectorAll('.km-urg-btn').forEach(btn => {
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = 'true';
+      btn.addEventListener('click', () => {
+        window.activeUrgency = btn.getAttribute('data-urgency') || 'all';
+        document.querySelectorAll('.km-urg-btn').forEach(b => {
+          const isAct = (b.getAttribute('data-urgency') || 'all') === window.activeUrgency;
+          b.className = isAct
+            ? 'km-urg-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-700 text-white transition-colors'
+            : 'km-urg-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--km-surface)] border border-[var(--km-border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors';
+        });
+        renderInventory();
+      });
+    });
+
+    const sortSel = document.getElementById('inventorySortSelect');
+    if (sortSel && !sortSel.dataset.bound) {
+      sortSel.dataset.bound = 'true';
+      sortSel.addEventListener('change', () => {
+        window.activeSort = sortSel.value || 'expiry';
+        renderInventory();
+      });
+    }
 
     window.addEventListener('scroll', () => {
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;

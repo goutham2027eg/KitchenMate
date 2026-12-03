@@ -48,9 +48,38 @@
           <option value="Beverages">Beverages</option>
           <option value="Spices">Spices</option>
         </select>
+
+        <!-- Export CSV -->
+        <button type="button" onclick="window.exportInsightsCsv()" class="px-3.5 py-2 rounded-2xl text-xs font-bold bg-[var(--lak-bg-surface-elevated)] hover:bg-emerald-500/10 border border-[var(--lak-border)] text-[var(--lak-text-primary)] transition-colors whitespace-nowrap">
+          Export CSV
+        </button>
       </div>
     </div>
   </div>
+
+  <!-- AI Kitchen Nutrition, Budget & Zero-Waste Coach Card -->
+  <section class="lak-card rounded-3xl p-6 border border-[var(--lak-border)] shadow-sm space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="space-y-1">
+        <div class="text-[11px] font-bold uppercase tracking-widest text-[var(--lak-accent-emerald)]">AI Kitchen Coach</div>
+        <h3 id="coachHeadline" class="font-display font-bold text-lg sm:text-xl text-[var(--lak-text-primary)]">Analyzing your pantry, budget & nutrition habits...</h3>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="px-3.5 py-2 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-right">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-[var(--lak-text-muted)]">Est. Monthly Savings</div>
+          <div id="coachMonthlySavings" class="font-mono tabular-nums text-base font-extrabold text-[var(--lak-accent-emerald)]">₹—</div>
+        </div>
+        <button type="button" id="coachRefreshBtn" onclick="window.loadKitchenCoach(true)" class="px-3.5 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] hover:bg-emerald-500/10 border border-[var(--lak-border)] text-xs font-bold text-[var(--lak-text-primary)] transition-colors">
+          Refresh Brief
+        </button>
+      </div>
+    </div>
+    <div id="coachTipsGrid" class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+      <div class="skeleton h-24 rounded-2xl"></div>
+      <div class="skeleton h-24 rounded-2xl"></div>
+      <div class="skeleton h-24 rounded-2xl"></div>
+    </div>
+  </section>
 
   <!-- Row 1: High-Level Cross-Module KPI Cards -->
   <div class="km-kpi-grid">
@@ -516,10 +545,69 @@
     });
   }
 
-  // Event Listeners for Filters
-  document.addEventListener('DOMContentLoaded', () => {
-    // Wire range buttons
+  window.loadKitchenCoach = async function(isManualRefresh = false) {
+    const btn = document.getElementById('coachRefreshBtn');
+    const headlineEl = document.getElementById('coachHeadline');
+    const savingsEl = document.getElementById('coachMonthlySavings');
+    const gridEl = document.getElementById('coachTipsGrid');
+    if (!gridEl) return;
+
+    if (isManualRefresh && btn) window.setButtonLoading?.(btn, true);
+    try {
+      const res = await fetch('/api/insights/coach');
+      if (!res.ok) throw new Error('Coach unavailable');
+      const brief = await res.json();
+
+      if (headlineEl) headlineEl.textContent = brief.headline || 'Weekly Kitchen Coaching Brief';
+      if (savingsEl) savingsEl.textContent = `₹${Number(brief.estimated_monthly_savings_inr || 0).toLocaleString()}`;
+
+      const tips = Array.isArray(brief.tips) ? brief.tips : [];
+      gridEl.innerHTML = tips.map(t => `
+        <div class="rounded-2xl p-4 bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] space-y-1.5">
+          <div class="text-[10px] font-bold uppercase tracking-widest text-[var(--lak-accent-emerald)]">${window.escapeHtml(t.category || 'Insight')}</div>
+          <div class="font-display font-bold text-sm text-[var(--lak-text-primary)]">${window.escapeHtml(t.title || '')}</div>
+          <p class="text-xs text-[var(--lak-text-secondary)] leading-relaxed">${window.escapeHtml(t.detail || '')}</p>
+        </div>
+      `).join('');
+
+      if (isManualRefresh) window.showToast?.('Updated AI Kitchen Coach brief', 'success');
+    } catch (e) {
+      if (headlineEl) headlineEl.textContent = 'Coaching brief temporarily unavailable.';
+      gridEl.innerHTML = '';
+    } finally {
+      if (isManualRefresh && btn) window.setButtonLoading?.(btn, false);
+    }
+  };
+
+  window.exportInsightsCsv = function() {
+    const rows = cachedInventory || [];
+    if (rows.length === 0) {
+      window.showToast?.('No inventory rows available to export yet.', 'warning');
+      return;
+    }
+    const headers = ['Name', 'Category', 'Quantity', 'Unit', 'Status', 'Expiry Date', 'Cost INR', 'Store'];
+    const csvLines = [
+      headers.join(','),
+      ...rows.map(r => [
+        r.name, r.category, r.quantity, r.unit, r.badge_text || r.status, r.expiry_date || '', r.cost || 0, r.store_name || ''
+      ].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
+    ];
+    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kitchen_mate_pantry_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    window.showToast?.(`Exported ${rows.length} pantry item(s) to CSV`, 'success');
+  };
+
+  window.loadInsights = loadInsightsData;
+
+  function initInsightsPage() {
     document.querySelectorAll('#dateRangeFilterGroup .km-filter-btn').forEach(btn => {
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = 'true';
       btn.addEventListener('click', function() {
         document.querySelectorAll('#dateRangeFilterGroup .km-filter-btn').forEach(b => b.classList.remove('active'));
         this.classList.add('active');
@@ -528,25 +616,31 @@
       });
     });
 
-    // Wire category select
     const catSelect = document.getElementById('insightsCategoryFilter');
-    if (catSelect) {
+    if (catSelect && !catSelect.dataset.bound) {
+      catSelect.dataset.bound = 'true';
       catSelect.addEventListener('change', function() {
         currentCategory = this.value || 'all';
         loadInsightsData();
       });
     }
 
-    // Wire search input in drill-down
     const searchInput = document.getElementById('drillDownSearchInput');
-    if (searchInput) {
+    if (searchInput && !searchInput.dataset.bound) {
+      searchInput.dataset.bound = 'true';
       searchInput.addEventListener('input', () => {
         renderDrillDownTable(cachedInventory);
       });
     }
 
     loadInsightsData();
-  });
+    window.loadKitchenCoach(false);
+  }
+
+  document.addEventListener('DOMContentLoaded', initInsightsPage);
+  if (document.readyState === 'interactive' || document.readyState === 'complete') {
+    initInsightsPage();
+  }
 
 })();
 </script>

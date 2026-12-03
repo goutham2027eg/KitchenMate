@@ -1,0 +1,464 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Hardened Global Primitives
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isBoundedStringList(arr, maxItems) {
+      return arr is list
+        && arr.size() <= maxItems
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 140));
+    }
+
+    function isBoundedMapList(arr, maxItems) {
+      return arr is list
+        && arr.size() <= maxItems
+        && (arr.size() == 0 || arr[0] is map);
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints (Synchronized with firebase-blueprint.json)
+    // -------------------------------------------------------------------------
+
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'displayName', 'email', 'theme', 'language',
+          'dietMode', 'skillLevel', 'allergies', 'conditions',
+          'dailyCalorieTarget', 'dailyProteinTarget', 'budgetLimit',
+          'budgetCurrency', 'autoReplenishEnabled', 'thresholdDays',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'email', 'photoURL', 'theme', 'language',
+          'dietMode', 'skillLevel', 'allergies', 'conditions',
+          'dailyCalorieTarget', 'dailyProteinTarget', 'budgetLimit',
+          'budgetCurrency', 'autoReplenishEnabled', 'thresholdDays',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.email is string && data.email.size() <= 254
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.theme is string && data.theme.size() <= 16 && data.theme in ['dark', 'light']
+        && data.language is string && data.language.size() <= 16
+        && data.dietMode is string && data.dietMode.size() <= 32
+        && data.skillLevel is string && data.skillLevel.size() <= 32
+        && isBoundedStringList(data.allergies, 20)
+        && isBoundedStringList(data.conditions, 20)
+        && data.dailyCalorieTarget is number && data.dailyCalorieTarget >= 800 && data.dailyCalorieTarget <= 6000
+        && data.dailyProteinTarget is number && data.dailyProteinTarget >= 10 && data.dailyProteinTarget <= 400
+        && data.budgetLimit is number && data.budgetLimit >= 0 && data.budgetLimit <= 500000
+        && data.budgetCurrency is string && data.budgetCurrency.size() <= 8
+        && data.autoReplenishEnabled is bool
+        && data.thresholdDays is number && data.thresholdDays >= 0 && data.thresholdDays <= 30
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPantryItem(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'legacyId', 'name', 'category', 'quantity',
+          'initialQuantity', 'unit', 'expiryDate', 'dateType',
+          'status', 'cost', 'purchaseDate', 'storeName',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'legacyId', 'name', 'category', 'quantity',
+          'initialQuantity', 'unit', 'expiryDate', 'dateType',
+          'status', 'cost', 'purchaseDate', 'storeName',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.legacyId is number && data.legacyId >= 0
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.category is string && data.category.size() <= 60
+        && data.quantity is number && data.quantity >= 0 && data.quantity <= 100000
+        && data.initialQuantity is number && data.initialQuantity >= 0 && data.initialQuantity <= 100000
+        && data.unit is string && data.unit.size() <= 32
+        && data.expiryDate is string && data.expiryDate.size() <= 32
+        && data.dateType is string && data.dateType.size() <= 32
+        && data.status is string && data.status.size() <= 20 && data.status in ['active', 'consumed', 'discarded']
+        && data.cost is number && data.cost >= 0 && data.cost <= 1000000
+        && data.purchaseDate is string && data.purchaseDate.size() <= 32
+        && data.storeName is string && data.storeName.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCartItem(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'legacyId', 'name', 'quantity', 'unit',
+          'isChecked', 'origin', 'reason', 'estimatedPrice',
+          'category', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'legacyId', 'name', 'quantity', 'unit',
+          'isChecked', 'origin', 'reason', 'estimatedPrice',
+          'category', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.legacyId is number && data.legacyId >= 0
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.quantity is number && data.quantity >= 0 && data.quantity <= 100000
+        && data.unit is string && data.unit.size() <= 32
+        && data.isChecked is bool
+        && data.origin is string && data.origin.size() <= 40
+        && data.reason is string && data.reason.size() <= 240
+        && data.estimatedPrice is number && data.estimatedPrice >= 0 && data.estimatedPrice <= 1000000
+        && data.category is string && data.category.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMealPlan(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'focus', 'diet', 'engine', 'pantryItemsRescued',
+          'days', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'focus', 'diet', 'engine', 'pantryItemsRescued',
+          'days', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.focus is string && data.focus.size() <= 40
+        && data.diet is string && data.diet.size() <= 40
+        && data.engine is string && data.engine.size() <= 60
+        && isBoundedStringList(data.pantryItemsRescued, 30)
+        && isBoundedMapList(data.days, 7)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPurchaseRecord(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'legacyId', 'productName', 'category', 'quantity',
+          'unit', 'purchasePrice', 'unitPrice', 'purchaseDate',
+          'storeName', 'currency', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'legacyId', 'productName', 'category', 'quantity',
+          'unit', 'purchasePrice', 'unitPrice', 'purchaseDate',
+          'storeName', 'currency', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.legacyId is number && data.legacyId >= 0
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 140
+        && data.category is string && data.category.size() <= 60
+        && data.quantity is number && data.quantity > 0 && data.quantity <= 100000
+        && data.unit is string && data.unit.size() <= 32
+        && data.purchasePrice is number && data.purchasePrice >= 0 && data.purchasePrice <= 1000000
+        && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 1000000
+        && data.purchaseDate is string && data.purchaseDate.size() <= 32
+        && data.storeName is string && data.storeName.size() <= 100
+        && data.currency is string && data.currency.size() <= 8
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSearchGroundingEntry(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'query', 'mode', 'answerSummary', 'sources',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'query', 'mode', 'answerSummary', 'sources',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.query is string && data.query.size() >= 1 && data.query.size() <= 240
+        && data.mode is string && data.mode.size() <= 24 && data.mode in ['price', 'safety', 'nutrition', 'recipe', 'general']
+        && data.answerSummary is string && data.answerSummary.size() <= 4000
+        && isBoundedMapList(data.sources, 10)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection 1: /users/{userId} (PII Strictly Isolated to Verified Owner)
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerifiedOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'email', 'photoURL', 'theme', 'language',
+            'dietMode', 'skillLevel', 'allergies', 'conditions',
+            'dailyCalorieTarget', 'dailyProteinTarget', 'updatedAt'
+          ])
+          ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'budgetLimit', 'budgetCurrency', 'autoReplenishEnabled',
+            'thresholdDays', 'updatedAt'
+          ])
+          ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'email', 'photoURL', 'theme', 'language',
+            'dietMode', 'skillLevel', 'allergies', 'conditions',
+            'dailyCalorieTarget', 'dailyProteinTarget', 'budgetLimit',
+            'budgetCurrency', 'autoReplenishEnabled', 'thresholdDays', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // -----------------------------------------------------------------------
+      // Collection 2: /users/{userId}/pantryItems/{itemId}
+      // -----------------------------------------------------------------------
+      match /pantryItems/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidPantryItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidPantryItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().status != 'discarded'
+          && parentUserExists(userId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'category', 'quantity', 'initialQuantity', 'unit',
+              'expiryDate', 'dateType', 'cost', 'purchaseDate', 'storeName', 'updatedAt'
+            ])
+            ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'quantity', 'updatedAt'
+            ])
+            ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'legacyId', 'name', 'category', 'quantity', 'initialQuantity', 'unit',
+              'expiryDate', 'dateType', 'status', 'cost', 'purchaseDate', 'storeName', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && existing().ownerId == request.auth.uid
+          && parentUserExists(userId);
+      }
+
+      // -----------------------------------------------------------------------
+      // Collection 3: /users/{userId}/cartItems/{cartItemId}
+      // -----------------------------------------------------------------------
+      match /cartItems/{cartItemId} {
+        allow get: if isValidId(userId) && isValidId(cartItemId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(cartItemId)
+          && isValidCartItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(cartItemId)
+          && isValidCartItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['isChecked', 'updatedAt'])
+            ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'legacyId', 'name', 'quantity', 'unit', 'isChecked',
+              'origin', 'reason', 'estimatedPrice', 'category', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(cartItemId)
+          && existing().ownerId == request.auth.uid
+          && parentUserExists(userId);
+      }
+
+      // -----------------------------------------------------------------------
+      // Collection 4: /users/{userId}/mealPlans/{planId}
+      // -----------------------------------------------------------------------
+      match /mealPlans/{planId} {
+        allow get: if isValidId(userId) && isValidId(planId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(planId)
+          && isValidMealPlan(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(planId)
+          && isValidMealPlan(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['days', 'updatedAt'])
+            ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'focus', 'diet', 'engine', 'pantryItemsRescued', 'days', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(planId)
+          && existing().ownerId == request.auth.uid
+          && parentUserExists(userId);
+      }
+
+      // -----------------------------------------------------------------------
+      // Collection 5: /users/{userId}/purchases/{purchaseId}
+      // -----------------------------------------------------------------------
+      match /purchases/{purchaseId} {
+        allow get: if isValidId(userId) && isValidId(purchaseId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(purchaseId)
+          && isValidPurchaseRecord(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(purchaseId)
+          && isValidPurchaseRecord(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'legacyId', 'productName', 'category', 'quantity', 'unit',
+            'purchasePrice', 'unitPrice', 'purchaseDate', 'storeName',
+            'currency', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(purchaseId)
+          && existing().ownerId == request.auth.uid
+          && parentUserExists(userId);
+      }
+
+      // -----------------------------------------------------------------------
+      // Collection 6: /users/{userId}/searchHistory/{searchId}
+      // -----------------------------------------------------------------------
+      match /searchHistory/{searchId} {
+        allow get: if isValidId(userId) && isValidId(searchId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(searchId)
+          && isValidSearchGroundingEntry(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(searchId)
+          && isValidSearchGroundingEntry(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'answerSummary', 'sources', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(searchId)
+          && existing().ownerId == request.auth.uid
+          && parentUserExists(userId);
+      }
+    }
+  }
+}
