@@ -369,19 +369,41 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
 
   consume_pantry_item: {
     id: 'consume_pantry_item',
-    description: 'Mark a pantry item as consumed/cooked (counts toward Food Saved).',
+    description: 'Mark a pantry item (or specific quantity) as consumed/cooked (counts toward Food Saved).',
     permission: 'write',
     requiredRole: 'member',
     requiredParams: ['name'],
+    validate: (args) => {
+      if (args.quantity !== undefined && args.quantity !== null) {
+        const q = Number(args.quantity);
+        if (Number.isNaN(q) || q <= 0 || q > 100000) return 'Consumed quantity must be greater than zero.';
+      }
+      return null;
+    },
     execute: async (args, ctx) => {
       const items = inventoryService.getInventory(ctx.sessionId);
       const match = findBestMatch(items, String(args.name || ''));
       if (!match) return { error: `Could not find '${args.name}' in your active pantry.` };
-      const ok = inventoryService.markItemConsumed(ctx.sessionId, match.id);
-      if (!ok) return { error: `Could not mark ${match.name} as consumed.` };
-      ctx.artifacts.actionsExecuted.push(`Saved Food: ${match.name}`);
+      if (match.status === 'expired') {
+        return { error: `Safety alert: ${match.name} is expired (${match.expiry_date}). Please discard it safely instead of consuming it.` };
+      }
+      const consumeQty = args.quantity !== undefined && args.quantity !== null ? Number(args.quantity) : undefined;
+      const res = inventoryService.consumeItem(ctx.sessionId, match.id, consumeQty);
+      if (!res.success) return { error: res.error || `Could not mark ${match.name} as consumed.` };
+      ctx.artifacts.actionsExecuted.push(
+        res.fully_consumed
+          ? `Saved Food: ${match.name}`
+          : `Consumed ${res.consumed_quantity} ${match.unit} ${match.name} (${res.remaining_quantity} left)`
+      );
       ctx.artifacts.refreshUi = true;
-      return { consumed: true, item_name: match.name };
+      return {
+        consumed: true,
+        item_name: match.name,
+        fully_consumed: res.fully_consumed,
+        consumed_quantity: res.consumed_quantity,
+        remaining_quantity: res.remaining_quantity,
+        unit: match.unit,
+      };
     },
   },
 
@@ -464,6 +486,9 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
       } else if (scope === 'alerts' || scope === 'history') {
         chosen = [...uf.urgent, ...uf.expired];
         title = `Expiry Alerts (${alerts.length})`;
+      } else if (scope === 'use_first') {
+        chosen = uf.urgent.length > 0 ? uf.urgent : uf.upcoming.slice(0, 5);
+        title = uf.urgent.length > 0 ? `Use First Priority (${uf.urgent.length})` : `Next Best Pantry Items (${chosen.length})`;
       } else {
         chosen = [...uf.urgent, ...uf.expired];
         title = `Use First Alerts (${chosen.length})`;
@@ -493,22 +518,108 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
 
       return {
         scope,
+        expiry_warning_days: uf.expiry_warning_days,
         today: todayItems.map((i) => ({ name: i.name, days_left: i.days_left, expiry_date: i.expiry_date })),
         tomorrow: tomorrowItems.map((i) => ({ name: i.name, days_left: i.days_left, expiry_date: i.expiry_date })),
         this_week: weekItems.map((i) => ({ name: i.name, days_left: i.days_left, expiry_date: i.expiry_date })),
-        urgent: uf.urgent.map((i: any) => ({ name: i.name, days_left: i.days_left, expiry_date: i.expiry_date, status: i.status })),
+        urgent: uf.urgent.map((i: any) => ({
+          name: i.name,
+          quantity: i.quantity,
+          unit: i.unit,
+          days_left: i.days_left,
+          expiry_date: i.expiry_date,
+          status: i.status,
+          recommended_usage: i.recommended_usage,
+          suggested_recipes: i.suggested_recipes,
+        })),
         expired: uf.expired.map((i: any) => ({ name: i.name, days_left: i.days_left, expiry_date: i.expiry_date })),
         alerts_count: alerts.length,
         reminders_count: reminders.length,
         chosen_count: chosen.length,
         chosen_names: chosen.slice(0, 12).map((i) => i.name),
+        chosen_details: chosen.slice(0, 6).map((i) => ({
+          name: i.name,
+          quantity: i.quantity,
+          unit: i.unit,
+          badge: i.badge_text,
+          recommended_usage: i.recommended_usage,
+        })),
+      };
+    },
+  },
+
+  get_rescue_surplus: {
+    id: 'get_rescue_surplus',
+    description: 'Identify surplus, non-expired pantry items suitable for Food Rescue or sharing/donation.',
+    permission: 'read',
+    requiredRole: 'member',
+    execute: async (_args, ctx) => {
+      const surplus = recipeService.getSurplusFoodForRescue(ctx.sessionId);
+      const suitable = surplus.suitable_items;
+      ctx.setLastEntities(suitable.slice(0, 5).map((i) => i.name));
+      ctx.setLastListItems('rescue', suitable, Math.min(5, suitable.length));
+      ctx.artifacts.actionsExecuted.push(`Checked Food Rescue Surplus (${suitable.length} safe items)`);
+
+      if (suitable.length > 0) {
+        ctx.artifacts.richCard = {
+          type: 'pantry',
+          title: `Food Suitable for Rescue (${suitable.length})`,
+          items: suitable.slice(0, 5).map((i: any) => ({
+            id: i.id,
+            name: i.name,
+            qty: `${i.quantity} ${i.unit}`,
+            badge: i.rescue_channel,
+            urgency: i.days_left === 0 ? 'danger' : 'warning',
+          })),
+        };
+        ctx.artifacts.suggestions = [`Mark ${suitable[0].name} as rescued`, 'Open Food Rescue'];
+      }
+      return surplus;
+    },
+  },
+
+  mark_food_rescued: {
+    id: 'mark_food_rescued',
+    description: 'Mark a safe, non-expired pantry product (or quantity) as rescued/donated and update inventory.',
+    permission: 'write',
+    requiredRole: 'member',
+    requiredParams: ['name'],
+    validate: (args) => {
+      if (args.quantity !== undefined && args.quantity !== null) {
+        const q = Number(args.quantity);
+        if (Number.isNaN(q) || q <= 0 || q > 100000) return 'Rescue quantity must be greater than zero.';
+      }
+      return null;
+    },
+    execute: async (args, ctx) => {
+      const items = inventoryService.getInventory(ctx.sessionId);
+      const match = findBestMatch(items, String(args.name || ''), args.id);
+      if (!match) return { error: `Could not find '${args.name}' in your active pantry.` };
+
+      const rescueQty = args.quantity !== undefined && args.quantity !== null ? Number(args.quantity) : undefined;
+      const rTypeRaw = String(args.rescue_type || 'donated').toLowerCase();
+      const rescueType =
+        rTypeRaw === 'shared' || rTypeRaw === 'cooked' || rTypeRaw === 'preserved' ? rTypeRaw : 'donated';
+      const result = inventoryService.rescueItem(ctx.sessionId, match.id, rescueQty, rescueType);
+      if (!result.success) return { error: result.error };
+
+      ctx.artifacts.actionsExecuted.push(`Rescued ${result.rescued_quantity} ${match.unit} ${match.name} (${rescueType})`);
+      ctx.artifacts.refreshUi = true;
+      ctx.setLastEntities([match.name]);
+      return {
+        rescued: true,
+        item_name: match.name,
+        rescued_quantity: result.rescued_quantity,
+        remaining_quantity: result.remaining_quantity,
+        rescue_type: rescueType,
+        unit: match.unit,
       };
     },
   },
 
   get_recipes_or_rescue: {
     id: 'get_recipes_or_rescue',
-    description: 'Search rescue recipes or generate custom zero-waste rescue recipes from expiring pantry ingredients.',
+    description: 'Search rescue recipes or generate custom zero-waste rescue recipes from safe available pantry ingredients.',
     permission: 'read',
     requiredRole: 'member',
     execute: async (args, ctx) => {
@@ -537,7 +648,7 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
         return { generated_recipe: rescue };
       }
 
-      let matched = recipeService.matchRecipesForUser(ctx.sessionId);
+      let matched = recipeService.matchRecipesForUser(ctx.sessionId).filter((r) => (r.matched_count || 0) > 0);
       if (args.query) {
         const q = String(args.query).toLowerCase().trim();
         const filtered = matched.filter(
@@ -553,7 +664,7 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
         const top = matched[0];
         ctx.setLastRecipe(top);
         ctx.setLastListItems('recipe', matched, Math.min(3, matched.length));
-        ctx.artifacts.actionsExecuted.push(`Matched ${matched.length} Rescue Recipes`);
+        ctx.artifacts.actionsExecuted.push(`Matched ${matched.length} Recipes from Pantry`);
         ctx.artifacts.richCard = {
           type: 'recipe',
           title: top.title || top.name,
@@ -573,10 +684,17 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
             title: r.title,
             cook_time: r.cooking_time_minutes,
             match_percentage: r.match_percentage,
+            is_fully_cookable: r.is_fully_cookable,
+            uses_expiring_items: r.uses_expiring_items,
             available_items: r.available_items,
             missing_items: r.missing_items,
           })),
         };
+      }
+
+      const activeSafe = inventoryService.getInventory(ctx.sessionId).filter((i) => i.status !== 'expired');
+      if (activeSafe.length === 0) {
+        return { count: 0, top_recipes: [], error: 'No safe non-expired pantry ingredients found to cook with.' };
       }
 
       const rescue = await recipeService.generatePantryRescueRecipe(ctx.sessionId);
@@ -667,6 +785,62 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
     },
   },
 
+  get_shopping_recommendations: {
+    id: 'get_shopping_recommendations',
+    description: 'Suggest products to buy based on low-stock inventory, expiring replacements, and current shopping cart.',
+    permission: 'read',
+    requiredRole: 'member',
+    execute: async (_args, ctx) => {
+      const lowStock = replenishmentService.getLowStockSuggestions(ctx.sessionId);
+      const expiring = inventoryService.getUseFirstItems(ctx.sessionId).urgent;
+      const cartItems = getCartItems(ctx.sessionId).filter((c) => c.is_checked === 0);
+      const budget = replenishmentService.getBudgetSummary(ctx.sessionId);
+
+      const combinedMap = new Map<string, any>();
+      for (const ls of lowStock) {
+        combinedMap.set(ls.name.toLowerCase(), {
+          name: ls.name,
+          qty: `${ls.recommended_quantity} ${ls.unit}`,
+          reason: ls.reason,
+          already_in_cart: ls.already_in_cart,
+        });
+      }
+      for (const ex of expiring) {
+        const key = ex.name.toLowerCase();
+        if (!combinedMap.has(key)) {
+          combinedMap.set(key, {
+            name: ex.name,
+            qty: `${ex.quantity} ${ex.unit}`,
+            reason: `Expiring (${ex.badge_text})`,
+            already_in_cart: Boolean(ex.in_cart),
+          });
+        }
+      }
+
+      const recommended = [...combinedMap.values()];
+      ctx.artifacts.actionsExecuted.push(`Analyzed Buy Recommendations (${recommended.length})`);
+      if (recommended.length > 0) {
+        ctx.artifacts.richCard = {
+          type: 'cart',
+          title: `Suggested Products to Buy (${recommended.length})`,
+          status: budget.status_message,
+          items: recommended.slice(0, 6).map((r) => ({
+            name: r.name,
+            qty: r.qty,
+            price: r.already_in_cart ? 'In Cart' : 'Recommended',
+            status: r.reason,
+          })),
+        };
+      }
+      return {
+        recommended_count: recommended.length,
+        recommendations: recommended,
+        pending_cart_count: cartItems.length,
+        budget,
+      };
+    },
+  },
+
   add_to_cart: {
     id: 'add_to_cart',
     description: 'Add one or more items to the Smart Replenishment Cart.',
@@ -681,6 +855,9 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
         const nm = String(it?.name || '').trim();
         if (!nm || nm.length > 150 || hasUnsafePattern(nm)) {
           return 'Invalid shopping list item name.';
+        }
+        if (/^(?:ingredients?|items?|products?|something|stuff|things?)$/i.test(nm)) {
+          return 'Please specify the exact ingredient or product name to add to your shopping list.';
         }
       }
       return null;

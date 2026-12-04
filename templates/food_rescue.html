@@ -348,11 +348,12 @@
 
           return `
             <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold ${badgeClass}">
-              <span>${it.name}</span>
+              <span>${window.escapeHtml ? window.escapeHtml(it.name) : it.name} (${it.quantity} ${window.escapeHtml ? window.escapeHtml(it.unit || '') : it.unit})</span>
               ${alertBadge}
-              <button onclick="generateAiRescueRecipe(${it.id})" title="Find Matching Recipe for ${it.name}" class="ml-1 text-[11px] font-bold text-[var(--lak-accent-emerald)] hover:underline">
-                Rescue
-              </button>
+              ${it.status === 'expired'
+                ? '<span class="ml-1 text-[10px] font-semibold text-rose-400">Unsafe</span>'
+                : `<button onclick="generateAiRescueRecipe(${it.id})" title="Find Matching Recipe for ${window.escapeHtml ? window.escapeHtml(it.name) : it.name}" class="ml-1 text-[11px] font-bold text-[var(--lak-accent-emerald)] hover:underline">Recipe</button>
+                   <button onclick="markSurplusItemRescued(${it.id})" title="Mark safe surplus item as rescued/shared" class="ml-1 text-[11px] font-bold text-amber-400 hover:underline">Mark Rescued</button>`}
             </div>
           `;
         }).join('');
@@ -834,6 +835,28 @@
     window.exitCookingMode();
     await window.markActiveRecipeCooked();
     window.burstConfetti?.();
+  };
+
+  window.markSurplusItemRescued = async function(itemId, qty = null) {
+    try {
+      const res = await fetch('/api/food-rescue/rescue', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': window.csrfToken || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+        },
+        body: JSON.stringify({ item_id: itemId, quantity: qty, rescue_type: 'donated' })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        window.showToast?.(data.message || 'Marked item as rescued!', 'success');
+        await Promise.all([window.loadFoodRescue(), loadPantryChips()]);
+      } else {
+        window.showToast?.(data.error || 'Could not rescue item.', 'error');
+      }
+    } catch (e) {
+      window.showToast?.('Network error while marking rescued.', 'error');
+    }
   };
 
   function initFoodRescuePage() {

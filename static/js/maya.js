@@ -1209,7 +1209,11 @@ class MayaAssistantController {
       cancelBtn.style.marginTop = "6px";
       cancelBtn.textContent = "Cancel Workflow";
       cancelBtn.addEventListener("click", async () => {
-        await fetch(`/api/ai/workflows/${encodeURIComponent(wf.id)}/cancel`, { method: "POST" });
+        const csrf = window.csrfToken || document.querySelector('meta[name="csrf-token"]')?.content || "";
+        await fetch(`/api/ai/workflows/${encodeURIComponent(wf.id)}/cancel`, {
+          method: "POST",
+          headers: { "X-CSRFToken": csrf },
+        });
         badge.textContent = "CANCELLED";
         cancelBtn.remove();
       });
@@ -2373,5 +2377,7 @@ class MayaAssistantController {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  window.maya = new MayaAssistantController();
+  if (!window.maya) {
+    window.maya = new MayaAssistantController();
+  }
 });

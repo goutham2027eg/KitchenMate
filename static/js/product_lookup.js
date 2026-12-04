@@ -192,7 +192,7 @@ class ProductLookupManager {
           <div>
             <div class="font-extrabold text-xs uppercase tracking-wider">Allergy Warning</div>
             <div class="text-xs font-semibold mt-0.5">
-              Contains registered allergen: <strong>${allergyAlerts.map(a => `${a.ingredient} (${a.matches})`).join(', ')}</strong>
+              Contains registered allergen: <strong>${allergyAlerts.map(a => `${this.escapeHtml(a.ingredient)} (${this.escapeHtml(a.matches)})`).join(', ')}</strong>
             </div>
           </div>
         </div>
@@ -206,7 +206,7 @@ class ProductLookupManager {
           <div>
             <div class="font-extrabold text-xs uppercase tracking-wider">Health Condition Alert</div>
             <div class="text-xs font-semibold mt-0.5">
-              ${conditionAlerts.map(c => c.reason).join('<br>')}
+              ${conditionAlerts.map(c => this.escapeHtml(c.reason)).join('<br>')}
             </div>
           </div>
         </div>
@@ -220,7 +220,7 @@ class ProductLookupManager {
           <div>
             <div class="font-extrabold text-xs uppercase tracking-wider">Dietary Conflict</div>
             <div class="text-xs font-semibold mt-0.5">
-              ${dietAlerts.map(d => d.reason).join('<br>')}
+              ${dietAlerts.map(d => this.escapeHtml(d.reason)).join('<br>')}
             </div>
           </div>
         </div>

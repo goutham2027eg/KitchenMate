@@ -1,6 +1,7 @@
 import { ThinkingLevel } from '@google/genai';
 import { getGeminiClient, MAYA_TEXT_MODEL } from '../geminiClient.js';
 import { store } from '../store.js';
+import { extractJson, stripBase64DataUri } from '../utils/common.js';
 
 // ───────────────────────────────────────────────────────────────────────────
 // 1. Declarative 18-Group Health Verdict Engine (port of health_rules.py)
@@ -322,17 +323,6 @@ const ALLERGEN_MAP: Record<string, string[]> = {
 const NON_VEG_KEYWORDS = ['meat', 'chicken', 'beef', 'pork', 'fish', 'anchovy', 'gelatin', 'mutton', 'prawn', 'egg'];
 const VEGAN_EXCLUDED = [...NON_VEG_KEYWORDS, 'milk', 'whey', 'casein', 'honey', 'ghee', 'butter', 'cream', 'paneer', 'cheese', 'curd'];
 const JAIN_EXCLUDED = [...NON_VEG_KEYWORDS, 'onion', 'garlic', 'potato', 'carrot', 'beetroot', 'radish', 'ginger'];
-
-function extractJson(text: string): string | null {
-  if (!text) return null;
-  const trimmed = text.trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-  if (fenced) return fenced[1].trim();
-  if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
-    return trimmed;
-  }
-  return null;
-}
 
 class ProductLookupService {
   searchProducts(query: string, limit = 8) {
@@ -781,20 +771,12 @@ function parseDateString(rawDateStr?: string | null): [string | null, string] {
   return [null, dateType];
 }
 
-function stripBase64Prefix(imageData: string): { mimeType: string; data: string } {
-  const match = String(imageData || '').match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
-  if (match) {
-    return { mimeType: match[1], data: match[2] };
-  }
-  return { mimeType: 'image/jpeg', data: String(imageData || '') };
-}
-
 class VisionService {
   async scanPackageExpiry(imageB64: string) {
     const ai = getGeminiClient();
     if (ai) {
       try {
-        const { mimeType, data } = stripBase64Prefix(imageB64);
+        const { mimeType, data } = stripBase64DataUri(imageB64);
         const prompt = `Analyze this physical food package photo with high precision.
 Extract ONLY factual text visibly printed on the package. Do NOT fabricate missing values.
 Return ONLY JSON:
@@ -897,7 +879,7 @@ Return ONLY JSON:
     const ai = getGeminiClient();
     if (ai) {
       try {
-        const { mimeType, data } = stripBase64Prefix(imageB64);
+        const { mimeType, data } = stripBase64DataUri(imageB64);
         const prompt = `Extract all food/grocery line items from this supermarket receipt photo.
 NEVER invent expiry dates; always set expiry_date to null.
 Return ONLY a JSON array of objects:

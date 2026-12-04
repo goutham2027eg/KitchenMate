@@ -3,7 +3,10 @@ import type { NextFunction, Request, Response } from 'express';
 
 interface Bucket {
   timestamps: number[];
+  lastSeen: number;
 }
+
+const MAX_RATE_BUCKETS = 5000;
 
 export function createRateLimiter(opts: {
   windowMs: number;
@@ -11,17 +14,41 @@ export function createRateLimiter(opts: {
   prefix: string;
 }) {
   const buckets = new Map<string, Bucket>();
+  let opsSinceSweep = 0;
+
+  function sweepExpired(cutoff: number) {
+    for (const [k, bucket] of buckets.entries()) {
+      while (bucket.timestamps.length > 0 && bucket.timestamps[0] <= cutoff) {
+        bucket.timestamps.shift();
+      }
+      if (bucket.timestamps.length === 0 && bucket.lastSeen <= cutoff) {
+        buckets.delete(k);
+      }
+    }
+  }
 
   return (req: Request, res: Response, next: NextFunction) => {
     const now = Date.now();
+    const cutoff = now - opts.windowMs;
     const key = `${opts.prefix}:${req.kmSessionId || req.ip || 'anon'}`;
-    let b = buckets.get(key);
-    if (!b) {
-      b = { timestamps: [] };
-      buckets.set(key, b);
+
+    opsSinceSweep += 1;
+    if (opsSinceSweep >= 100 || buckets.size >= MAX_RATE_BUCKETS) {
+      opsSinceSweep = 0;
+      sweepExpired(cutoff);
+      if (buckets.size >= MAX_RATE_BUCKETS) {
+        const firstKey = buckets.keys().next().value;
+        if (firstKey) buckets.delete(firstKey);
+      }
     }
 
-    const cutoff = now - opts.windowMs;
+    let b = buckets.get(key);
+    if (!b) {
+      b = { timestamps: [], lastSeen: now };
+      buckets.set(key, b);
+    }
+    b.lastSeen = now;
+
     while (b.timestamps.length > 0 && b.timestamps[0] <= cutoff) {
       b.timestamps.shift();
     }
@@ -41,10 +68,6 @@ export function createRateLimiter(opts: {
   };
 }
 
-/**
- * Enforce CSRF validation for cross-origin browser submissions while staying
- * compatible with existing same-origin JS and API test suites.
- */
 export function validateBrowserCsrf(req: Request, res: Response, next: NextFunction) {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
     next();
@@ -52,11 +75,12 @@ export function validateBrowserCsrf(req: Request, res: Response, next: NextFunct
   }
 
   const origin = req.headers.origin;
+  const referer = req.headers.referer;
+  const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
   const host = req.headers.host;
   const providedToken = String(req.headers['x-csrftoken'] || req.body?.csrf_token || '').trim();
   const expectedToken = req.kmCsrfToken;
 
-  // If request explicitly carries a CSRF token, it must match timing-safely
   if (providedToken) {
     const a = Buffer.from(providedToken);
     const b = Buffer.from(expectedToken || '');
@@ -68,7 +92,11 @@ export function validateBrowserCsrf(req: Request, res: Response, next: NextFunct
     return;
   }
 
-  // If cross-origin browser request omits CSRF token, reject
+  if (secFetchSite === 'cross-site') {
+    res.status(403).json({ error: 'Cross-site mutation blocked without valid CSRF token' });
+    return;
+  }
+
   if (origin && host) {
     try {
       const originHost = new URL(String(origin)).host;
@@ -78,6 +106,17 @@ export function validateBrowserCsrf(req: Request, res: Response, next: NextFunct
       }
     } catch {
       res.status(403).json({ error: 'Invalid Origin header' });
+      return;
+    }
+  } else if (referer && host) {
+    try {
+      const refererHost = new URL(String(referer)).host;
+      if (refererHost !== host) {
+        res.status(403).json({ error: 'Cross-origin referer blocked without valid CSRF token' });
+        return;
+      }
+    } catch {
+      res.status(403).json({ error: 'Invalid Referer header' });
       return;
     }
   }

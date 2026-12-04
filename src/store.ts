@@ -1,4 +1,5 @@
 import { createSeedRecipes, LOCAL_PRODUCTS, RecipeRecord } from './catalog.js';
+import { sqliteClient } from './db/sqliteClient.js';
 
 export interface UserProfile {
   session_id: string;
@@ -9,6 +10,8 @@ export interface UserProfile {
   skill_level: string;
   daily_calorie_target?: number;
   daily_protein_target?: number;
+  expiry_warning_days?: number;
+  low_stock_threshold?: number;
   created_at: string;
 }
 
@@ -223,6 +226,11 @@ class InMemoryStore {
     let user = this.users.get(sessionId);
     let isNew = false;
     if (!user) {
+      if (this.loadSessionFromDb(sessionId)) {
+        user = this.users.get(sessionId);
+      }
+    }
+    if (!user) {
       isNew = true;
       user = {
         session_id: sessionId,
@@ -233,10 +241,14 @@ class InMemoryStore {
         skill_level: 'beginner',
         daily_calorie_target: 2000,
         daily_protein_target: 65,
+        expiry_warning_days: 3,
+        low_stock_threshold: 1,
         created_at: nowTimestamp(),
       };
       this.users.set(sessionId, user);
     }
+    if (user.expiry_warning_days === undefined) user.expiry_warning_days = 3;
+    if (user.low_stock_threshold === undefined) user.low_stock_threshold = 1;
 
     if (!this.cartSettings.has(sessionId)) {
       this.cartSettings.set(sessionId, {
@@ -249,9 +261,127 @@ class InMemoryStore {
 
     if (isNew && onNewUser) {
       onNewUser(sessionId);
+      this.persistSessionToDb(sessionId);
     }
 
     return user;
+  }
+
+  exportSessionSnapshot(sessionId: string) {
+    return {
+      user: this.users.get(sessionId) ? { ...this.users.get(sessionId)! } : null,
+      healthProfile: this.healthProfiles.get(sessionId)
+        ? { ...this.healthProfiles.get(sessionId)!, allergies: [...this.healthProfiles.get(sessionId)!.allergies], conditions: [...this.healthProfiles.get(sessionId)!.conditions] }
+        : null,
+      cartSettings: this.cartSettings.get(sessionId) ? { ...this.cartSettings.get(sessionId)! } : null,
+      mealPlan: this.mealPlans.get(sessionId) || null,
+      inventory: this.inventory.filter((i) => i.session_id === sessionId).map((i) => ({ ...i })),
+      shoppingList: this.shoppingList.filter((i) => i.session_id === sessionId).map((i) => ({ ...i })),
+      cartUndoHistory: this.cartUndoHistory.filter((i) => i.session_id === sessionId).map((i) => ({ ...i })),
+      productPurchases: this.productPurchases.filter((i) => i.session_id === sessionId).map((i) => ({ ...i })),
+      foodWaste: this.foodWaste.filter((i) => i.session_id === sessionId).map((i) => ({ ...i })),
+      reminders: this.reminders.filter((i) => i.session_id === sessionId).map((i) => ({ ...i })),
+      productScans: this.productScans.filter((i) => i.session_id === sessionId).map((i) => ({ ...i })),
+      wrongDataReports: this.wrongDataReports.filter((i) => i.session_id === sessionId).map((i) => ({ ...i })),
+    };
+  }
+
+  restoreSessionSnapshot(sessionId: string, snap: any) {
+    this.clearMemoryOnly(sessionId);
+    if (snap.user) {
+      this.users.set(sessionId, { ...snap.user, session_id: sessionId });
+    }
+    if (snap.healthProfile) {
+      this.healthProfiles.set(sessionId, { ...snap.healthProfile, session_id: sessionId });
+    }
+    if (snap.cartSettings) {
+      this.cartSettings.set(sessionId, { ...snap.cartSettings });
+    }
+    if (snap.mealPlan) {
+      this.mealPlans.set(sessionId, { ...snap.mealPlan, session_id: sessionId });
+    }
+    for (const it of snap.inventory || []) {
+      this.bumpSeqAtLeast('inventory', Number(it.id));
+      this.inventory.push({ ...it, session_id: sessionId });
+    }
+    for (const c of snap.shoppingList || []) {
+      this.bumpSeqAtLeast('cart', Number(c.id));
+      this.shoppingList.push({ ...c, session_id: sessionId });
+    }
+    for (const u of snap.cartUndoHistory || []) {
+      this.bumpSeqAtLeast('undo', Number(u.id));
+      this.cartUndoHistory.push({ ...u, session_id: sessionId });
+    }
+    for (const p of snap.productPurchases || []) {
+      this.bumpSeqAtLeast('purchase', Number(p.id));
+      this.productPurchases.push({ ...p, session_id: sessionId });
+    }
+    for (const w of snap.foodWaste || []) {
+      this.bumpSeqAtLeast('waste', Number(w.id));
+      this.foodWaste.push({ ...w, session_id: sessionId });
+    }
+    for (const r of snap.reminders || []) {
+      this.reminders.push({ ...r, session_id: sessionId });
+    }
+    for (const s of snap.productScans || []) {
+      this.bumpSeqAtLeast('scan', Number(s.id));
+      this.productScans.push({ ...s, session_id: sessionId });
+    }
+    for (const wr of snap.wrongDataReports || []) {
+      this.bumpSeqAtLeast('report', Number(wr.id));
+      this.wrongDataReports.push({ ...wr, session_id: sessionId });
+    }
+  }
+
+  clearMemoryOnly(sessionId: string): void {
+    this.users.delete(sessionId);
+    this.inventory = this.inventory.filter((i) => i.session_id !== sessionId);
+    this.shoppingList = this.shoppingList.filter((i) => i.session_id !== sessionId);
+    this.cartUndoHistory = this.cartUndoHistory.filter((i) => i.session_id !== sessionId);
+    this.productPurchases = this.productPurchases.filter((i) => i.session_id !== sessionId);
+    this.foodWaste = this.foodWaste.filter((i) => i.session_id !== sessionId);
+    this.reminders = this.reminders.filter((i) => i.session_id !== sessionId);
+    this.productScans = this.productScans.filter((i) => i.session_id !== sessionId);
+    this.wrongDataReports = this.wrongDataReports.filter((i) => i.session_id !== sessionId);
+    this.healthProfiles.delete(sessionId);
+    this.mealPlans.delete(sessionId);
+    this.cartSettings.delete(sessionId);
+  }
+
+  persistSessionToDb(sessionId: string): void {
+    if (!sessionId || !this.users.has(sessionId)) return;
+    try {
+      const db = sqliteClient.getDb();
+      const snap = this.exportSessionSnapshot(sessionId);
+      const now = new Date().toISOString();
+      sqliteClient.withTransaction(db, () => {
+        db.prepare(
+          `INSERT INTO km_session_state (session_id, state_json, updated_at)
+           VALUES (?, ?, ?)
+           ON CONFLICT(session_id)
+           DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at`
+        ).run(sessionId, JSON.stringify(snap), now);
+      });
+    } catch {
+      // Non-fatal persistence guard
+    }
+  }
+
+  loadSessionFromDb(sessionId: string): boolean {
+    if (!sessionId) return false;
+    try {
+      const db = sqliteClient.getDb();
+      const row = db
+        .prepare('SELECT state_json FROM km_session_state WHERE session_id = ?')
+        .get(sessionId) as { state_json: string } | undefined;
+      if (!row || !row.state_json) return false;
+      const snap = JSON.parse(row.state_json);
+      if (!snap || typeof snap !== 'object' || !snap.user) return false;
+      this.restoreSessionSnapshot(sessionId, snap);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   getOrCreateHealthProfile(sessionId: string): HealthProfile {
@@ -332,6 +462,15 @@ class InMemoryStore {
       user.skill_level = 'beginner';
       user.daily_calorie_target = 2000;
       user.daily_protein_target = 65;
+      user.expiry_warning_days = 3;
+      user.low_stock_threshold = 1;
+      this.persistSessionToDb(sessionId);
+    } else {
+      try {
+        sqliteClient.getDb().prepare('DELETE FROM km_session_state WHERE session_id = ?').run(sessionId);
+      } catch {
+        // Ignore when DB uninitialized
+      }
     }
   }
 }

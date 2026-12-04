@@ -1,5 +1,6 @@
 import { eventManager } from '../eventManager.js';
 import { InventoryItem, nowTimestamp, store, todayDateStr } from '../store.js';
+import { round2 } from '../utils/common.js';
 import { priceService } from './priceService.js';
 import { normalizeFoodName, replenishmentService } from './replenishmentService.js';
 
@@ -48,12 +49,78 @@ function formatDateNice(d: Date): string {
   return `${String(d.getDate()).padStart(2, '0')} ${months[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
+export function getItemImageUrl(name: string, category: string): string {
+  const n = (name || '').toLowerCase();
+  const c = (category || '').toLowerCase();
+  if (n.includes('biryani')) return '/static/img/biryani.jpg';
+  if (n.includes('dosa')) return '/static/img/masala_dosa.jpg';
+  if (n.includes('paneer')) return '/static/img/paneer_curry.jpg';
+  if (n.includes('upma')) return '/static/img/recipe_vegetable_upma.jpg';
+  if (c.includes('dairy') || n.includes('milk') || n.includes('curd') || n.includes('cheese')) {
+    return '/static/img/food_dairy.jpg';
+  }
+  if (c.includes('fruit') || n.includes('apple') || n.includes('banana') || n.includes('mango')) {
+    return '/static/img/food_fruits.jpg';
+  }
+  if (c.includes('produce') || c.includes('veg') || n.includes('tomato') || n.includes('onion') || n.includes('potato')) {
+    return '/static/img/canva_fresh_produce.webp';
+  }
+  if (c.includes('pantry') || c.includes('grain') || c.includes('spice') || n.includes('rice') || n.includes('dal')) {
+    return '/static/img/food_grains.jpg';
+  }
+  return '/static/img/canva_pantry_showcase.webp';
+}
+
+export interface InventoryQueryOptions {
+  search?: string | null;
+  sort?: 'expiry' | 'name' | 'price' | 'quantity' | 'category' | string | null;
+  lowStockOnly?: boolean;
+  expiryStatus?: string | null;
 }
 
 class InventoryService {
-  calculateExpiryStatus(expiryStr?: string | null, dateType = 'expiry') {
+  private emittedAlertSignatures = new Map<string, string>();
+
+  getExpiryWarningDays(sessionId?: string): number {
+    if (!sessionId) return 3;
+    const user = store.users.get(sessionId);
+    const val = Number(user?.expiry_warning_days);
+    if (!Number.isNaN(val) && val >= 1 && val <= 30) return Math.round(val);
+    return 3;
+  }
+
+  getLowStockThreshold(sessionId?: string): number {
+    if (!sessionId) return 1;
+    const user = store.users.get(sessionId);
+    const val = Number(user?.low_stock_threshold);
+    if (!Number.isNaN(val) && val >= 0.1 && val <= 50) return round2(val);
+    return 1;
+  }
+
+  private evaluateLowStock(row: InventoryItem, threshold: number): { is_low_stock: boolean; low_stock_reason: string | null } {
+    if (row.status !== 'active') return { is_low_stock: false, low_stock_reason: null };
+    const qty = Number(row.quantity || 0);
+    const initQty = Number(row.initial_quantity || qty || 1);
+    const unitLower = String(row.unit || 'pcs').toLowerCase();
+    const isBulkUnit = ['kg', 'l', 'ltr', 'litre', 'litres'].includes(unitLower);
+    const effectiveMin = isBulkUnit ? Math.min(threshold, 0.5) : threshold;
+
+    if (qty <= effectiveMin) {
+      return {
+        is_low_stock: true,
+        low_stock_reason: `Remaining quantity (${qty} ${row.unit}) is at or below ${effectiveMin} ${row.unit}`,
+      };
+    }
+    if (initQty >= 2 && qty / initQty <= 0.25) {
+      return {
+        is_low_stock: true,
+        low_stock_reason: `Only ${Math.round((qty / initQty) * 100)}% remaining (${qty}/${initQty} ${row.unit})`,
+      };
+    }
+    return { is_low_stock: false, low_stock_reason: null };
+  }
+
+  calculateExpiryStatus(expiryStr?: string | null, dateType = 'expiry', warningDays = 3) {
     if (
       !expiryStr ||
       ['none', 'null', '', 'unknown', 'undefined'].includes(String(expiryStr).trim().toLowerCase())
@@ -106,7 +173,7 @@ class InventoryService {
         action_needed: false,
         message: `${prefix}Expires today (${formatDateNice(expDate)})`,
       };
-    } else if (daysLeft <= 3) {
+    } else if (daysLeft <= Math.max(1, warningDays)) {
       return {
         status: 'soon',
         days_left: daysLeft,
@@ -158,7 +225,12 @@ class InventoryService {
     }
   }
 
-  getInventory(sessionId: string, category?: string | null, status: 'active' | 'consumed' | 'discarded' = 'active') {
+  getInventory(
+    sessionId: string,
+    category?: string | null,
+    status: 'active' | 'consumed' | 'discarded' = 'active',
+    options?: InventoryQueryOptions
+  ) {
     let rows = store.inventory.filter(
       (i) => i.session_id === sessionId && i.status === status
     );
@@ -166,19 +238,15 @@ class InventoryService {
       rows = rows.filter((i) => i.category === category);
     }
 
-    rows.sort((a, b) => {
-      const aEmpty = !a.expiry_date ? 1 : 0;
-      const bEmpty = !b.expiry_date ? 1 : 0;
-      if (aEmpty !== bEmpty) return aEmpty - bEmpty;
-      return String(a.expiry_date || '').localeCompare(String(b.expiry_date || ''));
-    });
+    const warningDays = this.getExpiryWarningDays(sessionId);
+    const lowStockThreshold = this.getLowStockThreshold(sessionId);
 
     const cartRows = store.shoppingList.filter(
       (c) => c.session_id === sessionId && c.is_checked === 0
     );
 
-    return rows.map((row) => {
-      const statusInfo = this.calculateExpiryStatus(row.expiry_date, row.date_type || 'expiry');
+    let enriched = rows.map((row) => {
+      const statusInfo = this.calculateExpiryStatus(row.expiry_date, row.date_type || 'expiry', warningDays);
       const qty = Number(row.quantity || 0);
       const cost = Number(row.cost || 0);
       const initQty = row.initial_quantity > 0 ? row.initial_quantity : qty > 0 ? qty : 1.0;
@@ -197,18 +265,64 @@ class InventoryService {
       const inCart = cartRows.some(
         (c) => c.source_inventory_id === row.id || normalizeFoodName(c.name) === itemNorm
       );
+      const lowStock = this.evaluateLowStock(row, lowStockThreshold);
 
       return {
         ...row,
         ...statusInfo,
         expiry_status: statusInfo.status,
         emoji: getItemEmoji(row.name, row.category),
+        image_url: getItemImageUrl(row.name, row.category),
+        purchase_price: cost,
+        total_value: currentValue,
         current_value: currentValue,
         unit_price: unitPrice,
         is_partially_consumed: isPartiallyConsumed,
         in_cart: inCart,
+        is_low_stock: lowStock.is_low_stock,
+        low_stock_reason: lowStock.low_stock_reason,
+        low_stock_threshold: lowStockThreshold,
       };
     });
+
+    if (options?.search) {
+      const q = String(options.search).toLowerCase().trim();
+      if (q) {
+        enriched = enriched.filter(
+          (i) =>
+            i.name.toLowerCase().includes(q) ||
+            (i.category || '').toLowerCase().includes(q) ||
+            (i.store_name || '').toLowerCase().includes(q)
+        );
+      }
+    }
+    if (options?.lowStockOnly) {
+      enriched = enriched.filter((i) => i.is_low_stock);
+    }
+    if (options?.expiryStatus) {
+      const targetSt = String(options.expiryStatus).toLowerCase();
+      enriched = enriched.filter((i) => i.status === targetSt);
+    }
+
+    const sortBy = options?.sort ? String(options.sort).toLowerCase() : 'expiry';
+    if (sortBy === 'name') {
+      enriched.sort((a, b) => a.name.localeCompare(b.name));
+    } else if (sortBy === 'price' || sortBy === 'cost' || sortBy === 'value') {
+      enriched.sort((a, b) => Number(b.current_value || b.cost || 0) - Number(a.current_value || a.cost || 0));
+    } else if (sortBy === 'quantity' || sortBy === 'qty') {
+      enriched.sort((a, b) => Number(a.quantity || 0) - Number(b.quantity || 0));
+    } else if (sortBy === 'category') {
+      enriched.sort((a, b) => String(a.category || '').localeCompare(String(b.category || '')));
+    } else {
+      enriched.sort((a, b) => {
+        const aEmpty = !a.expiry_date ? 1 : 0;
+        const bEmpty = !b.expiry_date ? 1 : 0;
+        if (aEmpty !== bEmpty) return aEmpty - bEmpty;
+        return String(a.expiry_date || '').localeCompare(String(b.expiry_date || ''));
+      });
+    }
+
+    return enriched;
   }
 
   addItem(params: {
@@ -281,12 +395,20 @@ class InventoryService {
       this.scheduleIdempotentReminders(params.sessionId, item.id, cleanExp);
     }
 
-    const statusInfo = this.calculateExpiryStatus(item.expiry_date, item.date_type);
+    const warningDays = this.getExpiryWarningDays(params.sessionId);
+    const lowStock = this.evaluateLowStock(item, this.getLowStockThreshold(params.sessionId));
+    const statusInfo = this.calculateExpiryStatus(item.expiry_date, item.date_type, warningDays);
     const enriched: any = {
       ...item,
       ...statusInfo,
       expiry_status: statusInfo.status,
       emoji: getItemEmoji(item.name, item.category),
+      image_url: getItemImageUrl(item.name, item.category),
+      purchase_price: item.cost,
+      total_value: item.cost,
+      current_value: item.cost,
+      is_low_stock: lowStock.is_low_stock,
+      low_stock_reason: lowStock.low_stock_reason,
     };
 
     eventManager.broadcastToSession(params.sessionId, 'inventory.added', enriched);
@@ -312,6 +434,24 @@ class InventoryService {
     const name = item.name || 'Item';
     const expDate = item.expiry_date;
     const daysLeft = statusInfo.days_left ?? 0;
+
+    // Prevent duplicate expiry notifications for identical active item + status + date (bounded map)
+    const sigKey = `${sessionId}:${item.id}`;
+    const sigVal = `${expDate || ''}:${st}:${todayDateStr(0)}`;
+    if (this.emittedAlertSignatures.get(sigKey) === sigVal) {
+      return;
+    }
+    if (this.emittedAlertSignatures.size >= 5000) {
+      const oldestKey = this.emittedAlertSignatures.keys().next().value;
+      if (oldestKey) this.emittedAlertSignatures.delete(oldestKey);
+    }
+    this.emittedAlertSignatures.set(sigKey, sigVal);
+    for (const rem of store.reminders) {
+      if (rem.session_id === sessionId && rem.item_id === item.id) {
+        if ((st === 'today' || st === 'expired') && rem.reminder_type === '0d') rem.is_sent = 1;
+        if (st === 'soon' && rem.reminder_type === '3d') rem.is_sent = 1;
+      }
+    }
 
     let msg: string;
     let urgency: string;
@@ -405,16 +545,30 @@ class InventoryService {
       }
     }
 
-    if (patch.expiry_date !== undefined) {
-      this.scheduleIdempotentReminders(sessionId, item.id, item.expiry_date);
+    if (patch.expiry_date !== undefined || patch.date_type !== undefined || patch.purchase_date !== undefined) {
+      this.emittedAlertSignatures.delete(`${sessionId}:${item.id}`);
+      if (patch.expiry_date !== undefined) {
+        this.scheduleIdempotentReminders(sessionId, item.id, item.expiry_date);
+      }
     }
 
-    const statusInfo = this.calculateExpiryStatus(item.expiry_date, item.date_type);
+    const warningDays = this.getExpiryWarningDays(sessionId);
+    const lowStock = this.evaluateLowStock(item, this.getLowStockThreshold(sessionId));
+    const statusInfo = this.calculateExpiryStatus(item.expiry_date, item.date_type, warningDays);
+    const qty = Number(item.quantity || 0);
+    const initQty = item.initial_quantity > 0 ? item.initial_quantity : qty > 0 ? qty : 1;
+    const currentValue = item.cost > 0 && qty > 0 ? round2(item.cost * Math.min(qty / initQty, 1)) : 0;
     const enriched = {
       ...item,
       ...statusInfo,
       expiry_status: statusInfo.status,
       emoji: getItemEmoji(item.name, item.category),
+      image_url: getItemImageUrl(item.name, item.category),
+      purchase_price: item.cost,
+      total_value: currentValue,
+      current_value: currentValue,
+      is_low_stock: lowStock.is_low_stock,
+      low_stock_reason: lowStock.low_stock_reason,
     };
 
     eventManager.broadcastToSession(sessionId, 'inventory.updated', enriched);
@@ -425,16 +579,105 @@ class InventoryService {
     return enriched;
   }
 
-  markItemConsumed(sessionId: string, itemId: number): boolean {
-    const item = store.inventory.find((i) => i.session_id === sessionId && i.id === itemId);
-    if (!item) return false;
+  consumeItem(sessionId: string, itemId: number, consumeQty?: number): {
+    success: boolean;
+    error?: string;
+    fully_consumed: boolean;
+    consumed_quantity: number;
+    remaining_quantity: number;
+    item?: any;
+  } {
+    const item = store.inventory.find((i) => i.session_id === sessionId && i.id === itemId && i.status === 'active');
+    if (!item) {
+      return { success: false, error: 'Active item not found', fully_consumed: false, consumed_quantity: 0, remaining_quantity: 0 };
+    }
+
+    const curQty = Number(item.quantity || 0);
+    if (consumeQty !== undefined && consumeQty !== null) {
+      const amt = Number(consumeQty);
+      if (Number.isNaN(amt) || amt <= 0) {
+        return { success: false, error: 'Consume quantity must be greater than zero', fully_consumed: false, consumed_quantity: 0, remaining_quantity: curQty };
+      }
+      const actualConsumed = round2(Math.min(curQty, amt));
+      const remaining = round2(Math.max(0, curQty - actualConsumed));
+      if (remaining > 0) {
+        item.quantity = remaining;
+        eventManager.broadcastToSession(sessionId, 'inventory.updated', { id: itemId, quantity: remaining });
+        return {
+          success: true,
+          fully_consumed: false,
+          consumed_quantity: actualConsumed,
+          remaining_quantity: remaining,
+          item: { ...item },
+        };
+      }
+    }
+
+    item.quantity = 0;
     item.status = 'consumed';
     item.consumed_at = nowTimestamp();
+    this.emittedAlertSignatures.delete(`${sessionId}:${itemId}`);
     store.reminders = store.reminders.filter(
       (r) => !(r.session_id === sessionId && r.item_id === itemId)
     );
-    eventManager.broadcastToSession(sessionId, 'inventory.consumed', { id: itemId });
-    return true;
+    eventManager.broadcastToSession(sessionId, 'inventory.consumed', { id: itemId, name: item.name });
+    return {
+      success: true,
+      fully_consumed: true,
+      consumed_quantity: curQty,
+      remaining_quantity: 0,
+      item: { ...item },
+    };
+  }
+
+  rescueItem(
+    sessionId: string,
+    itemId: number,
+    rescueQty?: number,
+    rescueType: 'donated' | 'shared' | 'cooked' | 'preserved' = 'donated'
+  ): {
+    success: boolean;
+    error?: string;
+    rescued_quantity?: number;
+    remaining_quantity?: number;
+    fully_rescued?: boolean;
+    rescue_type?: string;
+    item?: any;
+  } {
+    const item = store.inventory.find((i) => i.session_id === sessionId && i.id === itemId && i.status === 'active');
+    if (!item) return { success: false, error: 'Active product not found for rescue.' };
+
+    const warningDays = this.getExpiryWarningDays(sessionId);
+    const expInfo = this.calculateExpiryStatus(item.expiry_date, item.date_type || 'expiry', warningDays);
+    if (expInfo.status === 'expired') {
+      return {
+        success: false,
+        error: `Safety Block: ${item.name} expired (${item.expiry_date}) and cannot be classified or rescued as safe food for consumption or donation.`,
+      };
+    }
+
+    const res = this.consumeItem(sessionId, itemId, rescueQty);
+    if (!res.success) return { success: false, error: res.error };
+
+    eventManager.broadcastToSession(sessionId, 'food_rescue.completed', {
+      item_id: itemId,
+      item_name: item.name,
+      rescue_type: rescueType,
+      rescued_quantity: res.consumed_quantity,
+      remaining_quantity: res.remaining_quantity,
+    });
+    return {
+      success: true,
+      rescued_quantity: res.consumed_quantity,
+      remaining_quantity: res.remaining_quantity,
+      fully_rescued: res.fully_consumed,
+      rescue_type: rescueType,
+      item: res.item,
+    };
+  }
+
+  markItemConsumed(sessionId: string, itemId: number, consumeQty?: number): boolean {
+    return this.consumeItem(sessionId, itemId, consumeQty).success;
   }
 
   markItemDiscarded(sessionId: string, itemId: number, reason = 'expired', cost = 0.0): boolean {
@@ -457,6 +700,7 @@ class InventoryService {
       wasted_at: now,
     });
 
+    this.emittedAlertSignatures.delete(`${sessionId}:${itemId}`);
     store.reminders = store.reminders.filter(
       (r) => !(r.session_id === sessionId && r.item_id === itemId)
     );
@@ -468,6 +712,7 @@ class InventoryService {
     const idx = store.inventory.findIndex((i) => i.session_id === sessionId && i.id === itemId);
     if (idx === -1) return false;
     store.inventory.splice(idx, 1);
+    this.emittedAlertSignatures.delete(`${sessionId}:${itemId}`);
     store.reminders = store.reminders.filter(
       (r) => !(r.session_id === sessionId && r.item_id === itemId)
     );
@@ -480,6 +725,7 @@ class InventoryService {
     const expiringSoon = activeItems.filter((it) => ['soon', 'today'].includes(it.status)).length;
     const expiredActive = activeItems.filter((it) => it.status === 'expired').length;
     const unknownExpiry = activeItems.filter((it) => it.status === 'unknown').length;
+    const lowStockItems = activeItems.filter((it) => it.is_low_stock);
 
     const consumedCount = store.inventory.filter(
       (i) => i.session_id === sessionId && i.status === 'consumed'
@@ -496,6 +742,15 @@ class InventoryService {
       expiring_soon: expiringSoon,
       expired_items: expiredActive,
       unknown_expiry: unknownExpiry,
+      low_stock_count: lowStockItems.length,
+      low_stock_items: lowStockItems.map((i) => ({
+        id: i.id,
+        name: i.name,
+        quantity: i.quantity,
+        unit: i.unit,
+        category: i.category,
+        low_stock_reason: i.low_stock_reason,
+      })),
       consumed_count: consumedCount,
       wasted_count: wastedCount,
       wasted_cost: wastedCost,
@@ -508,19 +763,76 @@ class InventoryService {
 
   getUseFirstItems(sessionId: string) {
     const items = this.getInventory(sessionId, null, 'active');
+    const warningDays = this.getExpiryWarningDays(sessionId);
+    const sessionRecipes = store.recipes.filter(
+      (r) => r.family_id === null || r.family_id === sessionId
+    );
+
+    const findSuggestedRecipes = (itemName: string) => {
+      const needle = normalizeFoodName(itemName);
+      if (!needle) return [];
+      return sessionRecipes
+        .filter((r) =>
+          (r.ingredients || []).some((ing: any) => {
+            const iName = normalizeFoodName(typeof ing === 'object' ? ing.name : String(ing));
+            return iName && (iName.includes(needle) || needle.includes(iName));
+          })
+        )
+        .slice(0, 3)
+        .map((r) => ({ id: r.id, title: r.title || r.recipe_name, cook_time: r.cooking_time_minutes || 20 }));
+    };
+
+    const suggestUsageTip = (it: any): string => {
+      if (it.status === 'expired') {
+        return 'Expired — do not consume or donate. Review and discard safely to record food waste.';
+      }
+      const cat = String(it.category || '').toLowerCase();
+      if (cat.includes('dairy')) return `Use ${it.quantity} ${it.unit} in tea, kheer, curd, or smoothies before ${it.expiry_date || 'expiry'}.`;
+      if (cat.includes('produce') || cat.includes('veg')) return `Saute, roast, or stir-fry ${it.quantity} ${it.unit} in your next meal.`;
+      if (cat.includes('bakery')) return `Toast or make sandwiches/croutons with remaining ${it.quantity} ${it.unit}.`;
+      if (cat.includes('fruit')) return `Blend into smoothies, fruit bowl, or jam today.`;
+      return `Prioritize in today's cooking (${it.quantity} ${it.unit} remaining).`;
+    };
+
     const urgent: any[] = [];
     const expired: any[] = [];
     const upcoming: any[] = [];
     const unknown: any[] = [];
 
-    for (const it of items) {
+    for (const raw of items) {
+      const d = raw.days_left;
+      const qtyFactor = Math.min(Number(raw.quantity || 1), 10);
+      const suggestedRecipes = raw.status === 'expired' ? [] : findSuggestedRecipes(raw.name);
+      const priorityScore =
+        raw.status === 'expired'
+          ? -1
+          : raw.status === 'today'
+          ? 100 + qtyFactor
+          : raw.status === 'soon'
+          ? Math.max(10, 90 - (Number(d ?? 3) * 15) + qtyFactor)
+          : d !== null && d !== undefined
+          ? Math.max(1, 30 - Math.min(d, 29))
+          : 0;
+
+      const it = {
+        ...raw,
+        priority_score: round2(priorityScore),
+        is_safe_to_use: raw.status !== 'expired',
+        recommended_usage: suggestUsageTip(raw),
+        suggested_recipes: suggestedRecipes,
+      };
+
       if (it.status === 'unknown') unknown.push(it);
       else if (it.status === 'expired') expired.push(it);
       else if (it.status === 'today' || it.status === 'soon') urgent.push(it);
       else upcoming.push(it);
     }
 
-    urgent.sort((a, b) => (a.days_left ?? 999) - (b.days_left ?? 999));
+    urgent.sort((a, b) => {
+      const dayDiff = (a.days_left ?? 999) - (b.days_left ?? 999);
+      if (dayDiff !== 0) return dayDiff;
+      return (b.priority_score ?? 0) - (a.priority_score ?? 0);
+    });
     upcoming.sort((a, b) => (a.days_left ?? 999) - (b.days_left ?? 999));
     expired.sort((a, b) => (b.days_left ?? -999) - (a.days_left ?? -999));
 
@@ -529,17 +841,24 @@ class InventoryService {
       expired,
       upcoming,
       unknown,
+      expiry_warning_days: warningDays,
       all_sorted: [...urgent, ...expired, ...upcoming, ...unknown],
     };
   }
 
   getActiveExpiryAlerts(sessionId: string) {
     const items = this.getInventory(sessionId, null, 'active');
+    const warningDays = this.getExpiryWarningDays(sessionId);
+    const seen = new Set<string>();
     const alerts: any[] = [];
 
     for (const it of items) {
       if (it.days_left === null || it.days_left === undefined) continue;
       const d = it.days_left;
+      const dedupeKey = `${it.id}:${it.expiry_date || ''}:${it.status}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+
       if (d < 0) {
         alerts.push({
           item_id: it.id,
@@ -550,9 +869,9 @@ class InventoryService {
           status: 'expired',
           type: 'danger',
           title: 'Expired Item Alert',
-          message: `🚨 Expiry Alert: ${it.name} expired ${Math.abs(d)} day(s) ago (${it.expiry_date})!`,
-          action_label: 'Cook Now',
-          action_url: '/food-rescue',
+          message: `Expiry Alert: ${it.name} expired ${Math.abs(d)} day(s) ago (${it.expiry_date}) — do not consume or donate.`,
+          action_label: 'Review & Discard',
+          action_url: '/use-first',
         });
       } else if (d === 0) {
         alerts.push({
@@ -564,11 +883,11 @@ class InventoryService {
           status: 'today',
           type: 'danger',
           title: 'Expires Today!',
-          message: `🚨 Expiry Alert: ${it.name} EXPIRES TODAY (${it.expiry_date})! Cook it now.`,
+          message: `Expiry Alert: ${it.name} EXPIRES TODAY (${it.expiry_date})! Cook it now.`,
           action_label: 'Cook Now',
           action_url: '/food-rescue',
         });
-      } else if (d <= 3) {
+      } else if (d <= warningDays) {
         alerts.push({
           item_id: it.id,
           item_name: it.name,
@@ -578,7 +897,7 @@ class InventoryService {
           status: 'soon',
           type: 'warning',
           title: 'Expiring Soon',
-          message: `⏳ Reminder: ${it.name} expires in ${d} day(s) (${it.expiry_date}).`,
+          message: `Reminder: ${it.name} expires in ${d} day(s) (${it.expiry_date}).`,
           action_label: 'View Use First',
           action_url: '/use-first',
         });

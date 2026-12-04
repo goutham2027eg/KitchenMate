@@ -361,9 +361,11 @@
   <script src="/static/js/maya_wakeword.js"></script>
   <script src="/static/js/maya.js"></script>
 
-  <!-- Chart.js Engine & Kitchen Mate Interactive Visualizations System -->
+  <!-- Chart.js & Visualizations (loaded only on analytics/rescue pages for faster boot) -->
+  {% if active_page in ['insights', 'price_intelligence', 'food_rescue'] %}
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script src="/static/js/visualizations.js"></script>
+  {% endif %}
 
   <!-- Firebase Auth (Google Sign-In) & Firestore Cloud Persistence -->
   <script src="/static/js/firebase-client.bundle.js" defer></script>

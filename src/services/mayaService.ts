@@ -1,11 +1,14 @@
+import crypto from 'crypto';
 import { FunctionDeclaration, ThinkingLevel, Type } from '@google/genai';
 import { aiAuditLogger } from '../ai/orchestrator/auditLogger.js';
 import { aiOrchestrator } from '../ai/orchestrator/aiOrchestrator.js';
+import { detectSpokenLanguage } from '../ai/orchestrator/intentClassifier.js';
 import { memoryService } from '../ai/memory/memoryService.js';
 import { groqProvider } from '../ai/providers/groqProvider.js';
 import { ttsManager } from '../ai/providers/ttsManager.js';
 import { AIMode, AIProviderName } from '../ai/types.js';
 import { wrapUntrustedBlock } from '../security/promptGuard.js';
+import { stripBase64DataUri } from '../utils/common.js';
 import {
   getGeminiClient,
   MAYA_TEXT_MODEL,
@@ -13,7 +16,6 @@ import {
 } from '../geminiClient.js';
 import { store, todayDateStr } from '../store.js';
 import { inventoryService } from './inventoryService.js';
-import { priceService } from './priceService.js';
 import { clearCart, replenishmentService } from './replenishmentService.js';
 import { extractGroundingSources, GroundedSource } from './searchGroundingService.js';
 import {
@@ -25,7 +27,7 @@ import {
 } from './mayaCommandRegistry.js';
 
 interface PendingSlotState {
-  flow: 'ADD_PANTRY' | 'UPDATE_PANTRY';
+  flow: 'ADD_PANTRY' | 'UPDATE_PANTRY' | 'ADD_CART';
   step: 'await_name' | 'await_quantity' | 'await_update_value';
   data: Record<string, any>;
   language: string;
@@ -39,10 +41,12 @@ interface MayaSessionContext {
   lastSpokenResponse: string | null;
   pendingSlot: PendingSlotState | null;
   pendingAction: {
+    confirmId: string;
     action_type: string;
     params: Record<string, any>;
     prompt: string;
     language: string;
+    createdAt?: number;
   } | null;
 }
 
@@ -52,6 +56,10 @@ class MayaContextService {
   private getCtx(sessionId: string): MayaSessionContext {
     let ctx = this.sessions.get(sessionId);
     if (!ctx) {
+      if (this.sessions.size >= 500) {
+        const oldest = this.sessions.keys().next().value;
+        if (oldest) this.sessions.delete(oldest);
+      }
       ctx = {
         history: [],
         lastEntities: [],
@@ -125,11 +133,24 @@ class MayaContextService {
     prompt: string,
     language: string
   ) {
-    this.getCtx(sessionId).pendingAction = { action_type: actionType, params, prompt, language };
+    this.getCtx(sessionId).pendingAction = {
+      confirmId: crypto.randomBytes(8).toString('hex'),
+      action_type: actionType,
+      params,
+      prompt,
+      language,
+      createdAt: Date.now(),
+    };
   }
 
   getPendingAction(sessionId: string) {
-    return this.getCtx(sessionId).pendingAction;
+    const p = this.getCtx(sessionId).pendingAction;
+    if (!p) return null;
+    if (p.createdAt && Date.now() - p.createdAt > 5 * 60 * 1000) {
+      this.getCtx(sessionId).pendingAction = null;
+      return null;
+    }
+    return p;
   }
 
   clearPendingAction(sessionId: string) {
@@ -182,33 +203,11 @@ const NUM_WORDS: Record<string, number> = {
 const UNITS_REGEX =
   /\b(kg|kilogram|kilograms|kilo|g|gram|grams|l|liter|liters|litre|litres|ml|milliliter|milliliters|packets|packet|pack|packs|bottle|bottles|pcs|piece|pieces|cup|cups|dozen|box|boxes|கிலோ|கிராம்|லிட்டர்|மில்லி|பாக்கெட்|டப்பா)\b/i;
 
-const STRONG_TANGLISH_MARKERS = [
-  'enna', 'evlo', 'eppo', 'irukku', 'irukka', 'pannu', 'panna', 'pannunga',
-  'podu', 'kaatu', 'kaattu', 'sollu', 'vendaam', 'venam', 'aagura', 'aaguthu',
-  'kedaikum', 'samayal', 'nalaiku', 'innaiku', 'thirumba', 'pesatha',
-  'thakkali', 'vengayam', 'paal', 'arisi',
-];
-
-const CONTEXT_TANGLISH_MARKERS = ['en', 'la', 'sari', 'aam', 'thaa', 'vaangu'];
-
 function titleCase(str: string): string {
   return String(str || '')
     .trim()
     .replace(/\s+/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function detectLanguage(text: string, fallback = 'en'): string {
-  for (const ch of text) {
-    const code = ch.charCodeAt(0);
-    if (code >= 0x0b80 && code <= 0x0bff) return 'ta';
-  }
-  const lower = text.toLowerCase();
-  const strongHits = STRONG_TANGLISH_MARKERS.filter((m) => new RegExp(`\\b${m}\\b`, 'i').test(lower));
-  if (strongHits.length >= 1) return 'ta';
-  const contextHits = CONTEXT_TANGLISH_MARKERS.filter((m) => new RegExp(`\\b${m}\\b`, 'i').test(lower));
-  if (contextHits.length >= 2) return 'ta';
-  return fallback || 'en';
 }
 
 function cleanForSpeech(text: string): string {
@@ -217,12 +216,6 @@ function cleanForSpeech(text: string): string {
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-function stripDataUri(b64: string, defaultMime = 'image/jpeg'): { mimeType: string; data: string } {
-  const m = String(b64 || '').match(/^data:([^;]+);base64,(.+)$/);
-  if (m) return { mimeType: m[1], data: m[2] };
-  return { mimeType: defaultMime, data: String(b64 || '') };
 }
 
 function inferCategory(name: string): string {
@@ -335,10 +328,13 @@ const MAYA_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'consume_pantry_item',
-    description: 'Mark a pantry item as consumed / cooked (counts as Food Saved).',
+    description: 'Mark a pantry item (or specific quantity) as consumed / cooked (counts as Food Saved).',
     parameters: {
       type: Type.OBJECT,
-      properties: { name: { type: Type.STRING } },
+      properties: {
+        name: { type: Type.STRING },
+        quantity: { type: Type.NUMBER },
+      },
       required: ['name'],
     },
   },
@@ -369,6 +365,29 @@ const MAYA_TOOLS: FunctionDeclaration[] = [
         scope: { type: Type.STRING, description: 'today, tomorrow, week, expired, alerts, history, urgent, or all.' },
       },
     },
+  },
+  {
+    name: 'get_rescue_surplus',
+    description: 'Show safe non-expired surplus food suitable for Food Rescue or sharing/donation.',
+    parameters: { type: Type.OBJECT, properties: {} },
+  },
+  {
+    name: 'mark_food_rescued',
+    description: 'Mark a safe, non-expired pantry product (optionally partial quantity) as rescued/donated and update inventory.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        name: { type: Type.STRING },
+        quantity: { type: Type.NUMBER },
+        rescue_type: { type: Type.STRING, description: 'donated, shared, cooked, or preserved' },
+      },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'get_shopping_recommendations',
+    description: 'Suggest products to buy based on low-stock inventory and expiring items.',
+    parameters: { type: Type.OBJECT, properties: {} },
   },
   {
     name: 'get_recipes_or_rescue',
@@ -630,7 +649,7 @@ class MayaService {
     if (!ai) {
       throw new Error('Studio audio transcription requires GEMINI_API_KEY.');
     }
-    const stripped = stripDataUri(audioBase64, mimeType);
+    const stripped = stripBase64DataUri(audioBase64, mimeType);
     const prompt =
       lang === 'ta'
         ? 'Transcribe this kitchen voice command accurately in Tamil or English (or Tanglish as spoken). Return ONLY the exact transcript text with no explanation.'
@@ -683,7 +702,7 @@ class MayaService {
     const effectiveText =
       rawText ||
       'Identify the food or label in this photo, check its safety for my profile, and tell me how to use it.';
-    const lang = detectLanguage(effectiveText, requestedLang);
+    const lang = detectSpokenLanguage(effectiveText, requestedLang);
 
     // 0. Strip wake-word prefix to check bare greetings ("Hey Maya")
     const strippedWake = effectiveText
@@ -810,14 +829,21 @@ class MayaService {
     const pendingSlot = mayaContextService.getPendingSlot(sessionId);
     if (pendingSlot && !hasImage) {
       const lower = effectiveText.toLowerCase().trim();
-      if (/(?:^|\s)(?:cancel|stop|nevermind|இல்லை|வேண்டாம்)(?:$|\s|[.,!?])/.test(lower)) {
+      const isTopicSwitchCommand =
+        /^(?:what|which|show|list|open|go to|help|how|why)\b/i.test(lower) ||
+        /\b(?:to|from)\s+(?:my\s+)?(?:cart|shopping\s*list|pantry|kitchen|inventory)\b/i.test(lower) ||
+        /^(?:update|change|set|delete|remove|mark|rescue|cook)\s+.+/i.test(lower);
+      if (isTopicSwitchCommand) {
+        mayaContextService.setPendingSlot(sessionId, null);
+      } else if (/(?:^|\s)(?:cancel|stop|nevermind|இல்லை|வேண்டாம்)(?:$|\s|[.,!?])/.test(lower)) {
         mayaContextService.setPendingSlot(sessionId, null);
         const spoken = lang === 'ta' ? 'சரி, ரத்து செய்யப்பட்டது.' : 'Okay, cancelled.';
         mayaContextService.addTurn(sessionId, effectiveText, spoken, 'SLOT_CANCELLED');
         return { spoken_text: spoken, display_text: spoken, language: lang, state: 'IDLE' };
       }
 
-      if (pendingSlot.flow === 'ADD_PANTRY' && pendingSlot.step === 'await_name') {
+      const activeSlot = mayaContextService.getPendingSlot(sessionId);
+      if (activeSlot && activeSlot.flow === 'ADD_PANTRY' && activeSlot.step === 'await_name') {
         const parsed = extractQuantityUnitName(effectiveText);
         if (parsed.name && parsed.qty) {
           mayaContextService.setPendingSlot(sessionId, null);
@@ -868,7 +894,7 @@ class MayaService {
         }
       }
 
-      if (pendingSlot.flow === 'ADD_PANTRY' && pendingSlot.step === 'await_quantity') {
+      if (activeSlot && activeSlot.flow === 'ADD_PANTRY' && activeSlot.step === 'await_quantity') {
         const parsed = extractQuantityUnitName(effectiveText);
         const qty = parsed.qty;
         if (qty !== null && qty > 0 && qty <= 100000) {
@@ -910,6 +936,93 @@ class MayaService {
           }
           mayaContextService.setPendingSlot(sessionId, null);
         }
+      }
+
+      if (activeSlot && activeSlot.flow === 'UPDATE_PANTRY') {
+        if (activeSlot.step === 'await_name') {
+          const parsed = extractQuantityUnitName(effectiveText);
+          const candidateName = parsed.name ? titleCase(parsed.name) : titleCase(effectiveText);
+          const activeItems = inventoryService.getInventory(sessionId);
+          const match = activeItems.find(
+            (i) => i.name.toLowerCase() === candidateName.toLowerCase() || i.name.toLowerCase().includes(candidateName.toLowerCase())
+          );
+          if (!match) {
+            mayaContextService.setPendingSlot(sessionId, null);
+            const msg = `Could not find '${candidateName}' in your active inventory.`;
+            return { spoken_text: msg, display_text: msg, language: lang, state: 'IDLE' };
+          }
+          if (parsed.qty && parsed.qty > 0) {
+            mayaContextService.setPendingSlot(sessionId, null);
+            const res = await runRegisteredCommand(
+              'update_pantry_item',
+              { name: match.name, quantity: parsed.qty, unit: parsed.unit || match.unit },
+              this.createCommandContext(sessionId, lang, pageContext, this.createArtifacts(), userRole)
+            );
+            const msg = res.error
+              ? res.error
+              : `Updated ${res.updated.name} quantity to ${res.updated.quantity} ${res.updated.unit}.`;
+            mayaContextService.addTurn(sessionId, effectiveText, msg, 'INVENTORY_UPDATE_QTY', [match.name]);
+            return { spoken_text: msg, display_text: msg, refresh_ui: !res.error, language: lang, state: 'IDLE' };
+          }
+          pendingSlot.step = 'await_update_value';
+          pendingSlot.data = { name: match.name, unit: match.unit };
+          mayaContextService.setPendingSlot(sessionId, pendingSlot);
+          const ask = `What new quantity should I set for ${match.name} (currently ${match.quantity} ${match.unit})?`;
+          return { spoken_text: ask, display_text: ask, language: lang, state: 'IDLE' };
+        }
+
+        if (activeSlot.step === 'await_update_value') {
+          const parsed = extractQuantityUnitName(effectiveText);
+          if (parsed.qty !== null && parsed.qty > 0 && parsed.qty <= 100000) {
+            const targetName = pendingSlot.data.name;
+            mayaContextService.setPendingSlot(sessionId, null);
+            const res = await runRegisteredCommand(
+              'update_pantry_item',
+              { name: targetName, quantity: parsed.qty, unit: parsed.unit || pendingSlot.data.unit },
+              this.createCommandContext(sessionId, lang, pageContext, this.createArtifacts(), userRole)
+            );
+            const msg = res.error
+              ? res.error
+              : `Updated ${res.updated.name} quantity to ${res.updated.quantity} ${res.updated.unit}.`;
+            mayaContextService.addTurn(sessionId, effectiveText, msg, 'INVENTORY_UPDATE_QTY', [targetName]);
+            return { spoken_text: msg, display_text: msg, refresh_ui: !res.error, language: lang, state: 'IDLE' };
+          }
+          mayaContextService.setPendingSlot(sessionId, null);
+        }
+      }
+
+      if (activeSlot && activeSlot.flow === 'ADD_CART' && activeSlot.step === 'await_name') {
+        mayaContextService.setPendingSlot(sessionId, null);
+        const rawItems = effectiveText
+          .split(/,|\band\b/i)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const parsedItems = rawItems
+          .map((chunk) => extractQuantityUnitName(chunk))
+          .filter((p) => p.name && !/^(?:ingredients?|items?|products?|something)$/i.test(p.name));
+        if (parsedItems.length === 0) {
+          const retry = 'Please tell me the exact item names you want to add to your shopping list, like Milk and Bread.';
+          return { spoken_text: retry, display_text: retry, language: lang, state: 'IDLE' };
+        }
+        const artifacts = this.createArtifacts();
+        const cmdCtx = this.createCommandContext(sessionId, lang, pageContext, artifacts, userRole);
+        const res = await runRegisteredCommand(
+          'add_to_cart',
+          { items: parsedItems.map((p) => ({ name: p.name, quantity: p.qty || 1, unit: p.unit || 'pcs' })) },
+          cmdCtx
+        );
+        if (res.error) return { spoken_text: res.error, display_text: res.error, language: lang, state: 'ERROR' };
+        const namesList = res.added.map((a: any) => `${a.quantity} ${a.unit} ${a.name}`).join(', ');
+        const msg = `Added ${namesList} to your shopping list.`;
+        mayaContextService.addTurn(sessionId, effectiveText, msg, 'CART_ADD');
+        return {
+          spoken_text: msg,
+          display_text: msg,
+          actions_executed: artifacts.actionsExecuted,
+          refresh_ui: true,
+          language: lang,
+          state: 'IDLE',
+        };
       }
     }
 
@@ -968,16 +1081,40 @@ class MayaService {
     let finalAiMode: AIMode = 'offline_deterministic';
     let finalProvider: AIProviderName = 'deterministic';
 
-    // If deterministic engine only returned generic HELP on open-ended questions, try hybrid Groq / Ollama fallback
+    // If deterministic engine only returned generic HELP on open-ended questions, try hybrid Groq / Ollama fallback with tool verification
     if (localRes.detected_intent === 'HELP' && !hasImage) {
       const hybrid = await aiOrchestrator.runHybridLlm({
         privacyMode: Boolean(options.privacyMode),
-        systemInstruction: `You are Maya AI 3.0 inside Kitchen Mate. Respond concisely (1-3 sentences, plain text, Indian Rupees ₹). Remembered preferences: ${memoryContext}. Language: ${lang === 'ta' ? 'Tamil or Tanglish' : 'English'}. Never invent pantry stock or allergy safety guarantees.`,
+        systemInstruction: `You are Maya AI 3.0 inside Kitchen Mate. Respond concisely (1-3 sentences, plain text, Indian Rupees ₹). Remembered preferences: ${memoryContext}. Language: ${lang === 'ta' ? 'Tamil or Tanglish' : 'English'}. Never invent pantry stock, actions executed, or allergy safety guarantees.`,
         messages: [{ role: 'user', content: effectiveText }],
       });
       if (hybrid.result && hybrid.result.text) {
-        localRes.spoken_text = cleanForSpeech(hybrid.result.text);
-        localRes.display_text = hybrid.result.text;
+        let verifiedText = hybrid.result.text;
+        // Support structured optional JSON tool call from Groq/Ollama, validated strictly through registry
+        const toolJsonM = verifiedText.match(/^\s*\{\s*"tool"\s*:\s*"([^"]+)"[\s\S]*\}\s*$/);
+        if (toolJsonM) {
+          try {
+            const parsed = JSON.parse(verifiedText);
+            const hArt = this.createArtifacts();
+            const hCtx = this.createCommandContext(sessionId, lang, pageContext, hArt, userRole);
+            const cmdRes = await runRegisteredCommand(String(parsed.tool), parsed.args || {}, hCtx);
+            if (cmdRes && cmdRes.error) {
+              verifiedText = String(cmdRes.error);
+              localRes.action_result = { status: 'error' };
+            } else {
+              verifiedText = String(parsed.reply || (hArt.actionsExecuted.length ? `Done: ${hArt.actionsExecuted.join(', ')}.` : verifiedText));
+              localRes.actions_executed = hArt.actionsExecuted;
+              localRes.navigate_to = hArt.navigateTo;
+              localRes.ui_actions = hArt.uiActions;
+              localRes.refresh_ui = hArt.refreshUi;
+              localRes.rich_card = hArt.richCard;
+            }
+          } catch {
+            // Keep natural text if JSON parse fails
+          }
+        }
+        localRes.spoken_text = cleanForSpeech(verifiedText);
+        localRes.display_text = verifiedText;
         localRes.detected_intent = 'HYBRID_CONVERSATION';
         localRes.selected_action = `llm:${hybrid.result.provider}`;
         localRes.engine = hybrid.result.model;
@@ -1038,7 +1175,7 @@ Capabilities & Rules:
 
     const userParts: any[] = [{ text: wrapUntrustedBlock('user_voice_or_chat', userText) }];
     if (options.imageBase64) {
-      const stripped = stripDataUri(options.imageBase64, 'image/jpeg');
+      const stripped = stripBase64DataUri(options.imageBase64, 'image/jpeg');
       userParts.push({ inlineData: { mimeType: stripped.mimeType, data: stripped.data } });
     }
     contents.push({ role: 'user', parts: userParts });
@@ -1153,11 +1290,13 @@ Capabilities & Rules:
     userRole: MayaUserRole
   ) {
     const actionType = pending.action_type;
+    const confirmId = String(pending.confirmId || '');
     const params = pending.params || {};
     mayaContextService.clearPendingAction(sessionId);
 
-    // Idempotency lock against double-confirm retries
-    if (aiAuditLogger.checkAndMarkIdempotent(sessionId, `confirm:${actionType}:${JSON.stringify(params)}`, 2500)) {
+    // Single-use confirmation nonce + idempotency replay protection
+    const idemKey = confirmId ? `confirm_nonce:${confirmId}` : `confirm:${actionType}:${JSON.stringify(params)}`;
+    if (aiAuditLogger.checkAndMarkIdempotent(sessionId, idemKey, 600_000)) {
       return {
         spoken_text: 'That confirmed action was already processed.',
         display_text: 'That confirmed action was already processed.',
@@ -1223,8 +1362,19 @@ Capabilities & Rules:
     }
 
     if (actionType === 'INVENTORY_DELETE') {
-      if (params.id) inventoryService.deleteItem(sessionId, params.id);
+      const deleted = params.id ? inventoryService.deleteItem(sessionId, Number(params.id)) : false;
       const name = params.name || 'Product';
+      if (!deleted) {
+        const errResp = `${name} could not be deleted because it was not found in your active pantry.`;
+        return {
+          spoken_text: errResp,
+          display_text: errResp,
+          action_executed: actionType,
+          refresh_ui: false,
+          language: lang,
+          state: 'ERROR',
+        };
+      }
       const resp =
         lang === 'ta'
           ? `${name} சமையலறையிலிருந்து நீக்கப்பட்டது.`
@@ -1668,11 +1818,14 @@ Capabilities & Rules:
       return reply(msg, 'FOOD_WASTE_STATS');
     }
 
-    // ── C. Expiry Management (Today, Tomorrow, This Week, Expired, Alerts, History) ─
-    if (['expir', 'use first', 'காலாவதி', 'முதலில்', 'expire'].some((w) => clean.includes(w))) {
+    // ── C. Expiry Management & Use First Priorities ──────────────────────────
+    if (['expir', 'use first', 'eat first', 'காலாவதி', 'முதலில்', 'expire'].some((w) => clean.includes(w))) {
       let scope = 'urgent';
       let label = 'expiring soon';
-      if (clean.includes('today') || clean.includes('innaiku') || clean.includes('இன்று')) {
+      if (clean.includes('use first') || clean.includes('eat first')) {
+        scope = 'use_first';
+        label = 'prioritized to use first';
+      } else if (clean.includes('today') || clean.includes('innaiku') || clean.includes('இன்று')) {
         scope = 'today';
         label = 'expiring today';
       } else if (clean.includes('tomorrow') || clean.includes('nalaiku') || clean.includes('நாளை')) {
@@ -1692,10 +1845,16 @@ Capabilities & Rules:
       const res = await runRegisteredCommand('get_expiring_and_use_first', { scope }, cmdCtx);
       const count = res.chosen_count || 0;
       const names = (res.chosen_names || []).slice(0, 8);
-      const enMsg =
+      let enMsg =
         count > 0
           ? `You have ${count} item${count > 1 ? 's' : ''} ${label}: ${names.join(', ')}.`
           : `Good news! You have zero items ${label} right now.`;
+      if (scope === 'use_first' && count > 0 && res.chosen_details?.[0]?.recommended_usage) {
+        enMsg += ` Start with ${res.chosen_details[0].name} (${res.chosen_details[0].badge}): ${res.chosen_details[0].recommended_usage}`;
+      }
+      if (scope === 'use_first' && (res.expired || []).length > 0) {
+        enMsg += ` Note: ${res.expired.length} expired item(s) were separated for safe disposal.`;
+      }
       const msg =
         count > 0
           ? lang === 'ta'
@@ -1757,7 +1916,39 @@ Capabilities & Rules:
 
     const cartAdd = clean.match(/\b(?:add|buy|put)\s+(.+?)\s+(?:to|on|in)\s+(?:my\s+)?(?:cart|shopping\s*list)\b/i);
     if (cartAdd) {
-      const parsed = extractQuantityUnitName(cartAdd[1]);
+      const rawCartItem = cartAdd[1].replace(/\b(the|some|a|an|missing)\b/gi, '').trim();
+      const isVaguePlaceholder = !rawCartItem || /^(?:ingredients?|items?|products?|something|stuff|things?)$/i.test(rawCartItem);
+      const wantsMissingFromRecipe = /\bmissing\b/i.test(cartAdd[1]);
+
+      if (wantsMissingFromRecipe) {
+        const lastRec = mayaContextService.getLastRecipe(sessionId);
+        const missing: string[] = Array.isArray(lastRec?.missing_items) ? lastRec.missing_items : [];
+        if (missing.length > 0) {
+          const res = await runRegisteredCommand(
+            'add_to_cart',
+            { items: missing.map((m) => ({ name: m, quantity: 1, unit: 'pack' })) },
+            cmdCtx
+          );
+          if (res.error) return reply(res.error, 'CART_ADD_ERROR');
+          return reply(`Added missing ingredients to your shopping list: ${missing.join(', ')}.`, 'CART_ADD');
+        }
+        return reply('No recent recipe missing ingredients found. Which specific ingredients would you like to add?', 'CART_ADD_CLARIFY');
+      }
+
+      if (isVaguePlaceholder) {
+        mayaContextService.setPendingSlot(sessionId, {
+          flow: 'ADD_CART',
+          step: 'await_name',
+          data: {},
+          language: lang,
+        });
+        return reply(
+          'Which ingredients or products would you like me to add to your shopping list?',
+          'CART_ADD_CLARIFY'
+        );
+      }
+
+      const parsed = extractQuantityUnitName(rawCartItem);
       if (parsed.name) {
         const res = await runRegisteredCommand(
           'add_to_cart',
@@ -1771,6 +1962,24 @@ Capabilities & Rules:
           'CART_ADD'
         );
       }
+    }
+
+    // ── What should I buy / Low-Stock Recommendations ───────────────────────
+    if (/(?:what\s+(?:products?|items?|things?)\s+should\s+i\s+buy|what\s+to\s+buy|low\s*stock|running\s+out\s+of|running\s+low)/i.test(clean)) {
+      const res = await runRegisteredCommand('get_shopping_recommendations', {}, cmdCtx);
+      const recs = res.recommendations || [];
+      if (recs.length === 0) {
+        return reply(
+          `Your pantry stock levels look good right now. You have ${res.pending_cart_count} pending item(s) in your shopping list.`,
+          'SHOPPING_RECOMMENDATIONS'
+        );
+      }
+      const summaryNames = recs.slice(0, 6).map((r: any) => `${r.name} (${r.reason})`).join(', ');
+      return reply(
+        `You should buy or restock ${recs.length} item${recs.length > 1 ? 's' : ''}: ${summaryNames}.`,
+        'SHOPPING_RECOMMENDATIONS',
+        { entities: recs.slice(0, 5).map((r: any) => r.name) }
+      );
     }
 
     const budgetMatch = clean.match(
@@ -1808,6 +2017,52 @@ Capabilities & Rules:
     }
 
     // ── E. Meal Planner & Food Rescue ───────────────────────────────────────
+    // ── E. Food Rescue Surplus, Mark Rescued, Meal Planner & Recipes ────────
+    const rescueActionMatch = clean.match(/\bmark\s+(.+?)\s+as\s+rescued\b|\brescue\s+(?:the\s+|my\s+)?(.+?)$/i);
+    if (rescueActionMatch && !clean.includes('recipe') && !clean.includes('suitable') && !clean.includes('opportunities')) {
+      const rawTarget = (rescueActionMatch[1] || rescueActionMatch[2] || '').trim();
+      const parsed = extractQuantityUnitName(rawTarget);
+      if (parsed.name && !['food', 'items', 'surplus'].includes(parsed.name.toLowerCase())) {
+        const res = await runRegisteredCommand(
+          'mark_food_rescued',
+          { name: parsed.name, quantity: parsed.qty ?? undefined, rescue_type: 'donated' },
+          cmdCtx
+        );
+        return reply(
+          res.error
+            ? res.error
+            : `Marked ${res.rescued_quantity} ${res.unit} of ${res.item_name} as rescued and updated your inventory (remaining: ${res.remaining_quantity} ${res.unit}).`,
+          res.error ? 'FOOD_RESCUE_BLOCKED' : 'FOOD_RESCUE_COMPLETED'
+        );
+      }
+    }
+
+    if (
+      clean.includes('suitable for rescue') ||
+      clean.includes('food for rescue') ||
+      clean.includes('surplus food') ||
+      clean.includes('donate') ||
+      clean.includes('rescue food')
+    ) {
+      const res = await runRegisteredCommand('get_rescue_surplus', {}, cmdCtx);
+      const suitable = res.suitable_items || [];
+      const excluded = res.excluded_unsafe || [];
+      if (suitable.length === 0) {
+        const expNote = excluded.length > 0 ? ` (${excluded.length} expired item(s) excluded for safety.)` : '';
+        return reply(`No safe surplus or soon-expiring food is currently flagged for rescue.${expNote}`, 'FOOD_RESCUE_SURPLUS');
+      }
+      const listTxt = suitable
+        .slice(0, 5)
+        .map((s: any) => `${s.name} (${s.quantity} ${s.unit}, ${s.rescue_channel})`)
+        .join(', ');
+      const expNote = excluded.length > 0 ? ` ${excluded.length} expired item(s) were excluded as unsafe.` : '';
+      return reply(
+        `Found ${suitable.length} safe item${suitable.length > 1 ? 's' : ''} suitable for rescue: ${listTxt}.${expNote}`,
+        'FOOD_RESCUE_SURPLUS',
+        { entities: suitable.slice(0, 5).map((s: any) => s.name) }
+      );
+    }
+
     if (clean.includes('meal plan')) {
       const gen = clean.includes('generate') || clean.includes('create') || clean.includes('new');
       const res = await runRegisteredCommand('get_meal_plan', { generate: gen }, cmdCtx);
@@ -1820,20 +2075,32 @@ Capabilities & Rules:
 
     if (['cook', 'recipe', 'rescue', 'dinner', 'lunch', 'breakfast', 'சமைக்க', 'குறிப்பு', 'samayal'].some((w) => clean.includes(w))) {
       const focusM = clean.match(/(?:for|with|using|rescue)\s+([a-zA-Z\s]+)$/i);
+      const focusRaw = focusM ? focusM[1].trim() : '';
+      const isGenericIngredientsPhrase = /^(?:available\s+ingredients?|my\s+ingredients?|pantry\s+ingredients?|kitchen\s+ingredients?)$/i.test(focusRaw);
       const res = await runRegisteredCommand(
         'get_recipes_or_rescue',
         {
           generate_custom: clean.includes('generate') || clean.includes('custom'),
-          focus_ingredient: focusM ? focusM[1].trim() : undefined,
+          focus_ingredient: focusRaw && !isGenericIngredientsPhrase ? focusRaw : undefined,
           query: clean.includes('search') ? clean.replace(/search\s+rescue\s*(?:recipes?|opportunities|items)?/i, '').trim() : undefined,
         },
         cmdCtx
       );
+      if (res.error) return reply(res.error, 'RECIPES_NONE');
       const rec = res.generated_recipe || res.top_recipes?.[0];
-      const title = rec?.title || 'Pantry Rescue Dish';
-      const mins = rec?.cooking_time_minutes || rec?.cook_time || 15;
+      if (!rec) {
+        return reply('No matching recipes could be built from safe available ingredients right now.', 'RECIPES_NONE');
+      }
+      const title = rec.title || 'Pantry Rescue Dish';
+      const mins = rec.cooking_time_minutes || rec.cook_time || 15;
+      const availTxt = Array.isArray(rec.available_items) && rec.available_items.length > 0
+        ? ` Uses your available ingredients: ${rec.available_items.slice(0, 4).join(', ')}.`
+        : '';
+      const missTxt = Array.isArray(rec.missing_items) && rec.missing_items.length > 0
+        ? ` Missing: ${rec.missing_items.slice(0, 4).join(', ')}.`
+        : ' All ingredients are available!';
       return reply(
-        `I recommend ${title}. It takes about ${mins} minutes using your kitchen ingredients.`,
+        `I recommend ${title} (${mins} mins).${availTxt}${missTxt}`,
         'RECIPES',
         { entities: [title] }
       );
@@ -1866,6 +2133,28 @@ Capabilities & Rules:
       );
     }
 
+    // Clarify ambiguous "update product quantity" or "update milk quantity"
+    const ambiguousUpdate = clean.match(/^(?:update|change|set)\s+(?:the\s+|my\s+)?(?:(.+?)\s+)?quantity$/i);
+    if (ambiguousUpdate) {
+      const prodHint = (ambiguousUpdate[1] || '').replace(/\b(product|item)\b/gi, '').trim();
+      if (!prodHint) {
+        mayaContextService.setPendingSlot(sessionId, {
+          flow: 'UPDATE_PANTRY',
+          step: 'await_name',
+          data: {},
+          language: lang,
+        });
+        return reply('Which product quantity would you like to update?', 'SLOT_UPDATE_ASK_NAME');
+      }
+      mayaContextService.setPendingSlot(sessionId, {
+        flow: 'UPDATE_PANTRY',
+        step: 'await_update_value',
+        data: { name: titleCase(prodHint) },
+        language: lang,
+      });
+      return reply(`What new quantity should I set for ${titleCase(prodHint)}?`, 'SLOT_UPDATE_ASK_QTY');
+    }
+
     const updatePriceMatch = clean.match(/(?:update|change|set)\s+(.+?)\s+(?:price|cost)\s+(?:to\s+)?(?:₹|rs\.?\s*)?(\d+(?:\.\d+)?)/i);
     if (updatePriceMatch) {
       const res = await runRegisteredCommand(
@@ -1883,10 +2172,20 @@ Capabilities & Rules:
 
     const consumeMatch = clean.match(/\b(?:i\s+)?(?:consumed|finished|used|cooked|ate)\s+(?:the\s+|my\s+)?(.+)/i);
     if (consumeMatch) {
-      const target = consumeMatch[1].replace(/\b(in my pantry|from pantry|today)\b/gi, '').trim();
-      const res = await runRegisteredCommand('consume_pantry_item', { name: target }, cmdCtx);
+      const cleanedConsume = consumeMatch[1].replace(/\b(in my pantry|from pantry|today)\b/gi, '').trim();
+      const parsedConsume = extractQuantityUnitName(cleanedConsume);
+      const target = parsedConsume.name || cleanedConsume;
+      const res = await runRegisteredCommand(
+        'consume_pantry_item',
+        { name: target, quantity: parsedConsume.qty ?? undefined },
+        cmdCtx
+      );
       return reply(
-        res.error ? res.error : `Awesome! Marked ${res.item_name} as consumed and counted toward Food Saved.`,
+        res.error
+          ? res.error
+          : res.fully_consumed
+          ? `Awesome! Marked ${res.item_name} as consumed and counted toward Food Saved.`
+          : `Consumed ${res.consumed_quantity} ${res.unit} of ${res.item_name}. Remaining: ${res.remaining_quantity} ${res.unit}.`,
         'INVENTORY_CONSUME'
       );
     }
@@ -1954,9 +2253,12 @@ Capabilities & Rules:
     if (/^(?:add|put)\b/i.test(clean) || /^(.+?)\s+(?:add\s+pannu|podu)\b/i.test(clean)) {
       const sovAdd = clean.match(/^(.+?)\s+(?:add\s+pannu|podu)\b/i);
       const rawAfterAdd = sovAdd
-        ? sovAdd[1].replace(/\b(?:products?|pantry|kitchen|la)\b/gi, '').trim()
-        : clean.replace(/^(?:add|put)\s*/i, '').replace(/\s+to\s+(?:my\s+)?(?:kitchen|pantry|fridge|products?)$/i, '').trim();
-      if (!rawAfterAdd || ['a product', 'product', 'item', 'an item'].includes(rawAfterAdd)) {
+        ? sovAdd[1].replace(/\b(?:products?|pantry|kitchen|inventory|la)\b/gi, '').trim()
+        : clean
+            .replace(/^(?:add|put)\s*/i, '')
+            .replace(/\s+(?:to|in|into)\s+(?:my\s+)?(?:kitchen|pantry|fridge|products?|inventory|stock)$/i, '')
+            .trim();
+      if (!rawAfterAdd || ['a product', 'product', 'item', 'an item', 'something', 'new product'].includes(rawAfterAdd)) {
         mayaContextService.setPendingSlot(sessionId, {
           flow: 'ADD_PANTRY',
           step: 'await_name',

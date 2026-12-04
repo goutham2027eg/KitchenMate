@@ -30,8 +30,18 @@ import {
 import { mayaContextService, mayaService } from './src/services/mayaService.js';
 import { mealPlanService } from './src/services/mealPlanService.js';
 import { sqliteClient } from './src/db/sqliteClient.js';
-import { signSessionId, verifySignedSessionCookie } from './src/security/sessionAuth.js';
+import { verifyFirebaseIdToken } from './src/security/firebaseTokenVerifier.js';
+import {
+  AUTH_SESSION_TTL_MS,
+  GUEST_SESSION_TTL_MS,
+  generateGuestSessionId,
+  registerSessionRecord,
+  revokeSessionRecord,
+  signSessionId,
+  verifySignedSessionCookie,
+} from './src/security/sessionAuth.js';
 import { createRateLimiter, validateBrowserCsrf } from './src/security/csrfAndRateLimit.js';
+import { sanitizeUntrustedInput } from './src/security/promptGuard.js';
 import { aiProviderManager } from './src/ai/providers/providerManager.js';
 import { memoryService } from './src/ai/memory/memoryService.js';
 import { aiAuditLogger } from './src/ai/orchestrator/auditLogger.js';
@@ -45,6 +55,7 @@ import {
 sqliteClient.getDb();
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
 app.use(express.json({ limit: '20mb' }));
@@ -59,7 +70,15 @@ const njkEnv = nunjucks.configure(templatesDir, {
   noCache: process.env.NODE_ENV !== 'production',
 });
 
-njkEnv.addFilter('tojson', (val: any) => JSON.stringify(val ?? null));
+njkEnv.addFilter('tojson', (val: any) =>
+  JSON.stringify(val ?? null)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/'/g, '\\u0027')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
+);
 njkEnv.addFilter('format', (fmt: string, val: any) => {
   const num = Number(val ?? 0);
   if (typeof fmt === 'string') {
@@ -83,18 +102,51 @@ app.get('/favicon.ico', (_req, res) => {
   res.sendFile(path.join(staticDir, 'img', 'favicon.svg'));
 });
 
-// Session & CSRF tracking (signed cookies + cross-origin mutation protection)
+// Session, CSRF & Rate Limit protection
 const sessionCsrfTokens = new Map<string, string>();
+const authRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 25, prefix: 'auth' });
+const apiRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 300, prefix: 'api' });
 const aiRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 120, prefix: 'ai' });
 const scanRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 60, prefix: 'scan' });
 
+// Baseline Security Headers (CSP, X-Content-Type-Options, Frame Guard, Referrer, HSTS)
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://apis.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com; frame-ancestors 'self';"
+  );
+  if (isHttps) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
+const MAX_CSRF_TOKENS = 5000;
 function getOrCreateCsrf(sessionId: string): string {
   let token = sessionCsrfTokens.get(sessionId);
   if (!token) {
+    if (sessionCsrfTokens.size >= MAX_CSRF_TOKENS) {
+      const oldest = sessionCsrfTokens.keys().next().value;
+      if (oldest) sessionCsrfTokens.delete(oldest);
+    }
     token = crypto.randomBytes(16).toString('hex');
     sessionCsrfTokens.set(sessionId, token);
   }
   return token;
+}
+
+function parsePositiveIntParam(raw: unknown): number | null {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n <= 0 || n > Number.MAX_SAFE_INTEGER) return null;
+  return n;
 }
 
 function isValidDateFormat(dStr?: string | null): boolean {
@@ -113,19 +165,30 @@ declare global {
   }
 }
 
-// Session middleware (HMAC signed cookies + automatic demo pantry seeding on first visit)
+// Session middleware (HMAC signed cookies + isolated random guests + SQLite state recovery & persistence)
 app.use((req: Request, res: Response, next: NextFunction) => {
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const prodSecure = process.env.NODE_ENV === 'production' || isHttps;
   const cookieSid = req.cookies?.km_session_id;
+  const isAuthLoginEndpoint = req.path === '/api/auth/session' && req.method === 'POST';
+
+  if (isAuthLoginEndpoint && !cookieSid) {
+    req.kmSessionId = 'pending_auth_exchange';
+    req.kmCsrfToken = getOrCreateCsrf('pending_auth_exchange');
+    next();
+    return;
+  }
+
   const verified = verifySignedSessionCookie(cookieSid);
   const sessionId = verified.sessionId;
 
   if (!cookieSid || verified.needsSetCookie) {
+    const ttl = sessionId.startsWith('user_') ? AUTH_SESSION_TTL_MS : GUEST_SESSION_TTL_MS;
     res.cookie('km_session_id', signSessionId(sessionId), {
       httpOnly: true,
-      sameSite: isHttps ? 'none' : 'lax',
-      secure: isHttps,
-      maxAge: 30 * 24 * 60 * 60 * 1000,
+      sameSite: prodSecure && isHttps ? 'none' : 'lax',
+      secure: prodSecure,
+      maxAge: ttl,
     });
   }
 
@@ -145,10 +208,20 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   res.locals.cart_count = cartCount;
   res.locals.user = user;
 
+  if (req.path.startsWith('/api/') && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    res.on('finish', () => {
+      if (res.statusCode < 400 && !req.path.startsWith('/api/auth/logout')) {
+        store.persistSessionToDb(req.kmSessionId);
+      }
+    });
+  }
+
   next();
 });
 
 app.use('/api', validateBrowserCsrf);
+app.use('/api', apiRateLimiter);
+app.use('/api/auth', authRateLimiter);
 app.use('/api/maya', aiRateLimiter);
 app.use('/api/ai', aiRateLimiter);
 app.use('/api/scan', scanRateLimiter);
@@ -195,8 +268,8 @@ app.get('/cart', (req, res) => {
     // Non-fatal
   }
   const cartItems = getCartItems(sessionId);
-  const autoItems = cartItems.filter((it) => it.origin === 'auto_expiry');
-  const manualItems = cartItems.filter((it) => it.origin !== 'auto_expiry');
+  const autoItems = cartItems.filter((it) => it.origin === 'auto_expiry' || it.origin === 'auto_low_stock');
+  const manualItems = cartItems.filter((it) => it.origin !== 'auto_expiry' && it.origin !== 'auto_low_stock');
   const budget = replenishmentService.getBudgetSummary(sessionId);
   const cartSettings = store.getCartSettings(sessionId);
 
@@ -249,7 +322,12 @@ app.get('/api/inventory', (req, res) => {
     // Non-fatal
   }
 
-  const items = inventoryService.getInventory(sessionId, category, status);
+  const items = inventoryService.getInventory(sessionId, category, status, {
+    search: req.query.search ? String(req.query.search) : null,
+    sort: req.query.sort ? String(req.query.sort) : null,
+    lowStockOnly: String(req.query.low_stock || '').toLowerCase() === 'true',
+    expiryStatus: req.query.expiry_status ? String(req.query.expiry_status) : null,
+  });
   res.json(items);
 });
 
@@ -348,7 +426,11 @@ app.put('/api/inventory/:itemId', (req, res) => {
 });
 
 app.delete('/api/inventory/:itemId', (req, res) => {
-  const itemId = Number(req.params.itemId);
+  const itemId = parsePositiveIntParam(req.params.itemId);
+  if (!itemId) {
+    res.status(400).json({ error: 'Invalid item ID' });
+    return;
+  }
   const ok = inventoryService.deleteItem(req.kmSessionId, itemId);
   if (!ok) {
     res.status(404).json({ error: 'Item not found' });
@@ -359,12 +441,23 @@ app.delete('/api/inventory/:itemId', (req, res) => {
 
 app.post('/api/inventory/:itemId/consume', (req, res) => {
   const itemId = Number(req.params.itemId);
-  const ok = inventoryService.markItemConsumed(req.kmSessionId, itemId);
-  if (!ok) {
-    res.status(404).json({ error: 'Item not found' });
+  const rawQty = req.body?.quantity;
+  const consumeQty = rawQty !== undefined && rawQty !== null && rawQty !== '' ? Number(rawQty) : undefined;
+  const result = inventoryService.consumeItem(req.kmSessionId, itemId, consumeQty);
+  if (!result.success) {
+    res.status(result.error?.includes('greater than zero') ? 400 : 404).json({ error: result.error || 'Item not found' });
     return;
   }
-  res.json({ success: true, message: 'Marked as consumed! Food saved.' });
+  res.json({
+    success: true,
+    fully_consumed: result.fully_consumed,
+    consumed_quantity: result.consumed_quantity,
+    remaining_quantity: result.remaining_quantity,
+    item: result.item,
+    message: result.fully_consumed
+      ? 'Marked as consumed! Food saved.'
+      : `Consumed ${result.consumed_quantity}. Remaining: ${result.remaining_quantity}.`,
+  });
 });
 
 app.post('/api/inventory/:itemId/discard', (req, res) => {
@@ -538,6 +631,39 @@ app.get('/api/food-rescue', (req, res) => {
   res.json(recipeService.matchRecipesForUser(req.kmSessionId));
 });
 
+app.get('/api/food-rescue/surplus', (req, res) => {
+  res.json(recipeService.getSurplusFoodForRescue(req.kmSessionId));
+});
+
+app.post('/api/food-rescue/rescue', (req, res) => {
+  const sessionId = req.kmSessionId;
+  const itemId = Number(req.body?.item_id);
+  if (!itemId || Number.isNaN(itemId)) {
+    res.status(400).json({ error: 'Valid inventory item_id is required to mark food as rescued.' });
+    return;
+  }
+  const rawQty = req.body?.quantity;
+  const rescueQty = rawQty !== undefined && rawQty !== null && rawQty !== '' ? Number(rawQty) : undefined;
+  const rescueTypeRaw = String(req.body?.rescue_type || 'donated').toLowerCase();
+  const rescueType =
+    rescueTypeRaw === 'shared' || rescueTypeRaw === 'cooked' || rescueTypeRaw === 'preserved'
+      ? rescueTypeRaw
+      : 'donated';
+
+  const result = inventoryService.rescueItem(sessionId, itemId, rescueQty, rescueType);
+  if (!result.success) {
+    res.status(result.error?.includes('Safety Block') || result.error?.includes('greater than zero') ? 400 : 404).json({
+      error: result.error || 'Could not complete food rescue',
+    });
+    return;
+  }
+  res.json({
+    success: true,
+    ...result,
+    message: `Rescued ${result.rescued_quantity} ${result.item?.unit || 'unit'} of ${result.item?.name || 'item'} (${rescueType}).`,
+  });
+});
+
 app.post('/api/food-rescue/generate', async (req, res) => {
   try {
     const itemId = req.body?.item_id;
@@ -558,12 +684,11 @@ app.post('/api/recipes/:recipeId/add-missing-to-cart', (req, res) => {
     res.status(404).json({ error: 'Recipe not found' });
     return;
   }
-  const existingCart = new Set(getCartItems(sessionId).map((c) => c.name.toLowerCase()));
   const missing = Array.isArray(recipe.missing_items) ? recipe.missing_items : [];
   const added: any[] = [];
   for (const raw of missing) {
     const clean = String(raw || '').trim();
-    if (!clean || existingCart.has(clean.toLowerCase())) continue;
+    if (!clean) continue;
     const item = addCartItem({
       sessionId,
       name: clean,
@@ -572,8 +697,9 @@ app.post('/api/recipes/:recipeId/add-missing-to-cart', (req, res) => {
       origin: 'recipe',
       reason: `Missing ingredient for ${recipe.title}`,
     });
-    added.push(item);
-    existingCart.add(clean.toLowerCase());
+    if (!(item as any).merged_duplicate) {
+      added.push(item);
+    }
   }
   if (added.length > 0) {
     eventManager.broadcastToSession(sessionId, 'cart.updated', {
@@ -607,14 +733,11 @@ app.post('/api/recipes/:recipeId/mark-cooked', (req, res) => {
   const consumedNames: string[] = [];
 
   for (const item of activeItems) {
+    if (item.status === 'expired') continue;
     const iName = item.name.toLowerCase();
     const isUsed = matchedNames.some((m: string) => iName.includes(m) || m.includes(iName));
     if (isUsed) {
-      if (item.quantity > 1) {
-        inventoryService.updateItem(sessionId, item.id, { quantity: Math.max(0.5, Number((item.quantity - 1).toFixed(2))) });
-      } else {
-        inventoryService.markItemConsumed(sessionId, item.id);
-      }
+      inventoryService.consumeItem(sessionId, item.id, 1);
       consumedNames.push(item.name);
     }
   }
@@ -705,11 +828,13 @@ app.get('/api/cart', (req, res) => {
   const budget = replenishmentService.getBudgetSummary(sessionId);
   const settings = store.getCartSettings(sessionId);
   const lastUndo = getLastCartUndo(sessionId);
+  const lowStockSuggestions = replenishmentService.getLowStockSuggestions(sessionId);
 
   res.json({
     items,
     budget,
     settings,
+    low_stock_suggestions: lowStockSuggestions,
     can_undo: Boolean(lastUndo),
     last_undo_description: lastUndo ? lastUndo.description : null,
   });
@@ -904,17 +1029,20 @@ app.post('/api/cart/checkout-to-pantry', (req, res) => {
 
   const moved: any[] = [];
   for (const item of targetItems) {
+    const qty = Math.max(Number(item.quantity || 1), 0.1);
+    const unitPrice = Math.max(Number(item.estimated_price || 0), 0);
+    const batchCost = Math.round(unitPrice * qty * 100) / 100;
     const newInv = inventoryService.addItem({
       sessionId,
       name: item.name,
       category: item.category || 'General',
-      quantity: Math.max(Number(item.quantity || 1), 0.1),
+      quantity: qty,
       unit: item.unit || 'pcs',
       expiryDate: defaultExpStr,
       dateType: 'best_before',
       expiryConfidence: 'estimated',
       expirySource: 'smart_cart_checkout',
-      cost: Math.max(Number(item.estimated_price || 0), 0),
+      cost: batchCost,
       purchaseDate: purchaseStr,
       storeName,
     });
@@ -1209,139 +1337,213 @@ app.post('/api/search/grounded', async (req, res) => {
 // 5D. FIREBASE AUTH SESSION & FIRESTORE CLOUD HYDRATION BRIDGE
 // ───────────────────────────────────────────────────────────────────────────
 
-app.post('/api/auth/session', (req, res) => {
-  const uid = String(req.body?.uid || '').trim();
-  if (!uid || uid.length > 128 || !/^[a-zA-Z0-9_\-]+$/.test(uid)) {
-    res.status(400).json({ error: 'Valid Firebase user ID is required.' });
+app.post('/api/auth/session', async (req, res) => {
+  const authHeader = String(req.headers.authorization || '');
+  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const idToken = String(req.body?.idToken || bearer || '').trim();
+
+  if (!idToken) {
+    res.status(401).json({ error: 'Valid Firebase ID token is required.' });
     return;
   }
 
-  const targetSessionId = `user_${uid}`;
+  let verifiedUser;
+  try {
+    verifiedUser = await verifyFirebaseIdToken(idToken);
+  } catch (err: any) {
+    res.status(401).json({ error: err?.message || 'Invalid or expired Firebase ID token.' });
+    return;
+  }
+
+  const claimedUid = req.body?.uid ? String(req.body.uid).trim() : '';
+  if (claimedUid && claimedUid !== verifiedUser.uid) {
+    res.status(403).json({ error: 'Token UID does not match requested identity.' });
+    return;
+  }
+
+  const targetSessionId = `user_${verifiedUser.uid}`;
   const switched = req.kmSessionId !== targetSessionId;
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const prodSecure = process.env.NODE_ENV === 'production' || isHttps;
+
+  registerSessionRecord({
+    sessionId: targetSessionId,
+    kind: 'firebase',
+    ownerUid: verifiedUser.uid,
+    ttlMs: AUTH_SESSION_TTL_MS,
+  });
 
   res.cookie('km_session_id', signSessionId(targetSessionId), {
     httpOnly: true,
-    sameSite: isHttps ? 'none' : 'lax',
-    secure: isHttps,
-    maxAge: 30 * 24 * 60 * 60 * 1000,
+    sameSite: prodSecure && isHttps ? 'none' : 'lax',
+    secure: prodSecure,
+    maxAge: AUTH_SESSION_TTL_MS,
   });
 
   store.ensureUserSession(targetSessionId, (sid) => {
     inventoryService.seedDemoPantryItems(sid);
   });
+  store.persistSessionToDb(targetSessionId);
 
-  res.json({ success: true, sessionId: targetSessionId, switched });
+  res.json({ success: true, sessionId: targetSessionId, uid: verifiedUser.uid, switched });
 });
 
 app.post('/api/auth/logout', (req, res) => {
+  const currentSid = req.kmSessionId;
+  revokeSessionRecord(currentSid);
+  sessionCsrfTokens.delete(currentSid);
+
+  const freshGuestSid = generateGuestSessionId();
+  registerSessionRecord({ sessionId: freshGuestSid, kind: 'guest', ttlMs: GUEST_SESSION_TTL_MS });
+
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
-  res.cookie('km_session_id', signSessionId('km_default_session'), {
+  const prodSecure = process.env.NODE_ENV === 'production' || isHttps;
+  res.cookie('km_session_id', signSessionId(freshGuestSid), {
     httpOnly: true,
-    sameSite: isHttps ? 'none' : 'lax',
-    secure: isHttps,
-    maxAge: 30 * 24 * 60 * 60 * 1000,
+    sameSite: prodSecure && isHttps ? 'none' : 'lax',
+    secure: prodSecure,
+    maxAge: GUEST_SESSION_TTL_MS,
   });
-  res.json({ success: true });
+  res.json({ success: true, sessionId: freshGuestSid });
 });
 
 app.post('/api/cloud/hydrate', (req, res) => {
   const sessionId = req.kmSessionId;
+  const isUnauthGuest =
+    sessionId.startsWith('guest_') ||
+    sessionId === 'pending_auth_exchange' ||
+    (!sessionId.startsWith('user_') && process.env.KM_NO_LISTEN !== '1');
+  if (isUnauthGuest) {
+    res.status(401).json({ error: 'Authenticated Firebase session is required for cloud synchronization.' });
+    return;
+  }
   const data = req.body || {};
-
-  // 1. Hydrate user profile, health preferences, and cart settings
-  const profile = data.profile;
-  if (profile && typeof profile === 'object') {
-    const user = store.ensureUserSession(sessionId);
-    if (profile.theme === 'dark' || profile.theme === 'light') user.theme = profile.theme;
-    if (typeof profile.language === 'string') user.language = profile.language.slice(0, 16);
-    if (typeof profile.dietMode === 'string') user.diet_mode = profile.dietMode.slice(0, 32);
-    if (typeof profile.skillLevel === 'string') user.skill_level = profile.skillLevel.slice(0, 32);
-    if (Array.isArray(profile.allergies)) {
-      user.allergies = profile.allergies.map((a: any) => String(a).trim()).filter(Boolean).slice(0, 20);
-    }
-    if (Number.isFinite(Number(profile.dailyCalorieTarget))) {
-      user.daily_calorie_target = Number(profile.dailyCalorieTarget);
-    }
-    if (Number.isFinite(Number(profile.dailyProteinTarget))) {
-      user.daily_protein_target = Number(profile.dailyProteinTarget);
-    }
-
-    const hp = store.getOrCreateHealthProfile(sessionId);
-    if (Array.isArray(profile.allergies)) {
-      hp.allergies = profile.allergies.map((a: any) => String(a).trim()).filter(Boolean).slice(0, 20);
-    }
-    if (Array.isArray(profile.conditions)) {
-      hp.conditions = profile.conditions.map((c: any) => String(c).trim()).filter(Boolean).slice(0, 20);
-    }
-    if (typeof profile.dietMode === 'string') hp.diet = profile.dietMode.slice(0, 32);
-    hp.updated_at = nowTimestamp();
-
-    const cs = store.cartSettings.get(sessionId);
-    if (cs) {
-      if (Number.isFinite(Number(profile.budgetLimit))) cs.budget_limit = Number(profile.budgetLimit);
-      if (typeof profile.budgetCurrency === 'string') cs.budget_currency = profile.budgetCurrency.slice(0, 8);
-      if (typeof profile.autoReplenishEnabled === 'boolean') cs.auto_replenish_enabled = profile.autoReplenishEnabled;
-      if (Number.isFinite(Number(profile.thresholdDays))) cs.threshold_days = Number(profile.thresholdDays);
-    }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    res.status(400).json({ error: 'Invalid cloud hydration payload.' });
+    return;
+  }
+  if (data?.profile?.ownerId && `user_${String(data.profile.ownerId).trim()}` !== sessionId) {
+    res.status(403).json({ error: 'Cross-user cloud hydration denied.' });
+    return;
   }
 
-  // 2. Hydrate pantry items
-  if (Array.isArray(data.pantryItems)) {
-    store.inventory = store.inventory.filter((i) => i.session_id !== sessionId);
-    for (const item of data.pantryItems.slice(0, 200)) {
-      const id = Number(item.legacyId) > 0 ? Math.floor(Number(item.legacyId)) : store.nextId('inventory');
-      store.bumpSeqAtLeast('inventory', id);
-      store.inventory.push({
-        id,
-        session_id: sessionId,
-        name: String(item.name || 'Pantry Item').slice(0, 140),
-        category: String(item.category || 'General').slice(0, 60),
-        quantity: Number(item.quantity ?? 1),
-        initial_quantity: Number(item.initialQuantity ?? item.quantity ?? 1),
-        unit: String(item.unit || 'pcs').slice(0, 32),
-        expiry_date: item.expiryDate ? String(item.expiryDate).slice(0, 32) : null,
-        date_type: String(item.dateType || 'best_before').slice(0, 32),
-        expiry_confidence: 'high',
-        expiry_source: 'firestore',
-        status:
-          item.status === 'consumed' || item.status === 'discarded' ? item.status : 'active',
-        cost: Number(item.cost ?? 0),
-        purchase_date: item.purchaseDate ? String(item.purchaseDate).slice(0, 32) : null,
-        store_name: item.storeName ? String(item.storeName).slice(0, 100) : null,
-        added_at: nowTimestamp(),
-        consumed_at: item.status === 'consumed' ? nowTimestamp() : null,
-        discarded_at: item.status === 'discarded' ? nowTimestamp() : null,
-      });
-    }
-  }
+  const preHydrateSnap = store.exportSessionSnapshot(sessionId);
+  try {
+    // 1. Hydrate user profile, health preferences, and cart settings
+    const profile = data.profile;
+    if (profile && typeof profile === 'object') {
+      const user = store.ensureUserSession(sessionId);
+      if (profile.theme === 'dark' || profile.theme === 'light' || profile.theme === 'sunset') user.theme = profile.theme;
+      if (typeof profile.language === 'string') user.language = sanitizeUntrustedInput(profile.language, 16);
+      if (typeof profile.dietMode === 'string') user.diet_mode = sanitizeUntrustedInput(profile.dietMode, 32);
+      if (typeof profile.skillLevel === 'string') user.skill_level = sanitizeUntrustedInput(profile.skillLevel, 32);
+      if (Array.isArray(profile.allergies)) {
+        user.allergies = profile.allergies.map((a: any) => sanitizeUntrustedInput(a, 60)).filter(Boolean).slice(0, 20);
+      }
+      if (Number.isFinite(Number(profile.dailyCalorieTarget))) {
+        const cal = Number(profile.dailyCalorieTarget);
+        if (cal >= 1000 && cal <= 5000) user.daily_calorie_target = Math.round(cal);
+      }
+      if (Number.isFinite(Number(profile.dailyProteinTarget))) {
+        const pro = Number(profile.dailyProteinTarget);
+        if (pro >= 20 && pro <= 300) user.daily_protein_target = Math.round(pro);
+      }
 
-  // 3. Hydrate Smart Cart items
-  if (Array.isArray(data.cartItems)) {
-    store.shoppingList = store.shoppingList.filter((c) => c.session_id !== sessionId);
-    for (const c of data.cartItems.slice(0, 150)) {
-      const cid = Number(c.legacyId) > 0 ? Math.floor(Number(c.legacyId)) : store.nextId('cart');
-      store.bumpSeqAtLeast('cart', cid);
-      store.shoppingList.push({
-        id: cid,
-        session_id: sessionId,
-        name: String(c.name || 'Grocery Item').slice(0, 140),
-        quantity: Number(c.quantity ?? 1),
-        unit: String(c.unit || 'pcs').slice(0, 32),
-        is_checked: c.isChecked ? 1 : 0,
-        origin: String(c.origin || 'manual').slice(0, 40),
-        reason: c.reason ? String(c.reason).slice(0, 240) : null,
-        source_inventory_id: null,
-        barcode: null,
-        brand: null,
-        estimated_price: Number(c.estimatedPrice ?? 0),
-        price_type: 'benchmark',
-        is_confirmed: 1,
-        category: String(c.category || 'General').slice(0, 60),
-        created_at: nowTimestamp(),
-        updated_at: nowTimestamp(),
-      });
+      const hp = store.getOrCreateHealthProfile(sessionId);
+      if (Array.isArray(profile.allergies)) {
+        hp.allergies = profile.allergies.map((a: any) => sanitizeUntrustedInput(a, 60)).filter(Boolean).slice(0, 20);
+      }
+      if (Array.isArray(profile.conditions)) {
+        hp.conditions = profile.conditions.map((c: any) => sanitizeUntrustedInput(c, 60)).filter(Boolean).slice(0, 20);
+      }
+      if (typeof profile.dietMode === 'string') hp.diet = sanitizeUntrustedInput(profile.dietMode, 32);
+      hp.updated_at = nowTimestamp();
+
+      const cs = store.cartSettings.get(sessionId);
+      if (cs) {
+        if (Number.isFinite(Number(profile.budgetLimit)) && Number(profile.budgetLimit) >= 0) {
+          cs.budget_limit = Math.min(1_000_000, Number(profile.budgetLimit));
+        }
+        if (typeof profile.budgetCurrency === 'string') cs.budget_currency = sanitizeUntrustedInput(profile.budgetCurrency, 8) || '₹';
+        if (typeof profile.autoReplenishEnabled === 'boolean') cs.auto_replenish_enabled = profile.autoReplenishEnabled;
+        if (Number.isFinite(Number(profile.thresholdDays)) && Number(profile.thresholdDays) >= 0) {
+          cs.threshold_days = Math.min(60, Math.round(Number(profile.thresholdDays)));
+        }
+      }
     }
+
+    // 2. Hydrate pantry items (validated & bounded)
+    if (Array.isArray(data.pantryItems)) {
+      store.inventory = store.inventory.filter((i) => i.session_id !== sessionId);
+      for (const item of data.pantryItems.slice(0, 200)) {
+        if (!item || typeof item !== 'object') continue;
+        const cleanName = sanitizeUntrustedInput(item.name || 'Pantry Item', 140);
+        if (!cleanName) continue;
+        const qty = Number(item.quantity ?? 1);
+        const initQty = Number(item.initialQuantity ?? qty ?? 1);
+        const costVal = Number(item.cost ?? 0);
+        const id = Number(item.legacyId) > 0 && Number.isInteger(Number(item.legacyId)) ? Number(item.legacyId) : store.nextId('inventory');
+        store.bumpSeqAtLeast('inventory', id);
+        store.inventory.push({
+          id,
+          session_id: sessionId,
+          name: cleanName,
+          category: sanitizeUntrustedInput(item.category || 'General', 60) || 'General',
+          quantity: Number.isFinite(qty) && qty > 0 && qty <= 100_000 ? qty : 1,
+          initial_quantity: Number.isFinite(initQty) && initQty > 0 && initQty <= 100_000 ? initQty : 1,
+          unit: sanitizeUntrustedInput(item.unit || 'pcs', 32) || 'pcs',
+          expiry_date: item.expiryDate && isValidDateFormat(item.expiryDate) ? String(item.expiryDate).trim() : null,
+          date_type: sanitizeUntrustedInput(item.dateType || 'best_before', 32) || 'best_before',
+          expiry_confidence: 'high',
+          expiry_source: 'firestore',
+          status:
+            item.status === 'consumed' || item.status === 'discarded' ? item.status : 'active',
+          cost: Number.isFinite(costVal) && costVal >= 0 && costVal <= 1_000_000 ? costVal : 0,
+          purchase_date: item.purchaseDate && isValidDateFormat(item.purchaseDate) ? String(item.purchaseDate).trim() : null,
+          store_name: item.storeName ? sanitizeUntrustedInput(item.storeName, 100) : null,
+          added_at: nowTimestamp(),
+          consumed_at: item.status === 'consumed' ? nowTimestamp() : null,
+          discarded_at: item.status === 'discarded' ? nowTimestamp() : null,
+        });
+      }
+    }
+
+    // 3. Hydrate Smart Cart items (validated & bounded)
+    if (Array.isArray(data.cartItems)) {
+      store.shoppingList = store.shoppingList.filter((c) => c.session_id !== sessionId);
+      for (const c of data.cartItems.slice(0, 150)) {
+        if (!c || typeof c !== 'object') continue;
+        const cleanCartName = sanitizeUntrustedInput(c.name || 'Grocery Item', 140);
+        if (!cleanCartName) continue;
+        const cQty = Number(c.quantity ?? 1);
+        const cPrice = Number(c.estimatedPrice ?? 0);
+        const cid = Number(c.legacyId) > 0 && Number.isInteger(Number(c.legacyId)) ? Number(c.legacyId) : store.nextId('cart');
+        store.bumpSeqAtLeast('cart', cid);
+        store.shoppingList.push({
+          id: cid,
+          session_id: sessionId,
+          name: cleanCartName,
+          quantity: Number.isFinite(cQty) && cQty > 0 && cQty <= 100_000 ? cQty : 1,
+          unit: sanitizeUntrustedInput(c.unit || 'pcs', 32) || 'pcs',
+          is_checked: c.isChecked ? 1 : 0,
+          origin: sanitizeUntrustedInput(c.origin || 'manual', 40) || 'manual',
+          reason: c.reason ? sanitizeUntrustedInput(c.reason, 240) : null,
+          source_inventory_id: null,
+          barcode: null,
+          brand: null,
+          estimated_price: Number.isFinite(cPrice) && cPrice >= 0 && cPrice <= 1_000_000 ? cPrice : 0,
+          price_type: 'benchmark',
+          is_confirmed: 1,
+          category: sanitizeUntrustedInput(c.category || 'General', 60) || 'General',
+          created_at: nowTimestamp(),
+          updated_at: nowTimestamp(),
+        });
+      }
+    }
+  } catch (err) {
+    store.restoreSessionSnapshot(sessionId, preHydrateSnap);
+    res.status(400).json({ error: (err as Error)?.message || 'Cloud hydration failed; previous session state preserved.' });
+    return;
   }
 
   // 4. Hydrate Weekly Meal Plan
@@ -1677,6 +1879,14 @@ app.post('/api/settings', (req, res) => {
     const pro = Number(data.daily_protein_target);
     if (!Number.isNaN(pro) && pro >= 20 && pro <= 300) user.daily_protein_target = Math.round(pro);
   }
+  if (data.expiry_warning_days !== undefined) {
+    const warn = Number(data.expiry_warning_days);
+    if (!Number.isNaN(warn) && warn >= 1 && warn <= 30) user.expiry_warning_days = Math.round(warn);
+  }
+  if (data.low_stock_threshold !== undefined) {
+    const low = Number(data.low_stock_threshold);
+    if (!Number.isNaN(low) && low >= 0.1 && low <= 50) user.low_stock_threshold = Math.round(low * 100) / 100;
+  }
 
   // Sync with health profile
   const profile = store.getOrCreateHealthProfile(sessionId);
@@ -1716,88 +1926,220 @@ app.get('/api/settings/export', (req, res) => {
 app.post('/api/settings/import', (req, res) => {
   const sessionId = req.kmSessionId;
   const payload = req.body;
-  if (!payload || typeof payload !== 'object') {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     res.status(400).json({ error: 'Invalid backup JSON file.' });
     return;
   }
 
-  store.resetSession(sessionId);
-  const user = store.ensureUserSession(sessionId);
-
-  if (payload.user_profile && typeof payload.user_profile === 'object') {
-    const up = payload.user_profile;
-    if (up.theme) user.theme = String(up.theme);
-    if (up.language) user.language = String(up.language);
-    if (up.diet_mode) user.diet_mode = String(up.diet_mode);
-    if (up.skill_level) user.skill_level = String(up.skill_level);
-    if (Array.isArray(up.allergies)) user.allergies = up.allergies.map(String);
-    if (up.daily_calorie_target) user.daily_calorie_target = Number(up.daily_calorie_target) || 2000;
-    if (up.daily_protein_target) user.daily_protein_target = Number(up.daily_protein_target) || 65;
+  if (payload.confirm !== true) {
+    res.status(400).json({ error: 'Explicit confirmation (confirm: true) is required before replacing existing data.' });
+    return;
   }
 
-  if (payload.health_profile && typeof payload.health_profile === 'object') {
-    const hp = store.getOrCreateHealthProfile(sessionId);
-    if (Array.isArray(payload.health_profile.allergies)) hp.allergies = payload.health_profile.allergies.map(String);
-    if (Array.isArray(payload.health_profile.conditions)) hp.conditions = payload.health_profile.conditions.map(String);
-    if (payload.health_profile.diet) hp.diet = String(payload.health_profile.diet);
-    hp.updated_at = nowTimestamp();
+  const hasKnownSection = [
+    'user_profile',
+    'health_profile',
+    'cart_settings',
+    'kitchen_inventory',
+    'shopping_cart',
+    'meal_plan',
+  ].some((k) => payload[k] !== undefined);
+  if (!hasKnownSection) {
+    res.status(400).json({ error: 'Backup JSON is incomplete or missing Kitchen Mate data sections.' });
+    return;
   }
 
-  if (payload.cart_settings && typeof payload.cart_settings === 'object') {
-    store.updateCartSettings(sessionId, payload.cart_settings);
+  if (payload.kitchen_inventory !== undefined && !Array.isArray(payload.kitchen_inventory)) {
+    res.status(400).json({ error: 'Malformed backup: kitchen_inventory must be an array.' });
+    return;
+  }
+  if (payload.shopping_cart !== undefined && !Array.isArray(payload.shopping_cart)) {
+    res.status(400).json({ error: 'Malformed backup: shopping_cart must be an array.' });
+    return;
+  }
+  if (Array.isArray(payload.kitchen_inventory) && payload.kitchen_inventory.length > 200) {
+    res.status(400).json({ error: 'Oversized backup: kitchen_inventory exceeds max 200 items.' });
+    return;
+  }
+  if (Array.isArray(payload.shopping_cart) && payload.shopping_cart.length > 150) {
+    res.status(400).json({ error: 'Oversized backup: shopping_cart exceeds max 150 items.' });
+    return;
   }
 
-  let restoredInventory = 0;
-  if (Array.isArray(payload.kitchen_inventory)) {
-    for (const it of payload.kitchen_inventory.slice(0, 200)) {
-      if (!it || !it.name) continue;
-      inventoryService.addItem({
-        sessionId,
-        name: String(it.name).trim(),
-        category: String(it.category || 'General').trim(),
-        quantity: Math.max(Number(it.quantity || 1), 0.1),
-        unit: String(it.unit || 'pcs').trim(),
-        expiryDate: it.expiry_date || null,
-        cost: Math.max(Number(it.cost || 0), 0),
-        purchaseDate: it.purchase_date || null,
-        storeName: it.store_name || null,
-      });
-      restoredInventory++;
+  for (const it of payload.kitchen_inventory || []) {
+    if (!it || typeof it !== 'object' || Array.isArray(it) || !String(it.name || '').trim()) {
+      res.status(400).json({ error: 'Malformed pantry item inside backup (missing name).' });
+      return;
+    }
+    if (it.quantity !== undefined && it.quantity !== null) {
+      const q = Number(it.quantity);
+      if (!Number.isFinite(q) || q <= 0 || q > 100_000) {
+        res.status(400).json({ error: `Invalid quantity in backup for "${String(it.name).slice(0, 40)}".` });
+        return;
+      }
+    }
+    if (it.cost !== undefined && it.cost !== null) {
+      const c = Number(it.cost);
+      if (!Number.isFinite(c) || c < 0 || c > 1_000_000) {
+        res.status(400).json({ error: `Invalid cost in backup for "${String(it.name).slice(0, 40)}".` });
+        return;
+      }
+    }
+    if (it.expiry_date && !isValidDateFormat(it.expiry_date)) {
+      res.status(400).json({ error: `Invalid expiry date format in backup for "${String(it.name).slice(0, 40)}".` });
+      return;
+    }
+    if (it.purchase_date && !isValidDateFormat(it.purchase_date)) {
+      res.status(400).json({ error: `Invalid purchase date format in backup for "${String(it.name).slice(0, 40)}".` });
+      return;
+    }
+  }
+  for (const c of payload.shopping_cart || []) {
+    if (!c || typeof c !== 'object' || Array.isArray(c) || !String(c.name || '').trim()) {
+      res.status(400).json({ error: 'Malformed shopping cart item inside backup (missing name).' });
+      return;
+    }
+    if (c.quantity !== undefined && c.quantity !== null) {
+      const q = Number(c.quantity);
+      if (!Number.isFinite(q) || q <= 0 || q > 100_000) {
+        res.status(400).json({ error: `Invalid cart quantity in backup for "${String(c.name).slice(0, 40)}".` });
+        return;
+      }
+    }
+    if (c.estimated_price !== undefined && c.estimated_price !== null) {
+      const ep = Number(c.estimated_price);
+      if (!Number.isFinite(ep) || ep < 0 || ep > 1_000_000) {
+        res.status(400).json({ error: `Invalid cart price in backup for "${String(c.name).slice(0, 40)}".` });
+        return;
+      }
+    }
+  }
+  if (payload.cart_settings !== undefined) {
+    if (!payload.cart_settings || typeof payload.cart_settings !== 'object' || Array.isArray(payload.cart_settings)) {
+      res.status(400).json({ error: 'Malformed backup: cart_settings must be an object.' });
+      return;
+    }
+    const bl = payload.cart_settings.budget_limit;
+    if (bl !== undefined && (!Number.isFinite(Number(bl)) || Number(bl) < 0 || Number(bl) > 1_000_000)) {
+      res.status(400).json({ error: 'Invalid budget_limit inside backup cart_settings.' });
+      return;
+    }
+    const td = payload.cart_settings.threshold_days;
+    if (td !== undefined && (!Number.isFinite(Number(td)) || Number(td) < 0 || Number(td) > 60)) {
+      res.status(400).json({ error: 'Invalid threshold_days inside backup cart_settings.' });
+      return;
+    }
+  }
+  if (payload.meal_plan !== undefined && payload.meal_plan !== null) {
+    if (
+      typeof payload.meal_plan !== 'object' ||
+      !Array.isArray(payload.meal_plan.days) ||
+      payload.meal_plan.days.length > 14 ||
+      payload.meal_plan.days.some((d: any) => !d || typeof d !== 'object')
+    ) {
+      res.status(400).json({ error: 'Malformed backup: meal_plan days array is invalid.' });
+      return;
     }
   }
 
-  let restoredCart = 0;
-  if (Array.isArray(payload.shopping_cart)) {
-    for (const c of payload.shopping_cart.slice(0, 150)) {
-      if (!c || !c.name) continue;
-      addCartItem({
-        sessionId,
-        name: String(c.name).trim(),
-        quantity: Math.max(Number(c.quantity || 1), 0.1),
-        unit: String(c.unit || 'pcs').trim(),
-        origin: String(c.origin || 'manual'),
-        reason: c.reason || null,
-        estimatedPrice: c.estimated_price !== undefined && c.estimated_price !== null ? Number(c.estimated_price) : null,
-        category: String(c.category || 'General'),
-      });
-      restoredCart++;
-    }
-  }
+  const preImportSnapshot = store.exportSessionSnapshot(sessionId);
+  try {
+    store.resetSession(sessionId);
+    const user = store.ensureUserSession(sessionId);
 
-  if (payload.meal_plan && Array.isArray(payload.meal_plan.days)) {
-    store.mealPlans.set(sessionId, {
-      ...payload.meal_plan,
-      session_id: sessionId,
+    if (payload.user_profile && typeof payload.user_profile === 'object') {
+      const up = payload.user_profile;
+      if (up.theme) user.theme = sanitizeUntrustedInput(up.theme, 16);
+      if (up.language) user.language = sanitizeUntrustedInput(up.language, 16);
+      if (up.diet_mode) user.diet_mode = sanitizeUntrustedInput(up.diet_mode, 32);
+      if (up.skill_level) user.skill_level = sanitizeUntrustedInput(up.skill_level, 32);
+      if (Array.isArray(up.allergies)) user.allergies = up.allergies.map((a: any) => sanitizeUntrustedInput(a, 60)).filter(Boolean).slice(0, 20);
+      if (up.daily_calorie_target) {
+        const cal = Number(up.daily_calorie_target);
+        if (Number.isFinite(cal) && cal >= 1000 && cal <= 5000) user.daily_calorie_target = Math.round(cal);
+      }
+      if (up.daily_protein_target) {
+        const pro = Number(up.daily_protein_target);
+        if (Number.isFinite(pro) && pro >= 20 && pro <= 300) user.daily_protein_target = Math.round(pro);
+      }
+      if (up.expiry_warning_days) {
+        const warn = Number(up.expiry_warning_days);
+        if (Number.isFinite(warn) && warn >= 1 && warn <= 30) user.expiry_warning_days = Math.round(warn);
+      }
+      if (up.low_stock_threshold) {
+        const low = Number(up.low_stock_threshold);
+        if (Number.isFinite(low) && low >= 0.1 && low <= 50) user.low_stock_threshold = Math.round(low * 100) / 100;
+      }
+    }
+
+    if (payload.health_profile && typeof payload.health_profile === 'object') {
+      const hp = store.getOrCreateHealthProfile(sessionId);
+      if (Array.isArray(payload.health_profile.allergies)) hp.allergies = payload.health_profile.allergies.map((a: any) => sanitizeUntrustedInput(a, 60)).filter(Boolean).slice(0, 20);
+      if (Array.isArray(payload.health_profile.conditions)) hp.conditions = payload.health_profile.conditions.map((c: any) => sanitizeUntrustedInput(c, 60)).filter(Boolean).slice(0, 20);
+      if (payload.health_profile.diet) hp.diet = sanitizeUntrustedInput(payload.health_profile.diet, 32);
+      hp.updated_at = nowTimestamp();
+    }
+
+    if (payload.cart_settings && typeof payload.cart_settings === 'object') {
+      store.updateCartSettings(sessionId, payload.cart_settings);
+    }
+
+    let restoredInventory = 0;
+    if (Array.isArray(payload.kitchen_inventory)) {
+      for (const it of payload.kitchen_inventory) {
+        inventoryService.addItem({
+          sessionId,
+          name: sanitizeUntrustedInput(it.name, 150),
+          category: sanitizeUntrustedInput(it.category || 'General', 50) || 'General',
+          quantity: Number(it.quantity ?? 1),
+          unit: sanitizeUntrustedInput(it.unit || 'pcs', 20) || 'pcs',
+          expiryDate: it.expiry_date || null,
+          cost: Number(it.cost ?? 0),
+          purchaseDate: it.purchase_date || null,
+          storeName: it.store_name ? sanitizeUntrustedInput(it.store_name, 100) : null,
+        });
+        restoredInventory++;
+      }
+    }
+
+    let restoredCart = 0;
+    if (Array.isArray(payload.shopping_cart)) {
+      for (const c of payload.shopping_cart) {
+        addCartItem({
+          sessionId,
+          name: sanitizeUntrustedInput(c.name, 150),
+          quantity: Number(c.quantity ?? 1),
+          unit: sanitizeUntrustedInput(c.unit || 'pcs', 20) || 'pcs',
+          origin: sanitizeUntrustedInput(c.origin || 'manual', 40) || 'manual',
+          reason: c.reason ? sanitizeUntrustedInput(c.reason, 200) : null,
+          estimatedPrice: c.estimated_price !== undefined && c.estimated_price !== null ? Number(c.estimated_price) : null,
+          category: sanitizeUntrustedInput(c.category || 'General', 50) || 'General',
+          allowDuplicate: true,
+        });
+        restoredCart++;
+      }
+    }
+
+    if (payload.meal_plan && Array.isArray(payload.meal_plan.days)) {
+      store.mealPlans.set(sessionId, {
+        ...payload.meal_plan,
+        session_id: sessionId,
+      });
+    }
+
+    store.persistSessionToDb(sessionId);
+    eventManager.broadcastToSession(sessionId, 'inventory.updated', { action: 'backup_restored' });
+    res.json({
+      success: true,
+      restored_inventory: restoredInventory,
+      restored_cart: restoredCart,
+      message: `Restored ${restoredInventory} pantry item(s) and ${restoredCart} cart item(s) from backup.`,
     });
+  } catch (err: any) {
+    store.restoreSessionSnapshot(sessionId, preImportSnapshot);
+    store.persistSessionToDb(sessionId);
+    res.status(400).json({ error: err?.message || 'Backup import failed; previous data restored safely.' });
   }
-
-  eventManager.broadcastToSession(sessionId, 'inventory.updated', { action: 'backup_restored' });
-  res.json({
-    success: true,
-    restored_inventory: restoredInventory,
-    restored_cart: restoredCart,
-    message: `Restored ${restoredInventory} pantry item(s) and ${restoredCart} cart item(s) from backup.`,
-  });
 });
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -1966,11 +2308,19 @@ app.post('/api/maya/transcribe', async (req, res) => {
 });
 
 app.post('/api/maya/confirm', async (req, res) => {
-  const decision = String(req.body?.decision || 'yes').toLowerCase();
+  const decision = String(req.body?.decision ?? '').trim().toLowerCase();
+  if (decision !== 'yes' && decision !== 'no') {
+    res.status(400).json({ error: "Explicit decision ('yes' or 'no') is required." });
+    return;
+  }
+  const hasPending = Boolean(mayaContextService.getPendingAction(req.kmSessionId));
+  if (!hasPending) {
+    res.status(404).json({ error: 'No pending Maya confirmation found or it has expired.' });
+    return;
+  }
   const language = String(req.body?.language || 'en');
   const privacyMode = Boolean(req.body?.privacy_mode);
-  const text = ['yes', 'confirm', 'true'].includes(decision) ? 'yes' : 'no';
-  const result = await mayaService.processQuery(req.kmSessionId, text, language, { privacyMode });
+  const result = await mayaService.processQuery(req.kmSessionId, decision, language, { privacyMode });
   res.json(result);
 });
 
@@ -2063,13 +2413,17 @@ app.post('/api/ai/workflows', async (req, res) => {
 });
 
 app.post('/api/ai/workflows/:workflowId/confirm', (req, res) => {
-  const decision = req.body?.decision === 'no' ? 'no' : 'yes';
-  const wf = workflowEngine.confirmWorkflow(req.kmSessionId, String(req.params.workflowId), decision);
-  if (!wf) {
-    res.status(404).json({ error: 'Workflow not found' });
+  const decision = String(req.body?.decision ?? '').trim().toLowerCase();
+  if (decision !== 'yes' && decision !== 'no') {
+    res.status(400).json({ error: "Explicit decision ('yes' or 'no') is required." });
     return;
   }
-  res.json({ success: true, workflow: wf });
+  const outcome = workflowEngine.confirmWorkflow(req.kmSessionId, String(req.params.workflowId), decision as 'yes' | 'no');
+  if (!outcome.ok) {
+    res.status(outcome.status || 400).json({ error: outcome.error, workflow: outcome.workflow });
+    return;
+  }
+  res.json({ success: true, workflow: outcome.workflow });
 });
 
 app.post('/api/ai/workflows/:workflowId/cancel', (req, res) => {

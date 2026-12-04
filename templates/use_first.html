@@ -130,7 +130,7 @@
       card.innerHTML = `
         <div>
           <div class="relative h-28 overflow-hidden">
-            <img src="${getCategoryBannerImage(item.category)}" alt="${item.category}" class="w-full h-full object-cover filter brightness-[0.75] hover:scale-105 transition-transform duration-500">
+            <img src="${getCategoryBannerImage(item.category)}" alt="${window.escapeHtml ? window.escapeHtml(item.category || '') : ''}" class="w-full h-full object-cover filter brightness-[0.75] hover:scale-105 transition-transform duration-500">
             <div class="absolute inset-0 bg-gradient-to-t from-[var(--km-surface)] via-transparent to-black/30"></div>
             
             <div class="absolute top-2.5 right-2.5">
@@ -149,33 +149,60 @@
             </div>
 
             <div class="text-xs font-medium text-[var(--km-text-muted)] mt-1">
-              Cook in your next meal to prevent food waste.
+              ${window.escapeHtml ? window.escapeHtml(item.recommended_usage || 'Cook in your next meal to prevent food waste.') : (item.recommended_usage || 'Cook in your next meal to prevent food waste.')}
             </div>
+            ${item.status !== 'expired' && item.suggested_recipes && item.suggested_recipes.length > 0 ? `<div class="text-[11px] font-semibold text-emerald-400">Suggested: ${window.escapeHtml ? window.escapeHtml(item.suggested_recipes[0].title) : item.suggested_recipes[0].title}</div>` : ''}
 
             <div class="w-full h-1.5 bg-[var(--km-surface-2)] rounded-full overflow-hidden mt-1">
-              <div class="h-full bg-rose-500 rounded-full" style="width: 85%;"></div>
+              <div class="h-full ${item.status === 'expired' ? 'bg-rose-600' : 'bg-rose-500'} rounded-full" style="width: 85%;"></div>
             </div>
           </div>
         </div>
 
         <div class="p-4 pt-2 border-t border-[var(--km-border-light)] flex items-center justify-between gap-2">
-          <button onclick="consumeUseFirstItem(${item.id}, event)" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-transform hover:scale-102">
-            <span>Eat Today</span>
-          </button>
-          <a href="/food-rescue?focus=${item.id}" class="flex-1 py-2 rounded-xl bg-[var(--km-surface-2)] text-[var(--km-text)] font-bold text-xs border border-[var(--km-border)] hover:border-emerald-500/40 text-center transition-all flex items-center justify-center gap-1.5">
-            <span>Rescue Recipe</span>
-          </a>
+          ${item.status === 'expired'
+            ? `<button onclick="discardUseFirstItem(${item.id})" class="flex-1 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-transform hover:scale-102"><span>Discard Safely</span></button>`
+            : `<button onclick="consumeUseFirstItem(${item.id}, event, ${item.quantity > 1 ? 1 : 'null'})" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-transform hover:scale-102">
+                 <span>${item.quantity > 1 ? 'Use 1 ' + (window.escapeHtml ? window.escapeHtml(item.unit || 'unit') : item.unit) : 'Eat Today'}</span>
+               </button>
+               <a href="/food-rescue?focus=${item.id}" class="flex-1 py-2 rounded-xl bg-[var(--km-surface-2)] text-[var(--km-text)] font-bold text-xs border border-[var(--km-border)] hover:border-emerald-500/40 text-center transition-all flex items-center justify-center gap-1.5">
+                 <span>Rescue Recipe</span>
+               </a>`}
         </div>
       `;
       if (list) list.appendChild(card);
     });
   };
 
-  window.consumeUseFirstItem = async function(id, event) {
+  window.consumeUseFirstItem = async function(id, event, amount = null) {
     try {
-      const res = await fetch(`/api/inventory/${id}/consume`, { method: 'POST' });
+      const headers = {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': window.csrfToken || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+      };
+      const body = amount ? JSON.stringify({ quantity: amount }) : '{}';
+      const res = await fetch(`/api/inventory/${id}/consume`, { method: 'POST', headers, body });
       if (res.ok) {
-        window.showToast('Marked as consumed! Food saved', 'success');
+        const data = await res.json();
+        window.showToast(data.message || 'Marked as consumed! Food saved', 'success');
+        window.loadUseFirst();
+      }
+    } catch(e) {}
+  };
+
+  window.discardUseFirstItem = async function(id) {
+    try {
+      const headers = {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': window.csrfToken || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+      };
+      const res = await fetch(`/api/inventory/${id}/discard`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ reason: 'expired' })
+      });
+      if (res.ok) {
+        window.showToast('Expired item discarded and logged in Food Waste', 'info');
         window.loadUseFirst();
       }
     } catch(e) {}

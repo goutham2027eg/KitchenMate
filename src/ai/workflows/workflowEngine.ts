@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { sqliteClient } from '../../db/sqliteClient.js';
 import { inventoryService } from '../../services/inventoryService.js';
 import { mealPlanService } from '../../services/mealPlanService.js';
 import { priceService } from '../../services/priceService.js';
@@ -26,22 +27,93 @@ export interface WorkflowInstance {
   pending_confirmation_prompt?: string;
   proposed_payload?: Record<string, any>;
   error_message?: string;
+  expires_at?: string;
   created_at: string;
   updated_at: string;
 }
 
+const WORKFLOW_CONFIRM_TTL_MS = 10 * 60 * 1000;
+
 class WorkflowEngine {
   private workflows = new Map<string, WorkflowInstance>();
 
+  private persistWorkflow(wf: WorkflowInstance) {
+    try {
+      const db = sqliteClient.getDb();
+      db.prepare(
+        `INSERT INTO km_workflows (id, session_id, type, state, steps_json, result_summary, pending_confirmation_prompt, proposed_payload_json, error_message, expires_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id)
+         DO UPDATE SET state = excluded.state, steps_json = excluded.steps_json, result_summary = excluded.result_summary, pending_confirmation_prompt = excluded.pending_confirmation_prompt, proposed_payload_json = excluded.proposed_payload_json, error_message = excluded.error_message, expires_at = excluded.expires_at, updated_at = excluded.updated_at`
+      ).run(
+        wf.id,
+        wf.session_id,
+        wf.type,
+        wf.state,
+        JSON.stringify(wf.steps || []),
+        wf.result_summary || '',
+        wf.pending_confirmation_prompt ?? null,
+        wf.proposed_payload ? JSON.stringify(wf.proposed_payload) : null,
+        wf.error_message ?? null,
+        wf.expires_at ?? null,
+        wf.created_at,
+        wf.updated_at
+      );
+    } catch {
+      // Non-fatal persistence guard
+    }
+  }
+
+  private hydrateWorkflow(row: any): WorkflowInstance {
+    return {
+      id: String(row.id),
+      session_id: String(row.session_id),
+      type: row.type as WorkflowType,
+      state: row.state as WorkflowExecutionState,
+      steps: JSON.parse(row.steps_json || '[]'),
+      result_summary: String(row.result_summary || ''),
+      pending_confirmation_prompt: row.pending_confirmation_prompt || undefined,
+      proposed_payload: row.proposed_payload_json ? JSON.parse(row.proposed_payload_json) : undefined,
+      error_message: row.error_message || undefined,
+      expires_at: row.expires_at || undefined,
+      created_at: String(row.created_at),
+      updated_at: String(row.updated_at),
+    };
+  }
+
   listForSession(sessionId: string): WorkflowInstance[] {
-    return [...this.workflows.values()]
-      .filter((w) => w.session_id === sessionId)
-      .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
-      .slice(0, 15);
+    try {
+      const db = sqliteClient.getDb();
+      const rows = db
+        .prepare('SELECT * FROM km_workflows WHERE session_id = ? ORDER BY created_at DESC LIMIT 15')
+        .all(sessionId);
+      const list = rows.map((r) => this.hydrateWorkflow(r));
+      for (const wf of list) this.workflows.set(wf.id, wf);
+      return list;
+    } catch {
+      return [...this.workflows.values()]
+        .filter((w) => w.session_id === sessionId)
+        .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+        .slice(0, 15);
+    }
   }
 
   getForSession(sessionId: string, workflowId: string): WorkflowInstance | null {
-    const wf = this.workflows.get(workflowId);
+    let wf = this.workflows.get(workflowId);
+    if (!wf) {
+      try {
+        const db = sqliteClient.getDb();
+        const row = db
+          .prepare('SELECT * FROM km_workflows WHERE id = ? AND session_id = ?')
+          .get(workflowId, sessionId);
+        if (row) {
+          wf = this.hydrateWorkflow(row);
+          this.workflows.set(wf.id, wf);
+        }
+      } catch {
+        return null;
+      }
+    }
     if (!wf || wf.session_id !== sessionId) return null;
     return wf;
   }
@@ -60,6 +132,10 @@ class WorkflowEngine {
       updated_at: now,
     };
     this.workflows.set(id, wf);
+    if (this.workflows.size > 300) {
+      const oldest = this.workflows.keys().next().value;
+      if (oldest) this.workflows.delete(oldest);
+    }
 
     try {
       wf.state = 'RUNNING';
@@ -76,6 +152,8 @@ class WorkflowEngine {
       wf.updated_at = new Date().toISOString();
     }
 
+    this.persistWorkflow(wf);
+
     aiAuditLogger.logToolExecution({
       sessionId,
       toolName: `workflow:${type}`,
@@ -91,7 +169,6 @@ class WorkflowEngine {
   }
 
   private async runFridgeExpiryRescue(sessionId: string, wf: WorkflowInstance) {
-    // 1. Retrieve current user's inventory
     const inventory = inventoryService.getInventory(sessionId, null, 'active');
     wf.steps.push({
       name: 'Retrieve Pantry Inventory',
@@ -99,7 +176,6 @@ class WorkflowEngine {
       summary: `Scanned ${inventory.length} active pantry items.`,
     });
 
-    // 2. Identify and prioritize expiring items
     const atRisk = inventory
       .filter((i) => ['expired', 'today', 'soon'].includes(i.status))
       .sort((a, b) => (a.days_left ?? 999) - (b.days_left ?? 999));
@@ -111,7 +187,6 @@ class WorkflowEngine {
         : 'No urgent expiring items right now.',
     });
 
-    // 3. Find matching recipes
     const recipes = recipeService.matchRecipesForUser(sessionId);
     let topRecipe: any = recipes[0];
     if (!topRecipe && inventory.length > 0) {
@@ -127,6 +202,7 @@ class WorkflowEngine {
 
     if (topRecipe) {
       wf.state = 'WAITING_FOR_CONFIRMATION';
+      wf.expires_at = new Date(Date.now() + WORKFLOW_CONFIRM_TTL_MS).toISOString();
       wf.pending_confirmation_prompt = `Found ${atRisk.length} at-risk item(s) and prepared rescue recipe "${topRecipe.title}". Do you want me to schedule "${topRecipe.title}" on Monday's Meal Plan?`;
       wf.proposed_payload = {
         recipe_title: topRecipe.title,
@@ -174,6 +250,7 @@ class WorkflowEngine {
 
     if (candidates.length > 0) {
       wf.state = 'WAITING_FOR_CONFIRMATION';
+      wf.expires_at = new Date(Date.now() + WORKFLOW_CONFIRM_TTL_MS).toISOString();
       wf.pending_confirmation_prompt = `Weekly shopping prep found ${candidates.length} missing ingredient(s) (${candidates.slice(0, 5).join(', ')}). Should I add them to your Smart Cart?`;
       wf.proposed_payload = { items: candidates };
       wf.result_summary = wf.pending_confirmation_prompt;
@@ -211,54 +288,86 @@ class WorkflowEngine {
     wf.updated_at = new Date().toISOString();
   }
 
-  confirmWorkflow(sessionId: string, workflowId: string, decision: 'yes' | 'no'): WorkflowInstance | null {
+  confirmWorkflow(
+    sessionId: string,
+    workflowId: string,
+    decision: 'yes' | 'no'
+  ): { ok: boolean; error?: string; status?: number; workflow?: WorkflowInstance } {
     const wf = this.getForSession(sessionId, workflowId);
-    if (!wf || wf.state !== 'WAITING_FOR_CONFIRMATION') return wf;
+    if (!wf) return { ok: false, error: 'Workflow not found for your session', status: 404 };
+    if (wf.state !== 'WAITING_FOR_CONFIRMATION') {
+      return {
+        ok: false,
+        error: `Workflow is already ${wf.state} and cannot be re-confirmed.`,
+        status: 409,
+        workflow: wf,
+      };
+    }
+
+    if (wf.expires_at && new Date(wf.expires_at).getTime() <= Date.now()) {
+      wf.state = 'CANCELLED';
+      wf.result_summary = 'Workflow confirmation expired after 10 minutes; please re-run.';
+      wf.updated_at = new Date().toISOString();
+      this.persistWorkflow(wf);
+      return { ok: false, error: wf.result_summary, status: 410, workflow: wf };
+    }
 
     if (decision === 'no') {
       wf.state = 'CANCELLED';
       wf.result_summary = 'Workflow cancelled by user; no changes saved.';
       wf.updated_at = new Date().toISOString();
-      return wf;
+      this.persistWorkflow(wf);
+      return { ok: true, workflow: wf };
     }
 
-    if (wf.type === 'fridge_expiry_rescue' && wf.proposed_payload?.recipe_title) {
-      mealPlanService.updateMealSlot(sessionId, 0, 'dinner', {
-        title: wf.proposed_payload.recipe_title,
-        prep_minutes: wf.proposed_payload.prep_minutes || 25,
-        notes: 'Scheduled by Maya Fridge Rescue workflow',
-      });
-      wf.steps.push({
-        name: 'Save Rescue Plan',
-        status: 'completed',
-        summary: `Saved "${wf.proposed_payload.recipe_title}" to Monday Dinner.`,
-      });
-      wf.state = 'COMPLETED';
-      wf.result_summary = `Scheduled "${wf.proposed_payload.recipe_title}" on Monday Dinner.`;
-    } else if (wf.type === 'weekly_shopping_prep' && Array.isArray(wf.proposed_payload?.items)) {
-      const added: string[] = [];
-      for (const name of wf.proposed_payload.items) {
-        addCartItem({
-          sessionId,
-          name: String(name),
-          quantity: 1,
-          unit: 'pack',
-          origin: 'workflow_weekly_prep',
-          reason: 'Weekly shopping prep workflow',
+    // Lock state synchronously before mutating downstream stores to prevent replay races
+    wf.state = 'RUNNING';
+    try {
+      if (wf.type === 'fridge_expiry_rescue' && wf.proposed_payload?.recipe_title) {
+        mealPlanService.updateMealSlot(sessionId, 0, 'dinner', {
+          title: wf.proposed_payload.recipe_title,
+          prep_minutes: wf.proposed_payload.prep_minutes || 25,
+          notes: 'Scheduled by Maya Fridge Rescue workflow',
         });
-        added.push(String(name));
+        wf.steps.push({
+          name: 'Save Rescue Plan',
+          status: 'completed',
+          summary: `Saved "${wf.proposed_payload.recipe_title}" to Monday Dinner.`,
+        });
+        wf.state = 'COMPLETED';
+        wf.result_summary = `Scheduled "${wf.proposed_payload.recipe_title}" on Monday Dinner.`;
+      } else if (wf.type === 'weekly_shopping_prep' && Array.isArray(wf.proposed_payload?.items)) {
+        const added: string[] = [];
+        for (const name of wf.proposed_payload.items) {
+          addCartItem({
+            sessionId,
+            name: String(name),
+            quantity: 1,
+            unit: 'pack',
+            origin: 'workflow_weekly_prep',
+            reason: 'Weekly shopping prep workflow',
+          });
+          added.push(String(name));
+        }
+        wf.steps.push({
+          name: 'Add Approved Items to Cart',
+          status: 'completed',
+          summary: `Added ${added.length} item(s) to Smart Cart.`,
+        });
+        wf.state = 'COMPLETED';
+        wf.result_summary = `Added ${added.length} approved item(s) to your Smart Cart.`;
+      } else {
+        wf.state = 'COMPLETED';
       }
-      wf.steps.push({
-        name: 'Add Approved Items to Cart',
-        status: 'completed',
-        summary: `Added ${added.length} item(s) to Smart Cart.`,
-      });
-      wf.state = 'COMPLETED';
-      wf.result_summary = `Added ${added.length} approved item(s) to your Smart Cart.`;
+    } catch (err) {
+      wf.state = 'FAILED';
+      wf.error_message = err instanceof Error ? err.message : 'Workflow execution error';
     }
 
     wf.updated_at = new Date().toISOString();
-    return wf;
+    this.persistWorkflow(wf);
+    store.persistSessionToDb(sessionId);
+    return { ok: true, workflow: wf };
   }
 
   cancelWorkflow(sessionId: string, workflowId: string): WorkflowInstance | null {
@@ -268,6 +377,7 @@ class WorkflowEngine {
     wf.state = 'CANCELLED';
     wf.result_summary = 'Workflow cancelled cleanly.';
     wf.updated_at = new Date().toISOString();
+    this.persistWorkflow(wf);
     return wf;
   }
 }

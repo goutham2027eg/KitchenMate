@@ -125,7 +125,7 @@ test('AI-01. Hybrid AI fallback chain (Cloud Gemini -> Cloud Groq -> Local Ollam
 test('AI-02. SQLite schema migrations, foreign keys & rollback strategy', () => {
   const db = sqliteClient.getDb();
   const tables = db
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'ai_%' OR name LIKE 'user_%'")
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
     .all()
     .map((r: any) => r.name);
   for (const expected of [
@@ -140,14 +140,22 @@ test('AI-02. SQLite schema migrations, foreign keys & rollback strategy', () => 
     assert.ok(tables.includes(expected), `Missing table ${expected}`);
   }
 
-  // Verify rollback + clean re-apply
-  const rolledBack = sqliteClient.rollbackLastMigration();
-  assert.equal(rolledBack, true);
-  assert.equal(sqliteClient.getAppliedMigrations().length, 0);
+  // Verify rollback + clean re-apply (covering both migration 001 & 002 safely)
+  try {
+    assert.ok(tables.includes('km_sessions'));
+    const beforeCount = sqliteClient.getAppliedMigrations().length;
+    assert.ok(beforeCount >= 2);
 
-  const reApplied = sqliteClient.runPendingMigrations();
-  assert.equal(reApplied, 1);
-  assert.equal(sqliteClient.getAppliedMigrations().length, 1);
+    assert.equal(sqliteClient.rollbackLastMigration(), true);
+    assert.equal(sqliteClient.getAppliedMigrations().length, beforeCount - 1);
+
+    assert.equal(sqliteClient.rollbackLastMigration(), true);
+    assert.equal(sqliteClient.getAppliedMigrations().length, 0);
+  } finally {
+    const reApplied = sqliteClient.runPendingMigrations();
+    assert.ok(reApplied >= 2);
+    assert.equal(sqliteClient.getAppliedMigrations().length, 2);
+  }
 });
 
 test('AI-03. Security: Signed cookies, CSRF guard, rate limiter, and prompt-injection defense', async () => {

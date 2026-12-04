@@ -2,21 +2,13 @@ import { ThinkingLevel } from '@google/genai';
 import { getGeminiClient, MAYA_TEXT_MODEL } from '../geminiClient.js';
 import { RecipeRecord } from '../catalog.js';
 import { nowTimestamp, store } from '../store.js';
+import { extractJson } from '../utils/common.js';
 import { inventoryService } from './inventoryService.js';
 
 const STOPWORDS = new Set([
   'and', 'or', 'fresh', 'powder', 'leaves', 'seeds', 'oil', 'water',
   'pinch', 'tsp', 'tbsp', 'cup', 'cups',
 ]);
-
-function extractJson(text: string): string | null {
-  if (!text) return null;
-  const trimmed = text.trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-  if (fenced) return fenced[1].trim();
-  if (trimmed.startsWith('{') && trimmed.endsWith('}')) return trimmed;
-  return null;
-}
 
 class RecipeService {
   getAllRecipes(sessionId?: string): RecipeRecord[] {
@@ -30,8 +22,9 @@ class RecipeService {
   }
 
   matchRecipesForUser(sessionId: string) {
-    const userItems = inventoryService.getInventory(sessionId);
-    const userItemNames = userItems.map((it) => it.name.toLowerCase());
+    const allActive = inventoryService.getInventory(sessionId);
+    // Exclude expired items so unsafe expired stock is never matched as cookable ingredients
+    const safeItems = allActive.filter((it) => it.status !== 'expired');
     const recipes = this.getAllRecipes(sessionId);
 
     const results = recipes.map((rec) => {
@@ -39,22 +32,23 @@ class RecipeService {
       let matchedCount = 0;
       const missingItems: string[] = [];
       const availableItems: string[] = [];
+      const expiringMatchedSet = new Set<string>();
 
       for (const ing of ingList) {
         const rawName = typeof ing === 'object' && ing ? ing.name || '' : String(ing);
         const cleanName = rawName.toLowerCase().replace(/\(.*?\)/g, '').trim();
 
-        let isAvailable = false;
-        for (const uName of userItemNames) {
-          const uClean = uName.replace(/\(.*?\)/g, '').trim();
+        let matchedUserItem: any = null;
+        for (const uItem of safeItems) {
+          const uClean = uItem.name.toLowerCase().replace(/\(.*?\)/g, '').trim();
           if (uClean.includes(cleanName) || cleanName.includes(uClean)) {
-            isAvailable = true;
+            matchedUserItem = uItem;
             break;
           }
           const uStem = uClean.replace(/es$/, '').replace(/s$/, '');
           const nameStem = cleanName.replace(/es$/, '').replace(/s$/, '');
           if (uStem.length >= 3 && (uStem.includes(nameStem) || nameStem.includes(uStem))) {
-            isAvailable = true;
+            matchedUserItem = uItem;
             break;
           }
           const uWords = new Set(uClean.match(/\w+/g) || []);
@@ -67,14 +61,17 @@ class RecipeService {
             }
           }
           if (overlap) {
-            isAvailable = true;
+            matchedUserItem = uItem;
             break;
           }
         }
 
-        if (isAvailable) {
+        if (matchedUserItem) {
           matchedCount += 1;
           availableItems.push(rawName);
+          if (matchedUserItem.status === 'today' || matchedUserItem.status === 'soon') {
+            expiringMatchedSet.add(matchedUserItem.name);
+          }
         } else {
           missingItems.push(rawName);
         }
@@ -82,6 +79,8 @@ class RecipeService {
 
       const totalIngs = Math.max(1, ingList.length);
       const matchPct = Math.floor((matchedCount / totalIngs) * 100);
+      const usesExpiringItems = [...expiringMatchedSet];
+      const isFullyCookable = missingItems.length === 0 && matchedCount > 0;
 
       return {
         ...rec,
@@ -90,11 +89,114 @@ class RecipeService {
         total_ingredients: totalIngs,
         available_items: availableItems,
         missing_items: missingItems,
+        uses_expiring_items: usesExpiringItems,
+        expiring_matches_count: usesExpiringItems.length,
+        is_fully_cookable: isFullyCookable,
+        safety_note:
+          missingItems.length > 0
+            ? `Missing ${missingItems.length} ingredient(s): ${missingItems.join(', ')}`
+            : 'All required ingredients available in safe pantry stock.',
         can_cook_now: matchPct >= 50,
       };
     });
 
-    return results.sort((a, b) => b.match_percentage - a.match_percentage);
+    return results.sort((a, b) => {
+      // Prioritize recipes rescuing soon-to-expire safe items, then full cookability, then match %
+      if (a.expiring_matches_count !== b.expiring_matches_count) {
+        return b.expiring_matches_count - a.expiring_matches_count;
+      }
+      if (a.match_percentage !== b.match_percentage) {
+        return b.match_percentage - a.match_percentage;
+      }
+      return (b.is_fully_cookable ? 1 : 0) - (a.is_fully_cookable ? 1 : 0);
+    });
+  }
+
+  getSurplusFoodForRescue(sessionId: string) {
+    const activeItems = inventoryService.getInventory(sessionId, null, 'active');
+    const warningDays = inventoryService.getExpiryWarningDays(sessionId);
+    const matchedRecipes = this.matchRecipesForUser(sessionId);
+
+    const suitableItems: any[] = [];
+    const excludedUnsafe: any[] = [];
+
+    for (const it of activeItems) {
+      if (it.status === 'expired') {
+        excludedUnsafe.push({
+          id: it.id,
+          name: it.name,
+          category: it.category,
+          quantity: it.quantity,
+          unit: it.unit,
+          expiry_date: it.expiry_date,
+          days_left: it.days_left,
+          safe_for_donation: false,
+          safety_reason: 'Expired item — unsafe for donation or consumption. Discard safely.',
+        });
+        continue;
+      }
+
+      const days = it.days_left;
+      const isSoonOrToday = days !== null && days !== undefined && days >= 0 && days <= Math.max(warningDays, 3);
+      const isSurplusQty = Number(it.quantity || 0) >= 2;
+      if (!isSoonOrToday && !isSurplusQty) continue;
+
+      const safeForDonation = days === null || days === undefined || days >= 1;
+      const rescueChannel =
+        days === 0
+          ? 'Cook / Freeze Today'
+          : safeForDonation
+          ? 'Safe to Share / Donate or Cook'
+          : 'Priority Home Use';
+
+      const donationRecommendation =
+        days === 0
+          ? `Expires today (${it.expiry_date}). Best cooked, frozen, or processed immediately at home rather than donated.`
+          : safeForDonation
+          ? `Safe with ${days !== null && days !== undefined ? `${days} day(s)` : 'active shelf life'} left${it.expiry_date ? ` (until ${it.expiry_date})` : ''}. Suitable to share with neighbours, community fridge, or cook today.`
+          : `Prioritize for today's meal prep.`;
+
+      const relatedRecipes = matchedRecipes
+        .filter((r) =>
+          (r.available_items || []).some((a: string) =>
+            a.toLowerCase().includes(it.name.toLowerCase()) ||
+            it.name.toLowerCase().includes(a.toLowerCase())
+          )
+        )
+        .slice(0, 2)
+        .map((r) => ({ id: r.id, title: r.title, cook_time: r.cooking_time_minutes }));
+
+      suitableItems.push({
+        id: it.id,
+        name: it.name,
+        category: it.category,
+        quantity: it.quantity,
+        unit: it.unit,
+        expiry_date: it.expiry_date,
+        days_left: it.days_left,
+        status: it.status,
+        badge_text: it.badge_text,
+        is_surplus_qty: isSurplusQty,
+        is_expiring_soon: isSoonOrToday,
+        safe_for_donation: safeForDonation,
+        rescue_channel: rescueChannel,
+        donation_recommendation: donationRecommendation,
+        matching_recipes: relatedRecipes,
+      });
+    }
+
+    suitableItems.sort((a, b) => (a.days_left ?? 999) - (b.days_left ?? 999));
+
+    return {
+      suitable_items: suitableItems,
+      excluded_unsafe: excludedUnsafe,
+      summary: {
+        suitable_count: suitableItems.length,
+        donation_ready_count: suitableItems.filter((i) => i.safe_for_donation).length,
+        cook_urgent_count: suitableItems.filter((i) => !i.safe_for_donation).length,
+        excluded_expired_count: excludedUnsafe.length,
+      },
+    };
   }
 
   async generatePantryRescueRecipe(sessionId: string, focusItemId?: number | string | null) {
@@ -106,16 +208,23 @@ class RecipeService {
     let primaryItem: any = null;
     if (focusItemId !== undefined && focusItemId !== null && String(focusItemId).trim() !== '') {
       primaryItem = userItems.find((it) => String(it.id) === String(focusItemId)) || null;
+      if (primaryItem && primaryItem.status === 'expired') {
+        throw new Error(`Safety Block: ${primaryItem.name} is expired and cannot be converted into a safe recipe.`);
+      }
+    }
+
+    const safeUserItems = userItems.filter((it) => it.status !== 'expired');
+    if (safeUserItems.length === 0) {
+      throw new Error('Only expired items remain in pantry. Please discard expired items safely rather than cooking them.');
     }
 
     if (!primaryItem) {
-      const priority = (st: string) =>
-        st === 'expired' ? 0 : st === 'today' ? 1 : st === 'soon' ? 2 : 3;
-      primaryItem = [...userItems].sort((a, b) => priority(a.status) - priority(b.status))[0];
+      const priority = (st: string) => (st === 'today' ? 0 : st === 'soon' ? 1 : 2);
+      primaryItem = [...safeUserItems].sort((a, b) => priority(a.status) - priority(b.status))[0];
     }
 
     const primaryName: string = primaryItem.name || 'Pantry Item';
-    const otherNames = userItems
+    const otherNames = safeUserItems
       .filter((it) => it.id !== primaryItem.id)
       .map((it) => it.name)
       .slice(0, 6);

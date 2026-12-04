@@ -840,19 +840,23 @@ onAuthStateChanged(auth, async (user) => {
   }
 
   try {
-    // 1. Bind Express server session cookie to this authenticated Google UID
+    // 1. Acquire a real signed Firebase ID token and bind server session exclusively from verified token claims
+    const idToken = await user.getIdToken();
     const sessionResp = await nativeFetch('/api/auth/session', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
       body: JSON.stringify({
-        uid: user.uid,
+        idToken,
         displayName: user.displayName || '',
         email: user.email || '',
         photoURL: user.photoURL || '',
       }),
     });
-    const sessionData = sessionResp.ok ? await sessionResp.json() : { switched: false };
+    if (!sessionResp.ok) {
+      throw new Error(`Session verification failed (${sessionResp.status})`);
+    }
+    const sessionData = await sessionResp.json();
 
     // 2. Load existing cloud snapshot from Firestore (or seed Firestore on first sign-in)
     state.isHydrating = true;
@@ -866,7 +870,9 @@ onAuthStateChanged(auth, async (user) => {
       });
       state.isHydrating = false;
       attachRealtimeListeners(user.uid);
-      state.lastSyncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      state.lastSyncedAt = hydrateResp.ok
+        ? new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : 'Sync failed';
       updateAuthUI();
 
       // Reload view cleanly when switching from guest session to hydrated cloud user
@@ -885,6 +891,8 @@ onAuthStateChanged(auth, async (user) => {
     }
   } catch (err) {
     state.isHydrating = false;
+    state.lastSyncedAt = navigator.onLine ? 'Auth/Sync Error' : 'Offline';
+    updateAuthUI();
     console.error('[Kitchen Mate Firebase Bootstrap]', err);
   }
 });

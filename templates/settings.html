@@ -450,10 +450,11 @@
         event.target.value = '';
         return;
       }
+      const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
       const res = await fetch('/api/settings/import', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(parsed)
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+        body: JSON.stringify({ ...parsed, confirm: true })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Import failed');

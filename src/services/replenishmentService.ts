@@ -1,6 +1,7 @@
 import { estimateProductPrice } from '../catalog.js';
 import { eventManager } from '../eventManager.js';
 import { CartItem, nowTimestamp, store } from '../store.js';
+import { round2 } from '../utils/common.js';
 import { priceService } from './priceService.js';
 
 const NOISE_WORDS = new Set([
@@ -9,10 +10,6 @@ const NOISE_WORDS = new Set([
   'full', 'cream', 'pasteurised', 'pasteurized', 'shudh', 'chakki',
   'kg', 'g', 'gm', 'gms', 'l', 'ltr', 'ml', 'pcs', 'piece', 'pieces',
 ]);
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
-}
 
 function titleCase(str: string): string {
   return str
@@ -133,11 +130,37 @@ export function addCartItem(params: {
   priceType?: string | null;
   isConfirmed?: number;
   category?: string;
+  allowDuplicate?: boolean;
 }) {
   const cleanName = titleCase(String(params.name || ''));
   const qty = params.quantity && Number(params.quantity) > 0 ? Number(params.quantity) : 1.0;
   const cleanUnit = String(params.unit || 'pcs').trim() || 'pcs';
   const origin = params.origin || 'manual';
+
+  // Prevent duplicate unchecked shopping-list entries for the same product
+  if (!params.allowDuplicate) {
+    const normNew = normalizeFoodName(cleanName);
+    const existing = store.shoppingList.find(
+      (r) =>
+        r.session_id === params.sessionId &&
+        r.is_checked === 0 &&
+        (normalizeFoodName(r.name) === normNew || calculateNameSimilarity(r.name, cleanName) >= 0.92)
+    );
+    if (existing) {
+      if (existing.unit.toLowerCase() === cleanUnit.toLowerCase()) {
+        existing.quantity = round2(Number(existing.quantity || 1) + qty);
+      }
+      if (params.estimatedPrice && Number(params.estimatedPrice) > 0) {
+        existing.estimated_price = Number(params.estimatedPrice);
+        existing.price_type = params.priceType || existing.price_type;
+      }
+      if (params.reason && !existing.reason) {
+        existing.reason = params.reason;
+      }
+      existing.updated_at = nowTimestamp();
+      return { ...enrichCartItem(existing), merged_duplicate: true };
+    }
+  }
 
   let finalPrice: number;
   let finalPType: string;
@@ -296,6 +319,65 @@ export function applyCartUndo(sessionId: string) {
 }
 
 class ReplenishmentService {
+  getLowStockSuggestions(sessionId: string) {
+    const user = store.users.get(sessionId);
+    const lowStockThreshold = Number(user?.low_stock_threshold ?? 1) || 1;
+    const activeItems = store.inventory.filter(
+      (i) => i.session_id === sessionId && i.status === 'active'
+    );
+    const existingUnchecked = store.shoppingList.filter(
+      (c) => c.session_id === sessionId && c.is_checked === 0
+    );
+
+    const suggestions: any[] = [];
+    for (const item of activeItems) {
+      const qty = Number(item.quantity || 0);
+      const initQty = Number(item.initial_quantity || qty || 1);
+      const unitLower = String(item.unit || 'pcs').toLowerCase();
+      const isBulkUnit = ['kg', 'l', 'ltr', 'litre', 'litres'].includes(unitLower);
+      const effectiveMin = isBulkUnit ? Math.min(lowStockThreshold, 0.5) : lowStockThreshold;
+      const isLow = qty <= effectiveMin || (initQty >= 2 && qty / initQty <= 0.25);
+      if (!isLow) continue;
+
+      const itemNorm = normalizeFoodName(item.name);
+      const inCart = existingUnchecked.some(
+        (c) =>
+          c.source_inventory_id === item.id ||
+          normalizeFoodName(c.name) === itemNorm ||
+          calculateNameSimilarity(c.name, item.name) >= 0.9
+      );
+
+      let estPrice = 0;
+      let pType = 'unknown';
+      const [bp, pt] = priceService.getBenchmarkForProduct(sessionId, item.name, 1, item.unit);
+      if (bp > 0) {
+        estPrice = bp;
+        pType = pt;
+      } else if (item.cost > 0) {
+        estPrice = round2(item.cost / Math.max(initQty, 1));
+        pType = 'verified_history';
+      } else {
+        const [ep, ept] = estimateProductPrice(item.name, 1, item.unit);
+        estPrice = ep;
+        pType = ept;
+      }
+
+      suggestions.push({
+        inventory_id: item.id,
+        name: item.name,
+        category: item.category || 'General',
+        current_quantity: qty,
+        recommended_quantity: Math.max(1, initQty),
+        unit: item.unit || 'pcs',
+        estimated_price: estPrice,
+        price_type: pType,
+        already_in_cart: inCart,
+        reason: `Low stock (${qty} ${item.unit} left)`,
+      });
+    }
+    return suggestions;
+  }
+
   checkAndAddExpiryReplacements(sessionId: string) {
     const settings = store.getCartSettings(sessionId);
     if (!settings.auto_replenish_enabled) return [];
@@ -374,8 +456,29 @@ class ReplenishmentService {
       eventManager.broadcastToSession(sessionId, 'cart.item_added', {
         item: newCartRow,
         reason,
-        toast: `🛒 Added replacement for ${item.name} (${reason})`,
+        toast: `Added replacement for ${item.name} (${reason})`,
       });
+    }
+
+    // Also auto-suggest low-stock essentials that are not yet in active cart
+    for (const ls of this.getLowStockSuggestions(sessionId)) {
+      if (ls.already_in_cart) continue;
+      const addedRow = addCartItem({
+        sessionId,
+        name: ls.name,
+        quantity: ls.recommended_quantity,
+        unit: ls.unit,
+        origin: 'auto_low_stock',
+        reason: `${ls.reason} — suggested restock`,
+        sourceInventoryId: ls.inventory_id,
+        estimatedPrice: ls.estimated_price,
+        priceType: ls.price_type,
+        isConfirmed: 1,
+        category: ls.category,
+      });
+      if (!(addedRow as any).merged_duplicate) {
+        added.push(addedRow);
+      }
     }
 
     return added;
@@ -391,7 +494,7 @@ class ReplenishmentService {
     const newUnit = newInventoryItem.unit || 'pcs';
 
     const autoReplacements = getCartItems(sessionId).filter(
-      (it) => it.origin === 'auto_expiry' && it.is_checked === 0
+      (it) => (it.origin === 'auto_expiry' || it.origin === 'auto_low_stock') && it.is_checked === 0
     );
     if (autoReplacements.length === 0) {
       return { matched: false, message: 'No auto-replacements in cart' };

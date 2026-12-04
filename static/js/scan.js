@@ -79,6 +79,16 @@ class ScanManager {
     }
   }
 
+  escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   fileToBase64(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -164,7 +174,7 @@ class ScanManager {
 
     if (statusMsg) {
       if (data.expiry_date) {
-        statusMsg.innerHTML = `<span class="text-emerald-400 font-bold">Detected Expiry: ${data.expiry_date}</span> (${data.date_type || 'expiry'})`;
+        statusMsg.innerHTML = `<span class="text-emerald-400 font-bold">Detected Expiry: ${this.escapeHtml(data.expiry_date)}</span> (${this.escapeHtml(data.date_type || 'expiry')})`;
       } else {
         statusMsg.innerHTML = `<span class="text-amber-400 font-bold">No printed expiry detected.</span> Please verify and enter manually from physical package.`;
       }
@@ -209,20 +219,20 @@ class ScanManager {
 
       if (allergies.length > 0) {
         alertsHtml += `<div class="p-2.5 rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-200 text-xs font-semibold">
-          🚨 Allergen Detected: ${allergies.map(a => a.matches).join(', ')}
+          Allergen Detected: ${allergies.map(a => this.escapeHtml(a.matches)).join(', ')}
         </div>`;
       }
 
       if (conditions.length > 0) {
         alertsHtml += `<div class="p-2.5 rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-200 text-xs font-semibold">
-          ⚠️ Health Condition Notice: ${conditions.map(c => c.ingredient).join(', ')}
+          Health Condition Notice: ${conditions.map(c => this.escapeHtml(c.ingredient)).join(', ')}
         </div>`;
       }
 
       ingBox.innerHTML = `
         <div class="text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Physical Package Ingredients</div>
         <div class="text-xs text-[var(--km-text)] p-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] max-h-24 overflow-y-auto mb-2 font-mono text-[11px]">
-          ${ingredientsText}
+          ${this.escapeHtml(ingredientsText)}
         </div>
         ${alertsHtml}
       `;
@@ -348,7 +358,7 @@ class ScanManager {
       html += `
         <tr class="border-b border-[var(--km-border-light)] text-xs" data-idx="${idx}">
           <td class="py-2.5 pr-2">
-            <input type="text" value="${it.name || ''}" class="rct-item-name w-full px-2 py-1.5 rounded-lg bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] font-semibold">
+            <input type="text" value="${this.escapeHtml(it.name || '')}" class="rct-item-name w-full px-2 py-1.5 rounded-lg bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] font-semibold">
           </td>
           <td class="py-2.5 pr-2 w-28">
             <select class="rct-item-cat w-full px-2 py-1.5 rounded-lg bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
@@ -358,10 +368,10 @@ class ScanManager {
             </select>
           </td>
           <td class="py-2.5 pr-2 w-20">
-            <input type="number" step="0.5" min="0.1" value="${it.quantity || 1.0}" class="rct-item-qty w-full px-2 py-1.5 rounded-lg bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-center text-[var(--km-text)]">
+            <input type="number" step="0.5" min="0.1" value="${Number(it.quantity || 1.0)}" class="rct-item-qty w-full px-2 py-1.5 rounded-lg bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-center text-[var(--km-text)]">
           </td>
           <td class="py-2.5 pr-2 w-24">
-            <input type="number" step="0.5" min="0" value="${it.price || 0.0}" class="rct-item-price w-full px-2 py-1.5 rounded-lg bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-right font-bold text-lime-400">
+            <input type="number" step="0.5" min="0" value="${Number(it.price || 0.0)}" class="rct-item-price w-full px-2 py-1.5 rounded-lg bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-right font-bold text-lime-400">
           </td>
           <td class="py-2.5 text-center w-10">
             <button type="button" onclick="window.scanManager.removeReceiptRow(${idx})" class="text-rose-400 hover:text-rose-300 font-bold text-sm" title="Remove">&times;</button>
@@ -474,14 +484,14 @@ class ScanManager {
         html += `
           <div class="p-3 rounded-2xl bg-[var(--km-surface-2)] border border-[var(--km-border)] flex items-center justify-between gap-3 text-xs">
             <div>
-              <div class="font-extrabold text-[var(--km-text)]">${item.product_name || 'Scanned Item'}</div>
-              <div class="text-[11px] text-[var(--km-text-muted)] mt-0.5">${item.brand || 'Generic'} • Scanned ${item.scanned_at || ''}</div>
+              <div class="font-extrabold text-[var(--km-text)]">${this.escapeHtml(item.product_name || 'Scanned Item')}</div>
+              <div class="text-[11px] text-[var(--km-text-muted)] mt-0.5">${this.escapeHtml(item.brand || 'Generic')} • Scanned ${this.escapeHtml(item.scanned_at || '')}</div>
             </div>
             <div class="text-right">
               <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-500/30">
-                Score: ${score}
+                Score: ${this.escapeHtml(score)}
               </span>
-              <div class="text-[10px] text-[var(--km-text-muted)] mt-1">${item.verdict || 'Recorded'}</div>
+              <div class="text-[10px] text-[var(--km-text-muted)] mt-1">${this.escapeHtml(item.verdict || 'Recorded')}</div>
             </div>
           </div>
         `;

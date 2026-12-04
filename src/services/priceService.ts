@@ -1,5 +1,6 @@
 import { estimateProductPrice } from '../catalog.js';
 import { nowTimestamp, PurchaseRecord, store, todayDateStr } from '../store.js';
+import { round1, round2 } from '../utils/common.js';
 
 const UNIT_NORMALIZATION: Record<string, [string, number]> = {
   kg: ['kg', 1.0],
@@ -21,14 +22,6 @@ const UNIT_NORMALIZATION: Record<string, [string, number]> = {
   milliliter: ['L', 0.001],
   milliliters: ['L', 0.001],
 };
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
-}
-
-function round1(n: number): number {
-  return Math.round(n * 10) / 10;
-}
 
 function formatMonthLabel(ym: string): string {
   const parts = ym.split('-');

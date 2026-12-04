@@ -459,16 +459,13 @@ test('QA-07. Auth Session, Cloud Hydrate, Settings Backup/Restore & Cross-Sessio
   store.resetSession(sidA);
   store.resetSession(sidB);
 
-  // Invalid UID rejected
-  const badUid = await reqJson('/api/auth/session', 'POST', { uid: '../etc/passwd' }, sidA);
-  assert.equal(badUid.status, 400);
-
-  const okUid = await reqJson('/api/auth/session', 'POST', { uid: 'qa_firebase_user_01' }, sidA);
-  assert.equal(okUid.status, 200);
-  assert.equal(okUid.json.sessionId, 'user_qa_firebase_user_01');
+  // Raw unsigned UID without verified Firebase ID token MUST be rejected (401)
+  const badUid = await reqJson('/api/auth/session', 'POST', { uid: 'qa_firebase_user_01' }, sidA);
+  assert.equal(badUid.status, 401);
 
   const logout = await reqJson('/api/auth/logout', 'POST', {}, sidA);
   assert.equal(logout.status, 200);
+  assert.ok(String(logout.json.sessionId || '').startsWith('guest_'));
 
   // Cloud hydrate (including legacyId sequence collision protection)
   const hyd = await reqJson(
@@ -487,7 +484,7 @@ test('QA-07. Auth Session, Cloud Hydrate, Settings Backup/Restore & Cross-Sessio
   assert.equal(postHyd.status, 201);
   assert.ok(postHyd.json.id > 900);
 
-  // Settings update + export + reset + import round-trip
+  // Settings update + export + reset + import round-trip (requires explicit confirm: true)
   const setPost = await reqJson(
     '/api/settings',
     'POST',
@@ -512,7 +509,7 @@ test('QA-07. Auth Session, Cloud Hydrate, Settings Backup/Restore & Cross-Sessio
   const badImport = await reqJson('/api/settings/import', 'POST', 'not-an-object', sidA);
   assert.equal(badImport.status, 400);
 
-  const importRes = await reqJson('/api/settings/import', 'POST', exported.json, sidA);
+  const importRes = await reqJson('/api/settings/import', 'POST', { ...exported.json, confirm: true }, sidA);
   assert.equal(importRes.status, 200);
   assert.ok(importRes.json.restored_inventory >= 1);
 });

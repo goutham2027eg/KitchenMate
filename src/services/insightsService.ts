@@ -1,11 +1,8 @@
 import { store, todayDateStr } from '../store.js';
+import { round2 } from '../utils/common.js';
 import { inventoryService } from './inventoryService.js';
 import { priceService } from './priceService.js';
 import { replenishmentService } from './replenishmentService.js';
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
-}
 
 class InsightsService {
   getInsights(sessionId: string, dateRange = 'all', categoryFilter?: string | null) {

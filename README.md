@@ -13,9 +13,11 @@
   - **Deterministic Fallback Mode:** Always-available offline NLU and rule engine ensuring core voice/chat website control works even with zero API keys or external models.
   - **Resilience:** Per-provider circuit breakers (3 consecutive failures or `429` -> 60s cooldown), bounded retries, timeouts, and transparent active mode indicator (`GET /api/ai/health`).
 - **Voice AI (`static/js/maya*.js`):** Browser Web Speech API wake-word detection (`"Hey Maya"` / `"Maya"`), bilingual English/Tamil/Tanglish command recognition, dual-mode TTS (`Gemini TTS -> Google Cloud TTS -> Cartesia -> Browser SpeechSynthesis`), speaker-echo pause interlock, audio waveform + central animated orb, and developer diagnostics drawer (`DBG`).
-- **Persistence & Migrations (`src/db/`):** `InMemoryStore` + Firebase Firestore client hydration (`src/client/firebaseClient.ts`) for interactive pantry/cart sessions alongside versioned SQLite migrations (`node:sqlite`, `kitchenmate.db`) persisting AI conversations, messages, action confirmations, execution audit logs, user AI preferences, personal memory records, and AI feedback.
-- **Automation & Memory (`src/ai/workflows/`, `src/ai/memory/`):** Stateful multi-step workflows (`PENDING -> RUNNING -> WAITING_FOR_CONFIRMATION -> COMPLETED / FAILED / CANCELLED`) and session-isolated user memory CRUD (`/api/ai/memory`, `/settings`).
-- **Security (`src/security/`):** HMAC-signed session cookies (`SECRET_KEY`), cross-origin CSRF validation, sliding-window rate limiting on AI/Scan routes, prompt-injection detection (`promptGuard.ts`), output secret redaction, allowlisted typed tool execution (`mayaCommandRegistry.ts`), and explicit batch confirmation for destructive operations.
+- **Persistence & Migrations (`src/db/`):** `InMemoryStore` backed by versioned SQLite migrations (`001_ai_tables`, `002_app_persistence` via `node:sqlite` -> `kitchenmate.db`) restoring user sessions, inventory, cart, purchases, meal plans, workflows, and AI memory across server restarts, alongside Firebase Firestore cloud sync (`src/client/firebaseClient.ts`).
+- **Automation & Memory (`src/ai/workflows/`, `src/ai/memory/`):** Persistent stateful multi-step workflows (`PENDING -> RUNNING -> WAITING_FOR_CONFIRMATION -> COMPLETED / FAILED / CANCELLED`) with TTL expiry and session-isolated user memory CRUD (`/api/ai/memory`, `/settings`).
+- **Security (`src/security/`):** Cryptographic RS256 Firebase ID Token verification (`firebaseTokenVerifier.ts`), isolated random `guest_<hex>` sessions with SQLite expiration and logout revocation, HMAC-signed `HttpOnly` cookies (`SECRET_KEY`), CSP + security headers, HTML-safe `tojson` serialization and XSS escaping, bounded rate limiters (`auth`, `api`, `ai`, `scan`), prompt-injection defense, and explicit non-default confirmations + snapshot-backed atomic backup imports.
+
+> **Entry Point Note:** Always run the TypeScript/Express server inside `food project/` (`npm run dev` or `npm run build && npm start`). Any outer root-level `app.py` launcher is a stale legacy v1 Python wrapper referencing a removed Flask entrypoint and should not be used.
 
 ---
 
@@ -54,7 +56,8 @@ cp .env.example .env
 ```bash
 npm run lint    # tsc --noEmit
 npm run build   # esbuild Firebase bundle + tsc
-npm test        # runs maya.test.ts, full_project.test.ts, and ai_architecture.test.ts
+npm test        # runs maya, full_project, ai_architecture, and security_persistence suites
+# Note: firestore.rules.test.ts requires Firebase CLI Emulator Suite (`firebase emulators:exec`)
 ```
 
 ---

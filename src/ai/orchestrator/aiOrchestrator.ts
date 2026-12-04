@@ -3,7 +3,7 @@ import { inventoryService } from '../../services/inventoryService.js';
 import { memoryService } from '../memory/memoryService.js';
 import { aiProviderManager } from '../providers/providerManager.js';
 import { AIChatOptions, AIMode, AIProviderName } from '../types.js';
-import { workflowEngine, WorkflowInstance } from '../workflows/workflowEngine.js';
+import { workflowEngine } from '../workflows/workflowEngine.js';
 import { aiAuditLogger } from './auditLogger.js';
 import { classifySpecialIntent, detectSpokenLanguage } from './intentClassifier.js';
 
@@ -24,7 +24,13 @@ class AiOrchestrator {
 
   setPendingWorkflowId(sessionId: string, wfId: string | null) {
     if (!wfId) this.pendingWorkflowIds.delete(sessionId);
-    else this.pendingWorkflowIds.set(sessionId, wfId);
+    else {
+      if (this.pendingWorkflowIds.size > 400) {
+        const first = this.pendingWorkflowIds.keys().next().value;
+        if (first) this.pendingWorkflowIds.delete(first);
+      }
+      this.pendingWorkflowIds.set(sessionId, wfId);
+    }
   }
 
   async resolveModeAndProvider(privacyMode = false): Promise<{
@@ -95,20 +101,22 @@ class AiOrchestrator {
       const lower = cleanText.toLowerCase();
       if (wf && wf.state === 'WAITING_FOR_CONFIRMATION') {
         if (/(?:^|\s)(?:yes|yep|yeah|sure|confirm|proceed|ok|okay|save|add|ஆம்|சரி|sari)(?:$|\s|[.,!?])/.test(lower)) {
-          const doneWf = workflowEngine.confirmWorkflow(params.sessionId, pendingWfId, 'yes') as WorkflowInstance;
+          const confirmRes = workflowEngine.confirmWorkflow(params.sessionId, pendingWfId, 'yes');
           this.pendingWorkflowIds.delete(params.sessionId);
+          const doneWf = confirmRes.workflow;
+          const summary = confirmRes.error || doneWf?.result_summary || 'Workflow processed.';
           return {
             handled: true,
             sanitizedText: cleanText,
             detectedLanguage,
             response: {
-              spoken_text: doneWf.result_summary,
-              display_text: doneWf.result_summary,
-              detected_intent: 'WORKFLOW_CONFIRMED',
-              selected_action: `workflow:${doneWf.type}`,
-              action_result: { status: 'success', workflow_state: doneWf.state },
+              spoken_text: summary,
+              display_text: summary,
+              detected_intent: confirmRes.ok ? 'WORKFLOW_CONFIRMED' : 'WORKFLOW_EXPIRED',
+              selected_action: `workflow:${doneWf?.type || 'unknown'}`,
+              action_result: { status: confirmRes.ok ? 'success' : 'error', workflow_state: doneWf?.state },
               workflow: doneWf,
-              refresh_ui: true,
+              refresh_ui: confirmRes.ok,
               language: detectedLanguage,
               detected_language: detectedLanguage,
               ai_mode: 'offline_deterministic',
@@ -118,18 +126,20 @@ class AiOrchestrator {
           };
         }
         if (/(?:^|\s)(?:no|nope|cancel|stop|nevermind|இல்லை|வேண்டாம்|vendaam)(?:$|\s|[.,!?])/.test(lower)) {
-          const cancelledWf = workflowEngine.confirmWorkflow(params.sessionId, pendingWfId, 'no') as WorkflowInstance;
+          const cancelRes = workflowEngine.confirmWorkflow(params.sessionId, pendingWfId, 'no');
           this.pendingWorkflowIds.delete(params.sessionId);
+          const cancelledWf = cancelRes.workflow;
+          const summary = cancelRes.error || cancelledWf?.result_summary || 'Workflow cancelled.';
           return {
             handled: true,
             sanitizedText: cleanText,
             detectedLanguage,
             response: {
-              spoken_text: cancelledWf.result_summary,
-              display_text: cancelledWf.result_summary,
+              spoken_text: summary,
+              display_text: summary,
               detected_intent: 'WORKFLOW_CANCELLED',
-              selected_action: `workflow:${cancelledWf.type}`,
-              action_result: { status: 'cancelled', workflow_state: cancelledWf.state },
+              selected_action: `workflow:${cancelledWf?.type || 'unknown'}`,
+              action_result: { status: 'cancelled', workflow_state: cancelledWf?.state },
               workflow: cancelledWf,
               language: detectedLanguage,
               detected_language: detectedLanguage,

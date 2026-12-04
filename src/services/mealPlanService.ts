@@ -1,25 +1,13 @@
 import { ThinkingLevel } from '@google/genai';
 import { getGeminiClient, MAYA_TEXT_MODEL } from '../geminiClient.js';
 import { MealPlanDay, MealSlot, nowTimestamp, store, WeeklyMealPlan } from '../store.js';
+import { extractJson } from '../utils/common.js';
 import { insightsService } from './insightsService.js';
 import { inventoryService } from './inventoryService.js';
 import { priceService } from './priceService.js';
 import { addCartItem, getCartItems } from './replenishmentService.js';
 
 const WEEK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-
-function extractJson(text: string): string | null {
-  if (!text) return null;
-  const trimmed = text.trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-  if (fenced) return fenced[1].trim();
-  const firstBrace = trimmed.indexOf('{');
-  const lastBrace = trimmed.lastIndexOf('}');
-  if (firstBrace !== -1 && lastBrace > firstBrace) {
-    return trimmed.slice(firstBrace, lastBrace + 1);
-  }
-  return null;
-}
 
 class MealPlanService {
   getMealPlan(sessionId: string): WeeklyMealPlan {

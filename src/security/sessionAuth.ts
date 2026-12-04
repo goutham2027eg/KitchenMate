@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { sqliteClient } from '../db/sqliteClient.js';
 
 let ephemeralRuntimeSecret: string | null = null;
 
@@ -12,6 +13,48 @@ function getSigningSecret(): string {
 }
 
 const VALID_SID_REGEX = /^[a-zA-Z0-9_\-]{3,96}$/;
+export const GUEST_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const AUTH_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+export function generateGuestSessionId(): string {
+  return `guest_${crypto.randomBytes(16).toString('hex')}`;
+}
+
+export function registerSessionRecord(params: {
+  sessionId: string;
+  kind: 'guest' | 'firebase';
+  ownerUid?: string | null;
+  ttlMs?: number;
+}) {
+  const db = sqliteClient.getDb();
+  const now = new Date();
+  const expires = new Date(now.getTime() + (params.ttlMs || (params.kind === 'firebase' ? AUTH_SESSION_TTL_MS : GUEST_SESSION_TTL_MS)));
+  db.prepare(
+    `INSERT INTO km_sessions (session_id, kind, owner_uid, created_at, expires_at, revoked)
+     VALUES (?, ?, ?, ?, ?, 0)
+     ON CONFLICT(session_id)
+     DO UPDATE SET kind = excluded.kind, owner_uid = excluded.owner_uid, expires_at = excluded.expires_at, revoked = 0`
+  ).run(params.sessionId, params.kind, params.ownerUid ?? null, now.toISOString(), expires.toISOString());
+}
+
+export function isSessionActiveInDb(sessionId: string): { exists: boolean; active: boolean; kind?: string; ownerUid?: string | null } {
+  const db = sqliteClient.getDb();
+  const row = db
+    .prepare('SELECT kind, owner_uid, expires_at, revoked FROM km_sessions WHERE session_id = ?')
+    .get(sessionId) as { kind: string; owner_uid: string | null; expires_at: string; revoked: number } | undefined;
+  if (!row) return { exists: false, active: true };
+  if (row.revoked === 1) return { exists: true, active: false, kind: row.kind, ownerUid: row.owner_uid };
+  if (new Date(row.expires_at).getTime() <= Date.now()) {
+    return { exists: true, active: false, kind: row.kind, ownerUid: row.owner_uid };
+  }
+  return { exists: true, active: true, kind: row.kind, ownerUid: row.owner_uid };
+}
+
+export function revokeSessionRecord(sessionId: string) {
+  if (!sessionId) return;
+  const db = sqliteClient.getDb();
+  db.prepare('UPDATE km_sessions SET revoked = 1 WHERE session_id = ?').run(sessionId);
+}
 
 export function signSessionId(sessionId: string): string {
   const sig = crypto
@@ -25,9 +68,12 @@ export function verifySignedSessionCookie(rawCookie?: string | null): {
   sessionId: string;
   needsSetCookie: boolean;
   tampered: boolean;
+  expiredOrRevoked?: boolean;
 } {
   if (!rawCookie || typeof rawCookie !== 'string') {
-    return { sessionId: 'km_default_session', needsSetCookie: true, tampered: false };
+    const freshGuest = generateGuestSessionId();
+    registerSessionRecord({ sessionId: freshGuest, kind: 'guest' });
+    return { sessionId: freshGuest, needsSetCookie: true, tampered: false };
   }
 
   const trimmed = rawCookie.trim();
@@ -36,7 +82,9 @@ export function verifySignedSessionCookie(rawCookie?: string | null): {
     const sid = trimmed.slice(0, dotIdx);
     const sig = trimmed.slice(dotIdx + 1);
     if (!VALID_SID_REGEX.test(sid) || !sig) {
-      return { sessionId: `km_${crypto.randomBytes(8).toString('hex')}`, needsSetCookie: true, tampered: true };
+      const freshGuest = generateGuestSessionId();
+      registerSessionRecord({ sessionId: freshGuest, kind: 'guest' });
+      return { sessionId: freshGuest, needsSetCookie: true, tampered: true };
     }
     const expected = crypto
       .createHmac('sha256', getSigningSecret())
@@ -45,19 +93,37 @@ export function verifySignedSessionCookie(rawCookie?: string | null): {
     const a = Buffer.from(sig);
     const b = Buffer.from(expected);
     if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+      const dbStatus = isSessionActiveInDb(sid);
+      if (dbStatus.exists && !dbStatus.active) {
+        const freshGuest = generateGuestSessionId();
+        registerSessionRecord({ sessionId: freshGuest, kind: 'guest' });
+        return { sessionId: freshGuest, needsSetCookie: true, tampered: false, expiredOrRevoked: true };
+      }
+      if (!dbStatus.exists) {
+        registerSessionRecord({ sessionId: sid, kind: sid.startsWith('user_') ? 'firebase' : 'guest', ownerUid: sid.startsWith('user_') ? sid.slice(5) : null });
+      }
       return { sessionId: sid, needsSetCookie: false, tampered: false };
     }
-    return { sessionId: `km_${crypto.randomBytes(8).toString('hex')}`, needsSetCookie: true, tampered: true };
+    const freshGuest = generateGuestSessionId();
+    registerSessionRecord({ sessionId: freshGuest, kind: 'guest' });
+    return { sessionId: freshGuest, needsSetCookie: true, tampered: true };
   }
 
-  // Unsigned session ID guard: reject spoofed user_* accounts unless explicitly in KM_NO_LISTEN test mode
+  // Unsigned session cookies are NEVER accepted in live mode, and NEVER for user_*/guest_* in test mode
   if (VALID_SID_REGEX.test(trimmed)) {
-    const allowUnsignedUser = process.env.KM_NO_LISTEN === '1';
-    if (trimmed.startsWith('user_') && !allowUnsignedUser) {
-      return { sessionId: `km_${crypto.randomBytes(8).toString('hex')}`, needsSetCookie: true, tampered: true };
+    const allowUnsignedFixture = process.env.KM_NO_LISTEN === '1' && !trimmed.startsWith('user_') && !trimmed.startsWith('guest_');
+    if (allowUnsignedFixture) {
+      const dbStatus = isSessionActiveInDb(trimmed);
+      if (dbStatus.exists && !dbStatus.active) {
+        const freshGuest = generateGuestSessionId();
+        registerSessionRecord({ sessionId: freshGuest, kind: 'guest' });
+        return { sessionId: freshGuest, needsSetCookie: true, tampered: false, expiredOrRevoked: true };
+      }
+      return { sessionId: trimmed, needsSetCookie: false, tampered: false };
     }
-    return { sessionId: trimmed, needsSetCookie: false, tampered: false };
   }
 
-  return { sessionId: `km_${crypto.randomBytes(8).toString('hex')}`, needsSetCookie: true, tampered: true };
+  const freshGuest = generateGuestSessionId();
+  registerSessionRecord({ sessionId: freshGuest, kind: 'guest' });
+  return { sessionId: freshGuest, needsSetCookie: true, tampered: true };
 }

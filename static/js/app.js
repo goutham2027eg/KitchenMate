@@ -818,8 +818,8 @@ window.kmSmoothRouter = {
         applyNewDom();
       }
 
-      // Re-run page initializers & page scripts
-      this.reinitPage(doc, url);
+      // Re-run page initializers & page scripts (lazy-load Chart.js when entering chart routes)
+      await this.reinitPage(doc, url);
 
       // Entrance animation
       if (mainEl) {
@@ -869,7 +869,25 @@ window.kmSmoothRouter = {
     });
   },
 
-  reinitPage(doc, url) {
+  async ensureChartDependencies() {
+    const loadScript = (src) =>
+      new Promise((resolve) => {
+        if (document.querySelector(`script[src="${src}"]`)) return resolve();
+        const s = document.createElement('script');
+        s.src = src;
+        s.onload = () => resolve();
+        s.onerror = () => resolve();
+        document.head.appendChild(s);
+      });
+    if (!window.Chart) {
+      await loadScript('https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js');
+    }
+    if (!window.KMVisuals) {
+      await loadScript('/static/js/visualizations.js');
+    }
+  },
+
+  async reinitPage(doc, url) {
     // 0. Sync body data-page and background image class
     const nextPage = doc.body?.getAttribute('data-page');
     if (nextPage) {
@@ -877,6 +895,9 @@ window.kmSmoothRouter = {
       const bgImg = document.querySelector('.km-global-bg-image');
       if (bgImg) {
         bgImg.className = `km-global-bg-image km-bg-${nextPage}`;
+      }
+      if (['insights', 'price_intelligence', 'food_rescue'].includes(nextPage)) {
+        await this.ensureChartDependencies();
       }
     }
 

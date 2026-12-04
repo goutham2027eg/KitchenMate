@@ -1,15 +1,10 @@
 import { FunctionDeclaration, ThinkingLevel } from '@google/genai';
 import { getGeminiClient, MAYA_TEXT_MODEL } from '../../geminiClient.js';
+import { stripBase64DataUri } from '../../utils/common.js';
 import { AIChatOptions, AIChatResult } from '../types.js';
 
 export function getGeminiModelName(): string {
   return process.env.GEMINI_MODEL?.trim() || MAYA_TEXT_MODEL;
-}
-
-function stripDataUri(b64: string, defaultMime = 'image/jpeg'): { mimeType: string; data: string } {
-  const m = String(b64 || '').match(/^data:([^;]+);base64,(.+)$/);
-  if (m) return { mimeType: m[1], data: m[2] };
-  return { mimeType: defaultMime, data: String(b64 || '') };
 }
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
@@ -50,7 +45,7 @@ export const geminiProvider = {
 
     const parts: any[] = [{ text: historyLines || lastUser?.content || '' }];
     if (lastUser?.imageBase64) {
-      const parsed = stripDataUri(lastUser.imageBase64);
+      const parsed = stripBase64DataUri(lastUser.imageBase64);
       parts.push({
         inlineData: {
           mimeType: parsed.mimeType,

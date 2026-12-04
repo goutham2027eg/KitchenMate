@@ -1,8 +1,9 @@
 import path from 'path';
 import { DatabaseSync } from 'node:sqlite';
 import { migration001AiTables, Migration } from './migrations/001_ai_tables.js';
+import { migration002AppPersistence } from './migrations/002_app_persistence.js';
 
-const ALL_MIGRATIONS: Migration[] = [migration001AiTables];
+const ALL_MIGRATIONS: Migration[] = [migration001AiTables, migration002AppPersistence];
 
 class SQLiteManager {
   private db: DatabaseSync | null = null;
@@ -10,7 +11,7 @@ class SQLiteManager {
 
   private resolveDbPath(): string {
     if (process.env.KM_SQLITE_IN_MEMORY === '1') return ':memory:';
-    if (process.env.KM_NO_LISTEN === '1' && !process.env.DATABASE_PATH?.trim()) {
+    if (process.env.KM_NO_LISTEN === '1' && process.env.KM_FORCE_DISK_DB !== '1') {
       return ':memory:';
     }
     const configured = process.env.DATABASE_PATH?.trim();
@@ -57,17 +58,18 @@ class SQLiteManager {
     `);
   }
 
-  runPendingMigrations(db = this.getDb()): number {
-    this.ensureMigrationsTable(db);
-    const appliedRows = db.prepare('SELECT version FROM schema_migrations').all() as Array<{ version: number }>;
+  runPendingMigrations(db?: DatabaseSync): number {
+    const targetDb = db || this.db || this.getDb();
+    this.ensureMigrationsTable(targetDb);
+    const appliedRows = targetDb.prepare('SELECT version FROM schema_migrations').all() as Array<{ version: number }>;
     const appliedSet = new Set(appliedRows.map((r) => Number(r.version)));
 
     let count = 0;
     for (const mig of ALL_MIGRATIONS) {
       if (appliedSet.has(mig.version)) continue;
-      this.withTransaction(db, () => {
-        mig.up(db);
-        db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)').run(
+      this.withTransaction(targetDb, () => {
+        mig.up(targetDb);
+        targetDb.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)').run(
           mig.version,
           mig.name,
           new Date().toISOString()

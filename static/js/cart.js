@@ -297,9 +297,9 @@ function renderAutoReplacements(items) {
 
         <div class="flex items-center justify-between pt-2 border-t border-[var(--km-border)] text-xs">
           <div class="flex items-center gap-2 bg-stone-100 dark:bg-stone-800/70 px-2.5 py-1 rounded-xl border border-[var(--km-border)]">
-            <button onclick="adjustQuantity(${item.id}, ${item.quantity - 1}, '${item.unit}')" class="text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold px-1">−</button>
-            <span class="font-bold text-stone-900 dark:text-white">${item.quantity} ${escapeHtml(item.unit)}</span>
-            <button onclick="adjustQuantity(${item.id}, ${item.quantity + 1}, '${item.unit}')" class="text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold px-1">+</button>
+            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) - 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold px-1">−</button>
+            <span class="font-bold text-stone-900 dark:text-white">${Number(item.quantity)} ${escapeHtml(item.unit)}</span>
+            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) + 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold px-1">+</button>
           </div>
 
           <div class="text-right">
@@ -343,18 +343,18 @@ function renderManualItems(items) {
                 ${escapeHtml(item.name)}
               </div>
               <div class="text-[11px] text-stone-400">
-                ${item.category || "General"} • Manual
+                ${escapeHtml(item.category || "General")} • Manual
               </div>
             </div>
           </div>
-          <button onclick="deleteCartItem(${item.id})" class="text-stone-400 hover:text-rose-500 text-xs p-1" title="Remove item">✕</button>
+          <button onclick="deleteCartItem(${Number(item.id)})" class="text-stone-400 hover:text-rose-500 text-xs p-1" title="Remove item">✕</button>
         </div>
 
         <div class="flex items-center justify-between pt-2 border-t border-[var(--km-border)] text-xs">
           <div class="flex items-center gap-2 bg-stone-100 dark:bg-stone-800/70 px-2.5 py-1 rounded-xl border border-[var(--km-border)]">
-            <button onclick="adjustQuantity(${item.id}, ${item.quantity - 1}, '${item.unit}')" class="text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold px-1">−</button>
-            <span class="font-bold text-stone-900 dark:text-white">${item.quantity} ${escapeHtml(item.unit)}</span>
-            <button onclick="adjustQuantity(${item.id}, ${item.quantity + 1}, '${item.unit}')" class="text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold px-1">+</button>
+            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) - 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold px-1">−</button>
+            <span class="font-bold text-stone-900 dark:text-white">${Number(item.quantity)} ${escapeHtml(item.unit)}</span>
+            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) + 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold px-1">+</button>
           </div>
 
           <div class="text-right">
