@@ -9,7 +9,8 @@
     "bundle:firebase": "esbuild src/client/firebaseClient.ts --bundle --format=iife --outfile=static/js/firebase-client.bundle.js --minify",
     "build": "npm run bundle:firebase && tsc",
     "start": "node dist/server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "tsx --test tests/maya.test.ts tests/full_project.test.ts tests/ai_architecture.test.ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

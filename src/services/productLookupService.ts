@@ -842,6 +842,9 @@ Return ONLY JSON:
               net_quantity: parsed.net_quantity || null,
               ingredients_text: parsed.ingredients_text || null,
               confidence: parsed.confidence || 'medium',
+              editable: true,
+              safety_disclaimer:
+                'Visual scan extracts visible label text only; always verify printed expiry dates and allergen warnings manually.',
               message: 'Only manufacturing date detected. Please confirm shelf-life / expiry date manually.',
             };
           }
@@ -858,6 +861,9 @@ Return ONLY JSON:
             net_quantity: parsed.net_quantity || null,
             ingredients_text: parsed.ingredients_text || null,
             confidence: parsedExp ? parsed.confidence || 'high' : 'low',
+            editable: true,
+            safety_disclaimer:
+              'Visual scan extracts visible label text only; always verify printed expiry dates and allergen warnings manually.',
             message: parsedExp
               ? `Detected printed date: ${parsedExp}`
               : 'Could not detect a printed expiry date on this photo. Please enter expiry manually.',
@@ -880,6 +886,9 @@ Return ONLY JSON:
       net_quantity: null,
       ingredients_text: null,
       confidence: 'low',
+      editable: true,
+      safety_disclaimer:
+        'Visual scan cannot determine expiry dates or hidden allergens offline; please enter package details manually.',
       message: 'Automatic label OCR requires GEMINI_API_KEY. Please enter the printed product name and expiry date manually.',
     };
   }

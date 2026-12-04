@@ -36,3 +36,5 @@ cookies.txt
 # Test output artifacts
 tests/reports/
 
+node_modules
+dist/

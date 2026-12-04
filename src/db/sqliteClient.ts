@@ -1,0 +1,124 @@
+import path from 'path';
+import { DatabaseSync } from 'node:sqlite';
+import { migration001AiTables, Migration } from './migrations/001_ai_tables.js';
+
+const ALL_MIGRATIONS: Migration[] = [migration001AiTables];
+
+class SQLiteManager {
+  private db: DatabaseSync | null = null;
+  private activePath = '';
+
+  private resolveDbPath(): string {
+    if (process.env.KM_SQLITE_IN_MEMORY === '1') return ':memory:';
+    if (process.env.KM_NO_LISTEN === '1' && !process.env.DATABASE_PATH?.trim()) {
+      return ':memory:';
+    }
+    const configured = process.env.DATABASE_PATH?.trim();
+    if (configured) return path.resolve(configured);
+    return path.join(process.cwd(), 'kitchenmate.db');
+  }
+
+  getDb(): DatabaseSync {
+    const target = this.resolveDbPath();
+    if (this.db && this.activePath === target) {
+      return this.db;
+    }
+    if (this.db) {
+      try {
+        this.db.close();
+      } catch {
+        // Ignore close error on re-init
+      }
+    }
+
+    const db = new DatabaseSync(target);
+    db.exec('PRAGMA busy_timeout = 5000;');
+    db.exec('PRAGMA foreign_keys = ON;');
+    if (target !== ':memory:') {
+      try {
+        db.exec('PRAGMA journal_mode = WAL;');
+      } catch {
+        // Safe ignore if filesystem restricts WAL
+      }
+    }
+    this.db = db;
+    this.activePath = target;
+    this.runPendingMigrations(db);
+    return db;
+  }
+
+  private ensureMigrationsTable(db: DatabaseSync) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at TEXT NOT NULL
+      );
+    `);
+  }
+
+  runPendingMigrations(db = this.getDb()): number {
+    this.ensureMigrationsTable(db);
+    const appliedRows = db.prepare('SELECT version FROM schema_migrations').all() as Array<{ version: number }>;
+    const appliedSet = new Set(appliedRows.map((r) => Number(r.version)));
+
+    let count = 0;
+    for (const mig of ALL_MIGRATIONS) {
+      if (appliedSet.has(mig.version)) continue;
+      this.withTransaction(db, () => {
+        mig.up(db);
+        db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)').run(
+          mig.version,
+          mig.name,
+          new Date().toISOString()
+        );
+      });
+      count += 1;
+    }
+    return count;
+  }
+
+  rollbackLastMigration(): boolean {
+    const db = this.getDb();
+    this.ensureMigrationsTable(db);
+    const last = db
+      .prepare('SELECT version, name FROM schema_migrations ORDER BY version DESC LIMIT 1')
+      .get() as { version: number; name: string } | undefined;
+    if (!last) return false;
+
+    const mig = ALL_MIGRATIONS.find((m) => m.version === Number(last.version));
+    if (!mig) return false;
+
+    this.withTransaction(db, () => {
+      mig.down(db);
+      db.prepare('DELETE FROM schema_migrations WHERE version = ?').run(mig.version);
+    });
+    return true;
+  }
+
+  getAppliedMigrations(): Array<{ version: number; name: string; applied_at: string }> {
+    const db = this.getDb();
+    this.ensureMigrationsTable(db);
+    return db
+      .prepare('SELECT version, name, applied_at FROM schema_migrations ORDER BY version ASC')
+      .all() as Array<{ version: number; name: string; applied_at: string }>;
+  }
+
+  withTransaction<T>(db: DatabaseSync, fn: () => T): T {
+    db.exec('BEGIN');
+    try {
+      const result = fn();
+      db.exec('COMMIT');
+      return result;
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // Ignore rollback errors
+      }
+      throw err;
+    }
+  }
+}
+
+export const sqliteClient = new SQLiteManager();

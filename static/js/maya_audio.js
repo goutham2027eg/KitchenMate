@@ -1,7 +1,7 @@
 /**
  * Maya AI 3.0 — Audio Infrastructure & Web Audio Analyser
- * Handles microphone permissions, real-time frequency analysis, Voice Activity Detection (VAD),
- * and clean resource lifecycle management.
+ * Handles explicit microphone permission status, real-time RMS & FFT frequency analysis,
+ * device change detection, and clean hardware track disposal.
  */
 
 class MayaAudioEngine {
@@ -13,14 +13,21 @@ class MayaAudioEngine {
     this.dataArray = null;
     this.frequencyArray = null;
     this.isMicActive = false;
-    this.permissionState = "prompt"; // "prompt" | "granted" | "denied"
+    this.permissionState = "prompt"; // "prompt" | "granted" | "denied" | "unsupported"
+    this.lastError = null;
     this.listeners = {
       onError: [],
       onDeviceChange: [],
-      onLevelChange: []
+      onPermissionChange: [],
+      onDiagnostic: [],
     };
 
-    // Monitor hardware disconnection
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      this.permissionState = "unsupported";
+    } else {
+      this._initPermissionWatcher();
+    }
+
     if (navigator.mediaDevices && navigator.mediaDevices.ondevicechange !== undefined) {
       navigator.mediaDevices.ondevicechange = () => {
         this._emit("onDeviceChange");
@@ -28,12 +35,71 @@ class MayaAudioEngine {
     }
   }
 
-  /**
-   * Request explicit microphone permission and bind Web Audio Analyser.
-   */
+  async _initPermissionWatcher() {
+    try {
+      if (navigator.permissions && typeof navigator.permissions.query === "function") {
+        const status = await navigator.permissions.query({ name: "microphone" });
+        this.permissionState = status.state || "prompt";
+        this._emit("onPermissionChange", this.permissionState);
+        status.onchange = () => {
+          this.permissionState = status.state || "prompt";
+          if (this.permissionState === "denied") {
+            this.releaseMicrophone();
+            this._emit("onError", "Microphone permission was revoked in browser settings.");
+          }
+          this._emit("onPermissionChange", this.permissionState);
+        };
+      }
+    } catch {
+      // Safari / unsupported Permissions API for microphone
+    }
+  }
+
+  getStatusSummary() {
+    if (this.permissionState === "unsupported") {
+      return {
+        state: "unsupported",
+        label: "Mic Unavailable",
+        recovery: "Use HTTPS or localhost in Chrome/Edge, or type your command below.",
+      };
+    }
+    if (this.permissionState === "denied") {
+      return {
+        state: "denied",
+        label: "Mic Blocked",
+        recovery: "Click the lock/mic icon in your browser address bar to allow Microphone access.",
+      };
+    }
+    if (this.isMicActive) {
+      return {
+        state: "active",
+        label: "Mic Active",
+        recovery: "",
+      };
+    }
+    return {
+      state: this.permissionState,
+      label: this.permissionState === "granted" ? "Mic Ready" : "Mic Prompt",
+      recovery: "",
+    };
+  }
+
   async requestMicrophone() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      this.permissionState = "unsupported";
+      this._emit("onPermissionChange", "unsupported");
+      throw new Error("Microphone API requires HTTPS or localhost.");
+    }
+
     if (this.isMicActive && this.mediaStream) {
-      return this.mediaStream;
+      const liveTracks = this.mediaStream.getAudioTracks().filter((t) => t.readyState === "live");
+      if (liveTracks.length > 0) {
+        if (this.audioContext && this.audioContext.state === "suspended") {
+          try { await this.audioContext.resume(); } catch {}
+        }
+        return this.mediaStream;
+      }
+      this.releaseMicrophone();
     }
 
     try {
@@ -41,23 +107,26 @@ class MayaAudioEngine {
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
-          autoGainControl: true
-        }
+          autoGainControl: true,
+        },
       });
 
       this.mediaStream = stream;
       this.permissionState = "granted";
+      this.lastError = null;
       this.isMicActive = true;
+      this._emit("onPermissionChange", "granted");
 
-      // Handle stream track termination (e.g., unplugged mic)
-      stream.getAudioTracks().forEach(track => {
+      stream.getAudioTracks().forEach((track) => {
         track.onended = () => {
           this.releaseMicrophone();
-          this._emit("onError", "Microphone disconnected or disabled by operating system.");
+          this._emit("onDiagnostic", { stage: "MIC", message: "Hardware track ended (mic disconnected)" });
+          this._emit("onError", "Microphone disconnected or stopped by the operating system.");
         };
       });
 
-      // Initialize Web Audio pipeline
+      this._emit("onDiagnostic", { stage: "MIC", message: "Microphone stream active" });
+
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
         if (!this.audioContext || this.audioContext.state === "closed") {
@@ -81,16 +150,23 @@ class MayaAudioEngine {
 
       return stream;
     } catch (err) {
-      this.permissionState = err.name === "NotAllowedError" || err.name === "PermissionDeniedError" ? "denied" : "prompt";
+      const isDenied =
+        err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError");
+      const isNotFound = err && (err.name === "NotFoundError" || err.name === "DevicesNotFoundError");
+      this.permissionState = isDenied ? "denied" : "prompt";
       this.isMicActive = false;
-      this._emit("onError", err.name === "NotAllowedError" ? "Microphone permission was denied." : err.message);
+      const msg = isDenied
+        ? "Microphone permission denied. Allow mic in browser settings or type below."
+        : isNotFound
+        ? "No microphone device detected."
+        : err?.message || "Could not access microphone.";
+      this.lastError = msg;
+      this._emit("onPermissionChange", this.permissionState);
+      this._emit("onError", msg);
       throw err;
     }
   }
 
-  /**
-   * Returns normalized audio energy level between 0.0 and 1.0.
-   */
   getAudioLevel() {
     if (!this.analyserNode || !this.dataArray || !this.isMicActive) {
       return 0.0;
@@ -102,12 +178,9 @@ class MayaAudioEngine {
       sum += normalized * normalized;
     }
     const rms = Math.sqrt(sum / this.dataArray.length);
-    return Math.min(1.0, rms * 4.0); // Boosted for visible orb reactivity
+    return Math.min(1.0, rms * 4.0);
   }
 
-  /**
-   * Returns frequency spectrum data for canvas waveform visualization.
-   */
   getFrequencyData() {
     if (!this.analyserNode || !this.frequencyArray || !this.isMicActive) {
       return new Uint8Array(0);
@@ -116,17 +189,13 @@ class MayaAudioEngine {
     return this.frequencyArray;
   }
 
-  /**
-   * Completely stops all microphone hardware tracks and cleans up audio context.
-   */
   releaseMicrophone() {
     if (this.mediaStream) {
-      this.mediaStream.getAudioTracks().forEach(track => {
+      this.mediaStream.getAudioTracks().forEach((track) => {
         try {
+          track.onended = null;
           track.stop();
-        } catch (e) {
-          // ignore
-        }
+        } catch {}
       });
       this.mediaStream = null;
     }
@@ -134,21 +203,21 @@ class MayaAudioEngine {
     if (this.sourceNode) {
       try {
         this.sourceNode.disconnect();
-      } catch (e) {}
+      } catch {}
       this.sourceNode = null;
     }
 
     if (this.analyserNode) {
       try {
         this.analyserNode.disconnect();
-      } catch (e) {}
+      } catch {}
       this.analyserNode = null;
     }
 
     if (this.audioContext && this.audioContext.state !== "closed") {
       try {
         this.audioContext.suspend();
-      } catch (e) {}
+      } catch {}
     }
 
     this.isMicActive = false;
@@ -162,10 +231,9 @@ class MayaAudioEngine {
 
   _emit(event, data) {
     if (this.listeners[event]) {
-      this.listeners[event].forEach(cb => cb(data));
+      this.listeners[event].forEach((cb) => cb(data));
     }
   }
 }
 
-// Global instance
 window.mayaAudio = new MayaAudioEngine();

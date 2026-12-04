@@ -16,12 +16,45 @@ class MayaAssistantController {
     this.state = "IDLE";
     this.currentLanguage = localStorage.getItem("maya_lang") || "en";
     this.wakeWordEnabled = localStorage.getItem("maya_ww_enabled") === "true";
+    this.strictWakePhrase = localStorage.getItem("maya_ww_strict") === "true";
     this.neuralVoiceEnabled = localStorage.getItem("maya_neural_voice") !== "false";
     this.handsFreeEnabled = localStorage.getItem("maya_hands_free") === "true";
+    this.privacyMode = localStorage.getItem("maya_privacy_mode") === "true";
+    this.speechRate = Math.min(1.5, Math.max(0.7, Number(localStorage.getItem("maya_speech_rate") || 1.02)));
+    this.speechVolume = Math.min(1.0, Math.max(0.1, Number(localStorage.getItem("maya_speech_volume") || 1.0)));
+    this.activeDrawer = null; // 'settings' | 'history' | 'diag' | null
+    this.lastSpokenText = "";
     this.isOpen = false;
     this.briefingLoaded = false;
     this.aiCapabilities = { ai_powered: false, tts_available: false, transcribe_available: false };
     this.urgentCount = 0;
+
+    // Pipeline synchronization & deduplication state
+    this.isStartingCommandRec = false;
+    this.isDispatching = false;
+    this.lastDispatchedText = "";
+    this.lastDispatchedAt = 0;
+    this.gestureArmed = false;
+
+    // Developer Diagnostics Telemetry (no tokens, passwords, or keys ever stored)
+    this.isDeveloperMode =
+      window.location.search.includes("maya_debug=1") ||
+      ["localhost", "127.0.0.1", "0.0.0.0"].includes(window.location.hostname) ||
+      localStorage.getItem("maya_dev_diag") === "true";
+    this.diag = {
+      sttStatus: "IDLE",
+      currentTranscript: "",
+      aiStatus: "IDLE",
+      detectedLanguage: this.currentLanguage,
+      detectedIntent: "none",
+      selectedAction: "none",
+      actionResult: "none",
+      ttsStatus: "IDLE",
+      lastError: "",
+    };
+    this.diagEvents = [];
+    this._onSpeechComplete = null;
+    this._ttsWatchdog = null;
 
     this.activeRecognition = null;
     this.currentUtterance = null;
@@ -65,8 +98,12 @@ class MayaAssistantController {
 
     if (this.wakeWordEnabled) {
       setTimeout(() => {
-        this.enableWakeWord(true);
-      }, 1000);
+        this._armWakeWordOnLoad();
+      }, 650);
+    } else if (localStorage.getItem("maya_ww_enabled") === null) {
+      setTimeout(() => {
+        this._maybeAutoArmGrantedMic();
+      }, 800);
     }
   }
 
@@ -96,8 +133,16 @@ class MayaAssistantController {
           <div class="maya-title-wrap">
             <span class="maya-title-name">Maya AI</span>
             <span class="maya-badge">3.0</span>
+            <span class="maya-engine-pill is-local" id="mayaAiModePill" title="Active Hybrid AI Mode">Offline Ready</span>
           </div>
           <div class="maya-header-controls">
+            ${this.isDeveloperMode ? `<button class="maya-icon-btn" id="mayaDiagBtn" title="Developer Diagnostics" aria-label="Maya Diagnostics" style="font-size:10px;font-weight:800;">DBG</button>` : ""}
+            <button class="maya-icon-btn" id="mayaHistoryBtn" title="Command History" aria-label="Command History">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </button>
+            <button class="maya-icon-btn" id="mayaSettingsBtn" title="Voice & Privacy Settings" aria-label="Voice Settings">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
             <button class="maya-icon-btn" id="mayaBriefBtn" title="Kitchen Briefing" aria-label="Kitchen Briefing">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
             </button>
@@ -120,6 +165,11 @@ class MayaAssistantController {
         <div class="maya-waveform-section">
           <div class="maya-waveform-stage" id="mayaMainOrb" role="button" aria-label="Audio Waveform - Click to speak" title="Click to speak">
             <div class="maya-wave-ambient-glow"></div>
+            <div class="maya-center-orb" aria-hidden="true">
+              <span class="maya-orb-ring-outer"></span>
+              <span class="maya-orb-ring-inner"></span>
+              <span class="maya-orb-core"></span>
+            </div>
             <canvas id="mayaWaveformCanvas" width="360" height="82"></canvas>
             <div class="maya-waveform-hint">
               <span class="mwh-pulse"></span>
@@ -127,6 +177,7 @@ class MayaAssistantController {
             </div>
           </div>
           <div class="maya-status-text" id="mayaStatusText">Tap wave, speak, or snap a photo</div>
+          <div class="maya-intent-badge" id="mayaIntentBadge">Intent: Standby</div>
           <div class="maya-voice-action-row">
             <button type="button" class="maya-tap-speak-btn" id="mayaTapSpeakBtn" title="Instant Browser Voice">
               <div class="maya-btn-mini-wave">
@@ -145,6 +196,19 @@ class MayaAssistantController {
 
         <!-- Contextual Quick Command Chips -->
         <div class="maya-quick-chips" id="mayaQuickChips"></div>
+
+        <!-- Voice Diagnostics & Recovery Strip -->
+        <div class="maya-diag-strip">
+          <span class="maya-diag-pill">
+            <span class="maya-diag-dot" id="mayaMicDot"></span>
+            <span id="mayaMicStatus">Mic: Ready</span>
+          </span>
+          <span id="mayaVoiceProviderStatus">Speech: Auto</span>
+        </div>
+        <div class="maya-recovery-hint" id="mayaRecoveryHint"></div>
+
+        <!-- Collapsible Settings & History Drawer -->
+        <div class="maya-settings-panel" id="mayaSettingsPanel"></div>
 
         <!-- Conversation Transcript Area -->
         <div class="maya-transcript-area" id="mayaTranscriptArea">
@@ -252,6 +316,9 @@ class MayaAssistantController {
     const clearBtn = document.getElementById("mayaClearBtn");
     const stopBtn = document.getElementById("mayaStopBtn");
     const briefBtn = document.getElementById("mayaBriefBtn");
+    const settingsBtn = document.getElementById("mayaSettingsBtn");
+    const historyBtn = document.getElementById("mayaHistoryBtn");
+    const diagBtn = document.getElementById("mayaDiagBtn");
     const wwToggle = document.getElementById("mayaWwToggle");
     const neuralToggle = document.getElementById("mayaNeuralToggle");
     const handsFreeToggle = document.getElementById("mayaHandsFreeToggle");
@@ -269,6 +336,9 @@ class MayaAssistantController {
     clearBtn.addEventListener("click", () => this.clearHistory());
     stopBtn.addEventListener("click", () => this.interruptSpeech());
     briefBtn.addEventListener("click", () => this._loadBriefing(true));
+    if (settingsBtn) settingsBtn.addEventListener("click", () => this._toggleDrawer("settings"));
+    if (historyBtn) historyBtn.addEventListener("click", () => this._toggleDrawer("history"));
+    if (diagBtn) diagBtn.addEventListener("click", () => this._toggleDrawer("diag"));
 
     textForm.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -317,20 +387,80 @@ class MayaAssistantController {
     });
 
     if (window.mayaWakeWord) {
-      window.mayaWakeWord.onActivated(() => {
+      window.mayaWakeWord.onActivated((payload) => {
+        const trailing = typeof payload === "string" ? "" : (payload?.trailingCommand || "");
+        this.diag.currentTranscript = typeof payload === "string" ? payload : (payload?.transcript || "");
+        this._logDiag("WAKE", `Triggered (${trailing ? `command="${trailing}"` : "awaiting command"})`);
         this.openWindow();
-        this.setState("ACTIVATED");
-        setTimeout(() => {
-          this.startListeningUserCommand();
-        }, 420);
+        if (trailing) {
+          const tLower = trailing.toLowerCase();
+          if (tLower === "stop listening" || tLower === "disable wake word") {
+            this.enableWakeWord(false);
+            this._appendTranscriptMessage("Voice wake-word listening stopped.", "assistant");
+            return;
+          }
+          if (tLower === "stop" || tLower === "stop maya") {
+            this.interruptSpeech(true);
+            this.setState("INTERRUPTED", "Maya paused");
+            setTimeout(() => {
+              this.setState(this.wakeWordEnabled ? "WAKE_WORD_LISTENING" : "IDLE");
+            }, 600);
+            return;
+          }
+          window.mayaWakeWord.pause("PAUSED_COMMAND");
+          this.setState("PROCESSING");
+          this._dispatchUserQuery(trailing);
+          return;
+        }
+        // Section 1 flow (Steps 5-7): Speak prompt greeting, then open command STT cleanly
+        this.diag.detectedIntent = "WAKE_GREETING";
+        const badge = document.getElementById("mayaIntentBadge");
+        if (badge) badge.textContent = "Intent: WAKE_WORD";
+        const greetEn = "Yes, I'm listening. How can I help?";
+        const greetText = this.currentLanguage === "ta"
+          ? "வணக்கம்! நான் கேட்கிறேன். எப்படி உதவலாம்?"
+          : greetEn;
+        this._appendTranscriptMessage(greetText, "assistant");
+        this.setState("ACTIVATED", greetText);
+        this.speakText(greetText, greetEn, false, () => {
+          if (this.isOpen) {
+            this.startListeningUserCommand();
+          }
+        });
       });
+
+      window.mayaWakeWord.onStatusChange((st) => {
+        this._updateDiagnostics(st.reason);
+      });
+
+      if (typeof window.mayaWakeWord.onDiagnostic === "function") {
+        window.mayaWakeWord.onDiagnostic((ev) => {
+          this._logDiag(ev.stage || "WAKE_WORD", ev.message || "");
+        });
+      }
     }
 
     if (window.mayaAudio) {
       window.mayaAudio.on("onError", (msg) => {
+        this.diag.lastError = msg;
+        this._logDiag("MIC_ERR", msg);
         this.setState("ERROR", msg);
+        this._updateDiagnostics("mic_error", msg);
+      });
+      window.mayaAudio.on("onPermissionChange", (perm) => {
+        this._logDiag("MIC_PERM", `Permission state -> ${perm}`);
+        this._updateDiagnostics("perm_change");
+      });
+      window.mayaAudio.on("onDiagnostic", (ev) => {
+        this._logDiag(ev.stage || "MIC", ev.message || "");
       });
     }
+
+    window.addEventListener("beforeunload", () => {
+      this._cleanupResources();
+    });
+
+    this._updateDiagnostics("init");
   }
 
   async _loadBriefing(announceInChat = false) {
@@ -345,11 +475,24 @@ class MayaAssistantController {
       };
       this.urgentCount = Number(data.urgent_count || 0);
       this._updateTriggerBadge();
+      this._refreshAiModeBadge(data.ai_powered ? "online_cloud" : "offline_deterministic", data.model);
+      fetch(`/api/ai/health?privacy_mode=${this.privacyMode ? "1" : "0"}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((h) => {
+          if (h && h.activeMode) {
+            this._refreshAiModeBadge(h.activeMode, h.activeProvider);
+          }
+        })
+        .catch(() => {});
 
       const studioBtn = document.getElementById("mayaStudioMicBtn");
       if (studioBtn) {
-        studioBtn.style.display = this.aiCapabilities.transcribe_available && typeof MediaRecorder !== "undefined" ? "inline-flex" : "none";
+        studioBtn.style.display =
+          !this.privacyMode && this.aiCapabilities.transcribe_available && typeof MediaRecorder !== "undefined"
+            ? "inline-flex"
+            : "none";
       }
+      this._updateDiagnostics("briefing");
 
       const prompts = data.quick_prompts || data.starter_prompts;
       if (Array.isArray(prompts) && prompts.length > 0) {
@@ -425,11 +568,16 @@ class MayaAssistantController {
     else this.openWindow();
   }
 
+  openPanel() {
+    this.openWindow();
+  }
+
   openWindow() {
     this.isOpen = true;
     const win = document.getElementById("mayaWindow");
     if (win) win.classList.add("is-open");
     this._loadBriefing(false);
+    this._updateDiagnostics("open");
   }
 
   closeWindow() {
@@ -452,6 +600,47 @@ class MayaAssistantController {
     this._loadBriefing(false);
   }
 
+  async _maybeAutoArmGrantedMic() {
+    if (!window.mayaWakeWord || !navigator.permissions || !navigator.permissions.query) return;
+    try {
+      const status = await navigator.permissions.query({ name: "microphone" });
+      if (status.state === "granted" && !this.wakeWordEnabled) {
+        this.wakeWordEnabled = true;
+        localStorage.setItem("maya_ww_enabled", "true");
+        document.getElementById("mayaWwSwitch")?.classList.add("is-on");
+        this._armWakeWordOnLoad();
+      }
+    } catch {}
+  }
+
+  async _armWakeWordOnLoad() {
+    if (!this.wakeWordEnabled || !window.mayaWakeWord) return;
+    const started = await window.mayaWakeWord.start();
+    if (started) {
+      this.setState("WAKE_WORD_LISTENING");
+      return;
+    }
+    // Browser requires a user gesture after page refresh before opening microphone
+    if (!this.gestureArmed) {
+      this.gestureArmed = true;
+      this._updateDiagnostics("needs_gesture", "Tap page or Speak button to resume 'Hey Maya' after reload.");
+      const resumeOnce = async () => {
+        document.removeEventListener("pointerdown", resumeOnce, true);
+        document.removeEventListener("keydown", resumeOnce, true);
+        this.gestureArmed = false;
+        if (this.wakeWordEnabled && window.mayaWakeWord && !window.mayaWakeWord.isListening) {
+          const ok = await window.mayaWakeWord.start();
+          if (ok) {
+            this.setState("WAKE_WORD_LISTENING");
+            this._updateDiagnostics("active", "");
+          }
+        }
+      };
+      document.addEventListener("pointerdown", resumeOnce, true);
+      document.addEventListener("keydown", resumeOnce, true);
+    }
+  }
+
   async enableWakeWord(enable) {
     this.wakeWordEnabled = enable;
     localStorage.setItem("maya_ww_enabled", enable ? "true" : "false");
@@ -460,81 +649,129 @@ class MayaAssistantController {
     if (enable) {
       if (window.mayaWakeWord) {
         const started = await window.mayaWakeWord.start();
-        if (started) this.setState("WAKE_WORD_LISTENING");
-        else this.setState("ERROR", "Microphone required for 'Hey Maya'");
+        if (started) {
+          this.setState("WAKE_WORD_LISTENING");
+          this._updateDiagnostics("active", "");
+        } else {
+          this.setState("ERROR", "Microphone permission required for 'Hey Maya'");
+        }
       }
     } else {
       if (window.mayaWakeWord) window.mayaWakeWord.stop();
       if (window.mayaAudio) window.mayaAudio.releaseMicrophone();
       this.setState("IDLE");
+      this._updateDiagnostics("stopped", "");
     }
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // Voice Input Mode 1: Instant Browser SpeechRecognition (with Studio Fallback)
+  // Voice Input Mode 1: Stable Browser SpeechRecognition (with Lock & Interlock)
   // ─────────────────────────────────────────────────────────────────────────
 
   async startListeningUserCommand() {
-    this.interruptSpeech();
-    if (this.isRecordingStudio) {
-      this._stopStudioRecording(false);
-      return;
-    }
-
-    if (window.mayaWakeWord) window.mayaWakeWord.pause();
-
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      if (this.aiCapabilities.transcribe_available && typeof MediaRecorder !== "undefined") {
-        this.toggleStudioRecording();
-        return;
-      }
-      this.setState("ERROR", "Speech recognition unavailable in this browser. Type below.");
-      return;
-    }
+    if (this.isStartingCommandRec) return;
+    this.isStartingCommandRec = true;
 
     try {
-      if (window.mayaAudio) await window.mayaAudio.requestMicrophone();
-    } catch {
-      this.setState("ERROR", "Microphone access denied. Please allow mic or type below.");
-      return;
-    }
+      this.interruptSpeech(true);
+      if (this.isRecordingStudio) {
+        this._stopStudioRecording(false);
+        return;
+      }
 
-    this.setState("USER_SPEAKING");
-    const tapBtn = document.getElementById("mayaTapSpeakText");
-    if (tapBtn) tapBtn.textContent = "Listening...";
+      if (window.mayaWakeWord && typeof window.mayaWakeWord.pauseAndWait === "function") {
+        await window.mayaWakeWord.pauseAndWait("PAUSED_COMMAND", 340);
+      } else if (window.mayaWakeWord) {
+        window.mayaWakeWord.pause("PAUSED_COMMAND");
+      }
 
-    if (this.activeRecognition) {
-      try { this.activeRecognition.abort(); } catch {}
-    }
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        this.diag.sttStatus = "UNSUPPORTED";
+        if (!this.privacyMode && this.aiCapabilities.transcribe_available && typeof MediaRecorder !== "undefined") {
+          this.toggleStudioRecording();
+          return;
+        }
+        const msg = "Speech recognition unavailable in this browser. Type your command below.";
+        this.diag.lastError = msg;
+        this._logDiag("STT", msg);
+        this.setState("ERROR", msg);
+        return;
+      }
 
-    setTimeout(() => {
+      try {
+        if (window.mayaAudio) await window.mayaAudio.requestMicrophone();
+      } catch (micErr) {
+        this.diag.sttStatus = "MIC_BLOCKED";
+        this.diag.lastError = micErr?.message || "Microphone access denied";
+        this._logDiag("MIC", this.diag.lastError);
+        this.setState("ERROR", "Microphone access denied. Please allow mic or type below.");
+        return;
+      }
+
+      if (this.activeRecognition) {
+        try { this.activeRecognition.abort(); } catch {}
+        this.activeRecognition = null;
+        await new Promise((r) => setTimeout(r, 180));
+      }
+
+      this.setState("USER_SPEAKING");
+      this.diag.sttStatus = "LISTENING";
+      this._logDiag("STT", `Listening (${this.currentLanguage === "ta" ? "ta-IN" : "en-US"})`);
+      const tapBtn = document.getElementById("mayaTapSpeakText");
+      if (tapBtn) tapBtn.textContent = "Listening...";
+
       const rec = new SpeechRec();
       rec.continuous = false;
       rec.interimResults = true;
       rec.maxAlternatives = 1;
       rec.lang = this.currentLanguage === "ta" ? "ta-IN" : "en-US";
 
-      let finalTranscript = "";
+      const finalChunks = [];
+      const seenFinalIndices = new Set();
 
       rec.onresult = (e) => {
         let interim = "";
         for (let i = e.resultIndex; i < e.results.length; ++i) {
-          if (e.results[i].isFinal) finalTranscript += e.results[i][0].transcript;
-          else interim += e.results[i][0].transcript;
+          const txt = (e.results[i][0]?.transcript || "").trim();
+          if (!txt) continue;
+          if (e.results[i].isFinal) {
+            if (!seenFinalIndices.has(i)) {
+              seenFinalIndices.add(i);
+              finalChunks.push(txt);
+            }
+          } else {
+            interim += (interim ? " " : "") + txt;
+          }
         }
-        const liveText = finalTranscript || interim;
+        const combinedFinal = finalChunks.join(" ").trim();
+        const liveText = combinedFinal || interim;
         if (liveText) {
+          this.diag.currentTranscript = liveText;
           const statusText = document.getElementById("mayaStatusText");
           if (statusText) statusText.textContent = `"${liveText}"`;
+          this._renderLiveDiagIfOpen();
         }
       };
 
       rec.onerror = (e) => {
+        this.diag.sttStatus = `ERROR (${e.error})`;
         if (tapBtn) tapBtn.textContent = "Tap to Speak";
+        if (!this.wakeWordEnabled && window.mayaAudio) {
+          window.mayaAudio.releaseMicrophone();
+        }
         if (e.error !== "no-speech" && e.error !== "aborted") {
-          this.setState("ERROR", `Mic error: ${e.error}`);
+          const hint =
+            e.error === "network"
+              ? "Browser speech service unreachable. Type below or check connection."
+              : `Speech recognition error: ${e.error}`;
+          this.diag.lastError = hint;
+          this._logDiag("STT_ERR", hint);
+          this.setState("ERROR", hint);
+          this._updateDiagnostics("stt_error", hint);
         } else {
+          this.diag.sttStatus = "IDLE";
+          this._logDiag("STT", `Ended (${e.error})`);
           this.setState(this.wakeWordEnabled ? "WAKE_WORD_LISTENING" : "IDLE");
         }
         if (this.wakeWordEnabled && window.mayaWakeWord) window.mayaWakeWord.resume();
@@ -542,9 +779,15 @@ class MayaAssistantController {
 
       rec.onend = () => {
         this.activeRecognition = null;
+        this.diag.sttStatus = "IDLE";
         if (tapBtn) tapBtn.textContent = "Tap to Speak";
-        if (finalTranscript.trim()) {
-          this._dispatchUserQuery(finalTranscript.trim());
+        if (!this.wakeWordEnabled && window.mayaAudio) {
+          window.mayaAudio.releaseMicrophone();
+        }
+        const finalTranscript = finalChunks.join(" ").trim();
+        if (finalTranscript) {
+          this._logDiag("STT_FINAL", `"${finalTranscript}"`);
+          this._dispatchUserQuery(finalTranscript);
         } else {
           if (this.wakeWordEnabled && window.mayaWakeWord) {
             window.mayaWakeWord.resume();
@@ -558,11 +801,34 @@ class MayaAssistantController {
       this.activeRecognition = rec;
       try {
         rec.start();
-      } catch {
-        if (tapBtn) tapBtn.textContent = "Tap to Speak";
-        if (this.wakeWordEnabled && window.mayaWakeWord) window.mayaWakeWord.resume();
+      } catch (err) {
+        this.activeRecognition = null;
+        const msg = err?.message || "SpeechRecognition start blocked";
+        this.diag.lastError = msg;
+        this.diag.sttStatus = "START_FAILED";
+        this._logDiag("STT_ERR", `${msg} — retrying once`);
+        setTimeout(() => {
+          try {
+            const retryRec = new SpeechRec();
+            retryRec.continuous = false;
+            retryRec.interimResults = true;
+            retryRec.lang = rec.lang;
+            retryRec.onresult = rec.onresult;
+            retryRec.onerror = rec.onerror;
+            retryRec.onend = rec.onend;
+            this.activeRecognition = retryRec;
+            retryRec.start();
+          } catch (retryErr) {
+            this.activeRecognition = null;
+            if (tapBtn) tapBtn.textContent = "Tap to Speak";
+            this.setState("ERROR", "Voice input busy. Please tap again or type below.");
+            if (this.wakeWordEnabled && window.mayaWakeWord) window.mayaWakeWord.resume();
+          }
+        }, 280);
       }
-    }, 100);
+    } finally {
+      this.isStartingCommandRec = false;
+    }
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -570,6 +836,10 @@ class MayaAssistantController {
   // ─────────────────────────────────────────────────────────────────────────
 
   async toggleStudioRecording() {
+    if (this.privacyMode) {
+      this.setState("ERROR", "Studio AI Mic is disabled in Voice Privacy Mode.");
+      return;
+    }
     if (this.isRecordingStudio) {
       this._stopStudioRecording(false);
       return;
@@ -725,14 +995,34 @@ class MayaAssistantController {
   // ─────────────────────────────────────────────────────────────────────────
 
   async _dispatchUserQuery(text) {
+    const cleanText = String(text || "").trim();
     const attachedImage = this.pendingImageBase64;
+    if (!cleanText && !attachedImage) return;
+
+    // Duplicate command prevention lock (prevents identical double submissions within 1.5s)
+    const now = Date.now();
+    if (this.isDispatching && cleanText && cleanText === this.lastDispatchedText) {
+      this._logDiag("DEDUP", `Ignored duplicate in-flight command "${cleanText}"`);
+      return;
+    }
+    if (cleanText && cleanText === this.lastDispatchedText && now - this.lastDispatchedAt < 1500 && !attachedImage) {
+      this._logDiag("DEDUP", `Debounced rapid repeat "${cleanText}"`);
+      return;
+    }
+    this.isDispatching = true;
+    this.lastDispatchedText = cleanText;
+    this.lastDispatchedAt = now;
+
     this._clearPendingPhoto();
+    this.diag.currentTranscript = cleanText || "[Photo Attached]";
+    this.diag.aiStatus = "PROCESSING";
+    this._logDiag("AI_REQ", `"${cleanText || "photo"}"`);
 
     this.setState("PROCESSING");
     const tapBtn = document.getElementById("mayaTapSpeakText");
     if (tapBtn) tapBtn.textContent = "Thinking...";
 
-    this._appendTranscriptMessage(text || "Analyze this kitchen photo", "user", attachedImage);
+    this._appendTranscriptMessage(cleanText || "Analyze this kitchen photo", "user", attachedImage);
 
     const csrfToken = window.csrfToken || document.querySelector('meta[name="csrf-token"]')?.content || "";
 
@@ -744,10 +1034,11 @@ class MayaAssistantController {
           "X-CSRFToken": csrfToken,
         },
         body: JSON.stringify({
-          text: text,
+          text: cleanText,
           language: this.currentLanguage,
           page_context: window.location.pathname || "/kitchen",
           image: attachedImage,
+          privacy_mode: this.privacyMode,
           source: "interactive",
           csrf_token: csrfToken,
         }),
@@ -759,9 +1050,13 @@ class MayaAssistantController {
       }
 
       const data = await res.json();
+      this.diag.aiStatus = data.engine || "DONE";
       this._handleApiResponse(data);
     } catch (err) {
       console.error("[Maya] API Error:", err);
+      this.diag.aiStatus = "ERROR";
+      this.diag.lastError = err?.message || "API request failed";
+      this._logDiag("AI_ERR", this.diag.lastError);
       const errMsg =
         this.currentLanguage === "ta"
           ? "மன்னிக்கவும், பிழை ஏற்பட்டது. மீண்டும் முயற்சிக்கவும்."
@@ -770,6 +1065,8 @@ class MayaAssistantController {
       if (tapBtn) tapBtn.textContent = "Tap to Speak";
       this._appendTranscriptMessage(errMsg, "assistant");
       this.speakText(errMsg, "Sorry, an error occurred. Please try again.", false);
+    } finally {
+      this.isDispatching = false;
     }
   }
 
@@ -778,11 +1075,31 @@ class MayaAssistantController {
     const spokenEn = data.spoken_text_en || spoken;
     const display = data.display_text || spoken;
 
+    this.diag.detectedLanguage = data.detected_language || data.language || this.currentLanguage;
+    this.diag.detectedIntent = data.detected_intent || data.engine || "UNKNOWN";
+    this.diag.selectedAction = data.selected_action || (data.actions_executed && data.actions_executed[0]) || "none";
+    this.diag.actionResult = data.action_result ? `${data.action_result.status}` : "ok";
+    if (data.ai_mode) {
+      this._refreshAiModeBadge(data.ai_mode, data.ai_provider);
+    }
+    const intentBadge = document.getElementById("mayaIntentBadge");
+    if (intentBadge) {
+      intentBadge.textContent = `Intent: ${this.diag.detectedIntent}`;
+    }
+    this._logDiag(
+      "EXEC",
+      `mode=${data.ai_mode || "auto"} lang=${this.diag.detectedLanguage} intent=${this.diag.detectedIntent} action=${this.diag.selectedAction}`
+    );
+
     if (Array.isArray(data.actions_executed) && data.actions_executed.length > 0) {
       this._renderActionPills(data.actions_executed);
     }
 
     this._appendTranscriptMessage(display, "assistant");
+
+    if (data.workflow) {
+      this._renderWorkflowCard(data.workflow);
+    }
 
     if (Array.isArray(data.grounding_sources) && data.grounding_sources.length > 0) {
       this._renderGroundingSources(data.grounding_sources);
@@ -796,12 +1113,20 @@ class MayaAssistantController {
       this.startTimer(data.timer.label || "Kitchen Timer", data.timer.seconds);
     }
 
+    if (Array.isArray(data.ui_actions) && data.ui_actions.length > 0) {
+      this._executeUiActions(data.ui_actions);
+    }
+
     if (data.navigate_to) {
       this._renderNavigateButton(data.navigate_to);
       if (data.navigate_to !== window.location.pathname) {
         setTimeout(() => {
-          window.location.href = data.navigate_to;
-        }, 1600);
+          if (window.kmSmoothRouter && typeof window.kmSmoothRouter.navigate === "function") {
+            window.kmSmoothRouter.navigate(data.navigate_to, true);
+          } else {
+            window.location.href = data.navigate_to;
+          }
+        }, 1200);
       }
     }
 
@@ -817,8 +1142,82 @@ class MayaAssistantController {
       this._syncKitchenUi();
     }
 
+    if (data.silent_tts) {
+      this.interruptSpeech(true);
+      this._finishSpeaking(false);
+      return;
+    }
+
+    this.lastSpokenText = spoken;
     const allowAutoListen = this.handsFreeEnabled && !data.requires_confirmation && !data.navigate_to;
     this.speakText(spoken, spokenEn, allowAutoListen);
+  }
+
+  _refreshAiModeBadge(aiMode, provider) {
+    const pill = document.getElementById("mayaAiModePill");
+    if (!pill) return;
+    if (aiMode === "online_cloud") {
+      pill.textContent = provider ? `Cloud (${provider})` : "Cloud AI";
+      pill.classList.remove("is-local");
+    } else if (aiMode === "local_ollama") {
+      pill.textContent = "Local LLM";
+      pill.classList.add("is-local");
+    } else {
+      pill.textContent = this.privacyMode ? "Private Local" : "Offline Rules";
+      pill.classList.add("is-local");
+    }
+  }
+
+  _renderWorkflowCard(wf) {
+    const area = document.getElementById("mayaTranscriptArea");
+    if (!area || !wf) return;
+    const card = document.createElement("div");
+    card.className = "maya-rich-card";
+
+    const hdr = document.createElement("div");
+    hdr.className = "maya-rc-header";
+    const title = document.createElement("div");
+    title.className = "maya-rc-title";
+    title.textContent = `Workflow: ${String(wf.type || "").replace(/_/g, " ")}`;
+    const badge = document.createElement("span");
+    badge.className = "maya-rc-meta";
+    badge.textContent = wf.state || "RUNNING";
+    hdr.appendChild(title);
+    hdr.appendChild(badge);
+    card.appendChild(hdr);
+
+    const stepsList = document.createElement("div");
+    stepsList.className = "maya-rc-list";
+    (wf.steps || []).forEach((s) => {
+      const row = document.createElement("div");
+      row.className = "maya-rc-row";
+      const left = document.createElement("span");
+      left.textContent = s.name;
+      const right = document.createElement("span");
+      right.style.color = s.status === "failed" ? "#fda4af" : "#6ee7b7";
+      right.textContent = s.status.toUpperCase();
+      row.appendChild(left);
+      row.appendChild(right);
+      stepsList.appendChild(row);
+    });
+    card.appendChild(stepsList);
+
+    if (wf.state === "WAITING_FOR_CONFIRMATION" && wf.id) {
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "maya-btn-cancel";
+      cancelBtn.style.marginTop = "6px";
+      cancelBtn.textContent = "Cancel Workflow";
+      cancelBtn.addEventListener("click", async () => {
+        await fetch(`/api/ai/workflows/${encodeURIComponent(wf.id)}/cancel`, { method: "POST" });
+        badge.textContent = "CANCELLED";
+        cancelBtn.remove();
+      });
+      card.appendChild(cancelBtn);
+    }
+
+    area.appendChild(card);
+    area.scrollTop = area.scrollHeight;
   }
 
   _renderGroundingSources(sources) {
@@ -965,8 +1364,8 @@ class MayaAssistantController {
         grid.appendChild(stat);
       });
       el.appendChild(grid);
-    } else if (card.type === "pantry" || card.type === "cart") {
-      title.textContent = card.title || (card.type === "cart" ? "Smart Cart" : "Pantry Overview");
+    } else if (card.type === "pantry" || card.type === "cart" || card.type === "help") {
+      title.textContent = card.title || (card.type === "cart" ? "Smart Cart" : card.type === "help" ? "Maya Commands" : "Pantry Overview");
       header.appendChild(title);
       el.appendChild(header);
 
@@ -1102,6 +1501,7 @@ class MayaAssistantController {
         body: JSON.stringify({
           decision: decision,
           language: this.currentLanguage,
+          privacy_mode: this.privacyMode,
           csrf_token: csrfToken,
         }),
       });
@@ -1255,12 +1655,15 @@ class MayaAssistantController {
         const badge = document.getElementById("navCartBadge");
         if (badge) {
           badge.textContent = String(data.count || 0);
-          badge.style.display = data.count > 0 ? "inline-flex" : "none";
+          if (data.count > 0) badge.classList.remove("hidden");
+          else badge.classList.add("hidden");
         }
       }
       if (typeof window.loadInventory === "function") window.loadInventory();
-      if (typeof window.loadCart === "function") window.loadCart();
+      if (typeof window.loadCartData === "function") window.loadCartData();
       if (typeof window.loadUseFirst === "function") window.loadUseFirst();
+      if (typeof window.loadFoodRescue === "function") window.loadFoodRescue();
+      if (typeof window.loadMealPlanner === "function") window.loadMealPlanner();
       if (typeof window.loadInsights === "function") window.loadInsights();
       if (typeof window.loadPriceIntelligence === "function") window.loadPriceIntelligence();
       this._loadBriefing(false);
@@ -1269,23 +1672,327 @@ class MayaAssistantController {
     }
   }
 
+  _executeUiActions(actions) {
+    for (const act of actions) {
+      if (!act || !act.type) continue;
+      const payload = act.payload || {};
+
+      if (act.type === "go_back") {
+        setTimeout(() => window.history.back(), 700);
+      } else if (act.type === "scroll_down") {
+        const main = document.getElementById("kmMainContent");
+        window.scrollBy({ top: 420, behavior: "smooth" });
+        if (main) main.scrollBy({ top: 420, behavior: "smooth" });
+      } else if (act.type === "scroll_up") {
+        const main = document.getElementById("kmMainContent");
+        window.scrollBy({ top: -420, behavior: "smooth" });
+        if (main) main.scrollBy({ top: -420, behavior: "smooth" });
+      } else if (act.type === "set_theme" && payload.theme) {
+        if (window.themeManager) {
+          window.themeManager.applyTheme(payload.theme);
+          window.themeManager.syncThemeToServer?.(payload.theme);
+        } else {
+          document.documentElement.setAttribute("data-theme", payload.theme);
+        }
+      } else if (act.type === "set_language" && payload.language) {
+        this.setLanguage(payload.language);
+      } else if (act.type === "filter_kitchen") {
+        if (payload.category) {
+          const pill = Array.from(document.querySelectorAll(".category-pill")).find(
+            (b) => (b.getAttribute("data-category") || "").toLowerCase() === String(payload.category).toLowerCase()
+          );
+          if (pill) pill.click();
+        }
+        if (payload.search) {
+          const inp = document.getElementById("inventorySearchInput");
+          if (inp) {
+            inp.value = payload.search;
+            inp.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+        }
+        if (payload.sort) {
+          const sel = document.getElementById("inventorySortSelect");
+          if (sel) {
+            sel.value = payload.sort;
+            sel.dispatchEvent(new Event("change", { bubbles: true }));
+          }
+        }
+      } else if (act.type === "open_edit_modal" && payload.id) {
+        if (typeof window.openEditFoodModal === "function") {
+          window.openEditFoodModal(payload.id);
+        }
+      } else if (act.type === "show_notifications" && Array.isArray(payload.alerts) && payload.alerts.length > 0) {
+        if (typeof window.showToast === "function") {
+          window.showToast(`${payload.alerts.length} kitchen alert(s): ${payload.alerts[0].item_name}`, "warning");
+        }
+      } else if (act.type === "close_maya") {
+        setTimeout(() => this.closeWindow(), 900);
+      } else if (act.type === "stop_listening") {
+        this.enableWakeWord(false);
+        if (this.activeRecognition) {
+          try { this.activeRecognition.abort(); } catch {}
+        }
+      } else if (act.type === "stop_speaking" || act.type === "stop_maya") {
+        this.interruptSpeech(true);
+        if (act.type === "stop_maya" && this.activeRecognition) {
+          try { this.activeRecognition.abort(); } catch {}
+        }
+      }
+    }
+  }
+
+  async _toggleDrawer(mode) {
+    const panel = document.getElementById("mayaSettingsPanel");
+    if (!panel) return;
+    if (this.activeDrawer === mode) {
+      this.activeDrawer = null;
+      panel.classList.remove("is-open");
+      panel.innerHTML = "";
+      return;
+    }
+
+    this.activeDrawer = mode;
+    panel.classList.add("is-open");
+
+    if (mode === "settings") {
+      panel.innerHTML = `
+        <div class="maya-settings-row">
+          <span><strong>Speech Speed</strong> (<span id="mayaRateVal">${this.speechRate.toFixed(2)}x</span>)</span>
+          <input type="range" id="mayaRateSlider" min="0.7" max="1.5" step="0.05" value="${this.speechRate}" />
+        </div>
+        <div class="maya-settings-row">
+          <span><strong>Voice Volume</strong> (<span id="mayaVolVal">${Math.round(this.speechVolume * 100)}%</span>)</span>
+          <input type="range" id="mayaVolSlider" min="0.1" max="1.0" step="0.05" value="${this.speechVolume}" />
+        </div>
+        <div class="maya-settings-row">
+          <span><strong>Voice Privacy Mode</strong> (Local only, zero cloud audio)</span>
+          <div class="maya-switch ${this.privacyMode ? "is-on" : ""}" id="mayaPrivacySwitch" role="switch" aria-checked="${this.privacyMode}" tabindex="0">
+            <div class="maya-switch-thumb"></div>
+          </div>
+        </div>
+        <div class="maya-settings-row">
+          <span><strong>Strict Wake Word</strong> ("Hey Maya" only)</span>
+          <div class="maya-switch ${this.strictWakePhrase ? "is-on" : ""}" id="mayaStrictWwSwitch" role="switch" aria-checked="${this.strictWakePhrase}" tabindex="0">
+            <div class="maya-switch-thumb"></div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById("mayaRateSlider")?.addEventListener("input", (e) => {
+        this.speechRate = Number(e.target.value);
+        localStorage.setItem("maya_speech_rate", String(this.speechRate));
+        const lbl = document.getElementById("mayaRateVal");
+        if (lbl) lbl.textContent = `${this.speechRate.toFixed(2)}x`;
+      });
+      document.getElementById("mayaVolSlider")?.addEventListener("input", (e) => {
+        this.speechVolume = Number(e.target.value);
+        localStorage.setItem("maya_speech_volume", String(this.speechVolume));
+        const lbl = document.getElementById("mayaVolVal");
+        if (lbl) lbl.textContent = `${Math.round(this.speechVolume * 100)}%`;
+      });
+      document.getElementById("mayaPrivacySwitch")?.addEventListener("click", (e) => {
+        this.privacyMode = !this.privacyMode;
+        localStorage.setItem("maya_privacy_mode", this.privacyMode ? "true" : "false");
+        e.currentTarget.classList.toggle("is-on", this.privacyMode);
+        if (this.privacyMode && this.isRecordingStudio) this._stopStudioRecording(true);
+        const studioBtn = document.getElementById("mayaStudioMicBtn");
+        if (studioBtn) {
+          studioBtn.style.display =
+            !this.privacyMode && this.aiCapabilities.transcribe_available && typeof MediaRecorder !== "undefined"
+              ? "inline-flex"
+              : "none";
+        }
+        this._updateDiagnostics("privacy_toggle");
+      });
+      document.getElementById("mayaStrictWwSwitch")?.addEventListener("click", (e) => {
+        this.strictWakePhrase = !this.strictWakePhrase;
+        e.currentTarget.classList.toggle("is-on", this.strictWakePhrase);
+        if (window.mayaWakeWord) window.mayaWakeWord.setStrictMode(this.strictWakePhrase);
+        this._updateDiagnostics("strict_toggle");
+      });
+    } else if (mode === "diag") {
+      this._renderDiagPanel(panel);
+    } else if (mode === "history") {
+      panel.innerHTML = `<div style="color:#94a3b8">Loading command history...</div>`;
+      try {
+        const res = await fetch("/api/maya/history");
+        const data = await res.json();
+        const turns = (data.history || []).slice(-8).reverse();
+        if (turns.length === 0) {
+          panel.innerHTML = `<div style="color:#94a3b8">No voice commands recorded in this session yet.</div>`;
+          return;
+        }
+        panel.innerHTML = "";
+        turns.forEach((t) => {
+          const item = document.createElement("div");
+          item.className = "maya-history-item";
+          item.title = "Click to replay command";
+          const top = document.createElement("div");
+          top.style.fontWeight = "700";
+          top.style.color = "#e0e7ff";
+          top.textContent = t.user;
+          const sub = document.createElement("div");
+          sub.style.fontSize = "10px";
+          sub.style.color = "#94a3b8";
+          sub.textContent = `${t.intent || "CMD"} -> ${String(t.maya || "").slice(0, 64)}`;
+          item.appendChild(top);
+          item.appendChild(sub);
+          item.addEventListener("click", () => {
+            this._toggleDrawer(mode);
+            this._dispatchUserQuery(t.user);
+          });
+          panel.appendChild(item);
+        });
+      } catch {
+        panel.innerHTML = `<div style="color:#fda4af">Could not load history right now.</div>`;
+      }
+    }
+  }
+
+  _logDiag(stage, message) {
+    const d = new Date();
+    const ts = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}.${String(d.getMilliseconds()).padStart(3, "0")}`;
+    // Sanitize anything resembling bearer/API keys just in case
+    const safeMsg = String(message || "").replace(/(AIza|gsk_|sk-)[A-Za-z0-9_-]{8,}/g, "[REDACTED]");
+    this.diagEvents.push({ ts, stage, message: safeMsg });
+    if (this.diagEvents.length > 35) this.diagEvents.shift();
+    this._renderLiveDiagIfOpen();
+  }
+
+  _renderLiveDiagIfOpen() {
+    if (this.activeDrawer === "diag") {
+      const panel = document.getElementById("mayaSettingsPanel");
+      if (panel) this._renderDiagPanel(panel);
+    }
+  }
+
+  _renderDiagPanel(panel) {
+    const audioSum = window.mayaAudio ? window.mayaAudio.getStatusSummary() : { state: "unknown", label: "unknown" };
+    const wwState = window.mayaWakeWord ? window.mayaWakeWord.engineState : "NONE";
+    const esc = (s) =>
+      String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+
+    const rowsHtml = this.diagEvents
+      .slice(-15)
+      .reverse()
+      .map(
+        (ev) =>
+          `<div class="maya-diag-event-row"><span class="maya-diag-ts">[${esc(ev.ts)}]</span><strong>${esc(ev.stage)}</strong> ${esc(ev.message)}</div>`
+      )
+      .join("");
+
+    panel.innerHTML = `
+      <div class="maya-diag-grid">
+        <div class="maya-diag-cell"><strong>State:</strong> ${esc(this.state)}</div>
+        <div class="maya-diag-cell"><strong>Lang:</strong> ${esc(this.diag.detectedLanguage || this.currentLanguage)}</div>
+        <div class="maya-diag-cell"><strong>Perm:</strong> ${esc(window.mayaAudio?.permissionState || "unknown")}</div>
+        <div class="maya-diag-cell"><strong>Mic:</strong> ${esc(audioSum.label)}</div>
+        <div class="maya-diag-cell"><strong>Wake:</strong> ${esc(wwState)}</div>
+        <div class="maya-diag-cell"><strong>STT:</strong> ${esc(this.diag.sttStatus)}</div>
+        <div class="maya-diag-cell"><strong>AI:</strong> ${esc(this.diag.aiStatus)}</div>
+        <div class="maya-diag-cell"><strong>TTS:</strong> ${esc(this.diag.ttsStatus)}</div>
+        <div class="maya-diag-cell"><strong>Intent:</strong> ${esc(this.diag.detectedIntent)}</div>
+        <div class="maya-diag-cell"><strong>Action:</strong> ${esc(this.diag.selectedAction)} (${esc(this.diag.actionResult)})</div>
+      </div>
+      <div class="maya-diag-cell" style="margin-top:5px;"><strong>Transcript:</strong> ${esc(this.diag.currentTranscript || "(none)")}</div>
+      ${this.diag.lastError ? `<div class="maya-diag-cell" style="margin-top:4px;color:#fda4af;"><strong>Error:</strong> ${esc(this.diag.lastError)}</div>` : ""}
+      <div class="maya-diag-events">${rowsHtml || '<div class="maya-diag-event-row">No events yet.</div>'}</div>
+    `;
+  }
+
+  _updateDiagnostics(reason = "", customRecovery = "") {
+    const micDot = document.getElementById("mayaMicDot");
+    const micStatus = document.getElementById("mayaMicStatus");
+    const provStatus = document.getElementById("mayaVoiceProviderStatus");
+    const hintBox = document.getElementById("mayaRecoveryHint");
+
+    const audioSummary = window.mayaAudio
+      ? window.mayaAudio.getStatusSummary()
+      : { state: "prompt", label: "Mic: Ready", recovery: "" };
+    const speechSupported = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+    if (micStatus) {
+      micStatus.textContent = this.wakeWordEnabled
+        ? `Mic: Wake Active (${this.strictWakePhrase ? "Hey Maya" : "Maya"})`
+        : `Mic: ${audioSummary.label}`;
+    }
+
+    if (micDot) {
+      micDot.className = "maya-diag-dot";
+      if (this.privacyMode) micDot.classList.add("is-private");
+      else if (audioSummary.state === "denied" || audioSummary.state === "unsupported" || reason === "mic_error") {
+        micDot.classList.add("is-error");
+      } else if (this.wakeWordEnabled || audioSummary.state === "active") {
+        micDot.classList.add("is-active");
+      }
+    }
+
+    if (provStatus) {
+      if (this.privacyMode) {
+        provStatus.textContent = "Privacy: Local Only";
+      } else if (!speechSupported && !this.aiCapabilities.transcribe_available) {
+        provStatus.textContent = "Speech: Text Fallback (Browser Unsupported)";
+      } else if (this.aiCapabilities.tts_available && this.neuralVoiceEnabled) {
+        provStatus.textContent = "Voice: Studio Neural + Web Speech";
+      } else {
+        provStatus.textContent = "Voice: Browser Speech";
+      }
+    }
+
+    if (hintBox) {
+      let recovery = customRecovery || audioSummary.recovery || "";
+      if (!recovery && reason === "tab_hidden" && this.wakeWordEnabled) {
+        recovery = "Wake-word listening paused because this browser tab is inactive. Return to tab to resume automatically.";
+      } else if (!recovery && reason === "unsupported_browser") {
+        recovery = "Continuous wake-word requires Chrome, Edge, or Safari. Use text input or Tap to Speak.";
+      }
+      hintBox.textContent = recovery;
+      hintBox.classList.toggle("is-visible", Boolean(recovery));
+    }
+    this._renderLiveDiagIfOpen();
+  }
+
+  _cleanupResources() {
+    if (this.animationFrameId) cancelAnimationFrame(this.animationFrameId);
+    if (this.timerInterval) clearInterval(this.timerInterval);
+    this.interruptSpeech(true);
+    if (window.mayaWakeWord) window.mayaWakeWord.stop();
+    if (window.mayaAudio) window.mayaAudio.releaseMicrophone();
+  }
+
   // ─────────────────────────────────────────────────────────────────────────
   // Dual-Engine TTS: Studio Neural Voice (Gemini TTS) -> Web Speech Fallback
   // ─────────────────────────────────────────────────────────────────────────
 
-  async speakText(text, englishFallbackText = null, autoContinue = false) {
+  async speakText(text, englishFallbackText = null, autoContinue = false, onComplete = null) {
     if (!text) {
+      this._onSpeechComplete = onComplete;
       this._finishSpeaking(autoContinue);
       return;
     }
 
+    // Anti-echo & feedback prevention: abort STT and pause wake-word while Maya speaks
+    if (this.activeRecognition) {
+      try { this.activeRecognition.abort(); } catch {}
+      this.activeRecognition = null;
+    }
+    if (window.mayaWakeWord && window.mayaWakeWord.isEnabled) {
+      window.mayaWakeWord.pause("PAUSED_SPEECH");
+    }
+
     this.interruptSpeech(true);
+    this._onSpeechComplete = typeof onComplete === "function" ? onComplete : null;
     this.setState("MAYA_SPEAKING");
+    this.diag.ttsStatus = "SPEAKING";
+    this._logDiag("TTS", `Speaking (${this.currentLanguage})`);
     const tapBtn = document.getElementById("mayaTapSpeakText");
     if (tapBtn) tapBtn.textContent = "Speaking...";
 
-    // 1. Try Studio Neural Voice (Gemini 3.8 Flash Lite TTS) first when enabled
-    if (this.neuralVoiceEnabled && this.aiCapabilities.tts_available) {
+    // 1. Try Studio Neural Voice (Gemini 3.8 Flash Lite TTS) first when enabled & NOT in Privacy Mode
+    if (!this.privacyMode && this.neuralVoiceEnabled && this.aiCapabilities.tts_available) {
       try {
         this.ttsAbortController = new AbortController();
         const res = await fetch("/api/maya/tts", {
@@ -1298,6 +2005,8 @@ class MayaAssistantController {
           const data = await res.json();
           if (data.audio_base64) {
             const audio = new Audio(`data:${data.mime_type || "audio/wav"};base64,${data.audio_base64}`);
+            audio.volume = this.speechVolume;
+            audio.playbackRate = this.speechRate;
             this.currentAudio = audio;
             audio.onended = () => {
               this.currentAudio = null;
@@ -1364,49 +2073,81 @@ class MayaAssistantController {
 
     const utterance = new SpeechSynthesisUtterance(textToSpeak);
     utterance.lang = langToUse;
-    utterance.rate = 1.02;
+    utterance.rate = this.speechRate;
+    utterance.volume = this.speechVolume;
     utterance.pitch = 1.04;
     if (voice) utterance.voice = voice;
 
-    utterance.onend = () => {
+    if (this._ttsWatchdog) {
+      clearTimeout(this._ttsWatchdog);
+      this._ttsWatchdog = null;
+    }
+    let finished = false;
+    const finishOnce = (cont) => {
+      if (finished) return;
+      finished = true;
+      if (this._ttsWatchdog) {
+        clearTimeout(this._ttsWatchdog);
+        this._ttsWatchdog = null;
+      }
       this.currentUtterance = null;
-      this._finishSpeaking(autoContinue);
-    };
-    utterance.onerror = () => {
-      this.currentUtterance = null;
-      this._finishSpeaking(false);
+      this._finishSpeaking(cont);
     };
 
+    utterance.onend = () => finishOnce(autoContinue);
+    utterance.onerror = () => finishOnce(false);
+
     this.currentUtterance = utterance;
+    this._ttsWatchdog = setTimeout(() => finishOnce(autoContinue), Math.max(1800, Math.min(9000, textToSpeak.length * 85)));
     try {
       window.speechSynthesis.speak(utterance);
     } catch {
-      this._finishSpeaking(false);
+      finishOnce(false);
     }
   }
 
   _finishSpeaking(autoContinue) {
+    if (this._ttsWatchdog) {
+      clearTimeout(this._ttsWatchdog);
+      this._ttsWatchdog = null;
+    }
+    this.diag.ttsStatus = "IDLE";
     const tapBtn = document.getElementById("mayaTapSpeakText");
     if (tapBtn) tapBtn.textContent = "Tap to Speak";
+
+    const cb = this._onSpeechComplete;
+    this._onSpeechComplete = null;
+    if (typeof cb === "function") {
+      setTimeout(() => cb(), 320);
+      this._renderLiveDiagIfOpen();
+      return;
+    }
 
     if (autoContinue && this.isOpen && this.handsFreeEnabled) {
       setTimeout(() => {
         if (this.isOpen && this.state === "MAYA_SPEAKING") {
           this.startListeningUserCommand();
         }
-      }, 450);
+      }, 480);
       return;
     }
 
     if (this.wakeWordEnabled && window.mayaWakeWord) {
-      window.mayaWakeWord.resume();
+      // Wait 500ms acoustic tail buffer before resuming wake-word so speaker echo does not re-trigger Maya
+      window.mayaWakeWord.resume(500);
       this.setState("WAKE_WORD_LISTENING");
     } else {
       this.setState("IDLE");
     }
+    this._renderLiveDiagIfOpen();
   }
 
   interruptSpeech(silent = false) {
+    this._onSpeechComplete = null;
+    if (this._ttsWatchdog) {
+      clearTimeout(this._ttsWatchdog);
+      this._ttsWatchdog = null;
+    }
     if (this.ttsAbortController) {
       try { this.ttsAbortController.abort(); } catch {}
       this.ttsAbortController = null;
@@ -1491,6 +2232,13 @@ class MayaAssistantController {
     const ctx = canvas.getContext("2d");
 
     let phase = 0;
+    const particles = Array.from({ length: 14 }, (_, idx) => ({
+      x: (idx / 14) * canvas.width,
+      y: canvas.height * (0.2 + ((idx * 37) % 60) / 100),
+      r: 1.0 + (idx % 3) * 0.45,
+      vx: 0.18 + (idx % 4) * 0.08,
+      hue: idx % 3 === 0 ? "56, 189, 248" : idx % 3 === 1 ? "168, 85, 247" : "52, 211, 153",
+    }));
 
     const render = () => {
       this.animationFrameId = requestAnimationFrame(render);
@@ -1500,6 +2248,17 @@ class MayaAssistantController {
       const height = canvas.height;
       const midY = height / 2;
       ctx.clearRect(0, 0, width, height);
+
+      // Subtle floating cyan/violet/emerald particles
+      const activeSpeed = this.state === "USER_SPEAKING" || this.state === "MAYA_SPEAKING" ? 2.2 : 1.0;
+      for (const p of particles) {
+        p.x = (p.x + p.vx * activeSpeed) % width;
+        const py = p.y + Math.sin(phase * 1.4 + p.x * 0.04) * 4;
+        ctx.fillStyle = `rgba(${p.hue}, ${this.state === "IDLE" ? 0.28 : 0.55})`;
+        ctx.beginPath();
+        ctx.arc(p.x, py, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       let level = 0.0;
       let freqData = new Uint8Array(0);

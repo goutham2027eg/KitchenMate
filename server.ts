@@ -29,10 +29,20 @@ import {
 } from './src/services/productLookupService.js';
 import { mayaContextService, mayaService } from './src/services/mayaService.js';
 import { mealPlanService } from './src/services/mealPlanService.js';
+import { sqliteClient } from './src/db/sqliteClient.js';
+import { signSessionId, verifySignedSessionCookie } from './src/security/sessionAuth.js';
+import { createRateLimiter, validateBrowserCsrf } from './src/security/csrfAndRateLimit.js';
+import { aiProviderManager } from './src/ai/providers/providerManager.js';
+import { memoryService } from './src/ai/memory/memoryService.js';
+import { aiAuditLogger } from './src/ai/orchestrator/auditLogger.js';
+import { workflowEngine, WorkflowType } from './src/ai/workflows/workflowEngine.js';
 import {
   GroundedSearchMode,
   searchGroundingService,
 } from './src/services/searchGroundingService.js';
+
+// Ensure versioned SQLite AI tables/migrations are initialized cleanly
+sqliteClient.getDb();
 
 const app = express();
 app.set('trust proxy', 1);
@@ -73,8 +83,10 @@ app.get('/favicon.ico', (_req, res) => {
   res.sendFile(path.join(staticDir, 'img', 'favicon.svg'));
 });
 
-// Session & CSRF tracking
+// Session & CSRF tracking (signed cookies + cross-origin mutation protection)
 const sessionCsrfTokens = new Map<string, string>();
+const aiRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 120, prefix: 'ai' });
+const scanRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 60, prefix: 'scan' });
 
 function getOrCreateCsrf(sessionId: string): string {
   let token = sessionCsrfTokens.get(sessionId);
@@ -101,17 +113,15 @@ declare global {
   }
 }
 
-// Session middleware (iframe-friendly + automatic demo pantry seeding on first visit)
+// Session middleware (HMAC signed cookies + automatic demo pantry seeding on first visit)
 app.use((req: Request, res: Response, next: NextFunction) => {
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
   const cookieSid = req.cookies?.km_session_id;
-  const sessionId =
-    typeof cookieSid === 'string' && cookieSid.trim().length > 0
-      ? cookieSid.trim()
-      : 'km_default_session';
+  const verified = verifySignedSessionCookie(cookieSid);
+  const sessionId = verified.sessionId;
 
-  if (!cookieSid) {
-    res.cookie('km_session_id', sessionId, {
+  if (!cookieSid || verified.needsSetCookie) {
+    res.cookie('km_session_id', signSessionId(sessionId), {
       httpOnly: true,
       sameSite: isHttps ? 'none' : 'lax',
       secure: isHttps,
@@ -137,6 +147,11 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 
   next();
 });
+
+app.use('/api', validateBrowserCsrf);
+app.use('/api/maya', aiRateLimiter);
+app.use('/api/ai', aiRateLimiter);
+app.use('/api/scan', scanRateLimiter);
 
 // ───────────────────────────────────────────────────────────────────────────
 // HEALTH CHECK & FRONTEND PAGE ROUTES
@@ -356,7 +371,7 @@ app.post('/api/inventory/:itemId/discard', (req, res) => {
   const itemId = Number(req.params.itemId);
   const data = req.body || {};
   const reason = String(data.reason || 'expired').trim();
-  const cost = Number(data.cost || 0);
+  const cost = Math.max(0, Number(data.cost || 0) || 0);
   const ok = inventoryService.markItemDiscarded(req.kmSessionId, itemId, reason, cost);
   if (!ok) {
     res.status(404).json({ error: 'Item not found' });
@@ -835,11 +850,16 @@ app.post('/api/cart/quick-add', (req, res) => {
     res.status(400).json({ error: 'Item name is required' });
     return;
   }
+  const qty = Number(data.quantity !== undefined && data.quantity !== null ? data.quantity : 1.0);
+  if (Number.isNaN(qty) || qty <= 0 || qty > 100000) {
+    res.status(400).json({ error: 'Quantity must be greater than zero' });
+    return;
+  }
   const reason = String(data.reason || `Replenishment for ${name}`).trim();
   const newItem = addCartItem({
     sessionId,
     name,
-    quantity: Number(data.quantity || 1.0),
+    quantity: qty,
     unit: String(data.unit || 'pcs').trim(),
     origin: 'auto_expiry',
     reason,
@@ -1200,7 +1220,7 @@ app.post('/api/auth/session', (req, res) => {
   const switched = req.kmSessionId !== targetSessionId;
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
 
-  res.cookie('km_session_id', targetSessionId, {
+  res.cookie('km_session_id', signSessionId(targetSessionId), {
     httpOnly: true,
     sameSite: isHttps ? 'none' : 'lax',
     secure: isHttps,
@@ -1216,7 +1236,7 @@ app.post('/api/auth/session', (req, res) => {
 
 app.post('/api/auth/logout', (req, res) => {
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
-  res.cookie('km_session_id', 'km_default_session', {
+  res.cookie('km_session_id', signSessionId('km_default_session'), {
     httpOnly: true,
     sameSite: isHttps ? 'none' : 'lax',
     secure: isHttps,
@@ -1270,7 +1290,8 @@ app.post('/api/cloud/hydrate', (req, res) => {
   if (Array.isArray(data.pantryItems)) {
     store.inventory = store.inventory.filter((i) => i.session_id !== sessionId);
     for (const item of data.pantryItems.slice(0, 200)) {
-      const id = Number(item.legacyId) > 0 ? Number(item.legacyId) : store.nextId('inventory');
+      const id = Number(item.legacyId) > 0 ? Math.floor(Number(item.legacyId)) : store.nextId('inventory');
+      store.bumpSeqAtLeast('inventory', id);
       store.inventory.push({
         id,
         session_id: sessionId,
@@ -1299,8 +1320,10 @@ app.post('/api/cloud/hydrate', (req, res) => {
   if (Array.isArray(data.cartItems)) {
     store.shoppingList = store.shoppingList.filter((c) => c.session_id !== sessionId);
     for (const c of data.cartItems.slice(0, 150)) {
+      const cid = Number(c.legacyId) > 0 ? Math.floor(Number(c.legacyId)) : store.nextId('cart');
+      store.bumpSeqAtLeast('cart', cid);
       store.shoppingList.push({
-        id: Number(c.legacyId) > 0 ? Number(c.legacyId) : store.nextId('cart'),
+        id: cid,
         session_id: sessionId,
         name: String(c.name || 'Grocery Item').slice(0, 140),
         quantity: Number(c.quantity ?? 1),
@@ -1340,8 +1363,10 @@ app.post('/api/cloud/hydrate', (req, res) => {
   if (Array.isArray(data.purchases)) {
     store.productPurchases = store.productPurchases.filter((p) => p.session_id !== sessionId);
     for (const p of data.purchases.slice(0, 200)) {
+      const pid = Number(p.legacyId) > 0 ? Math.floor(Number(p.legacyId)) : store.nextId('purchase');
+      store.bumpSeqAtLeast('purchase', pid);
       store.productPurchases.push({
-        id: Number(p.legacyId) > 0 ? Number(p.legacyId) : store.nextId('purchase'),
+        id: pid,
         session_id: sessionId,
         inventory_id: null,
         product_name: String(p.productName || 'Grocery').slice(0, 140),
@@ -1851,9 +1876,15 @@ app.get('/api/maya/status', (req, res) => {
       { code: 'ta', name: 'தமிழ் (Tamil)', locale: 'ta-IN' },
     ],
     wake_word: 'Hey Maya',
+    wake_phrases: ['Hey Maya', 'Maya'],
+    commands_count: mayaService.getCommandRegistryMetadata().length,
     has_pending_confirmation: Boolean(pending),
     pending_prompt: pending ? pending.prompt : null,
   });
+});
+
+app.get('/api/maya/commands', (_req, res) => {
+  res.json({ commands: mayaService.getCommandRegistryMetadata() });
 });
 
 app.get('/api/maya/briefing', (req, res) => {
@@ -1866,6 +1897,7 @@ app.post('/api/maya/chat', async (req, res) => {
   const language = String(req.body?.language || 'en');
   const pageContext = String(req.body?.page_context || '/kitchen').slice(0, 120);
   const image = req.body?.image ? String(req.body.image) : null;
+  const privacyMode = Boolean(req.body?.privacy_mode);
 
   if (!text && !image) {
     res.status(400).json({ error: 'Empty utterance or image' });
@@ -1880,6 +1912,7 @@ app.post('/api/maya/chat', async (req, res) => {
     const result = await mayaService.processQuery(req.kmSessionId, text, language, {
       pageContext,
       imageBase64: image,
+      privacyMode,
     });
     res.json(result);
   } catch (err) {
@@ -1889,6 +1922,10 @@ app.post('/api/maya/chat', async (req, res) => {
 });
 
 app.post('/api/maya/tts', async (req, res) => {
+  if (req.body?.privacy_mode) {
+    res.json({ fallback: true, privacy_mode: true });
+    return;
+  }
   const text = String(req.body?.text || '').trim();
   const language = String(req.body?.language || 'en');
   if (!text) {
@@ -1904,6 +1941,10 @@ app.post('/api/maya/tts', async (req, res) => {
 });
 
 app.post('/api/maya/transcribe', async (req, res) => {
+  if (req.body?.privacy_mode) {
+    res.status(403).json({ error: 'Studio cloud transcription is disabled in Voice Privacy Mode.' });
+    return;
+  }
   const audio = String(req.body?.audio || '').trim();
   const mimeType = String(req.body?.mime_type || 'audio/webm').trim();
   const language = String(req.body?.language || 'en');
@@ -1927,8 +1968,9 @@ app.post('/api/maya/transcribe', async (req, res) => {
 app.post('/api/maya/confirm', async (req, res) => {
   const decision = String(req.body?.decision || 'yes').toLowerCase();
   const language = String(req.body?.language || 'en');
+  const privacyMode = Boolean(req.body?.privacy_mode);
   const text = ['yes', 'confirm', 'true'].includes(decision) ? 'yes' : 'no';
-  const result = await mayaService.processQuery(req.kmSessionId, text, language);
+  const result = await mayaService.processQuery(req.kmSessionId, text, language, { privacyMode });
   res.json(result);
 });
 
@@ -1941,6 +1983,119 @@ app.get('/api/maya/history', (req, res) => {
   res.json({ history: mayaContextService.getHistory(req.kmSessionId) });
 });
 
+// ───────────────────────────────────────────────────────────────────────────
+// 11. HYBRID AI PLATFORM: HEALTH, MEMORY, PREFERENCES, WORKFLOWS, FORECASTS
+// ───────────────────────────────────────────────────────────────────────────
+
+app.get('/api/ai/health', async (req, res) => {
+  const privacy = req.query.privacy_mode === '1' || req.query.privacy_mode === 'true';
+  const health = await aiProviderManager.getHealthSnapshot(privacy);
+  const migrations = sqliteClient.getAppliedMigrations();
+  res.json({ ...health, migrations_applied: migrations.length });
+});
+
+app.get('/api/inventory/predictions', (req, res) => {
+  res.json(inventoryService.getDepletionPredictions(req.kmSessionId));
+});
+
+app.get('/api/price-intelligence/forecast', (req, res) => {
+  res.json(priceService.getBudgetForecastAndAnomalies(req.kmSessionId));
+});
+
+app.get('/api/ai/memory', (req, res) => {
+  const category = req.query.category ? String(req.query.category) : undefined;
+  res.json({ memories: memoryService.listMemories(req.kmSessionId, category) });
+});
+
+app.post('/api/ai/memory', (req, res) => {
+  const data = req.body || {};
+  try {
+    const rec = memoryService.upsertMemory({
+      sessionId: req.kmSessionId,
+      category: data.category || 'food_preference',
+      key: String(data.key || data.mem_key || ''),
+      value: String(data.value || data.mem_value || ''),
+      source: 'user_ui',
+    });
+    res.status(201).json({ success: true, record: rec });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Failed to save memory record' });
+  }
+});
+
+app.delete('/api/ai/memory/:recordId', (req, res) => {
+  const ok = memoryService.deleteMemory(req.kmSessionId, Number(req.params.recordId));
+  if (!ok) {
+    res.status(404).json({ error: 'Memory record not found' });
+    return;
+  }
+  res.json({ success: true });
+});
+
+app.delete('/api/ai/memory', (req, res) => {
+  const category = req.query.category ? String(req.query.category) : undefined;
+  const cleared = memoryService.clearMemories(req.kmSessionId, category);
+  res.json({ success: true, cleared });
+});
+
+app.get('/api/ai/preferences', (req, res) => {
+  res.json(memoryService.getAiPreferences(req.kmSessionId));
+});
+
+app.post('/api/ai/preferences', (req, res) => {
+  const updated = memoryService.updateAiPreferences(req.kmSessionId, req.body || {});
+  res.json({ success: true, preferences: updated });
+});
+
+app.get('/api/ai/workflows', (req, res) => {
+  res.json({ workflows: workflowEngine.listForSession(req.kmSessionId) });
+});
+
+app.post('/api/ai/workflows', async (req, res) => {
+  const rawType = String(req.body?.type || 'fridge_expiry_rescue');
+  const allowed: WorkflowType[] = ['fridge_expiry_rescue', 'weekly_shopping_prep', 'grocery_budget_analysis'];
+  if (!allowed.includes(rawType as WorkflowType)) {
+    res.status(400).json({ error: 'Unsupported workflow type' });
+    return;
+  }
+  const wf = await workflowEngine.startWorkflow(req.kmSessionId, rawType as WorkflowType);
+  res.status(201).json({ success: true, workflow: wf });
+});
+
+app.post('/api/ai/workflows/:workflowId/confirm', (req, res) => {
+  const decision = req.body?.decision === 'no' ? 'no' : 'yes';
+  const wf = workflowEngine.confirmWorkflow(req.kmSessionId, String(req.params.workflowId), decision);
+  if (!wf) {
+    res.status(404).json({ error: 'Workflow not found' });
+    return;
+  }
+  res.json({ success: true, workflow: wf });
+});
+
+app.post('/api/ai/workflows/:workflowId/cancel', (req, res) => {
+  const wf = workflowEngine.cancelWorkflow(req.kmSessionId, String(req.params.workflowId));
+  if (!wf) {
+    res.status(404).json({ error: 'Workflow not found' });
+    return;
+  }
+  res.json({ success: true, workflow: wf });
+});
+
+app.get('/api/ai/logs', (req, res) => {
+  res.json({ logs: aiAuditLogger.getExecutionLogs(req.kmSessionId, Number(req.query.limit || 30)) });
+});
+
+app.post('/api/ai/feedback', (req, res) => {
+  const rating = Number(req.body?.rating) === -1 ? -1 : 1;
+  const fb = memoryService.recordFeedback({
+    sessionId: req.kmSessionId,
+    rating,
+    comment: req.body?.comment,
+    messageId: req.body?.message_id ?? null,
+  });
+  res.status(201).json({ success: true, feedback: fb });
+});
+
 // 404 fallback renders Kitchen page
 app.use((req, res) => {
   if (req.path.startsWith('/api/')) {
@@ -1951,7 +2106,11 @@ app.use((req, res) => {
   res.status(404).render('kitchen.html', { active_page: 'kitchen', user });
 });
 
+export { app };
+
 const PORT = Number(process.env.PORT) || 3000;
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Kitchen Mate v2 running at http://0.0.0.0:${PORT}`);
-});
+if (process.env.KM_NO_LISTEN !== '1') {
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Kitchen Mate v2 running at http://0.0.0.0:${PORT}`);
+  });
+}

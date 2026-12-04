@@ -556,6 +556,36 @@ export class PriceService {
     const [estP, pType] = estimateProductPrice(cleanName, quantity, unit);
     return [estP, pType, null];
   }
+
+  /**
+   * Separates recorded actual grocery spend from forecasted monthly baseline estimates.
+   */
+  getBudgetForecastAndAnomalies(sessionId: string) {
+    const spending = this.getSpendingAnalytics(sessionId);
+    const settings = store.getCartSettings(sessionId);
+    const actualThisMonth = round2(Number(spending.current_month_spending || 0));
+    const trendTotals = (spending.monthly_series || []).map((m) => Number(m.total_spent || 0));
+    const avgBaseline =
+      trendTotals.length > 0
+        ? round2(trendTotals.reduce((a: number, b: number) => a + b, 0) / trendTotals.length)
+        : actualThisMonth;
+
+    const anomalyPct =
+      avgBaseline > 0 ? round1(((actualThisMonth - avgBaseline) / avgBaseline) * 100) : 0;
+
+    return {
+      actual_this_month: actualThisMonth,
+      forecasted_monthly_estimate: avgBaseline,
+      is_forecast_estimate: true,
+      budget_limit: Number(settings.budget_limit || 0),
+      is_over_budget: Number(settings.budget_limit || 0) > 0 && actualThisMonth > Number(settings.budget_limit),
+      anomaly_percentage: anomalyPct,
+      unusual_spending_detected: avgBaseline > 0 && anomalyPct > 35,
+      category_breakdown: spending.category_spending || {},
+      currency_symbol: PriceService.CURRENCY_SYMBOL,
+      explanation: `Actual spend (₹${actualThisMonth}) sums verified purchase records this month. Forecast baseline (₹${avgBaseline}) averages ${trendTotals.length || 1} month(s) of recorded spend.`,
+    };
+  }
 }
 
 export const priceService = new PriceService();

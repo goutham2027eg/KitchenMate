@@ -213,6 +213,12 @@ class InMemoryStore {
     return this.seq[key]++;
   }
 
+  bumpSeqAtLeast(key: keyof typeof this.seq, usedId: number): void {
+    if (Number.isFinite(usedId) && usedId >= this.seq[key]) {
+      this.seq[key] = Math.floor(usedId) + 1;
+    }
+  }
+
   ensureUserSession(sessionId: string, onNewUser?: (sid: string) => void): UserProfile {
     let user = this.users.get(sessionId);
     let isNew = false;

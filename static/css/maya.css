@@ -344,6 +344,108 @@
   display: block;
 }
 
+/* Central Animated Maya Orb harmonized behind/within waveform */
+#mayaFloatingContainer .maya-center-orb {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#mayaFloatingContainer .maya-orb-ring-outer,
+#mayaFloatingContainer .maya-orb-ring-inner,
+#mayaFloatingContainer .maya-orb-core {
+  position: absolute;
+  border-radius: 50%;
+  transition: all 0.3s ease;
+}
+
+#mayaFloatingContainer .maya-orb-ring-outer {
+  width: 56px;
+  height: 56px;
+  border: 1.5px solid rgba(99, 102, 241, 0.45);
+  box-shadow: 0 0 18px rgba(99, 102, 241, 0.25);
+  animation: mayaOrbRotate 8s linear infinite;
+}
+
+#mayaFloatingContainer .maya-orb-ring-inner {
+  width: 40px;
+  height: 40px;
+  border: 1.5px dashed rgba(56, 189, 248, 0.55);
+  animation: mayaOrbPulse 2.4s ease-in-out infinite;
+}
+
+#mayaFloatingContainer .maya-orb-core {
+  width: 24px;
+  height: 24px;
+  background: radial-gradient(circle at 35% 35%, #a5b4fc, #6366f1 58%, #312e81);
+  box-shadow: 0 0 18px rgba(129, 140, 248, 0.65);
+  opacity: 0.72;
+}
+
+#mayaFloatingContainer.state-wake_word_listening .maya-orb-core {
+  background: radial-gradient(circle at 35% 35%, #6ee7b7, #10b981 60%, #065f46);
+  box-shadow: 0 0 20px rgba(52, 211, 153, 0.7);
+}
+
+#mayaFloatingContainer.state-activated .maya-orb-core,
+#mayaFloatingContainer.state-user_speaking .maya-orb-core {
+  background: radial-gradient(circle at 35% 35%, #7dd3fc, #0ea5e9 58%, #0369a1);
+  box-shadow: 0 0 28px rgba(56, 189, 248, 0.9);
+  transform: scale(1.22);
+}
+
+#mayaFloatingContainer.state-processing .maya-orb-ring-outer {
+  border-color: rgba(251, 191, 36, 0.8);
+  border-top-color: #38bdf8;
+  animation: mayaOrbRotate 1s linear infinite;
+}
+
+#mayaFloatingContainer.state-maya_speaking .maya-orb-core {
+  background: radial-gradient(circle at 35% 35%, #f0abfc, #8b5cf6 60%, #4c1d95);
+  box-shadow: 0 0 30px rgba(192, 132, 252, 0.95);
+  animation: mayaOrbPulse 0.9s ease-in-out infinite;
+}
+
+#mayaFloatingContainer.state-error .maya-orb-core {
+  background: radial-gradient(circle at 35% 35%, #fda4af, #e11d48 65%, #881337);
+  box-shadow: 0 0 24px rgba(244, 63, 94, 0.85);
+}
+
+@keyframes mayaOrbRotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes mayaOrbPulse {
+  0%, 100% { transform: scale(0.94); opacity: 0.68; }
+  50% { transform: scale(1.14); opacity: 0.95; }
+}
+
+#mayaFloatingContainer .maya-intent-badge {
+  margin-top: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #a5b4fc;
+  background: rgba(99, 102, 241, 0.14);
+  border: 1px solid rgba(129, 140, 248, 0.25);
+  max-width: 92%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 #mayaFloatingContainer .maya-waveform-hint {
   position: absolute;
   top: 7px;
@@ -1031,4 +1133,184 @@
 
 #mayaFloatingContainer .maya-switch.is-on .maya-switch-thumb {
   transform: translateX(12px);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   9. VOICE DIAGNOSTICS, PRIVACY & SETTINGS DRAWER
+   ───────────────────────────────────────────────────────────── */
+
+#mayaFloatingContainer .maya-diag-strip {
+  padding: 4px 14px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  color: #94a3b8;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(15, 23, 42, 0.45);
+  flex-shrink: 0;
+}
+
+#mayaFloatingContainer .maya-diag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+#mayaFloatingContainer .maya-diag-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #38bdf8;
+}
+
+#mayaFloatingContainer .maya-diag-dot.is-active {
+  background: #10b981;
+  box-shadow: 0 0 6px #10b981;
+}
+
+#mayaFloatingContainer .maya-diag-dot.is-error {
+  background: #f43f5e;
+  box-shadow: 0 0 6px #f43f5e;
+}
+
+#mayaFloatingContainer .maya-diag-dot.is-private {
+  background: #a78bfa;
+  box-shadow: 0 0 6px #a78bfa;
+}
+
+#mayaFloatingContainer .maya-recovery-hint {
+  display: none;
+  padding: 6px 12px;
+  background: rgba(245, 158, 11, 0.16);
+  border-top: 1px solid rgba(245, 158, 11, 0.3);
+  color: #fde68a;
+  font-size: 10.5px;
+  line-height: 1.35;
+  flex-shrink: 0;
+}
+
+#mayaFloatingContainer .maya-recovery-hint.is-visible {
+  display: block;
+}
+
+#mayaFloatingContainer .maya-settings-panel {
+  display: none;
+  padding: 10px 14px;
+  background: rgba(15, 23, 42, 0.94);
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  flex-direction: column;
+  gap: 9px;
+  font-size: 11px;
+  color: #e2e8f0;
+  max-height: 205px;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
+#mayaFloatingContainer .maya-settings-panel.is-open {
+  display: flex;
+}
+
+#mayaFloatingContainer .maya-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+#mayaFloatingContainer .maya-settings-row input[type="range"] {
+  width: 120px;
+  accent-color: #6366f1;
+}
+
+#mayaFloatingContainer .maya-history-item {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+#mayaFloatingContainer .maya-history-item:hover {
+  background: rgba(99, 102, 241, 0.2);
+}
+
+@media (max-width: 480px) {
+  #mayaFloatingContainer {
+    bottom: 66px;
+    right: 12px;
+  }
+  #mayaFloatingContainer .maya-window {
+    width: calc(100vw - 24px);
+    bottom: 70px;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   10. DEVELOPER MAYA DIAGNOSTICS DASHBOARD
+   ───────────────────────────────────────────────────────────── */
+
+#mayaFloatingContainer .maya-diag-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  font-size: 10px;
+}
+
+#mayaFloatingContainer .maya-diag-cell {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 7px;
+  padding: 4px 7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#mayaFloatingContainer .maya-diag-cell strong {
+  color: #93c5fd;
+  font-weight: 700;
+}
+
+#mayaFloatingContainer .maya-diag-events {
+  margin-top: 6px;
+  max-height: 92px;
+  overflow-y: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9.5px;
+  background: rgba(2, 6, 23, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 7px;
+  padding: 5px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+#mayaFloatingContainer .maya-diag-event-row {
+  color: #cbd5e1;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+#mayaFloatingContainer .maya-diag-ts {
+  color: #6ee7b7;
+  margin-right: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #mayaFloatingContainer .maya-orb-ring-outer,
+  #mayaFloatingContainer .maya-orb-ring-inner,
+  #mayaFloatingContainer .maya-orb-core,
+  #mayaFloatingContainer .mwh-pulse,
+  #mayaFloatingContainer .maya-btn-waveform .m-bar {
+    animation: none !important;
+    transition: none !important;
+  }
 }

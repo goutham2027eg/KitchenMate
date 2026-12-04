@@ -214,7 +214,39 @@
     </button>
   </div>
 
-  <!-- 4. Data Management -->
+  <!-- 4. Personal AI Memory & Hybrid AI Status -->
+  <div class="lak-card border border-[var(--lak-border)] rounded-3xl p-6 md:p-8 shadow-sm space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h3 class="font-extrabold text-lg text-[var(--lak-text-primary)] font-heading">Maya Personal AI Memory & Engine Mode</h3>
+        <p class="text-xs text-[var(--lak-text-muted)]">Review, edit, or delete what Maya remembers for your session. Stored strictly isolated from other users.</p>
+      </div>
+      <span id="settingsAiHealthBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">Checking AI engine...</span>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-3 pt-1">
+      <select id="memCatInput" class="px-3 py-2.5 rounded-xl bg-[var(--lak-bg-surface)] border border-[var(--lak-border)] text-xs font-bold text-[var(--lak-text-primary)]">
+        <option value="food_preference">Food Preference</option>
+        <option value="favorite_recipe">Favorite Recipe</option>
+        <option value="shopping_preference">Shopping Preference</option>
+        <option value="budget">Budget Target</option>
+        <option value="unit_preference">Unit Preference</option>
+      </select>
+      <input type="text" id="memKeyInput" placeholder="Preference key (e.g. milk_type)" class="px-3 py-2.5 rounded-xl bg-[var(--lak-bg-surface)] border border-[var(--lak-border)] text-xs text-[var(--lak-text-primary)]">
+      <input type="text" id="memValInput" placeholder="Preference value (e.g. Oat milk)" class="px-3 py-2.5 rounded-xl bg-[var(--lak-bg-surface)] border border-[var(--lak-border)] text-xs text-[var(--lak-text-primary)]">
+      <button type="button" onclick="addPersonalMemoryRecord()" class="px-4 py-2.5 rounded-xl lak-btn-primary font-bold text-xs shadow-sm">Save Memory</button>
+    </div>
+
+    <div id="settingsMemoryList" class="space-y-2 text-xs text-[var(--lak-text-muted)]">Loading memories...</div>
+
+    <div class="pt-1 flex justify-end">
+      <button type="button" onclick="clearPersonalMemories()" class="px-4 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/25 font-bold text-xs">
+        Clear All AI Memories
+      </button>
+    </div>
+  </div>
+
+  <!-- 5. Data Management -->
   <div class="lak-card border border-[var(--lak-border)] rounded-3xl p-6 md:p-8 shadow-sm space-y-4">
     <div class="flex items-center gap-2">
       <svg class="w-5 h-5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -450,5 +482,88 @@
       }
     } catch(e) {}
   }
+
+  async function loadPersonalMemoryAndAiHealth() {
+    const healthBadge = document.getElementById('settingsAiHealthBadge');
+    try {
+      const hRes = await fetch('/api/ai/health');
+      if (hRes.ok && healthBadge) {
+        const h = await hRes.json();
+        const modeLabel = h.activeMode === 'online_cloud'
+          ? `Online Cloud (${h.activeProvider})`
+          : h.activeMode === 'local_ollama'
+          ? 'Local Ollama LLM'
+          : 'Offline Deterministic';
+        healthBadge.textContent = `Mode: ${modeLabel}`;
+      }
+    } catch {}
+
+    const listEl = document.getElementById('settingsMemoryList');
+    if (!listEl) return;
+    try {
+      const res = await fetch('/api/ai/memory');
+      if (!res.ok) return;
+      const data = await res.json();
+      const items = data.memories || [];
+      if (items.length === 0) {
+        listEl.innerHTML = '<div class="p-3 rounded-xl border border-[var(--lak-border)]">No saved personal AI memories yet.</div>';
+        return;
+      }
+      listEl.innerHTML = '';
+      items.forEach((m) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--lak-bg-surface)] border border-[var(--lak-border)]';
+        const info = document.createElement('div');
+        info.innerHTML = `<span class="font-bold text-[var(--lak-text-primary)]"></span> <span class="opacity-70"></span>`;
+        info.querySelector('span:first-child').textContent = `${m.mem_key}: ${m.mem_value}`;
+        info.querySelector('span:last-child').textContent = `(${m.category})`;
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-300 font-bold text-[11px]';
+        delBtn.textContent = 'Delete';
+        delBtn.onclick = async () => {
+          await fetch(`/api/ai/memory/${m.id}`, { method: 'DELETE' });
+          loadPersonalMemoryAndAiHealth();
+        };
+        row.appendChild(info);
+        row.appendChild(delBtn);
+        listEl.appendChild(row);
+      });
+    } catch {}
+  }
+
+  async function addPersonalMemoryRecord() {
+    const category = document.getElementById('memCatInput')?.value || 'food_preference';
+    const key = document.getElementById('memKeyInput')?.value?.trim();
+    const value = document.getElementById('memValInput')?.value?.trim();
+    if (!key || !value) {
+      window.showToast('Please enter both memory key and value.', 'warning');
+      return;
+    }
+    const res = await fetch('/api/ai/memory', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ category, key, value }),
+    });
+    if (res.ok) {
+      document.getElementById('memKeyInput').value = '';
+      document.getElementById('memValInput').value = '';
+      window.showToast('Personal AI memory saved.', 'success');
+      loadPersonalMemoryAndAiHealth();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      window.showToast(err.error || 'Could not save memory', 'error');
+    }
+  }
+
+  async function clearPersonalMemories() {
+    const res = await fetch('/api/ai/memory', { method: 'DELETE' });
+    if (res.ok) {
+      window.showToast('Cleared personal AI memories.', 'success');
+      loadPersonalMemoryAndAiHealth();
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', loadPersonalMemoryAndAiHealth);
 </script>
 {% endblock %}

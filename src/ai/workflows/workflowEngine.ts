@@ -1,0 +1,275 @@
+import crypto from 'crypto';
+import { inventoryService } from '../../services/inventoryService.js';
+import { mealPlanService } from '../../services/mealPlanService.js';
+import { priceService } from '../../services/priceService.js';
+import { recipeService } from '../../services/recipeService.js';
+import { addCartItem, getCartItems } from '../../services/replenishmentService.js';
+import { store } from '../../store.js';
+import { WorkflowExecutionState } from '../types.js';
+import { aiAuditLogger } from '../orchestrator/auditLogger.js';
+
+export type WorkflowType = 'fridge_expiry_rescue' | 'weekly_shopping_prep' | 'grocery_budget_analysis';
+
+export interface WorkflowStepRecord {
+  name: string;
+  status: 'pending' | 'running' | 'completed' | 'failed';
+  summary?: string;
+}
+
+export interface WorkflowInstance {
+  id: string;
+  session_id: string;
+  type: WorkflowType;
+  state: WorkflowExecutionState;
+  steps: WorkflowStepRecord[];
+  result_summary: string;
+  pending_confirmation_prompt?: string;
+  proposed_payload?: Record<string, any>;
+  error_message?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+class WorkflowEngine {
+  private workflows = new Map<string, WorkflowInstance>();
+
+  listForSession(sessionId: string): WorkflowInstance[] {
+    return [...this.workflows.values()]
+      .filter((w) => w.session_id === sessionId)
+      .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+      .slice(0, 15);
+  }
+
+  getForSession(sessionId: string, workflowId: string): WorkflowInstance | null {
+    const wf = this.workflows.get(workflowId);
+    if (!wf || wf.session_id !== sessionId) return null;
+    return wf;
+  }
+
+  async startWorkflow(sessionId: string, type: WorkflowType): Promise<WorkflowInstance> {
+    const id = `wf_${crypto.randomBytes(6).toString('hex')}`;
+    const now = new Date().toISOString();
+    const wf: WorkflowInstance = {
+      id,
+      session_id: sessionId,
+      type,
+      state: 'PENDING',
+      steps: [],
+      result_summary: '',
+      created_at: now,
+      updated_at: now,
+    };
+    this.workflows.set(id, wf);
+
+    try {
+      wf.state = 'RUNNING';
+      if (type === 'fridge_expiry_rescue') {
+        await this.runFridgeExpiryRescue(sessionId, wf);
+      } else if (type === 'weekly_shopping_prep') {
+        await this.runWeeklyShoppingPrep(sessionId, wf);
+      } else {
+        await this.runBudgetAnalysis(sessionId, wf);
+      }
+    } catch (err) {
+      wf.state = 'FAILED';
+      wf.error_message = err instanceof Error ? err.message : 'Workflow failed';
+      wf.updated_at = new Date().toISOString();
+    }
+
+    aiAuditLogger.logToolExecution({
+      sessionId,
+      toolName: `workflow:${type}`,
+      args: { workflow_id: wf.id },
+      status: wf.state,
+      provider: 'deterministic',
+      aiMode: 'offline_deterministic',
+      durationMs: 0,
+      errorMessage: wf.error_message,
+    });
+
+    return wf;
+  }
+
+  private async runFridgeExpiryRescue(sessionId: string, wf: WorkflowInstance) {
+    // 1. Retrieve current user's inventory
+    const inventory = inventoryService.getInventory(sessionId, null, 'active');
+    wf.steps.push({
+      name: 'Retrieve Pantry Inventory',
+      status: 'completed',
+      summary: `Scanned ${inventory.length} active pantry items.`,
+    });
+
+    // 2. Identify and prioritize expiring items
+    const atRisk = inventory
+      .filter((i) => ['expired', 'today', 'soon'].includes(i.status))
+      .sort((a, b) => (a.days_left ?? 999) - (b.days_left ?? 999));
+    wf.steps.push({
+      name: 'Prioritize Expiring Stock',
+      status: 'completed',
+      summary: atRisk.length
+        ? `Found ${atRisk.length} urgent item(s): ${atRisk.slice(0, 5).map((i) => i.name).join(', ')}.`
+        : 'No urgent expiring items right now.',
+    });
+
+    // 3. Find matching recipes
+    const recipes = recipeService.matchRecipesForUser(sessionId);
+    let topRecipe: any = recipes[0];
+    if (!topRecipe && inventory.length > 0) {
+      topRecipe = await recipeService.generatePantryRescueRecipe(sessionId, atRisk[0]?.id || inventory[0]?.id);
+    }
+    wf.steps.push({
+      name: 'Prepare Rescue Recipes',
+      status: 'completed',
+      summary: topRecipe
+        ? `Top rescue match: ${topRecipe.title} (${topRecipe.match_percentage ?? 100}% pantry match).`
+        : 'Add ingredients to unlock personalized rescue recipes.',
+    });
+
+    if (topRecipe) {
+      wf.state = 'WAITING_FOR_CONFIRMATION';
+      wf.pending_confirmation_prompt = `Found ${atRisk.length} at-risk item(s) and prepared rescue recipe "${topRecipe.title}". Do you want me to schedule "${topRecipe.title}" on Monday's Meal Plan?`;
+      wf.proposed_payload = {
+        recipe_title: topRecipe.title,
+        prep_minutes: topRecipe.cooking_time_minutes || 25,
+        uses_pantry: topRecipe.available_items || [],
+        missing_ingredients: topRecipe.missing_items || [],
+      };
+      wf.result_summary = wf.pending_confirmation_prompt;
+    } else {
+      wf.state = 'COMPLETED';
+      wf.result_summary = 'Scanned your pantry. No active ingredients matched yet — add items to start Food Rescue.';
+    }
+    wf.updated_at = new Date().toISOString();
+  }
+
+  private async runWeeklyShoppingPrep(sessionId: string, wf: WorkflowInstance) {
+    const plan = mealPlanService.getMealPlan(sessionId);
+    const inventoryNames = new Set(inventoryService.getInventory(sessionId, null, 'active').map((i) => i.name.toLowerCase()));
+    const cartNames = new Set(getCartItems(sessionId).map((c) => c.name.toLowerCase()));
+
+    wf.steps.push({
+      name: 'Analyze Weekly Meal Plan & Pantry',
+      status: 'completed',
+      summary: `Checked ${plan.days.length} planned days against ${inventoryNames.size} active pantry products.`,
+    });
+
+    const missing = new Set<string>();
+    for (const day of plan.days) {
+      for (const slot of [day.breakfast, day.lunch, day.dinner]) {
+        for (const m of slot.missing_ingredients || []) {
+          const clean = String(m || '').trim();
+          if (clean && !inventoryNames.has(clean.toLowerCase()) && !cartNames.has(clean.toLowerCase())) {
+            missing.add(clean);
+          }
+        }
+      }
+    }
+
+    const candidates = [...missing].slice(0, 12);
+    wf.steps.push({
+      name: 'Compute Missing Essentials',
+      status: 'completed',
+      summary: `Identified ${candidates.length} missing ingredient(s) not in pantry or cart.`,
+    });
+
+    if (candidates.length > 0) {
+      wf.state = 'WAITING_FOR_CONFIRMATION';
+      wf.pending_confirmation_prompt = `Weekly shopping prep found ${candidates.length} missing ingredient(s) (${candidates.slice(0, 5).join(', ')}). Should I add them to your Smart Cart?`;
+      wf.proposed_payload = { items: candidates };
+      wf.result_summary = wf.pending_confirmation_prompt;
+    } else {
+      wf.state = 'COMPLETED';
+      wf.result_summary = 'All ingredients for this week are already in your pantry or Smart Cart.';
+    }
+    wf.updated_at = new Date().toISOString();
+  }
+
+  private async runBudgetAnalysis(sessionId: string, wf: WorkflowInstance) {
+    const spending = priceService.getSpendingAnalytics(sessionId);
+    const settings = store.getCartSettings(sessionId);
+    const curMonth = Number(spending.current_month_spending || 0);
+    const series = spending.monthly_series || [];
+    const avgMonth = series.length
+      ? series.reduce((s, m) => s + Number(m.total_spent || 0), 0) / series.length
+      : curMonth;
+    const totalPurchases = series.reduce((s, m) => s + Number(m.purchases_count || 0), 0);
+    const budget = Number(settings.budget_limit || 0);
+
+    wf.steps.push({
+      name: 'Aggregate Actual Purchase Records',
+      status: 'completed',
+      summary: `Actual spend this month: ₹${curMonth.toFixed(0)} across ${totalPurchases} recorded purchases.`,
+    });
+    wf.steps.push({
+      name: 'Compute Projected Monthly Forecast',
+      status: 'completed',
+      summary: `Historical baseline estimate: ₹${avgMonth.toFixed(0)}/month${budget > 0 ? ` vs budget limit ₹${budget}` : ''}.`,
+    });
+
+    wf.state = 'COMPLETED';
+    wf.result_summary = `Actual spend this month is ₹${curMonth.toFixed(0)} (recorded purchases). Forecasted baseline from historical trend is ₹${avgMonth.toFixed(0)} (estimate).`;
+    wf.updated_at = new Date().toISOString();
+  }
+
+  confirmWorkflow(sessionId: string, workflowId: string, decision: 'yes' | 'no'): WorkflowInstance | null {
+    const wf = this.getForSession(sessionId, workflowId);
+    if (!wf || wf.state !== 'WAITING_FOR_CONFIRMATION') return wf;
+
+    if (decision === 'no') {
+      wf.state = 'CANCELLED';
+      wf.result_summary = 'Workflow cancelled by user; no changes saved.';
+      wf.updated_at = new Date().toISOString();
+      return wf;
+    }
+
+    if (wf.type === 'fridge_expiry_rescue' && wf.proposed_payload?.recipe_title) {
+      mealPlanService.updateMealSlot(sessionId, 0, 'dinner', {
+        title: wf.proposed_payload.recipe_title,
+        prep_minutes: wf.proposed_payload.prep_minutes || 25,
+        notes: 'Scheduled by Maya Fridge Rescue workflow',
+      });
+      wf.steps.push({
+        name: 'Save Rescue Plan',
+        status: 'completed',
+        summary: `Saved "${wf.proposed_payload.recipe_title}" to Monday Dinner.`,
+      });
+      wf.state = 'COMPLETED';
+      wf.result_summary = `Scheduled "${wf.proposed_payload.recipe_title}" on Monday Dinner.`;
+    } else if (wf.type === 'weekly_shopping_prep' && Array.isArray(wf.proposed_payload?.items)) {
+      const added: string[] = [];
+      for (const name of wf.proposed_payload.items) {
+        addCartItem({
+          sessionId,
+          name: String(name),
+          quantity: 1,
+          unit: 'pack',
+          origin: 'workflow_weekly_prep',
+          reason: 'Weekly shopping prep workflow',
+        });
+        added.push(String(name));
+      }
+      wf.steps.push({
+        name: 'Add Approved Items to Cart',
+        status: 'completed',
+        summary: `Added ${added.length} item(s) to Smart Cart.`,
+      });
+      wf.state = 'COMPLETED';
+      wf.result_summary = `Added ${added.length} approved item(s) to your Smart Cart.`;
+    }
+
+    wf.updated_at = new Date().toISOString();
+    return wf;
+  }
+
+  cancelWorkflow(sessionId: string, workflowId: string): WorkflowInstance | null {
+    const wf = this.getForSession(sessionId, workflowId);
+    if (!wf) return null;
+    if (wf.state === 'COMPLETED' || wf.state === 'CANCELLED') return wf;
+    wf.state = 'CANCELLED';
+    wf.result_summary = 'Workflow cancelled cleanly.';
+    wf.updated_at = new Date().toISOString();
+    return wf;
+  }
+}
+
+export const workflowEngine = new WorkflowEngine();

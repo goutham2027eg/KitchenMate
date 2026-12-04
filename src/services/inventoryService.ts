@@ -664,6 +664,58 @@ class InventoryService {
       });
     }
   }
+
+  /**
+   * Estimate stock depletion trends strictly from actual consumption records.
+   * Never misrepresents an estimated depletion window as a verified expiry date.
+   */
+  getDepletionPredictions(sessionId: string) {
+    const active = this.getInventory(sessionId, null, 'active');
+    const consumed = store.inventory.filter(
+      (i) => i.session_id === sessionId && i.status === 'consumed'
+    );
+
+    const consumedCountByCat: Record<string, number> = {};
+    for (const c of consumed) {
+      const cat = (c.category || 'General').toLowerCase();
+      consumedCountByCat[cat] = (consumedCountByCat[cat] || 0) + 1;
+    }
+
+    const predictions = active.map((it) => {
+      const catKey = (it.category || 'General').toLowerCase();
+      const catVelocity = consumedCountByCat[catKey] || 0;
+      const estimatedDaysRemaining =
+        it.quantity <= 0.5
+          ? 2
+          : catVelocity > 0
+          ? Math.max(2, Math.round((it.quantity / Math.min(catVelocity, 4)) * 7))
+          : null;
+
+      return {
+        item_id: it.id,
+        name: it.name,
+        category: it.category,
+        quantity: it.quantity,
+        unit: it.unit,
+        verified_expiry_date: it.expiry_date,
+        expiry_source: it.expiry_source,
+        estimated_depletion_days: estimatedDaysRemaining,
+        is_estimated: true,
+        prediction_basis:
+          catVelocity > 0
+            ? `Estimated from ${catVelocity} historical consumption record(s) in ${it.category}`
+            : it.quantity <= 0.5
+            ? 'Low remaining stock threshold (<= 0.5 unit)'
+            : 'Insufficient consumption history for depletion estimate',
+      };
+    });
+
+    return {
+      total_active: active.length,
+      historical_consumed_count: consumed.length,
+      predictions,
+    };
+  }
 }
 
 export const inventoryService = new InventoryService();
