@@ -1,115 +1,110 @@
 <!-- Interactive Onboarding Modal (Dietary Safety Setup Wizard) -->
-<div id="onboardingModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
-  <div class="lak-card border border-[var(--lak-border)] rounded-3xl max-w-md w-full p-6 md:p-8 shadow-2xl relative overflow-hidden space-y-6">
-    
+<div id="onboardingModal" role="dialog" aria-modal="true" aria-label="Dietary Safety Setup" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
+  <div class="bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl max-w-md w-full p-6 md:p-7 shadow-2xl relative overflow-hidden space-y-6">
+
     <!-- Step 1: Dietary Preference -->
-    <div id="onboardStep1" class="space-y-6 text-center">
-      <div class="w-14 h-14 mx-auto rounded-2xl bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] flex items-center justify-center">
-        <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 2a5 5 0 0 1 5 5v3a2 2 0 0 1-2 2h-6a2 2 0 0 1-2-2V7a5 5 0 0 1 5-5z"/>
-          <path d="M6 14h12a3 3 0 0 1 3 3v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a3 3 0 0 1 3-3z"/>
-          <line x1="12" y1="14" x2="12" y2="21"/>
-        </svg>
+    <div id="onboardStep1" class="space-y-5 text-center">
+      <div class="flex items-center justify-between text-[11px] font-mono text-[var(--km-text-muted)]">
+        <span>Step 1 of 3</span>
+        <span>Dietary Profile</span>
       </div>
-      <div>
-        <h2 class="text-2xl font-extrabold text-[var(--lak-text-primary)] font-heading">Welcome to Kitchen Mate</h2>
-        <p class="text-xs text-[var(--lak-text-muted)] mt-1">Select your primary dietary preference for pantry health screening.</p>
+      <div class="space-y-1">
+        <h2 class="text-2xl font-bold text-[var(--km-text)] font-display">Welcome to Kitchen Mate</h2>
+        <p class="text-xs text-[var(--km-text-muted)]">Select your primary dietary preference for pantry health screening.</p>
       </div>
 
       <!-- Diet Choices -->
       <div class="grid grid-cols-2 gap-3 text-left">
-        <div class="onboard-diet-card cursor-pointer p-3.5 rounded-2xl border-2 border-[var(--lak-accent-emerald)] bg-[var(--lak-accent-emerald)]/10 transition-all ring-2 ring-[var(--lak-accent-emerald)]/40 text-center" data-diet="vegetarian">
-          <div class="font-bold text-sm text-[var(--lak-text-primary)]">Vegetarian</div>
-          <div class="text-[10px] text-[var(--lak-accent-emerald)]">Plant-based & Dairy</div>
-        </div>
-        <div class="onboard-diet-card cursor-pointer p-3.5 rounded-2xl border border-[var(--lak-border)] bg-[var(--lak-bg-surface-elevated)] transition-all text-center" data-diet="vegan">
-          <div class="font-bold text-sm text-[var(--lak-text-primary)]">Vegan</div>
-          <div class="text-[10px] text-[var(--lak-text-muted)]">100% Plant-based</div>
-        </div>
-        <div class="onboard-diet-card cursor-pointer p-3.5 rounded-2xl border border-[var(--lak-border)] bg-[var(--lak-bg-surface-elevated)] transition-all text-center" data-diet="non-veg">
-          <div class="font-bold text-sm text-[var(--lak-text-primary)]">Non-Veg</div>
-          <div class="text-[10px] text-[var(--lak-text-muted)]">All Food Groups</div>
-        </div>
-        <div class="onboard-diet-card cursor-pointer p-3.5 rounded-2xl border border-[var(--lak-border)] bg-[var(--lak-bg-surface-elevated)] transition-all text-center" data-diet="jain">
-          <div class="font-bold text-sm text-[var(--lak-text-primary)]">Jain</div>
-          <div class="text-[10px] text-[var(--lak-text-muted)]">No Root Veg</div>
-        </div>
+        <button type="button" class="onboard-diet-card cursor-pointer p-3.5 rounded-xl border border-[var(--km-primary)] bg-[var(--km-safe-bg)] transition-all text-center" data-diet="vegetarian">
+          <div class="font-bold text-sm text-[var(--km-text)]">Vegetarian</div>
+          <div class="text-[11px] text-[var(--km-primary)] mt-0.5">Plant-based &amp; Dairy</div>
+        </button>
+        <button type="button" class="onboard-diet-card cursor-pointer p-3.5 rounded-xl border border-[var(--km-border)] bg-[var(--km-surface-2)] transition-all text-center" data-diet="vegan">
+          <div class="font-bold text-sm text-[var(--km-text)]">Vegan</div>
+          <div class="text-[11px] text-[var(--km-text-muted)] mt-0.5">100% Plant-based</div>
+        </button>
+        <button type="button" class="onboard-diet-card cursor-pointer p-3.5 rounded-xl border border-[var(--km-border)] bg-[var(--km-surface-2)] transition-all text-center" data-diet="non-veg">
+          <div class="font-bold text-sm text-[var(--km-text)]">Non-Veg</div>
+          <div class="text-[11px] text-[var(--km-text-muted)] mt-0.5">All Food Groups</div>
+        </button>
+        <button type="button" class="onboard-diet-card cursor-pointer p-3.5 rounded-xl border border-[var(--km-border)] bg-[var(--km-surface-2)] transition-all text-center" data-diet="jain">
+          <div class="font-bold text-sm text-[var(--km-text)]">Jain</div>
+          <div class="text-[11px] text-[var(--km-text-muted)] mt-0.5">No Root Veg</div>
+        </button>
       </div>
 
-      <button id="onboardNextStep1" class="w-full py-3.5 px-6 rounded-2xl lak-btn-primary font-bold text-sm shadow-xl transition-transform hover:scale-[1.02] active:scale-95 flex items-center justify-center gap-2">
+      <button id="onboardNextStep1" type="button" class="w-full py-2.5 px-6 rounded-xl lak-btn-primary font-semibold text-sm flex items-center justify-center gap-2">
         <span>Continue to Allergens</span>
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
       </button>
     </div>
 
     <!-- Step 2: Allergens Selection -->
-    <div id="onboardStep2" class="hidden space-y-6 text-center">
-      <div class="w-14 h-14 mx-auto rounded-2xl bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] flex items-center justify-center">
-        <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-        </svg>
+    <div id="onboardStep2" class="hidden space-y-5 text-center">
+      <div class="flex items-center justify-between text-[11px] font-mono text-[var(--km-text-muted)]">
+        <span>Step 2 of 3</span>
+        <span>Allergen Guard</span>
       </div>
-      <div>
-        <h2 class="text-2xl font-extrabold text-[var(--lak-text-primary)] font-heading">Dietary Safety Shield</h2>
-        <p class="text-xs text-[var(--lak-text-muted)] mt-1">Select any allergens you want automatically flagged in your pantry.</p>
+      <div class="space-y-1">
+        <h2 class="text-2xl font-bold text-[var(--km-text)] font-display">Dietary Safety Shield</h2>
+        <p class="text-xs text-[var(--km-text-muted)]">Select any allergens you want automatically flagged in your pantry.</p>
       </div>
 
-      <div class="grid grid-cols-2 gap-2 text-left" id="onboardAllergenGrid">
-        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-xs cursor-pointer">
-          <input type="checkbox" value="milk" class="onboard-allergen-cb accent-[var(--lak-accent-emerald)]">
+      <div class="grid grid-cols-2 gap-2.5 text-left" id="onboardAllergenGrid">
+        <label class="flex items-center gap-2.5 p-3 rounded-lg bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] cursor-pointer hover:border-[var(--primary-border)] transition-colors">
+          <input type="checkbox" value="milk" class="onboard-allergen-cb accent-[var(--km-primary)] w-4 h-4">
           <span>Milk / Dairy</span>
         </label>
-        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-xs cursor-pointer">
-          <input type="checkbox" value="peanuts" class="onboard-allergen-cb accent-[var(--lak-accent-emerald)]">
+        <label class="flex items-center gap-2.5 p-3 rounded-lg bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] cursor-pointer hover:border-[var(--primary-border)] transition-colors">
+          <input type="checkbox" value="peanuts" class="onboard-allergen-cb accent-[var(--km-primary)] w-4 h-4">
           <span>Peanuts</span>
         </label>
-        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-xs cursor-pointer">
-          <input type="checkbox" value="gluten" class="onboard-allergen-cb accent-[var(--lak-accent-emerald)]">
+        <label class="flex items-center gap-2.5 p-3 rounded-lg bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] cursor-pointer hover:border-[var(--primary-border)] transition-colors">
+          <input type="checkbox" value="gluten" class="onboard-allergen-cb accent-[var(--km-primary)] w-4 h-4">
           <span>Gluten / Wheat</span>
         </label>
-        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-xs cursor-pointer">
-          <input type="checkbox" value="soy" class="onboard-allergen-cb accent-[var(--lak-accent-emerald)]">
+        <label class="flex items-center gap-2.5 p-3 rounded-lg bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] cursor-pointer hover:border-[var(--primary-border)] transition-colors">
+          <input type="checkbox" value="soy" class="onboard-allergen-cb accent-[var(--km-primary)] w-4 h-4">
           <span>Soy</span>
         </label>
-        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-xs cursor-pointer">
-          <input type="checkbox" value="nuts" class="onboard-allergen-cb accent-[var(--lak-accent-emerald)]">
+        <label class="flex items-center gap-2.5 p-3 rounded-lg bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] cursor-pointer hover:border-[var(--primary-border)] transition-colors">
+          <input type="checkbox" value="nuts" class="onboard-allergen-cb accent-[var(--km-primary)] w-4 h-4">
           <span>Tree Nuts</span>
         </label>
-        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-xs cursor-pointer">
-          <input type="checkbox" value="egg" class="onboard-allergen-cb accent-[var(--lak-accent-emerald)]">
+        <label class="flex items-center gap-2.5 p-3 rounded-lg bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] cursor-pointer hover:border-[var(--primary-border)] transition-colors">
+          <input type="checkbox" value="egg" class="onboard-allergen-cb accent-[var(--km-primary)] w-4 h-4">
           <span>Egg</span>
         </label>
       </div>
 
-      <button id="onboardNextStep2" class="w-full py-3.5 px-6 rounded-2xl lak-btn-primary font-bold text-sm shadow-xl transition-transform hover:scale-[1.02] active:scale-95 flex items-center justify-center gap-2">
+      <button id="onboardNextStep2" type="button" class="w-full py-2.5 px-6 rounded-xl lak-btn-primary font-semibold text-sm flex items-center justify-center gap-2">
         <span>Complete Setup</span>
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
       </button>
     </div>
 
     <!-- Step 3: All Set -->
-    <div id="onboardStep3" class="hidden space-y-6 text-center">
-      <div class="w-16 h-16 mx-auto rounded-2xl bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] flex items-center justify-center">
-        <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <polyline points="20 6 9 17 4 12"/>
-        </svg>
+    <div id="onboardStep3" class="hidden space-y-5 text-center">
+      <div class="flex items-center justify-between text-[11px] font-mono text-[var(--km-text-muted)]">
+        <span>Step 3 of 3</span>
+        <span>Complete</span>
       </div>
 
-      <div>
-        <h2 class="text-2xl font-extrabold text-[var(--lak-text-primary)] font-heading">Kitchen Ready</h2>
-        <p class="text-sm text-[var(--lak-text-secondary)] mt-2 leading-relaxed">
+      <div class="space-y-1.5">
+        <h2 class="text-2xl font-bold text-[var(--km-text)] font-display">Kitchen Ready</h2>
+        <p class="text-sm text-[var(--km-text-muted)] leading-relaxed">
           Your pantry is initialized with freshness tracking, expiry radar, and food rescue intelligence.
         </p>
       </div>
 
-      <div class="p-4 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-xs text-[var(--lak-text-secondary)] text-left space-y-1.5">
-        <div class="font-bold text-[var(--lak-text-primary)]">Core Capabilities:</div>
-        <div>&bull; Freshness tracking and expiry warnings</div>
-        <div>&bull; Smart replenishment grocery cart synchronization</div>
-        <div>&bull; Zero-waste food rescue recipes customized to available stock</div>
+      <div class="p-4 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text-muted)] text-left space-y-1.5">
+        <div class="font-semibold text-[var(--km-text)]">Core Capabilities</div>
+        <div>Freshness tracking and expiry warnings</div>
+        <div>Smart replenishment grocery cart synchronization</div>
+        <div>Zero-waste food rescue recipes customized to available stock</div>
       </div>
 
-      <button id="onboardFinishBtn" class="w-full py-3.5 px-6 rounded-2xl lak-btn-primary font-bold text-sm shadow-xl transition-transform hover:scale-[1.02] active:scale-95">
+      <button id="onboardFinishBtn" type="button" class="w-full py-2.5 px-6 rounded-xl lak-btn-primary font-semibold text-sm">
         Start Managing Kitchen
       </button>
     </div>

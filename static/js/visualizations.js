@@ -19,37 +19,37 @@
   function getThemeColors() {
     const dark = isDarkMode();
     return {
-      textColor: dark ? '#FAF7F2' : '#1C1917',
-      mutedColor: dark ? '#A8A29E' : '#78716C',
-      gridColor: dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
-      tooltipBg: dark ? 'rgba(28, 25, 23, 0.95)' : 'rgba(255, 255, 255, 0.96)',
-      tooltipBorder: dark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.1)',
-      tooltipText: dark ? '#FAF7F2' : '#1C1917',
-      cardBg: dark ? '#1C1917' : '#FFFFFF'
+      textColor: dark ? '#F4F5F6' : '#111413',
+      mutedColor: dark ? '#949CA4' : '#525B56',
+      gridColor: dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(17, 20, 19, 0.07)',
+      tooltipBg: dark ? 'rgba(18, 21, 24, 0.96)' : 'rgba(255, 255, 255, 0.98)',
+      tooltipBorder: dark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(17, 20, 19, 0.12)',
+      tooltipText: dark ? '#F4F5F6' : '#111413',
+      cardBg: dark ? '#121518' : '#FFFFFF'
     };
   }
 
   const PALETTE = {
-    positive: '#10B981', // Emerald
-    positiveLight: '#34D399',
-    warning: '#F59E0B',  // Amber
+    positive: '#0D6E5B', // Verdigris
+    positiveLight: '#14B8A6',
+    warning: '#D97706',  // Amber
     warningLight: '#FBBF24',
-    urgent: '#EF4444',   // Rose
+    urgent: '#DC2626',   // Crimson
     urgentLight: '#F87171',
-    insight: '#8B5CF6',  // Purple
-    insightLight: '#A78BFA',
-    teal: '#06B6D4',
-    tealLight: '#22D3EE',
+    insight: '#0369A1',  // Cobalt Slate
+    insightLight: '#38BDF8',
+    teal: '#0D9488',
+    tealLight: '#2DD4BF',
     categories: {
       Dairy: '#38BDF8',
       Produce: '#10B981',
-      Bakery: '#F59E0B',
+      Bakery: '#D97706',
       Pantry: '#8B5CF6',
       Snacks: '#FB923C',
-      Beverages: '#06B6D4',
+      Beverages: '#0D9488',
       Spices: '#F43F5E',
       Frozen: '#60A5FA',
-      General: '#94A3B8'
+      General: '#7A8C81'
     }
   };
 
@@ -126,12 +126,12 @@
           ctx.textBaseline = 'middle';
 
           // Big total number
-          ctx.font = '800 24px "Plus Jakarta Sans", Inter, -apple-system, sans-serif';
+          ctx.font = '700 24px "Fraunces", "Plus Jakarta Sans", sans-serif';
           ctx.fillStyle = theme.textColor;
           ctx.fillText(total, centerX, centerY - 8);
 
           // Subtext label
-          ctx.font = '600 11px Inter, -apple-system, sans-serif';
+          ctx.font = '600 11px "Plus Jakarta Sans", -apple-system, sans-serif';
           ctx.fillStyle = theme.mutedColor;
           ctx.fillText(options.centerLabel || 'Items', centerX, centerY + 14);
 
@@ -163,7 +163,7 @@
               position: options.legendPosition || 'bottom',
               labels: {
                 color: theme.textColor,
-                font: { family: 'Inter', size: 11, weight: 600 },
+                font: { family: '"Plus Jakarta Sans", sans-serif', size: 11, weight: 600 },
                 boxWidth: 12,
                 boxHeight: 12,
                 borderRadius: 4,
@@ -240,14 +240,14 @@
             x: {
               stacked: isStacked,
               grid: { color: theme.gridColor, drawBorder: false, borderDash: [4, 4] },
-              ticks: { color: theme.mutedColor, font: { family: 'Inter', size: 10, weight: 500 } }
+              ticks: { color: theme.mutedColor, font: { family: '"Plus Jakarta Sans", sans-serif', size: 10, weight: 500 } }
             },
             y: {
               stacked: isStacked,
               grid: { color: theme.gridColor, drawBorder: false, borderDash: [4, 4] },
               ticks: {
                 color: theme.mutedColor,
-                font: { family: 'Inter', size: 10, weight: 500 },
+                font: { family: '"Plus Jakarta Sans", sans-serif', size: 10, weight: 500 },
                 callback: function (val) {
                   if (options.yPrefix) return `${options.yPrefix}${val}`;
                   if (options.ySuffix) return `${val}${options.ySuffix}`;
@@ -262,7 +262,7 @@
               position: 'top',
               labels: {
                 color: theme.textColor,
-                font: { family: 'Inter', size: 11, weight: 600 },
+                font: { family: '"Plus Jakarta Sans", sans-serif', size: 11, weight: 600 },
                 boxWidth: 12,
                 boxHeight: 12,
                 borderRadius: 4
@@ -326,13 +326,13 @@
           scales: {
             x: {
               grid: { color: theme.gridColor, drawBorder: false },
-              ticks: { color: theme.mutedColor, font: { family: 'Inter', size: 10 } }
+              ticks: { color: theme.mutedColor, font: { family: '"Plus Jakarta Sans", sans-serif', size: 10 } }
             },
             y: {
               grid: { color: theme.gridColor, drawBorder: false },
               ticks: {
                 color: theme.mutedColor,
-                font: { family: 'Inter', size: 10 },
+                font: { family: '"Plus Jakarta Sans", sans-serif', size: 10 },
                 callback: function (val) {
                   if (options.yPrefix) return `${options.yPrefix}${val}`;
                   return val;
@@ -346,7 +346,7 @@
               position: 'top',
               labels: {
                 color: theme.textColor,
-                font: { family: 'Inter', size: 11, weight: 600 },
+                font: { family: '"Plus Jakarta Sans", sans-serif', size: 11, weight: 600 },
                 boxWidth: 12,
                 boxHeight: 12
               }
@@ -389,13 +389,13 @@
       container.innerHTML = `
         <div class="km-gauge-container">
           <div class="km-gauge-header">
-            <span class="text-stone-700 dark:text-stone-300 font-semibold">${label}</span>
-            <span class="font-bold text-stone-900 dark:text-white">${statusText} (${pct}%)</span>
+            <span class="text-[var(--km-text-muted)] font-semibold">${label}</span>
+            <span class="font-bold font-mono tabular-nums text-[var(--km-text)]">${statusText} (${pct}%)</span>
           </div>
           <div class="km-gauge-track" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
             <div class="km-gauge-fill ${colorClass}" style="width: ${pct}%"></div>
           </div>
-          ${options.subtext ? `<div class="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">${options.subtext}</div>` : ''}
+          ${options.subtext ? `<div class="text-[11px] text-[var(--km-text-muted)] mt-0.5">${options.subtext}</div>` : ''}
         </div>
       `;
     },
@@ -465,7 +465,7 @@
 
       if (!events || events.length === 0) {
         container.innerHTML = `
-          <div class="text-xs text-stone-500 italic p-3 text-center">No recent activity recorded yet.</div>`;
+          <div class="text-xs text-[var(--km-text-muted)] italic p-3 text-center">No recent activity recorded yet.</div>`;
         return;
       }
 
@@ -478,8 +478,8 @@
           <div class="km-timeline-item">
             <div class="km-timeline-dot ${dotClass}"></div>
             <div class="km-timeline-content font-medium">
-              <span class="font-bold text-stone-900 dark:text-white">${evt.title || ''}</span>
-              ${evt.description ? `<p class="text-xs text-stone-600 dark:text-stone-300 mt-0.5">${evt.description}</p>` : ''}
+              <span class="font-bold text-[var(--km-text)]">${evt.title || ''}</span>
+              ${evt.description ? `<p class="text-xs text-[var(--km-text-muted)] mt-0.5">${evt.description}</p>` : ''}
             </div>
             <div class="km-timeline-time">${evt.time || ''}</div>
           </div>
@@ -518,7 +518,7 @@
 
       container.innerHTML = `
         <div class="km-heatmap-wrap">
-          <div class="flex items-center justify-between text-xs text-stone-500 mb-1">
+          <div class="flex items-center justify-between text-xs text-[var(--km-text-muted)] mb-1">
             <span class="font-semibold">${options.title || 'Kitchen Activity Log'}</span>
             <div class="flex items-center gap-1 text-[10px]">
               <span>Less</span>
@@ -547,7 +547,7 @@
 
       if (!rows.length) {
         container.innerHTML = `
-          <div class="p-6 text-center text-xs text-stone-500 italic bg-stone-50 dark:bg-stone-900/40 rounded-2xl border border-[var(--km-border)]">
+          <div class="p-6 text-center text-xs text-[var(--km-text-muted)] italic bg-[var(--km-surface-2)]/60 rounded-2xl border border-[var(--km-border)]">
             ${options.emptyMessage || 'No records found.'}
           </div>`;
         return;

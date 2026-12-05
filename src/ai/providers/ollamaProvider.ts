@@ -1,4 +1,5 @@
 import { AIChatOptions, AIChatResult } from '../types.js';
+import { buildToolPromptCatalog, extractNormalizedToolCalls } from '../orchestrator/toolCallAdapter.js';
 
 export function getOllamaConfig() {
   const explicitEnabled = process.env.LOCAL_LLM_ENABLED?.trim().toLowerCase();
@@ -60,8 +61,13 @@ export const ollamaProvider = {
 
     try {
       const messages: Array<{ role: string; content: string }> = [];
-      if (opts.systemInstruction) {
-        messages.push({ role: 'system', content: opts.systemInstruction });
+      const systemParts: string[] = [];
+      if (opts.systemInstruction) systemParts.push(opts.systemInstruction);
+      if (opts.tools && opts.tools.length > 0) {
+        systemParts.push(buildToolPromptCatalog());
+      }
+      if (systemParts.length > 0) {
+        messages.push({ role: 'system', content: systemParts.join('\n\n') });
       }
       for (const m of opts.messages.slice(-8)) {
         if (m.role !== 'system') {
@@ -87,12 +93,14 @@ export const ollamaProvider = {
       }
 
       const data = (await res.json()) as any;
+      const rawText = String(data?.message?.content || data?.response || '').trim();
+      const normalized = extractNormalizedToolCalls(rawText);
       return {
         provider: 'ollama',
         mode: 'local_ollama',
         model: cfg.model,
-        text: String(data?.message?.content || data?.response || '').trim(),
-        toolCalls: [],
+        text: normalized.usedStructuredEnvelope ? (normalized.cleanReplyText || '') : rawText,
+        toolCalls: normalized.toolCalls,
         latencyMs: Date.now() - t0,
         fallbackUsed: false,
       };

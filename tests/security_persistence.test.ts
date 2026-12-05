@@ -287,7 +287,7 @@ test('SEC-04. XSS Prevention: HTML-safe tojson serializer, script headers & scan
   assert.equal(htmlResp.status, 200);
   // Verify security headers
   assert.equal(htmlResp.headers.get('x-content-type-options'), 'nosniff');
-  assert.equal(htmlResp.headers.get('x-frame-options'), 'SAMEORIGIN');
+  assert.ok(htmlResp.headers.get('content-security-policy')?.includes("frame-ancestors 'self'"));
   assert.ok(htmlResp.headers.get('content-security-policy')?.includes("default-src 'self'"));
 
   const html = await htmlResp.text();
@@ -455,4 +455,108 @@ test('SEC-06. Cloud hydrate guest block, CSRF Referer/Sec-Fetch-Site, CSP direct
   const injJson = (await injRes.json()) as any;
   assert.equal(injJson.detected_intent, 'SECURITY_BLOCKED');
 });
+
+test('SEC-07. Google Sign-In CSRF rotation & cookie-less iframe Bearer fallback for Cloud Sync', async () => {
+  // 1. Browser begins as guest on /settings and reads guest CSRF token
+  const pageRes = await fetch(`${baseUrl}/settings`);
+  assert.equal(pageRes.status, 200);
+  const guestCookie = (pageRes.headers.get('set-cookie') || '').split(';')[0];
+  const html = await pageRes.text();
+  const csrfMatch = html.match(/meta name="csrf-token" content="([^"]+)"/);
+  assert.ok(csrfMatch && csrfMatch[1]);
+  const guestCsrf = csrfMatch[1];
+
+  // 2. User signs in with Google -> /api/auth/session rotates session cookie AND returns fresh csrfToken
+  const token = mintRs256Jwt({
+    sub: 'google_sync_user_99',
+    user_id: 'google_sync_user_99',
+    email: 'syncuser@kitchenmate.test',
+    email_verified: true,
+    name: 'Sync Chef',
+  });
+  const authRes = await fetch(`${baseUrl}/api/auth/session`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Cookie: guestCookie,
+      'X-CSRFToken': guestCsrf,
+    },
+    body: JSON.stringify({ idToken: token }),
+  });
+  assert.equal(authRes.status, 200);
+  const authJson = (await authRes.json()) as any;
+  assert.equal(authJson.switched, true);
+  assert.ok(authJson.csrfToken && authJson.csrfToken !== guestCsrf);
+  const userCookie = (authRes.headers.get('set-cookie') || '').split(';')[0];
+
+  // Using stale guest CSRF with new user cookie is rejected (403), while fresh csrfToken succeeds (200)
+  const staleHydrate = await fetch(`${baseUrl}/api/cloud/hydrate`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Cookie: userCookie,
+      'X-CSRFToken': guestCsrf,
+    },
+    body: JSON.stringify({ profile: { ownerId: 'google_sync_user_99' }, pantryItems: [] }),
+  });
+  assert.equal(staleHydrate.status, 403);
+
+  const okHydrate = await fetch(`${baseUrl}/api/cloud/hydrate`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Cookie: userCookie,
+      'X-CSRFToken': authJson.csrfToken,
+    },
+    body: JSON.stringify({
+      profile: { ownerId: 'google_sync_user_99', theme: 'light', dailyCalorieTarget: 2150 },
+      pantryItems: [{ legacyId: 501, name: 'Cloud Synced Oats', category: 'Grains', quantity: 2, unit: 'kg', status: 'active' }],
+    }),
+  });
+  assert.equal(okHydrate.status, 200);
+  const okHydrateJson = (await okHydrate.json()) as any;
+  assert.equal(okHydrateJson.hydrated.pantry, 1);
+
+  // 3. Cookie-less iframe fallback: Authorization: Bearer <verified Firebase ID Token> works without cookies
+  const bearerSessionRes = await fetch(`${baseUrl}/api/auth/session`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': guestCsrf, // stale guest token from pre-cookie HTML render
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ idToken: token }),
+  });
+  assert.equal(bearerSessionRes.status, 200);
+
+  const bearerHydrate = await fetch(`${baseUrl}/api/cloud/hydrate`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      profile: { ownerId: 'google_sync_user_99' },
+      pantryItems: [{ legacyId: 502, name: 'Bearer Synced Almonds', category: 'Dry Fruits', quantity: 1, unit: 'pack', status: 'active' }],
+    }),
+  });
+  assert.equal(bearerHydrate.status, 200);
+
+  const bearerExport = await fetch(`${baseUrl}/api/settings/export`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(bearerExport.status, 200);
+  const exported = (await bearerExport.json()) as any;
+  assert.ok(exported.kitchen_inventory.some((i: any) => i.name === 'Bearer Synced Almonds'));
+
+  // Logout returns fresh guest csrfToken
+  const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
+    method: 'POST',
+    headers: { Cookie: userCookie, 'X-CSRFToken': authJson.csrfToken },
+  });
+  assert.equal(logoutRes.status, 200);
+  const logoutJson = (await logoutRes.json()) as any;
+  assert.ok(logoutJson.csrfToken);
+});
+
 

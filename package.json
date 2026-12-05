@@ -11,7 +11,7 @@
     "start": "node dist/server.js",
     "lint": "tsc --noEmit",
     "lint:rules": "eslint firestore.rules",
-    "test": "tsx --test tests/maya.test.ts tests/full_project.test.ts tests/ai_architecture.test.ts tests/security_persistence.test.ts tests/phase2_integration.test.ts"
+    "test": "tsx --test tests/maya.test.ts tests/full_project.test.ts tests/ai_architecture.test.ts tests/security_persistence.test.ts tests/phase2_integration.test.ts tests/smart_scanner.test.ts tests/maya4_autonomous.test.ts tests/notifications.test.ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
@@ -19,15 +19,19 @@
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.10",
+    "@types/nodemailer": "^8.0.2",
     "@types/nunjucks": "^3.2.6",
+    "@types/web-push": "^3.6.4",
     "cookie-parser": "^1.4.7",
     "dotenv": "^18.0.10",
     "esbuild": "^0.28.2",
     "eslint": "^10.15.0",
     "express": "^5.3.0",
     "firebase": "^13.4.0",
+    "nodemailer": "^10.6.3",
     "nunjucks": "^3.2.4",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "web-push": "^4.0.0"
   }
 }

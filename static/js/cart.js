@@ -213,7 +213,7 @@ function renderBudgetWidget(budget, settings) {
     if (budget.is_over_budget) {
       if (progressBar) progressBar.className = "h-full bg-rose-500 rounded-full transition-all duration-500";
       if (statusPill) {
-        statusPill.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300";
+        statusPill.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30";
         statusPill.textContent = "Over Budget";
       }
       if (overAlert) {
@@ -223,14 +223,14 @@ function renderBudgetWidget(budget, settings) {
     } else if (usedPct >= 85) {
       if (progressBar) progressBar.className = "h-full bg-amber-500 rounded-full transition-all duration-500";
       if (statusPill) {
-        statusPill.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300";
+        statusPill.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30";
         statusPill.textContent = "Near Budget";
       }
       if (overAlert) overAlert.classList.add("hidden");
     } else {
-      if (progressBar) progressBar.className = "h-full bg-emerald-500 rounded-full transition-all duration-500";
+      if (progressBar) progressBar.className = "h-full bg-emerald-600 rounded-full transition-all duration-500";
       if (statusPill) {
-        statusPill.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300";
+        statusPill.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30";
         statusPill.textContent = "Within Budget";
       }
       if (overAlert) overAlert.classList.add("hidden");
@@ -241,7 +241,7 @@ function renderBudgetWidget(budget, settings) {
     if (progressBar) progressBar.style.width = `0%`;
     if (percentageDisplay) percentageDisplay.textContent = `N/A`;
     if (statusPill) {
-      statusPill.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-400";
+      statusPill.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--km-border)]";
       statusPill.textContent = "Budget Not Set";
     }
     if (budgetMessage) budgetMessage.textContent = "Set a grocery budget in Settings to enable the Budget Protector.";
@@ -255,10 +255,12 @@ function renderAutoReplacements(items) {
 
   if (items.length === 0) {
     container.innerHTML = `
-      <div class="col-span-full p-6 rounded-2xl border border-[var(--km-border)] bg-[var(--km-surface)]/60 text-center">
-        <span class="text-2xl mb-1 block">✨</span>
-        <div class="font-bold text-xs text-stone-800 dark:text-stone-200">All pantry items are fresh!</div>
-        <div class="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">No automatic replacement suggestions needed right now.</div>
+      <div class="col-span-full p-6 rounded-2xl border border-[var(--km-border)] lak-card text-center">
+        <div class="w-10 h-10 mx-auto rounded-full bg-teal-500/10 text-teal-700 dark:text-teal-300 flex items-center justify-center mb-2">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <div class="font-bold text-xs text-[var(--km-text)]">All pantry items are fresh</div>
+        <div class="text-[11px] text-[var(--km-text-muted)] mt-0.5">No automatic replacement suggestions needed right now.</div>
       </div>
     `;
     return;
@@ -267,44 +269,44 @@ function renderAutoReplacements(items) {
   container.innerHTML = items.map(item => {
     const isExpired = item.reason && item.reason.toLowerCase().includes("expired");
     const badgeBg = isExpired 
-      ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-300/40" 
-      : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300/40";
-    const badgeLabel = isExpired ? "⚠️ Safe Replacement (Expired)" : "✨ Smart Auto-Replenish";
+      ? "bg-rose-500/15 text-rose-800 dark:text-rose-300 border-rose-500/35" 
+      : "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30";
+    const badgeLabel = isExpired ? "Safe Replacement (Expired)" : "Smart Auto-Replenish";
     const isVerified = item.price_type === "verified" || item.price_type === "verified_history";
     const priceDisplay = item.estimated_price > 0 ? `₹${item.estimated_price.toFixed(2)}` : "Price unlisted";
-    const priceTagClass = isVerified ? "text-emerald-600 dark:text-emerald-400 font-bold" : "text-amber-600 dark:text-amber-400";
+    const priceTagClass = isVerified ? "text-emerald-700 dark:text-emerald-300 font-bold" : "text-amber-700 dark:text-amber-300 font-semibold";
     const priceSubtext = item.price_type === "verified_history" ? "Verified history" : (item.price_type === "verified" ? "Verified price" : "Est. benchmark");
 
     const isChecked = Boolean(item.is_checked);
     return `
-      <div class="rounded-2xl border border-amber-300/60 dark:border-amber-800/60 bg-[var(--km-surface)] p-4 shadow-sm hover:shadow-md transition-all space-y-3 relative overflow-hidden group">
+      <div class="rounded-2xl border border-[var(--km-border)] lak-card p-4 shadow-sm hover:border-emerald-500/40 transition-all space-y-3 relative overflow-hidden group">
         <div class="flex items-start justify-between gap-3">
           <div class="flex items-center gap-2.5">
             <input type="checkbox" ${isChecked ? "checked" : ""} onchange="toggleCartItemChecked(${item.id})"
                    class="w-4 h-4 accent-emerald-600 rounded cursor-pointer flex-shrink-0">
             <div>
-              <div class="font-bold text-sm ${isChecked ? "opacity-60 line-through text-stone-400" : "text-stone-900 dark:text-white"} flex items-center gap-1.5 flex-wrap">
+              <div class="font-bold text-sm ${isChecked ? "opacity-60 line-through text-[var(--km-text-muted)]" : "text-[var(--km-text)]"} flex items-center gap-1.5 flex-wrap">
                 <span>${escapeHtml(item.name)}</span>
-                <span class="px-2 py-0.5 text-[9px] font-bold rounded-full border ${badgeBg}">${badgeLabel}</span>
+                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full border ${badgeBg}">${badgeLabel}</span>
               </div>
-              <div class="text-[11px] text-stone-600 dark:text-stone-400 mt-0.5">
+              <div class="text-[11px] text-[var(--km-text-muted)] mt-0.5">
                 ${escapeHtml(item.reason || "Expiry replacement suggestion")}
               </div>
             </div>
           </div>
-          <button onclick="deleteCartItem(${item.id})" class="text-stone-400 hover:text-rose-500 text-xs p-1" title="Dismiss suggestion">&times;</button>
+          <button onclick="deleteCartItem(${item.id})" class="text-[var(--km-text-muted)] hover:text-rose-500 text-xs p-1.5 rounded-lg" title="Dismiss suggestion" aria-label="Dismiss suggestion">&times;</button>
         </div>
 
         <div class="flex items-center justify-between pt-2 border-t border-[var(--km-border)] text-xs">
-          <div class="flex items-center gap-2 bg-stone-100 dark:bg-stone-800/70 px-2.5 py-1 rounded-xl border border-[var(--km-border)]">
-            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) - 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold px-1">−</button>
-            <span class="font-bold text-stone-900 dark:text-white">${Number(item.quantity)} ${escapeHtml(item.unit)}</span>
-            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) + 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold px-1">+</button>
+          <div class="flex items-center gap-2 bg-[var(--km-surface-2)] px-2.5 py-1 rounded-xl border border-[var(--km-border)]">
+            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) - 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="text-[var(--km-text-muted)] hover:text-[var(--km-text)] font-bold px-1">&minus;</button>
+            <span class="font-bold font-mono tabular-nums text-[var(--km-text)]">${Number(item.quantity)} ${escapeHtml(item.unit)}</span>
+            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) + 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="text-[var(--km-text-muted)] hover:text-[var(--km-text)] font-bold px-1">&#43;</button>
           </div>
 
-          <div class="text-right">
+          <div class="text-right font-mono tabular-nums">
             <span class="text-xs ${priceTagClass}">${priceDisplay}</span>
-            <span class="text-[10px] text-stone-400 block">${priceSubtext}</span>
+            <span class="text-[10px] font-sans text-[var(--km-text-muted)] block">${priceSubtext}</span>
           </div>
         </div>
       </div>
@@ -318,10 +320,12 @@ function renderManualItems(items) {
 
   if (items.length === 0) {
     container.innerHTML = `
-      <div class="col-span-full p-6 rounded-2xl border border-[var(--km-border)] bg-[var(--km-surface)]/60 text-center">
-        <span class="text-2xl mb-1 block">📝</span>
-        <div class="font-bold text-xs text-stone-800 dark:text-stone-200">No custom items yet</div>
-        <div class="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">Click "+ Add Item" above to add your grocery essentials.</div>
+      <div class="col-span-full p-6 rounded-2xl border border-[var(--km-border)] lak-card text-center">
+        <div class="w-10 h-10 mx-auto rounded-full bg-[var(--km-surface-2)] text-[var(--km-text-muted)] flex items-center justify-center mb-2">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </div>
+        <div class="font-bold text-xs text-[var(--km-text)]">No custom items yet</div>
+        <div class="text-[11px] text-[var(--km-text-muted)] mt-0.5">Click "+ Add Item" above to add your grocery essentials.</div>
       </div>
     `;
     return;
@@ -329,37 +333,37 @@ function renderManualItems(items) {
 
   container.innerHTML = items.map(item => {
     const isChecked = Boolean(item.is_checked);
-    const checkedClass = isChecked ? "opacity-60 line-through text-stone-400" : "text-stone-900 dark:text-white";
+    const checkedClass = isChecked ? "opacity-60 line-through text-[var(--km-text-muted)]" : "text-[var(--km-text)]";
     const priceDisplay = item.estimated_price > 0 ? `₹${item.estimated_price.toFixed(2)}` : "Price unlisted";
 
     return `
-      <div class="rounded-2xl border border-[var(--km-border)] bg-[var(--km-surface)] p-4 shadow-sm hover:shadow-md transition-all space-y-3 relative group">
+      <div class="rounded-2xl border border-[var(--km-border)] lak-card p-4 shadow-sm hover:border-emerald-500/40 transition-all space-y-3 relative group">
         <div class="flex items-center justify-between gap-3">
           <div class="flex items-center gap-3">
             <input type="checkbox" ${isChecked ? "checked" : ""} onchange="toggleCartItemChecked(${item.id})"
-                   class="w-4 h-4 accent-amber-600 rounded cursor-pointer">
+                   class="w-4 h-4 accent-emerald-600 rounded cursor-pointer">
             <div>
               <div class="font-bold text-sm ${checkedClass}">
                 ${escapeHtml(item.name)}
               </div>
-              <div class="text-[11px] text-stone-400">
-                ${escapeHtml(item.category || "General")} • Manual
+              <div class="text-[11px] text-[var(--km-text-muted)]">
+                ${escapeHtml(item.category || "General")} &middot; Manual
               </div>
             </div>
           </div>
-          <button onclick="deleteCartItem(${Number(item.id)})" class="text-stone-400 hover:text-rose-500 text-xs p-1" title="Remove item">✕</button>
+          <button onclick="deleteCartItem(${Number(item.id)})" class="text-[var(--km-text-muted)] hover:text-rose-500 text-xs p-1.5 rounded-lg" title="Remove item" aria-label="Remove item">&times;</button>
         </div>
 
         <div class="flex items-center justify-between pt-2 border-t border-[var(--km-border)] text-xs">
-          <div class="flex items-center gap-2 bg-stone-100 dark:bg-stone-800/70 px-2.5 py-1 rounded-xl border border-[var(--km-border)]">
-            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) - 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold px-1">−</button>
-            <span class="font-bold text-stone-900 dark:text-white">${Number(item.quantity)} ${escapeHtml(item.unit)}</span>
-            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) + 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold px-1">+</button>
+          <div class="flex items-center gap-2 bg-[var(--km-surface-2)] px-2.5 py-1 rounded-xl border border-[var(--km-border)]">
+            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) - 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="text-[var(--km-text-muted)] hover:text-[var(--km-text)] font-bold px-1">&minus;</button>
+            <span class="font-bold font-mono tabular-nums text-[var(--km-text)]">${Number(item.quantity)} ${escapeHtml(item.unit)}</span>
+            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) + 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="text-[var(--km-text-muted)] hover:text-[var(--km-text)] font-bold px-1">&#43;</button>
           </div>
 
-          <div class="text-right">
-            <span class="text-xs font-semibold text-stone-700 dark:text-stone-300">${priceDisplay}</span>
-            <span class="text-[10px] text-stone-400 block">${item.price_type === 'verified_history' ? 'Verified history' : (item.price_type === 'verified' ? 'Verified price' : 'Estimated price')}</span>
+          <div class="text-right font-mono tabular-nums">
+            <span class="text-xs font-bold text-emerald-700 dark:text-emerald-300">${priceDisplay}</span>
+            <span class="text-[10px] font-sans text-[var(--km-text-muted)] block">${item.price_type === 'verified_history' ? 'Verified history' : (item.price_type === 'verified' ? 'Verified price' : 'Estimated price')}</span>
           </div>
         </div>
       </div>
@@ -510,7 +514,7 @@ async function applyCartUndoAction() {
     const res = await fetch("/api/cart/undo", { method: "POST" });
     const data = await res.json();
     if (res.ok) {
-      showToast(data.message || "Action undone! ↩️", "success");
+      showToast(data.message || "Action undone", "success");
       dismissCartUndoBanner();
       loadCartData();
     } else {
@@ -540,12 +544,14 @@ function openAddCartModal() {
   document.getElementById("addCartQty").value = "1";
   document.getElementById("addCartPrice").value = "";
   document.getElementById("inlinePantryAlert").classList.add("hidden");
-  document.getElementById("addCartModal").classList.remove("hidden");
-  setTimeout(() => document.getElementById("addCartName").focus(), 50);
+  if (typeof window.openModal === "function") window.openModal("addCartModal");
+  else document.getElementById("addCartModal").classList.remove("hidden");
+  setTimeout(() => document.getElementById("addCartName").focus(), 60);
 }
 
 function closeAddCartModal() {
-  document.getElementById("addCartModal").classList.add("hidden");
+  if (typeof window.closeModal === "function") window.closeModal("addCartModal");
+  else document.getElementById("addCartModal").classList.add("hidden");
   cartState.pendingItemForOverride = null;
 }
 
@@ -597,7 +603,6 @@ async function submitAddCartForm(e) {
     const data = await res.json();
 
     if (data.pantry_warning) {
-      // Trigger confirmation dialog
       cartState.pendingItemForOverride = data.pending_item;
       closeAddCartModal();
       openPantryConfirmModal(data.message);
@@ -605,7 +610,7 @@ async function submitAddCartForm(e) {
     }
 
     if (res.ok) {
-      showToast(`Added ${name} to cart 🛒`, "success");
+      showToast(`Added ${name} to cart`, "success");
       closeAddCartModal();
       loadCartData();
     } else {
@@ -618,11 +623,13 @@ async function submitAddCartForm(e) {
 
 function openPantryConfirmModal(message) {
   document.getElementById("pantryConfirmMessageText").textContent = message;
-  document.getElementById("pantryConfirmModal").classList.remove("hidden");
+  if (typeof window.openModal === "function") window.openModal("pantryConfirmModal");
+  else document.getElementById("pantryConfirmModal").classList.remove("hidden");
 }
 
 function closePantryConfirmModal() {
-  document.getElementById("pantryConfirmModal").classList.add("hidden");
+  if (typeof window.closeModal === "function") window.closeModal("pantryConfirmModal");
+  else document.getElementById("pantryConfirmModal").classList.add("hidden");
 }
 
 async function confirmKeepInCart() {
@@ -636,7 +643,7 @@ async function confirmKeepInCart() {
       body: JSON.stringify({ ...item, force: true })
     });
     if (res.ok) {
-      showToast(`Added ${item.name} to cart anyway 🛒`, "info");
+      showToast(`Added ${item.name} to cart`, "info");
       closePantryConfirmModal();
       loadCartData();
     }
@@ -659,11 +666,13 @@ function openCartSettingsModal() {
   document.getElementById("settingAutoReplenishToggle").checked = Boolean(settings.auto_replenish_enabled);
   document.getElementById("settingThresholdDays").value = settings.threshold_days || 1;
   document.getElementById("settingBudgetLimit").value = settings.budget_limit || 0;
-  document.getElementById("cartSettingsModal").classList.remove("hidden");
+  if (typeof window.openModal === "function") window.openModal("cartSettingsModal");
+  else document.getElementById("cartSettingsModal").classList.remove("hidden");
 }
 
 function closeCartSettingsModal() {
-  document.getElementById("cartSettingsModal").classList.add("hidden");
+  if (typeof window.closeModal === "function") window.closeModal("cartSettingsModal");
+  else document.getElementById("cartSettingsModal").classList.add("hidden");
 }
 
 async function submitCartSettings(e) {
@@ -683,7 +692,7 @@ async function submitCartSettings(e) {
       })
     });
     if (res.ok) {
-      showToast("Cart & budget settings saved ⚙️", "success");
+      showToast("Cart and budget settings saved", "success");
       closeCartSettingsModal();
       loadCartData();
     }

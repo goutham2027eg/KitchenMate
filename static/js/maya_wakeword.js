@@ -20,6 +20,7 @@ class MayaWakeWordEngine {
     this.abortWaiters = [];
 
     this.strictMode = localStorage.getItem("maya_ww_strict") === "true";
+    this.lang = localStorage.getItem("maya_lang") === "ta" ? "ta-IN" : "en-US";
     this.lastActivationTime = 0;
     this.cooldownMs = 2200;
     this.trailingTimer = null;
@@ -67,6 +68,19 @@ class MayaWakeWordEngine {
     this._diag("WAKE_WORD", `Wake phrase mode: ${this.strictMode ? "Strict (Hey Maya)" : "Flexible (Hey Maya / Maya)"}`);
   }
 
+  setLanguage(langCode) {
+    const nextLang = langCode === "ta" || langCode === "ta-IN" ? "ta-IN" : "en-US";
+    if (this.lang === nextLang) return;
+    this.lang = nextLang;
+    this._diag("WAKE_WORD", `Wake-word language set to ${this.lang}`);
+    if (this.isEnabled && !this.isPaused && this.isListening) {
+      this._stopRecognitionInstance();
+      setTimeout(() => {
+        if (this.isEnabled && !this.isPaused) this.start();
+      }, 220);
+    }
+  }
+
   _matchWakePhrase(transcriptLower) {
     const kws = this.strictMode ? this.strictKeywords : this.flexibleKeywords;
     for (const kw of kws) {
@@ -108,7 +122,7 @@ class MayaWakeWordEngine {
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 2;
-    rec.lang = "en-US";
+    rec.lang = this.lang || "en-US";
 
     rec.onstart = () => {
       this.isListening = true;

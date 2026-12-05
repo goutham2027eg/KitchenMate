@@ -1,11 +1,19 @@
 import { detectPromptInjectionAttempt, sanitizeAiOutputText, sanitizeUntrustedInput, wrapUntrustedBlock } from '../../security/promptGuard.js';
 import { inventoryService } from '../../services/inventoryService.js';
+import { listCommandMetadata, MayaCommandContext } from '../../services/mayaCommandRegistry.js';
 import { memoryService } from '../memory/memoryService.js';
 import { aiProviderManager } from '../providers/providerManager.js';
-import { AIChatOptions, AIMode, AIProviderName } from '../types.js';
+import { AIChatOptions, AIMode, AIModePreference, AIProviderName } from '../types.js';
 import { workflowEngine } from '../workflows/workflowEngine.js';
 import { aiAuditLogger } from './auditLogger.js';
 import { classifySpecialIntent, detectSpokenLanguage } from './intentClassifier.js';
+import { autonomousPlanner, detectAutonomousGoal } from '../planner/autonomousPlanner.js';
+import {
+  buildToolPromptCatalog,
+  executeNormalizedToolCalls,
+  ExecutedToolOutcome,
+  extractNormalizedToolCalls,
+} from './toolCallAdapter.js';
 
 export interface OrchestratedPreResult {
   handled: boolean;
@@ -33,11 +41,14 @@ class AiOrchestrator {
     }
   }
 
-  async resolveModeAndProvider(privacyMode = false): Promise<{
+  async resolveModeAndProvider(
+    privacyMode = false,
+    preferredMode: AIModePreference = 'auto'
+  ): Promise<{
     aiMode: AIMode;
     aiProvider: AIProviderName;
   }> {
-    const snap = await aiProviderManager.getHealthSnapshot(privacyMode);
+    const snap = await aiProviderManager.getHealthSnapshot(privacyMode, preferredMode);
     return { aiMode: snap.activeMode, aiProvider: snap.activeProvider };
   }
 
@@ -155,6 +166,181 @@ class AiOrchestrator {
     }
 
     const intent = classifySpecialIntent(cleanText);
+
+    // 2b. Clean up pending workflow & autonomous plan state when user issues a stop command
+    if (intent === 'STOP_MAYA') {
+      const activeWfId = this.pendingWorkflowIds.get(params.sessionId);
+      if (activeWfId) {
+        workflowEngine.cancelWorkflow(params.sessionId, activeWfId);
+        this.pendingWorkflowIds.delete(params.sessionId);
+      }
+      const activePlan = autonomousPlanner.getActivePlanForSession(params.sessionId);
+      if (activePlan) {
+        autonomousPlanner.cancelPlan(params.sessionId, activePlan.id);
+      }
+      return { handled: false, sanitizedText: cleanText, detectedLanguage };
+    }
+
+    // 2c. Resolve active autonomous plan controls (pause / resume / cancel / status / yes-no approval)
+    const activePlan = autonomousPlanner.getActivePlanForSession(params.sessionId);
+    if (activePlan) {
+      const lower = cleanText.toLowerCase().trim();
+      if (/\b(?:pause|hold)\s+(?:my\s+|the\s+)?plan\b/.test(lower)) {
+        const res = autonomousPlanner.pausePlan(params.sessionId, activePlan.id);
+        const msg = res.plan?.result_summary || res.error || 'Plan paused.';
+        return {
+          handled: true,
+          sanitizedText: cleanText,
+          detectedLanguage,
+          response: {
+            spoken_text: msg,
+            display_text: msg,
+            detected_intent: 'AUTONOMOUS_PLAN_PAUSED',
+            selected_action: `plan:${activePlan.goal_type}`,
+            plan: res.plan,
+            action_result: { status: res.ok ? 'paused' : 'error', plan_state: res.plan?.state },
+            language: detectedLanguage,
+            detected_language: detectedLanguage,
+            ai_mode: 'offline_deterministic',
+            ai_provider: 'deterministic',
+            state: 'IDLE',
+          },
+        };
+      }
+      if (/\b(?:resume|continue)\s+(?:my\s+|the\s+)?plan\b/.test(lower)) {
+        const res = await autonomousPlanner.resumePlan(params.sessionId, activePlan.id);
+        const msg = res.plan?.result_summary || res.error || 'Plan resumed.';
+        return {
+          handled: true,
+          sanitizedText: cleanText,
+          detectedLanguage,
+          response: {
+            spoken_text: msg,
+            display_text: msg,
+            detected_intent: 'AUTONOMOUS_PLAN_RESUMED',
+            selected_action: `plan:${activePlan.goal_type}`,
+            plan: res.plan,
+            requires_confirmation: res.plan?.state === 'WAITING_FOR_CONFIRMATION',
+            pending_prompt: res.plan?.pending_confirmation_prompt,
+            action_result: { status: res.ok ? 'success' : 'error', plan_state: res.plan?.state },
+            language: detectedLanguage,
+            detected_language: detectedLanguage,
+            ai_mode: 'offline_deterministic',
+            ai_provider: 'deterministic',
+            state: res.plan?.state === 'WAITING_FOR_CONFIRMATION' ? 'MAYA_SPEAKING' : 'IDLE',
+          },
+        };
+      }
+      if (/\b(?:cancel|abort|stop)\s+(?:my\s+|the\s+)?plan\b/.test(lower)) {
+        const cancelled = autonomousPlanner.cancelPlan(params.sessionId, activePlan.id);
+        const msg = cancelled?.result_summary || 'Plan cancelled.';
+        return {
+          handled: true,
+          sanitizedText: cleanText,
+          detectedLanguage,
+          response: {
+            spoken_text: msg,
+            display_text: msg,
+            detected_intent: 'AUTONOMOUS_PLAN_CANCELLED',
+            selected_action: `plan:${activePlan.goal_type}`,
+            plan: cancelled,
+            action_result: { status: 'cancelled', plan_state: cancelled?.state },
+            language: detectedLanguage,
+            detected_language: detectedLanguage,
+            ai_mode: 'offline_deterministic',
+            ai_provider: 'deterministic',
+            state: 'IDLE',
+          },
+        };
+      }
+      if (activePlan.state === 'WAITING_FOR_CONFIRMATION') {
+        if (/(?:^|\s)(?:yes|yep|yeah|sure|confirm|proceed|ok|okay|save|add|ஆம்|சரி|sari)(?:$|\s|[.,!?])/.test(lower)) {
+          const confirmRes = await autonomousPlanner.confirmPendingStep(params.sessionId, activePlan.id, 'yes');
+          const donePlan = confirmRes.plan;
+          const summary = confirmRes.error || donePlan?.result_summary || 'Autonomous plan updated.';
+          return {
+            handled: true,
+            sanitizedText: cleanText,
+            detectedLanguage,
+            response: {
+              spoken_text: summary,
+              display_text: summary,
+              detected_intent: confirmRes.ok ? 'AUTONOMOUS_PLAN_CONFIRMED' : 'AUTONOMOUS_PLAN_EXPIRED',
+              selected_action: `plan:${donePlan?.goal_type || 'unknown'}`,
+              plan: donePlan,
+              refresh_ui: confirmRes.ok,
+              action_result: { status: confirmRes.ok ? 'success' : 'error', plan_state: donePlan?.state },
+              language: detectedLanguage,
+              detected_language: detectedLanguage,
+              ai_mode: 'offline_deterministic',
+              ai_provider: 'deterministic',
+              state: 'IDLE',
+            },
+          };
+        }
+        if (/(?:^|\s)(?:no|nope|skip|cancel|stop|nevermind|இல்லை|வேண்டாம்|vendaam)(?:$|\s|[.,!?])/.test(lower)) {
+          const skipRes = await autonomousPlanner.confirmPendingStep(params.sessionId, activePlan.id, 'no');
+          const donePlan = skipRes.plan;
+          const summary = skipRes.error || donePlan?.result_summary || 'Skipped shopping list update and completed plan.';
+          return {
+            handled: true,
+            sanitizedText: cleanText,
+            detectedLanguage,
+            response: {
+              spoken_text: summary,
+              display_text: summary,
+              detected_intent: 'AUTONOMOUS_PLAN_STEP_SKIPPED',
+              selected_action: `plan:${donePlan?.goal_type || 'unknown'}`,
+              plan: donePlan,
+              action_result: { status: 'success', plan_state: donePlan?.state },
+              language: detectedLanguage,
+              detected_language: detectedLanguage,
+              ai_mode: 'offline_deterministic',
+              ai_provider: 'deterministic',
+              state: 'IDLE',
+            },
+          };
+        }
+      }
+    }
+
+    // 2d. High-Level Autonomous Goal Recognition (e.g., "Manage my kitchen for this week")
+    const detectedGoal = detectAutonomousGoal(cleanText);
+    if (detectedGoal) {
+      const plan = await autonomousPlanner.startPlan({
+        sessionId: params.sessionId,
+        goal: cleanText,
+        goalType: detectedGoal,
+      });
+      return {
+        handled: true,
+        sanitizedText: cleanText,
+        detectedLanguage,
+        response: {
+          spoken_text: plan.result_summary,
+          display_text: plan.result_summary,
+          requires_confirmation: plan.state === 'WAITING_FOR_CONFIRMATION',
+          pending_prompt: plan.pending_confirmation_prompt,
+          plan,
+          detected_intent: 'AUTONOMOUS_GOAL_PLAN',
+          selected_action: `plan:${plan.goal_type}`,
+          action_result: {
+            status: plan.state === 'WAITING_FOR_CONFIRMATION' ? 'confirmation_required' : plan.state === 'COMPLETED' ? 'success' : 'error',
+            plan_state: plan.state,
+            progress_pct: plan.progress_pct,
+          },
+          suggestions:
+            plan.state === 'WAITING_FOR_CONFIRMATION'
+              ? ['Yes, proceed', 'Skip cart update', 'Cancel plan']
+              : ['Show my shopping list', "What's expiring soon?", 'Show meal plan'],
+          language: detectedLanguage,
+          detected_language: detectedLanguage,
+          ai_mode: 'offline_deterministic',
+          ai_provider: 'deterministic',
+          state: plan.state === 'WAITING_FOR_CONFIRMATION' ? 'MAYA_SPEAKING' : 'IDLE',
+        },
+      };
+    }
 
     // 3. Batch Delete All Expired Products -> Always preview count + ask confirmation
     if (intent === 'BATCH_DELETE_EXPIRED') {
@@ -371,6 +557,139 @@ class AiOrchestrator {
       ...opts,
       messages: safeMessages,
     });
+  }
+
+  /**
+   * Unified cross-provider intelligence execution for Gemini, Groq, and Ollama.
+   * Normalizes native tool calls and application-side JSON tool envelopes and
+   * executes ONLY validated commands through mayaCommandRegistry.
+   */
+  async executeNormalizedHybridTurn(params: {
+    sessionId: string;
+    userText: string;
+    lang: string;
+    pageContext: string;
+    privacyMode: boolean;
+    preferredMode: AIModePreference;
+    memoryContext: string;
+    recentHistory?: Array<{ user: string; maya: string }>;
+    cmdCtx: MayaCommandContext;
+  }): Promise<{
+    handled: boolean;
+    text: string | null;
+    activeMode: AIMode;
+    activeProvider: AIProviderName;
+    model?: string;
+    fallbackUsed: boolean;
+    fallbackReason?: string;
+    toolOutcomes: ExecutedToolOutcome[];
+    rejectedTools: string[];
+    groundingSources: Array<{ title: string; uri: string }>;
+  }> {
+    const safeMemoryBlock = wrapUntrustedBlock('user_memory_context', params.memoryContext || 'None recorded');
+    const activeItems = inventoryService.getInventory(params.sessionId, null, 'active');
+    const pantryBrief =
+      activeItems.length > 0
+        ? activeItems
+            .slice(0, 12)
+            .map((i) => `${i.name} (${i.quantity} ${i.unit}, ${i.badge_text})`)
+            .join(', ')
+        : 'Empty pantry';
+    const safePantryBlock = wrapUntrustedBlock('pantry_snapshot', pantryBrief);
+
+    const systemInstruction = [
+      `You are Maya AI inside Kitchen Mate (current page: ${params.pageContext}).`,
+      `Respond concisely (1-3 spoken-friendly sentences, plain text, Indian Rupees ₹). Language: ${params.lang === 'ta' ? 'Tamil or Tanglish' : 'English'}.`,
+      'Never invent pantry items, quantities, prices, executed actions, or allergy safety guarantees.',
+      safeMemoryBlock,
+      safePantryBlock,
+      buildToolPromptCatalog(),
+    ].join('\n\n');
+
+    const messages: AIChatOptions['messages'] = [];
+    for (const h of (params.recentHistory || []).slice(-4)) {
+      if (h.user) messages.push({ role: 'user', content: h.user });
+      if (h.maya) messages.push({ role: 'assistant', content: h.maya });
+    }
+    messages.push({ role: 'user', content: params.userText });
+
+    const tools = listCommandMetadata().map((m) => ({
+      name: m.id,
+      description: m.description,
+    }));
+
+    const hybrid = await this.runHybridLlm({
+      privacyMode: params.privacyMode,
+      preferredMode: params.preferredMode,
+      systemInstruction,
+      messages,
+      tools,
+    });
+
+    if (!hybrid.result) {
+      return {
+        handled: false,
+        text: null,
+        activeMode: hybrid.activeMode,
+        activeProvider: hybrid.activeProvider,
+        fallbackUsed: hybrid.errors.length > 0,
+        fallbackReason: hybrid.errors.join('; ') || undefined,
+        toolOutcomes: [],
+        rejectedTools: [],
+        groundingSources: [],
+      };
+    }
+
+    const extracted = extractNormalizedToolCalls(hybrid.result.text, hybrid.result.toolCalls);
+
+    if (extracted.rejectedTools.length > 0) {
+      aiAuditLogger.logToolExecution({
+        sessionId: params.sessionId,
+        toolName: extracted.rejectedTools.join(','),
+        args: { source: 'normalized_tool_adapter' },
+        status: 'BLOCKED',
+        provider: hybrid.activeProvider,
+        aiMode: hybrid.activeMode,
+        durationMs: hybrid.result.latencyMs,
+        errorMessage: `Blocked unregistered tool call(s): ${extracted.rejectedTools.join(', ')}`,
+      });
+    }
+
+    const toolOutcomes =
+      extracted.toolCalls.length > 0
+        ? await executeNormalizedToolCalls(extracted.toolCalls, params.cmdCtx)
+        : [];
+
+    let finalText = extracted.cleanReplyText || '';
+    if (toolOutcomes.length > 0) {
+      const firstErr = toolOutcomes.find((o) => o.status === 'error');
+      if (!finalText) {
+        if (firstErr && toolOutcomes.every((o) => o.status === 'error')) {
+          finalText = firstErr.error || 'Could not complete that kitchen action.';
+        } else if (params.cmdCtx.artifacts.pendingPrompt) {
+          finalText = params.cmdCtx.artifacts.pendingPrompt;
+        } else if (params.cmdCtx.artifacts.actionsExecuted.length > 0) {
+          finalText = `Done: ${params.cmdCtx.artifacts.actionsExecuted.join(', ')}.`;
+        } else {
+          finalText = 'Completed your kitchen request.';
+        }
+      }
+    } else if (!finalText && extracted.rejectedTools.length > 0) {
+      finalText = 'That action is not supported in Kitchen Mate. Ask me about your pantry, expiry dates, recipes, or shopping list.';
+    }
+
+    return {
+      handled: Boolean(finalText || toolOutcomes.length > 0),
+      text: finalText || null,
+      activeMode: hybrid.activeMode,
+      activeProvider: hybrid.activeProvider,
+      model: hybrid.result.model,
+      fallbackUsed: hybrid.result.fallbackUsed || hybrid.errors.length > 0,
+      fallbackReason: hybrid.result.fallbackReason || (hybrid.errors.join('; ') || undefined),
+      toolOutcomes,
+      rejectedTools: extracted.rejectedTools,
+      groundingSources: hybrid.result.groundingSources || [],
+    };
   }
 
   finalizeResponse(params: {

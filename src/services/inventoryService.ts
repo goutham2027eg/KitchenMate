@@ -1,4 +1,5 @@
 import { eventManager } from '../eventManager.js';
+import { notificationEventService } from '../notifications/NotificationEventService.js';
 import { InventoryItem, nowTimestamp, store, todayDateStr } from '../store.js';
 import { round2 } from '../utils/common.js';
 import { priceService } from './priceService.js';
@@ -291,6 +292,8 @@ class InventoryService {
         enriched = enriched.filter(
           (i) =>
             i.name.toLowerCase().includes(q) ||
+            (i.brand || '').toLowerCase().includes(q) ||
+            (i.variant || '').toLowerCase().includes(q) ||
             (i.category || '').toLowerCase().includes(q) ||
             (i.store_name || '').toLowerCase().includes(q)
         );
@@ -328,6 +331,12 @@ class InventoryService {
   addItem(params: {
     sessionId: string;
     name: string;
+    brand?: string | null;
+    variant?: string | null;
+    packageSize?: string | null;
+    manufacturer?: string | null;
+    mfgDate?: string | null;
+    batchNo?: string | null;
     category?: string;
     quantity?: number;
     unit?: string;
@@ -335,6 +344,9 @@ class InventoryService {
     dateType?: string;
     expiryConfidence?: string;
     expirySource?: string;
+    scanMode?: 'single_image' | 'bulk_image' | null;
+    scanConfidence?: number | null;
+    scanId?: string | null;
     cost?: number;
     purchaseDate?: string | null;
     storeName?: string | null;
@@ -342,6 +354,10 @@ class InventoryService {
     let cleanExp = params.expiryDate ? String(params.expiryDate).trim() : null;
     if (cleanExp && ['', 'none', 'null', 'undefined'].includes(cleanExp.toLowerCase())) {
       cleanExp = null;
+    }
+    let cleanMfg = params.mfgDate ? String(params.mfgDate).trim() : null;
+    if (cleanMfg && ['', 'none', 'null', 'undefined'].includes(cleanMfg.toLowerCase())) {
+      cleanMfg = null;
     }
 
     const initQty = params.quantity && Number(params.quantity) > 0 ? Number(params.quantity) : 1.0;
@@ -354,6 +370,12 @@ class InventoryService {
       id: store.nextId('inventory'),
       session_id: params.sessionId,
       name: cleanName,
+      brand: params.brand ? String(params.brand).trim().slice(0, 100) : null,
+      variant: params.variant ? String(params.variant).trim().slice(0, 100) : null,
+      package_size: params.packageSize ? String(params.packageSize).trim().slice(0, 60) : null,
+      manufacturer: params.manufacturer ? String(params.manufacturer).trim().slice(0, 120) : null,
+      mfg_date: cleanMfg,
+      batch_no: params.batchNo ? String(params.batchNo).trim().slice(0, 60) : null,
       category: cleanCategory,
       quantity: initQty,
       initial_quantity: initQty,
@@ -362,6 +384,12 @@ class InventoryService {
       date_type: params.dateType || 'expiry',
       expiry_confidence: params.expiryConfidence || 'manual',
       expiry_source: params.expirySource || 'manual',
+      scan_mode: params.scanMode ?? null,
+      scan_confidence:
+        params.scanConfidence !== undefined && params.scanConfidence !== null && !Number.isNaN(Number(params.scanConfidence))
+          ? Math.max(0, Math.min(1, Number(params.scanConfidence)))
+          : null,
+      scan_id: params.scanId ? String(params.scanId).trim().slice(0, 80) : null,
       status: 'active',
       cost: costVal,
       purchase_date: params.purchaseDate || null,
@@ -415,6 +443,23 @@ class InventoryService {
 
     if (['today', 'expired', 'soon'].includes(statusInfo.status)) {
       this.broadcastExpiryAlert(params.sessionId, enriched, statusInfo);
+    }
+
+    if (lowStock.is_low_stock) {
+      void notificationEventService.emitEvent({
+        sessionId: params.sessionId,
+        category: 'shopping',
+        eventType: 'inventory.low_stock',
+        priority: 'normal',
+        title: `Low stock: ${item.name}`,
+        message: `${item.name} is low (${item.quantity} ${item.unit}). Consider adding it to Smart Cart.`,
+        actionLabel: 'Open Smart Cart',
+        actionUrl: '/cart',
+        dedupeKey: `low_stock:${item.id}:${todayDateStr(0)}`,
+        dedupeWindowMinutes: 24 * 60,
+        sourceEntityType: 'inventory',
+        sourceEntityId: item.id,
+      });
     }
 
     try {
@@ -488,7 +533,28 @@ class InventoryService {
       action_url: actUrl,
     };
     eventManager.broadcastToSession(sessionId, 'expiry.alert', payload);
-    eventManager.broadcastToSession(sessionId, 'notification.new', payload);
+    void notificationEventService.emitEvent({
+      sessionId,
+      category: 'expiry',
+      eventType: st === 'today' ? 'expiry.0d' : st === 'expired' ? 'expiry.expired' : `expiry.${daysLeft}d`,
+      priority: st === 'today' || st === 'expired' ? 'critical' : 'high',
+      title: st === 'today' ? `${name} expires today` : st === 'expired' ? `${name} expired` : `${name} expiring soon`,
+      message: msg,
+      actionLabel: actLabel,
+      actionUrl: actUrl,
+      dedupeKey: `expiry:${item.id}:${st}:${todayDateStr(0)}`,
+      dedupeWindowMinutes: 24 * 60,
+      groupKey: `expiry:${todayDateStr(0)}`,
+      sourceEntityType: 'inventory',
+      sourceEntityId: item.id,
+      metadata: {
+        item_id: item.id,
+        item_name: name,
+        expiry_date: expDate,
+        days_left: daysLeft,
+        status: st,
+      },
+    });
   }
 
   updateItem(sessionId: string, itemId: number, patch: Record<string, any>) {
@@ -497,6 +563,12 @@ class InventoryService {
 
     const allowed = [
       'name',
+      'brand',
+      'variant',
+      'package_size',
+      'manufacturer',
+      'mfg_date',
+      'batch_no',
       'category',
       'quantity',
       'unit',
@@ -620,6 +692,7 @@ class InventoryService {
     store.reminders = store.reminders.filter(
       (r) => !(r.session_id === sessionId && r.item_id === itemId)
     );
+    notificationEventService.cancelEntityNotifications(sessionId, 'inventory', itemId);
     eventManager.broadcastToSession(sessionId, 'inventory.consumed', { id: itemId, name: item.name });
     return {
       success: true,
@@ -704,6 +777,7 @@ class InventoryService {
     store.reminders = store.reminders.filter(
       (r) => !(r.session_id === sessionId && r.item_id === itemId)
     );
+    notificationEventService.cancelEntityNotifications(sessionId, 'inventory', itemId);
     eventManager.broadcastToSession(sessionId, 'inventory.discarded', { id: itemId, reason });
     return true;
   }
@@ -716,6 +790,7 @@ class InventoryService {
     store.reminders = store.reminders.filter(
       (r) => !(r.session_id === sessionId && r.item_id === itemId)
     );
+    notificationEventService.cancelEntityNotifications(sessionId, 'inventory', itemId);
     eventManager.broadcastToSession(sessionId, 'inventory.removed', { id: itemId });
     return true;
   }

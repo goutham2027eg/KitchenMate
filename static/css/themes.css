@@ -1,74 +1,75 @@
-/* Kitchen Mate v2 — LIVING AI KITCHEN Unified Design System */
-/* Warm Ivory, Deep Forest Green, Elegant Charcoal & Subtle Lime Accents */
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;0,9..144,800;1,9..144,600&family=Inter:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
+/* Kitchen Mate — ATELIER SLATE & VERDIGRIS Design System */
+/* Gallery Alabaster / Carbon Obsidian · Adriatic Verdigris · Bricolage Grotesque & JetBrains Mono */
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 
 :root {
-  --font-main: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Fraunces', Georgia, serif;
-  --font-heading: 'Fraunces', Georgia, serif;
-  --font-ui: 'Plus Jakarta Sans', var(--font-main);
+  --font-main: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Bricolage Grotesque', 'Plus Jakarta Sans', sans-serif;
+  --font-heading: 'Bricolage Grotesque', 'Plus Jakarta Sans', sans-serif;
+  --font-ui: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-  /* LIGHT THEME: Warm Ivory Linen & Deep Forest Charcoal */
-  --km-bg: #FAF7F0;             /* Warm Ivory Base */
-  --km-surface: #FFFFFF;        /* Crisp Alabaster Surface */
-  --km-surface-2: #F2ECE1;      /* Warm Oatmeal Linen */
-  --km-surface-3: #EAE3D5;      /* Elevated Linen */
-  --km-surface-glass: rgba(255, 255, 255, 0.90);
-  
-  --km-text: #131A15;            /* Deep Forest Charcoal */
-  --km-text-muted: #536157;      /* Sage Charcoal */
-  --km-border: #E0D7C9;          /* Warm Ivory Border */
-  --km-border-light: #ECE5D9;
-  
-  --km-primary: #0F5132;         /* Deep Forest Green Primary */
-  --km-primary-2: #15803D;       /* Lush Forest */
-  --km-primary-grad: linear-gradient(135deg, #0F5132 0%, #15803D 100%);
-  
-  --km-lime: #65A30D;            /* Subtle Lime Accent (Light Mode) */
-  --km-lime-light: #84CC16;
-  --km-lime-bg: rgba(101, 163, 13, 0.12);
-  
-  --km-accent: #D97706;          /* Toasted Saffron Accent */
-  --km-accent-2: #B45309;
-  
+  /* LIGHT THEME: Gallery Alabaster Stone & Charcoal Ink */
+  --km-bg: #F6F7F5;
+  --km-surface: #FFFFFF;
+  --km-surface-2: #ECEEE9;
+  --km-surface-3: #E2E5DF;
+  --km-surface-glass: rgba(255, 255, 255, 0.96);
+
+  --km-text: #111413;
+  --km-text-muted: #525B56;
+  --km-border: rgba(17, 20, 19, 0.095);
+  --km-border-light: rgba(17, 20, 19, 0.055);
+
+  --km-primary: #0D6E5B;
+  --km-primary-2: #0F766E;
+  --km-primary-grad: linear-gradient(135deg, #0D6E5B 0%, #0F766E 100%);
+  --km-focus-ring: rgba(13, 110, 91, 0.22);
+
+  --km-lime: #0D6E5B;
+  --km-lime-light: #14B8A6;
+  --km-lime-bg: rgba(13, 110, 91, 0.09);
+
+  --km-accent: #B45309;
+  --km-accent-2: #D97706;
+
   --km-safe: #15803D;
-  --km-safe-bg: rgba(21, 128, 61, 0.10);
-  --km-warning: #D97706;
+  --km-safe-bg: rgba(21, 128, 61, 0.09);
+  --km-warning: #B45309;
   --km-warning-bg: rgba(217, 119, 6, 0.10);
   --km-danger: #DC2626;
-  --km-danger-bg: rgba(220, 38, 38, 0.10);
-  --km-info: #0284C7;
-  --km-info-bg: rgba(2, 132, 199, 0.10);
+  --km-danger-bg: rgba(220, 38, 38, 0.09);
+  --km-info: #0369A1;
+  --km-info-bg: rgba(2, 132, 199, 0.09);
 
   /* CATEGORY ACCENT PALETTE */
   --cat-dairy: #0284C7;
-  --cat-produce: #15803D;
+  --cat-produce: #0D6E5B;
   --cat-bakery: #D97706;
-  --cat-pantry: #7C3AED;
+  --cat-pantry: #6D28D9;
   --cat-snacks: #E11D48;
   --cat-beverages: #0D9488;
   --cat-spices: #B91C1C;
   --cat-frozen: #0369A1;
   --cat-meat: #991B1B;
-  --cat-other: #536157;
+  --cat-other: #525B56;
 
-  /* ELEVATIONS & SHADOWS */
-  --km-shadow-sm: 0 1px 3px rgba(19, 26, 21, 0.05), 0 2px 6px rgba(19, 26, 21, 0.03);
-  --km-shadow-md: 0 4px 14px rgba(19, 26, 21, 0.06), 0 12px 28px rgba(19, 26, 21, 0.04);
-  --km-shadow-lg: 0 8px 26px rgba(19, 26, 21, 0.08), 0 22px 50px rgba(19, 26, 21, 0.06);
-  --km-glow-emerald: 0 0 24px rgba(15, 81, 50, 0.18);
-  --km-glow-lime: 0 0 20px rgba(101, 163, 13, 0.22);
-  --km-glow-primary: 0 0 28px rgba(21, 128, 61, 0.20);
-  --km-glow-amber: 0 0 24px rgba(217, 119, 6, 0.18);
+  /* SINGLE-ELEVATION ARCHITECTURAL SHADOWS */
+  --km-shadow-sm: 0 1px 2px rgba(17, 20, 19, 0.04);
+  --km-shadow-md: 0 4px 14px rgba(17, 20, 19, 0.06);
+  --km-shadow-lg: 0 12px 32px rgba(17, 20, 19, 0.09);
+  --km-glow-emerald: 0 0 0 1px rgba(13, 110, 91, 0.16);
+  --km-glow-lime: 0 0 0 1px rgba(13, 110, 91, 0.16);
+  --km-glow-primary: 0 4px 16px rgba(13, 110, 91, 0.18);
 
-  /* RADIUS SYSTEM */
-  --km-radius-sm: 8px;
-  --km-radius-md: 12px;
-  --km-radius-lg: 16px;
-  --km-radius-xl: 24px;
+  /* ARCHITECTURAL RADIUS SCALE */
+  --km-radius-sm: 6px;
+  --km-radius-md: 10px;
+  --km-radius-lg: 14px;
+  --km-radius-xl: 18px;
   --km-radius-pill: 9999px;
 
-  /* LIVING AI KITCHEN (LAK) UNIFIED ALIASES */
+  /* SEMANTIC ALIASES */
   --lak-bg-base: var(--km-bg);
   --lak-bg-surface: var(--km-surface);
   --lak-bg-surface-elevated: var(--km-surface-2);
@@ -76,9 +77,9 @@
   --lak-text-secondary: var(--km-text-muted);
   --lak-text-muted: var(--km-text-muted);
   --lak-border: var(--km-border);
-  --lak-accent-emerald: var(--km-primary-2);
-  --lak-accent-lime: var(--km-lime);
-  
+  --lak-accent-emerald: var(--km-primary);
+  --lak-accent-lime: var(--km-primary-2);
+
   --bg: var(--km-bg);
   --surface: var(--km-surface);
   --surface-soft: var(--km-surface-2);
@@ -92,11 +93,11 @@
   --primary: var(--km-primary);
   --primary-hover: var(--km-primary-2);
   --primary-light: var(--km-safe-bg);
-  --primary-border: rgba(21, 128, 61, 0.3);
-  --accent: var(--km-safe);
+  --primary-border: rgba(13, 110, 91, 0.28);
+  --accent: var(--km-primary);
   --accent-hover: var(--km-primary-2);
   --accent-light: var(--km-safe-bg);
-  --accent-border: rgba(21, 128, 61, 0.3);
+  --accent-border: rgba(13, 110, 91, 0.28);
   --danger: var(--km-danger);
   --danger-light: var(--km-danger-bg);
   --warning: var(--km-warning);
@@ -109,60 +110,59 @@
   --shadow-glow: var(--km-glow-emerald);
 }
 
-[data-theme="dark"] {
-  /* DARK THEME: Deep Obsidian Forest, Warm Ivory & Subtle Lime/Emerald */
-  --km-bg: #07140E;             /* Deep Obsidian Forest */
-  --km-surface: #0E2017;        /* Obsidian Pine */
-  --km-surface-2: #142B20;      /* Elevated Woodland Moss */
-  --km-surface-3: #1A3629;      /* Highlight Surface */
-  --km-surface-glass: rgba(14, 32, 23, 0.88);
-  
-  --km-text: #FAF7F0;            /* Warm Ivory */
-  --km-text-muted: #9BB0A3;      /* Muted Sage */
-  --km-border: rgba(132, 204, 22, 0.16);
-  --km-border-light: rgba(255, 255, 255, 0.08);
-  
-  --km-primary: #10B981;         /* Restrained Luminous Emerald */
-  --km-primary-2: #34D399;       /* Luminous Mint */
-  --km-primary-grad: linear-gradient(135deg, #10B981 0%, #059669 100%);
-  
-  --km-lime: #84CC16;            /* Subtle Lime Accent (Dark Mode) */
-  --km-lime-light: #A3E635;      /* Electric Spring Lime */
-  --km-lime-bg: rgba(132, 204, 22, 0.15);
-  
-  --km-accent: #F59E0B;          /* Warm Saffron Gold */
+[data-theme="dark"],
+html.dark {
+  /* DARK THEME: True Carbon Obsidian, Graphite Panels & Crisp Verdigris Teal */
+  --km-bg: #0A0C0E;
+  --km-surface: #121518;
+  --km-surface-2: #1A1E23;
+  --km-surface-3: #222830;
+  --km-surface-glass: rgba(18, 21, 24, 0.96);
+
+  --km-text: #F4F5F6;
+  --km-text-muted: #949CA4;
+  --km-border: rgba(255, 255, 255, 0.09);
+  --km-border-light: rgba(255, 255, 255, 0.055);
+
+  --km-primary: #14B8A6;
+  --km-primary-2: #2DD4BF;
+  --km-primary-grad: linear-gradient(135deg, #0D9488 0%, #14B8A6 100%);
+  --km-focus-ring: rgba(20, 184, 166, 0.26);
+
+  --km-lime: #2DD4BF;
+  --km-lime-light: #5EEAD4;
+  --km-lime-bg: rgba(20, 184, 166, 0.14);
+
+  --km-accent: #F59E0B;
   --km-accent-2: #FBBF24;
-  
+
   --km-safe: #34D399;
   --km-safe-bg: rgba(16, 185, 129, 0.14);
   --km-warning: #FBBF24;
-  --km-warning-bg: rgba(251, 191, 36, 0.12);
-  --km-danger: #F87171;
-  --km-danger-bg: rgba(248, 113, 113, 0.14);
+  --km-warning-bg: rgba(251, 191, 36, 0.13);
+  --km-danger: #FB7185;
+  --km-danger-bg: rgba(244, 63, 94, 0.14);
   --km-info: #38BDF8;
   --km-info-bg: rgba(56, 189, 248, 0.14);
 
-  /* CATEGORY ACCENT PALETTE (Dark Mode) */
   --cat-dairy: #38BDF8;
-  --cat-produce: #34D399;
+  --cat-produce: #2DD4BF;
   --cat-bakery: #FBBF24;
   --cat-pantry: #A78BFA;
   --cat-snacks: #FB7185;
-  --cat-beverages: #2DD4BF;
+  --cat-beverages: #14B8A6;
   --cat-spices: #F87171;
   --cat-frozen: #60A5FA;
   --cat-meat: #F43F5E;
-  --cat-other: #9BB0A3;
+  --cat-other: #949CA4;
 
-  /* SHADOWS & GLOWS (Dark Mode) */
-  --km-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45);
-  --km-shadow-md: 0 6px 20px rgba(0, 0, 0, 0.65);
-  --km-shadow-lg: 0 18px 44px rgba(0, 0, 0, 0.85);
-  --km-glow-emerald: 0 0 28px rgba(16, 185, 129, 0.24);
-  --km-glow-lime: 0 0 24px rgba(132, 204, 22, 0.22);
-  --km-glow-amber: 0 0 24px rgba(245, 158, 11, 0.22);
+  --km-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --km-shadow-md: 0 6px 20px rgba(0, 0, 0, 0.50);
+  --km-shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.68);
+  --km-glow-emerald: 0 0 0 1px rgba(20, 184, 166, 0.26);
+  --km-glow-lime: 0 0 0 1px rgba(45, 212, 191, 0.26);
+  --km-glow-primary: 0 6px 22px rgba(20, 184, 166, 0.22);
 
-  /* LIVING AI KITCHEN (LAK) UNIFIED ALIASES */
   --lak-bg-base: var(--km-bg);
   --lak-bg-surface: var(--km-surface);
   --lak-bg-surface-elevated: var(--km-surface-2);
@@ -171,12 +171,12 @@
   --lak-text-muted: var(--km-text-muted);
   --lak-border: var(--km-border);
   --lak-accent-emerald: var(--km-primary);
-  --lak-accent-lime: var(--km-lime-light);
-  
+  --lak-accent-lime: var(--km-primary-2);
+
   --bg: var(--km-bg);
   --surface: var(--km-surface);
   --surface-soft: var(--km-surface-2);
-  --surface-hover: #173224;
+  --surface-hover: #20262D;
   --surface-glass: var(--km-surface-glass);
   --text: var(--km-text);
   --text-secondary: var(--km-text-muted);
@@ -186,11 +186,11 @@
   --primary: var(--km-primary);
   --primary-hover: var(--km-primary-2);
   --primary-light: var(--km-safe-bg);
-  --primary-border: rgba(16, 185, 129, 0.35);
-  --accent: var(--km-safe);
+  --primary-border: rgba(20, 184, 166, 0.32);
+  --accent: var(--km-primary);
   --accent-hover: var(--km-primary-2);
   --accent-light: var(--km-safe-bg);
-  --accent-border: rgba(16, 185, 129, 0.35);
+  --accent-border: rgba(20, 184, 166, 0.32);
   --danger: var(--km-danger);
   --danger-light: var(--km-danger-bg);
   --warning: var(--km-warning);
@@ -207,7 +207,7 @@ body {
   font-family: var(--font-main);
   background-color: var(--km-bg);
   color: var(--km-text);
-  transition: background-color 0.22s cubic-bezier(0.16, 1, 0.3, 1), color 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -215,6 +215,7 @@ body {
 h1, h2, h3, h4, .font-heading, .font-display {
   font-family: var(--font-display);
   letter-spacing: -0.025em;
+  text-wrap: balance;
 }
 
 .font-body {
@@ -225,11 +226,14 @@ h1, h2, h3, h4, .font-heading, .font-display {
   font-family: var(--font-ui);
 }
 
-/* Glass Panels with Restrained Obsidian / Ivory Transparency */
+.font-mono,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Single-Elevation Architectural Surfaces */
 .glass-panel, .lak-panel {
-  background: var(--km-surface-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--km-surface);
   border: 1px solid var(--km-border);
   border-radius: var(--km-radius-xl);
   box-shadow: var(--km-shadow-sm);
@@ -239,16 +243,17 @@ h1, h2, h3, h4, .font-heading, .font-display {
   background: var(--km-surface);
   border: 1px solid var(--km-border);
   border-radius: var(--km-radius-xl);
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+  box-shadow: var(--km-shadow-sm);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
 .card-hover-lift {
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s ease;
 }
 .card-hover-lift:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--km-shadow-lg), var(--km-glow-lime);
-  border-color: var(--km-lime-light, var(--km-primary));
+  transform: translateY(-2px);
+  box-shadow: var(--km-shadow-md);
+  border-color: var(--primary-border);
 }
 
 /* Custom Slim Refined Scrollbars */
@@ -260,14 +265,15 @@ h1, h2, h3, h4, .font-heading, .font-display {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(132, 204, 22, 0.22);
+  background: rgba(17, 20, 19, 0.16);
   border-radius: 9999px;
-  border: 1px solid transparent;
-  background-clip: padding-box;
-  transition: background-color 0.2s ease;
+}
+[data-theme="dark"] ::-webkit-scrollbar-thumb,
+html.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--km-primary, #10B981);
+  background: var(--km-primary);
 }
 
 /* Accessible reduced-motion policy */

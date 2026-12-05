@@ -5,34 +5,23 @@
 {% block content %}
 <div class="space-y-6 page-transition ambient-watermark-bg watermark-pantry">
 
-  <!-- Hero Banner with Parallax, Shimmer & Deep Forest Obsidian Aesthetic -->
-  <div
-    class="lak-hero relative overflow-hidden rounded-3xl border border-lime-400/30 p-6 md:p-8 shadow-2xl bg-[#07150E]">
-    <div class="absolute inset-0 z-0">
-      <img src="/static/img/canva_brand_hero.webp" alt="Pantry Groceries"
-        class="hero-banner-bg w-full h-full object-cover filter brightness-[0.75] saturate-[1.2] opacity-55">
-      <div class="absolute inset-0 bg-gradient-to-r from-[#07150E] via-[#07150E]/90 to-[#07150E]/40"></div>
-    </div>
-
-    <!-- Floating Particles -->
-    <div class="floating-particle" style="top: 20%; left: 15%; animation-delay: 0s;"></div>
-    <div class="floating-particle" style="top: 60%; left: 45%; animation-delay: 1.2s;"></div>
-    <div class="floating-particle" style="top: 30%; left: 75%; animation-delay: 2.1s;"></div>
-
-    <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-      <div>
-        <div
-          class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0C2418]/90 text-lime-300 text-xs font-extrabold uppercase tracking-widest mb-2 backdrop-blur-md border border-lime-400/40">
-          <span class="w-2 h-2 rounded-full bg-lime-400 animate-pulse"></span>
-          <span>Pantry Freshness & Telemetry</span>
+  <!-- Asymmetric Editorial Split Hero -->
+  <section class="bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl overflow-hidden shadow-xs grid grid-cols-1 lg:grid-cols-12 items-stretch">
+    <div class="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-6">
+      <div class="space-y-3">
+        <div class="km-page-kicker">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+          </svg>
+          <span>Pantry Freshness &amp; Stock Control</span>
         </div>
-        <h2 class="text-3xl md:text-4xl font-extrabold text-[#FAF7F0] tracking-tight font-display">My Kitchen</h2>
-        <p class="text-xs md:text-sm text-[#9BB0A3] font-medium mt-1 max-w-xl">
-          Real-time tracking of pantry inventory, freshness timelines, and zero-waste meal synchronization.
+        <h1 class="km-page-title">My Kitchen</h1>
+        <p class="km-page-subtitle">
+          Track live pantry inventory, shelf-life timelines, proportional stock valuation, and zero-waste meal synchronization in one studio.
         </p>
       </div>
 
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2.5 flex-wrap">
         <button onclick="openModal('addFoodModal')" class="lak-btn-primary" aria-label="Add Food Item">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <line x1="12" y1="5" x2="12" y2="19" />
@@ -41,7 +30,7 @@
           <span>Add Food</span>
         </button>
         <button onclick="openModal('addFoodModal'); switchScanTab('package');" class="lak-btn-secondary" aria-label="Scan or Search Food">
-          <svg class="w-4 h-4 text-lime-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg class="w-4 h-4 text-[var(--km-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M3 7V5a2 2 0 0 1 2-2h2" />
             <path d="M17 3h2a2 2 0 0 1 2 2v2" />
             <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
@@ -51,76 +40,61 @@
         </button>
       </div>
     </div>
-  </div>
 
-  <!-- Counters Summary Grid (Stats Cards with Count-Up, Progress & Helper Text) -->
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="lg:col-span-5 relative min-h-[190px] lg:min-h-[240px] border-t lg:border-t-0 lg:border-l border-[var(--km-border)] bg-[var(--km-surface-2)]">
+      <img src="/static/img/atelier_pantry_hero.jpg" alt="Organized artisan kitchen pantry jars and spices"
+        class="hero-banner-bg w-full h-full object-cover block">
+    </div>
+  </section>
+
+  <!-- Unified 4-Column Architectural KPI Strip -->
+  <section class="grid grid-cols-2 lg:grid-cols-4 bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl divide-y lg:divide-y-0 lg:divide-x divide-[var(--km-border)] shadow-xs overflow-hidden">
     <!-- Stat 1: Total Items -->
-    <div class="lak-stat-box">
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-bold text-[var(--km-text-muted)] uppercase tracking-wider">Total Items</span>
-        <span
-          class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--km-surface-2)] text-[var(--km-text)] border border-[var(--km-border)]">Pantry</span>
+    <div class="p-4 sm:p-5 flex flex-col justify-between gap-1.5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-bold text-[var(--km-text-muted)] uppercase tracking-wider">Total Items</span>
+        <span class="text-[10px] font-semibold text-[var(--km-text-muted)] uppercase tracking-wider">Pantry</span>
       </div>
-      <div id="statTotalItems" class="lak-stat-number text-lime-400 dark:text-lime-300" data-count="0">0</div>
-      <div class="text-[11px] text-[var(--km-text-muted)] mt-1">Active registered inventory</div>
-      <div class="w-full h-1 bg-[var(--km-surface-2)] rounded-full mt-3 overflow-hidden">
-        <div class="h-full bg-lime-500 rounded-full" style="width: 100%;"></div>
-      </div>
+      <div id="statTotalItems" class="text-3xl font-bold font-display tabular-nums text-[var(--km-text)] leading-none" data-count="0">0</div>
+      <div class="text-[11px] text-[var(--km-text-muted)]">Active registered stock</div>
     </div>
 
     <!-- Stat 2: Expiring Soon -->
-    <div class="lak-stat-box">
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-bold text-amber-400 uppercase tracking-wider">Expiring Soon</span>
-        <span
-          class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-950/60 text-amber-300 border border-amber-500/30">Priority</span>
+    <div class="p-4 sm:p-5 flex flex-col justify-between gap-1.5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-bold text-amber-700 dark:text-amber-300 uppercase tracking-wider">Expiring Soon</span>
+        <span class="text-[10px] font-semibold text-amber-700 dark:text-amber-300 uppercase tracking-wider">Priority</span>
       </div>
-      <div id="statExpiringSoon" class="lak-stat-number text-amber-400" data-count="0">0</div>
-      <div class="text-[11px] text-[var(--km-text-muted)] mt-1">Cook within 3 days</div>
-      <div class="w-full h-1 bg-[var(--km-surface-2)] rounded-full mt-3 overflow-hidden">
-        <div class="h-full bg-amber-500 rounded-full" style="width: 45%;"></div>
-      </div>
+      <div id="statExpiringSoon" class="text-3xl font-bold font-display tabular-nums text-amber-700 dark:text-amber-300 leading-none" data-count="0">0</div>
+      <div class="text-[11px] text-[var(--km-text-muted)]">Cook within 3 days</div>
     </div>
 
     <!-- Stat 3: Food Saved -->
-    <div class="lak-stat-box">
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-bold text-emerald-400 uppercase tracking-wider">Food Saved</span>
-        <span
-          class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-950/60 text-emerald-300 border border-emerald-500/30">Zero
-          Waste</span>
+    <div class="p-4 sm:p-5 flex flex-col justify-between gap-1.5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider">Food Saved</span>
+        <span class="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider">Zero Waste</span>
       </div>
-      <div id="statFoodSaved" class="lak-stat-number text-emerald-400" data-count="0">0</div>
-      <div class="text-[11px] text-[var(--km-text-muted)] mt-1">Meals rescued from spoilage</div>
-      <div class="w-full h-1 bg-[var(--km-surface-2)] rounded-full mt-3 overflow-hidden">
-        <div class="h-full bg-emerald-500 rounded-full" style="width: 85%;"></div>
-      </div>
+      <div id="statFoodSaved" class="text-3xl font-bold font-display tabular-nums text-emerald-700 dark:text-emerald-300 leading-none" data-count="0">0</div>
+      <div class="text-[11px] text-[var(--km-text-muted)]">Meals rescued cleanly</div>
     </div>
 
     <!-- Stat 4: Total Pantry Value -->
-    <div class="lak-stat-box">
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-bold text-lime-400 uppercase tracking-wider">Pantry Value</span>
+    <div class="p-4 sm:p-5 flex flex-col justify-between gap-1.5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-bold text-[var(--km-primary)] uppercase tracking-wider">Pantry Value</span>
         <a href="/price-intelligence"
-          class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-lime-950/60 text-lime-300 border border-lime-500/30 hover:underline">Intel
-          &rarr;</a>
+          class="text-[11px] font-bold text-[var(--km-primary)] hover:underline whitespace-nowrap">Intel &rarr;</a>
       </div>
-      <div class="lak-stat-number text-lime-400 font-display flex items-baseline gap-0.5">
+      <div class="text-3xl font-bold font-display text-[var(--km-primary)] tabular-nums flex items-baseline gap-0.5 leading-none">
         <span>₹</span><span id="statPantryValue">0</span>
       </div>
-      <div class="text-[11px] text-[var(--km-text-muted)] mt-1" id="statPantryPricedMeta">Estimated stock valuation
-      </div>
-      <div class="w-full h-1 bg-[var(--km-surface-2)] rounded-full mt-3 overflow-hidden">
-        <div class="h-full bg-lime-500 rounded-full" style="width: 70%;"></div>
-      </div>
+      <div class="text-[11px] text-[var(--km-text-muted)] font-mono tabular-nums truncate" id="statPantryPricedMeta">Estimated stock valuation</div>
     </div>
-  </div>
+  </section>
 
-
-  <!-- Search Bar & Dynamic Category Pills with Counts -->
+  <!-- Search Bar & Dynamic Category Tabs -->
   <div class="space-y-3">
-    <!-- Search Bar -->
     <div class="relative">
       <span class="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--km-text-muted)]">
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -130,11 +104,10 @@
       </span>
       <input type="text" id="inventorySearchInput"
         placeholder="Search items (e.g. Milk, Rice, Eggs, Bread, Tomato, Ghee)..."
-        class="w-full pl-11 pr-4 py-3 rounded-2xl bg-[var(--km-surface)] border border-[var(--km-border)] text-sm text-[var(--km-text)] placeholder-[var(--km-text-muted)] focus:outline-none focus:border-lime-400 shadow-sm">
+        class="w-full pl-11 pr-4 py-2.5 rounded-xl bg-[var(--km-surface)] border border-[var(--km-border)] text-sm text-[var(--km-text)] placeholder-[var(--km-text-muted)] focus:outline-none focus:border-[var(--km-primary)] shadow-xs">
     </div>
 
-    <!-- Category Filter Pills with Count Badges -->
-    <div class="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none" id="categoryFilterContainer">
+    <div class="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none" id="categoryFilterContainer">
       <button class="category-pill active" data-category="All">
         <span>All Items</span> <span class="pill-count" id="count-All">0</span>
       </button>
@@ -162,22 +135,22 @@
     </div>
   </div>
 
-  <!-- Main Layout Grid: 70% Cards Grid + 30% Right Sidebar -->
+  <!-- Main Layout Grid: 8 Cols Inventory + 4 Cols Sidebar -->
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
-    <!-- Left Main Column (70% on lg) -->
+    <!-- Left Main Column -->
     <div class="lg:col-span-8 space-y-4">
       <!-- Urgency Filter & Sort Bar -->
-      <div class="flex flex-wrap items-center justify-between gap-2.5 px-1">
-        <div class="flex items-center gap-1.5 flex-wrap" id="urgencyFilterBar">
-          <button type="button" data-urgency="all" class="km-urg-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-700 text-white transition-colors">All Stock</button>
-          <button type="button" data-urgency="expiring" class="km-urg-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--km-surface)] border border-[var(--km-border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors">Expiring Soon</button>
-          <button type="button" data-urgency="expired" class="km-urg-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--km-surface)] border border-[var(--km-border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors">Expired</button>
-          <button type="button" data-urgency="nodate" class="km-urg-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--km-surface)] border border-[var(--km-border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors">No Expiry Date</button>
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] flex-wrap" id="urgencyFilterBar">
+          <button type="button" data-urgency="all" class="km-urg-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-primary)] text-white transition-colors">All Stock</button>
+          <button type="button" data-urgency="expiring" class="km-urg-btn px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors">Expiring Soon</button>
+          <button type="button" data-urgency="expired" class="km-urg-btn px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors">Expired</button>
+          <button type="button" data-urgency="nodate" class="km-urg-btn px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors">No Expiry Date</button>
         </div>
         <div class="flex items-center gap-2">
           <label for="inventorySortSelect" class="text-[11px] font-semibold text-[var(--km-text-muted)]">Sort:</label>
-          <select id="inventorySortSelect" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--km-surface)] border border-[var(--km-border)] text-[var(--km-text)] outline-none focus:border-emerald-500">
+          <select id="inventorySortSelect" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--km-surface)] border border-[var(--km-border)] text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
             <option value="expiry">Expiry Soonest</option>
             <option value="value">Highest Value</option>
             <option value="name">Name (A–Z)</option>
@@ -191,59 +164,54 @@
         <!-- Dynamically loaded via JS -->
       </div>
 
-      <!-- Reusable Empty State -->
+      <!-- Clean Atelier Empty State -->
       <div id="inventoryEmptyState" class="hidden lak-panel empty-state-card text-center p-8 space-y-4">
-        <div
-          class="w-36 h-36 mx-auto rounded-3xl overflow-hidden shadow-lg border border-emerald-500/30 p-2 bg-[var(--km-surface-2)]">
-          <img src="/static/img/canva_pantry_showcase.webp" alt="Pantry Stock" class="w-full h-full object-cover rounded-2xl">
+        <div class="w-48 aspect-[4/3] mx-auto rounded-2xl overflow-hidden border border-[var(--km-border)] bg-[var(--km-surface-2)]">
+          <img src="/static/img/atelier_fresh_harvest.jpg" alt="Fresh pantry ingredients" loading="lazy" class="w-full h-full object-cover">
         </div>
 
-        <h3 class="text-xl font-extrabold text-[var(--km-text)] font-display">Your Kitchen Pantry is Ready</h3>
-        <p class="text-xs text-[var(--km-text-muted)] max-w-sm mx-auto">Add food items manually or search our catalog to
-          begin tracking real freshness dates and recipes.</p>
+        <h3 class="text-xl font-bold text-[var(--km-text)] font-display">Your Kitchen Pantry is Ready</h3>
+        <p class="text-xs text-[var(--km-text-muted)] max-w-sm mx-auto leading-relaxed">Add food items manually or scan grocery packages to begin tracking freshness dates and smart recipes.</p>
 
-        <div class="flex items-center justify-center gap-3 pt-2">
+        <div class="flex items-center justify-center gap-2.5 pt-2">
           <button onclick="openModal('addFoodModal')" class="lak-btn-primary">
             <span>Add First Item</span>
           </button>
-          <button onclick="openModal('addFoodModal')" class="lak-btn-secondary">
+          <button onclick="openModal('addFoodModal'); switchScanTab('package');" class="lak-btn-secondary">
             <span>Scan / Lookup</span>
           </button>
         </div>
       </div>
     </div>
 
-    <!-- Right Sidebar Column (30% on lg) -->
+    <!-- Right Sidebar Column -->
     <div class="lg:col-span-4 space-y-4">
 
       <!-- 1. Today's Summary Widget -->
       <div class="lak-panel p-5 space-y-3">
         <div class="flex items-center justify-between pb-3 border-b border-[var(--km-border-light)]">
-          <span class="font-bold text-xs uppercase tracking-wider text-[var(--km-text)] font-ui">Today's Summary</span>
+          <span class="font-bold text-xs uppercase tracking-wider text-[var(--km-text)]">Today's Summary</span>
           <span id="sidebarFreshnessScore"
-            class="text-xs font-bold text-lime-400 bg-[#0C2418] px-2.5 py-0.5 rounded-full border border-lime-400/30">100%
-            Fresh</span>
+            class="font-mono tabular-nums text-[11px] font-bold text-[var(--km-primary)]">100% Fresh</span>
         </div>
-        <div class="space-y-2.5 text-xs">
-          <div class="flex items-center justify-between p-2.5 rounded-xl bg-[var(--km-surface-2)]">
-            <span class="text-[var(--km-text-muted)]">Items Expiring Soon:</span>
-            <span id="sidebarExpiringCount" class="font-extrabold text-amber-400 text-sm">0</span>
+        <div class="divide-y divide-[var(--km-border-light)] text-xs">
+          <div class="flex items-center justify-between py-2.5">
+            <span class="text-[var(--km-text-muted)]">Items Expiring Soon</span>
+            <span id="sidebarExpiringCount" class="font-mono tabular-nums font-bold text-amber-700 dark:text-amber-300 text-sm">0</span>
           </div>
-          <div class="flex items-center justify-between p-2.5 rounded-xl bg-[var(--km-surface-2)]">
-            <span class="text-[var(--km-text-muted)]">Rescue Recipes Ready:</span>
-            <span id="sidebarRecipesPossible" class="font-extrabold text-[var(--km-text)] text-sm">0</span>
+          <div class="flex items-center justify-between py-2.5">
+            <span class="text-[var(--km-text-muted)]">Rescue Recipes Ready</span>
+            <span id="sidebarRecipesPossible" class="font-mono tabular-nums font-bold text-[var(--km-text)] text-sm">0</span>
           </div>
-          <div class="flex items-center justify-between p-2.5 rounded-xl bg-[var(--km-surface-2)]">
-            <span class="text-[var(--km-text-muted)]">Smart Cart Replacements:</span>
-            <a href="/cart" id="sidebarCartCount" class="font-extrabold text-lime-400 text-sm hover:underline">0 in
-              cart</a>
+          <div class="flex items-center justify-between py-2.5">
+            <span class="text-[var(--km-text-muted)]">Smart Cart Replacements</span>
+            <a href="/cart" id="sidebarCartCount" class="font-mono tabular-nums font-bold text-[var(--km-primary)] text-sm hover:underline">0 in cart</a>
           </div>
-          <div class="pt-2">
-            <a href="/food-rescue"
-              class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#0F5132] to-[#15803D] hover:from-[#15803D] hover:to-[#10B981] text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all border border-lime-400/30 shadow-sm">
-              <span>Find Recipes with Current Stock &rsaquo;</span>
-            </a>
-          </div>
+        </div>
+        <div class="pt-1">
+          <a href="/food-rescue" class="lak-btn-primary w-full justify-center text-xs">
+            <span>Find Recipes with Current Stock &rsaquo;</span>
+          </a>
         </div>
       </div>
 
@@ -251,10 +219,10 @@
       <div class="lak-panel p-5 space-y-3">
         <div class="flex items-center justify-between pb-3 border-b border-[var(--km-border-light)]">
           <span class="font-bold text-xs uppercase tracking-wider text-[var(--km-text)]">Smart Suggestions</span>
-          <span class="text-[10px] text-emerald-400 font-semibold uppercase">Pantry Match</span>
+          <span class="text-[11px] text-[var(--km-primary)] font-semibold uppercase tracking-wider">Pantry Match</span>
         </div>
-        <div id="sidebarSuggestionsList" class="space-y-2">
-          <div class="skeleton h-16 w-full rounded-xl"></div>
+        <div id="sidebarSuggestionsList" class="divide-y divide-[var(--km-border-light)]">
+          <div class="skeleton h-14 w-full rounded-xl"></div>
         </div>
       </div>
 
@@ -262,7 +230,7 @@
       <div class="lak-panel p-5 space-y-3">
         <div class="flex items-center justify-between pb-3 border-b border-[var(--km-border-light)]">
           <span class="font-bold text-xs uppercase tracking-wider text-[var(--km-text)]">Recent Activity</span>
-          <span class="text-[10px] text-[var(--km-text-muted)]">Audit Log</span>
+          <span class="text-[10px] text-[var(--km-text-muted)] uppercase tracking-wider">Audit Log</span>
         </div>
         <div id="sidebarActivityList" class="divide-y divide-[var(--km-border-light)]">
           <div class="skeleton h-12 w-full rounded-xl"></div>
@@ -275,27 +243,27 @@
 </div>
 
 <!-- AI Product Lookup & Complete Scan / Receipt OCR Modal -->
-<div id="addFoodModal"
+<div id="addFoodModal" role="dialog" aria-modal="true" aria-label="Pantry Manager and Smart Scanner"
   class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
   <div
-    class="bg-[var(--km-surface)] border border-[var(--km-border)] rounded-3xl max-w-xl w-full p-6 md:p-7 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+    class="bg-[var(--km-surface)] border border-[var(--km-border)] rounded-3xl max-w-2xl w-full p-6 md:p-7 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
     <div class="flex items-center justify-between border-b border-[var(--km-border-light)] pb-3">
       <div>
-        <h3 class="font-extrabold text-lg text-[var(--km-text)] font-display">Pantry Manager & Scan Engine</h3>
-        <p class="text-[11px] text-[var(--km-text-muted)]">Search catalog, scan physical package labels, or import supermarket receipts</p>
+        <h3 class="font-extrabold text-lg text-[var(--km-text)] font-display">Pantry Manager &amp; Smart Scanner</h3>
+        <p class="text-[11px] text-[var(--km-text-muted)]">Search catalog, scan single or multiple product photos, or import supermarket receipts</p>
       </div>
       <button onclick="closeModal('addFoodModal')"
-        class="text-[var(--km-text-muted)] hover:text-[var(--km-text)] text-xl font-bold"
+        class="text-[var(--km-text-muted)] hover:text-[var(--km-text)] text-xl font-bold p-1"
         aria-label="Close Modal">&times;</button>
     </div>
 
     <!-- Modal Navigation Tabs -->
-    <div class="flex items-center gap-1 p-1 bg-[var(--km-surface-2)] rounded-2xl border border-[var(--km-border)] text-xs font-bold overflow-x-auto">
-      <button type="button" onclick="switchScanTab('lookup')" id="tabBtnLookup" class="flex-1 py-2 px-2 rounded-xl transition-all bg-[var(--km-surface)] text-emerald-600 dark:text-emerald-400 border border-[var(--km-border)] shadow-xs whitespace-nowrap">Search</button>
-      <button type="button" onclick="switchScanTab('manual')" id="tabBtnManual" class="flex-1 py-2 px-2 rounded-xl transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)] whitespace-nowrap">Quick Add</button>
-      <button type="button" onclick="switchScanTab('package')" id="tabBtnPackage" class="flex-1 py-2 px-2 rounded-xl transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)] whitespace-nowrap">Package Scan</button>
-      <button type="button" onclick="switchScanTab('receipt')" id="tabBtnReceipt" class="flex-1 py-2 px-2 rounded-xl transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)] whitespace-nowrap">Receipt OCR</button>
-      <button type="button" onclick="switchScanTab('history')" id="tabBtnHistory" class="flex-1 py-2 px-2 rounded-xl transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)] whitespace-nowrap">History</button>
+    <div class="flex items-center gap-1 p-1 bg-[var(--km-surface-2)] rounded-xl border border-[var(--km-border)] text-xs font-bold overflow-x-auto">
+      <button type="button" onclick="switchScanTab('lookup')" id="tabBtnLookup" class="flex-1 py-2 px-2 rounded-lg transition-all bg-[var(--km-surface)] text-[var(--km-primary)] border border-[var(--km-border)] shadow-xs whitespace-nowrap">Search</button>
+      <button type="button" onclick="switchScanTab('manual')" id="tabBtnManual" class="flex-1 py-2 px-2 rounded-lg transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)] whitespace-nowrap">Quick Add</button>
+      <button type="button" onclick="switchScanTab('package')" id="tabBtnPackage" class="flex-1 py-2 px-2 rounded-lg transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)] whitespace-nowrap">Smart Scanner</button>
+      <button type="button" onclick="switchScanTab('receipt')" id="tabBtnReceipt" class="flex-1 py-2 px-2 rounded-lg transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)] whitespace-nowrap">Receipt OCR</button>
+      <button type="button" onclick="switchScanTab('history')" id="tabBtnHistory" class="flex-1 py-2 px-2 rounded-lg transition-all text-[var(--km-text-muted)] hover:text-[var(--km-text)] whitespace-nowrap">History</button>
     </div>
 
     <!-- PANE 1B: Direct Quick Manual Add -->
@@ -349,7 +317,7 @@
           <input id="quickAddStore" type="text" placeholder="e.g. BigBasket" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] outline-none focus:border-emerald-500">
         </div>
       </div>
-      <button type="submit" class="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-sm transition-colors">
+      <button type="submit" class="lak-btn-primary w-full justify-center py-3">
         Add Directly to My Kitchen
       </button>
     </form>
@@ -373,7 +341,7 @@
       <div id="product-lookup-spinner" class="hidden py-6 space-y-3 text-center">
         <div class="skeleton h-12 w-full rounded-2xl"></div>
         <div class="skeleton h-24 w-full rounded-2xl"></div>
-        <div class="text-xs font-bold text-emerald-400">Fetching verified ingredients, nutrition & health safety...</div>
+        <div class="text-xs font-bold text-emerald-700 dark:text-emerald-300">Fetching verified ingredients, nutrition &amp; health safety...</div>
       </div>
 
       <!-- Results Panel -->
@@ -384,7 +352,7 @@
             <div id="resProductSource" class="text-[11px] text-[var(--km-text-muted)] mt-0.5">Source: Verified Catalog</div>
           </div>
           <span
-            class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-500/30">
+            class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
             Verified Item
           </span>
         </div>
@@ -402,27 +370,27 @@
         <div id="resVerdictPanel" class="space-y-2.5">
           <div id="resVerdictUserBanner" class="hidden"></div>
           <div class="text-xs font-extrabold text-[var(--km-text)] uppercase tracking-wide">
-            Dietary Compatibility & Health Profile
+            Dietary Compatibility &amp; Health Profile
           </div>
           <div class="space-y-2">
             <div id="resVerdictSafeContainer" class="verdict-bucket verdict-bucket-safe hidden space-y-1.5">
-              <div class="text-[11px] font-bold text-emerald-300 flex items-center justify-between">
+              <div class="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
                 <span>Safe for Profile</span>
-                <span id="resVerdictSafeCount" class="text-[10px] bg-emerald-900/60 px-2 py-0.5 rounded-full">0</span>
+                <span id="resVerdictSafeCount" class="font-mono tabular-nums text-[10px] bg-emerald-500/20 px-2 py-0.5 rounded-full">0</span>
               </div>
               <div id="resVerdictSafe" class="space-y-1"></div>
             </div>
             <div id="resVerdictLimitContainer" class="verdict-bucket verdict-bucket-limit hidden space-y-1.5">
-              <div class="text-[11px] font-bold text-amber-300 flex items-center justify-between">
+              <div class="text-[11px] font-bold text-amber-800 dark:text-amber-300 flex items-center justify-between">
                 <span>Moderation Recommended</span>
-                <span id="resVerdictLimitCount" class="text-[10px] bg-amber-900/60 px-2 py-0.5 rounded-full">0</span>
+                <span id="resVerdictLimitCount" class="font-mono tabular-nums text-[10px] bg-amber-500/20 px-2 py-0.5 rounded-full">0</span>
               </div>
               <div id="resVerdictLimit" class="space-y-1"></div>
             </div>
             <div id="resVerdictAvoidContainer" class="verdict-bucket verdict-bucket-avoid hidden space-y-1.5">
-              <div class="text-[11px] font-bold text-rose-300 flex items-center justify-between">
+              <div class="text-[11px] font-bold text-rose-800 dark:text-rose-300 flex items-center justify-between">
                 <span>Avoid Due to Profile Conflicts</span>
-                <span id="resVerdictAvoidCount" class="text-[10px] bg-rose-900/60 px-2 py-0.5 rounded-full">0</span>
+                <span id="resVerdictAvoidCount" class="font-mono tabular-nums text-[10px] bg-rose-500/20 px-2 py-0.5 rounded-full">0</span>
               </div>
               <div id="resVerdictAvoid" class="space-y-1"></div>
             </div>
@@ -474,9 +442,9 @@
         </div>
 
         <!-- Product Price Intelligence Fields -->
-        <div class="p-3 rounded-2xl bg-[var(--km-surface-2)] border border-[var(--km-border-light)] space-y-3">
+        <div class="p-3.5 rounded-2xl bg-[var(--km-surface-2)] border border-[var(--km-border-light)] space-y-3">
           <div class="flex items-center justify-between">
-            <span class="text-[10px] font-extrabold uppercase tracking-wider text-lime-400">Price Intelligence</span>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-[var(--km-primary)]">Price Intelligence</span>
             <span class="text-[10px] text-[var(--km-text-muted)]">Optional &bull; INR (₹)</span>
           </div>
 
@@ -484,86 +452,246 @@
             <div>
               <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Purchase Price (₹)</label>
               <input type="number" id="resPriceInput" min="0" step="0.5" placeholder="₹0.00"
-                class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface)] border border-[var(--km-border)] text-xs font-semibold text-[var(--km-text)] focus:border-lime-400">
+                class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface)] border border-[var(--km-border)] text-xs font-semibold text-[var(--km-text)] focus:border-[var(--km-primary)]">
             </div>
             <div>
               <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Purchase Date</label>
               <input type="date" id="resPurchaseDate"
-                class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] focus:border-lime-400">
+                class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] focus:border-[var(--km-primary)]">
             </div>
           </div>
 
           <div>
             <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Store / Supermarket</label>
             <input type="text" id="resStoreName" placeholder="e.g. DMart, Zepto, Local Kirana"
-              class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] focus:border-lime-400">
+              class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface)] border border-[var(--km-border)] text-xs font-medium text-[var(--km-text)] focus:border-[var(--km-primary)]">
           </div>
         </div>
 
         <!-- Action Buttons -->
         <div class="flex gap-3 pt-3 border-t border-[var(--km-border-light)]">
           <button type="button" onclick="closeModal('addFoodModal')"
-            class="w-1/3 py-3 rounded-xl bg-[var(--km-surface-2)] text-[var(--km-text)] font-bold text-xs border border-[var(--km-border)]">
+            class="lak-btn-secondary w-1/3 justify-center">
             Cancel
           </button>
           <button type="button" id="saveProductToKitchenBtn"
-            class="w-2/3 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-1.5">
+            class="lak-btn-primary w-2/3 justify-center">
             <span>Add to My Kitchen</span>
           </button>
         </div>
       </div>
     </div>
 
-    <!-- PANE 2: Physical Package Photo OCR -->
+    <!-- PANE 2: Smart Product Scanner (Single Product + Multi-Product Bulk Vision) -->
     <div id="pane-package" class="hidden space-y-4">
-      <div id="pkgUploadDropzone" class="p-6 rounded-2xl border-2 border-dashed border-[var(--km-border)] hover:border-emerald-500/70 bg-[var(--km-surface-2)]/60 text-center cursor-pointer transition-all">
-        <input type="file" id="pkgImageInput" accept="image/*" capture="environment" class="hidden">
-        <div class="w-12 h-12 mx-auto rounded-2xl bg-emerald-950/60 border border-emerald-500/30 flex items-center justify-center text-emerald-400 mb-2">
-          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-        </div>
-        <div class="text-xs font-bold text-[var(--km-text)]">Click to upload or drag food package photo</div>
-        <div class="text-[11px] text-[var(--km-text-muted)] mt-1">Extracts printed expiry date, batch no, brand, and ingredient safety</div>
+      <!-- Mode Selector -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5" role="tablist" aria-label="Smart Scanner Mode">
+        <button type="button" id="smartModeSingleBtn" data-mode="single_image"
+          class="text-left p-3 rounded-xl border transition-all bg-teal-500/10 border-[var(--km-primary)] shadow-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-[var(--km-text)]">Scan Single Product</span>
+            <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-teal-500/15 text-[var(--km-primary)] border border-teal-500/30">1 Item</span>
+          </div>
+          <p class="text-[11px] text-[var(--km-text-muted)] mt-1">Extract product name, brand, variant, weight, expiry &amp; batch from one photo.</p>
+        </button>
+
+        <button type="button" id="smartModeBulkBtn" data-mode="bulk_image"
+          class="text-left p-3 rounded-xl border transition-all bg-[var(--km-surface-2)] border-[var(--km-border)] hover:border-[var(--km-primary)]">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-[var(--km-text)]">Scan Multiple Products</span>
+            <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30">Bulk Haul</span>
+          </div>
+          <p class="text-[11px] text-[var(--km-text-muted)] mt-1">Detect all groceries in one table, shelf, or shopping haul image at once.</p>
+        </button>
       </div>
 
-      <div id="pkgScanSpinner" class="hidden py-6 text-center space-y-2">
-        <div class="skeleton h-10 w-full rounded-2xl"></div>
-        <div class="text-xs font-bold text-emerald-400">Scanning package label with OCR...</div>
+      <!-- Workflow Progress Indicator -->
+      <div id="smartStepStrip" class="grid grid-cols-4 gap-1.5 text-[10px] font-bold">
+        <div data-step="1" class="px-2 py-1.5 rounded-lg bg-teal-500/15 text-[var(--km-primary)] border border-teal-500/30 text-center">1. Mode</div>
+        <div data-step="2" class="px-2 py-1.5 rounded-lg bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--km-border)] text-center">2. Photo</div>
+        <div data-step="3" class="px-2 py-1.5 rounded-lg bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--km-border)] text-center">3. AI Detect</div>
+        <div data-step="4" class="px-2 py-1.5 rounded-lg bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--km-border)] text-center">4. Confirm</div>
       </div>
 
-      <div id="pkgScanResults" class="hidden space-y-3.5 pt-2 border-t border-[var(--km-border-light)]">
-        <div class="flex items-center justify-between">
-          <span id="pkgConfidenceBadge" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-emerald-950 text-emerald-300 border border-emerald-500/30">Detected</span>
-          <span id="pkgStatusMessage" class="text-xs text-[var(--km-text)] font-semibold"></span>
-        </div>
+      <!-- Hidden File & Camera Inputs (JPG, JPEG, PNG, WebP) -->
+      <input type="file" id="pkgImageInput" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" class="hidden">
+      <input type="file" id="smartCameraInput" accept="image/jpeg,image/png,image/webp" capture="environment" class="hidden">
 
-        <div class="grid grid-cols-2 gap-3">
+      <!-- Upload / Camera Dropzone -->
+      <div id="pkgUploadDropzone" class="p-5 rounded-2xl border-2 border-dashed border-[var(--km-border)] hover:border-[var(--km-primary)] bg-[var(--km-surface-2)] text-center transition-all space-y-3">
+        <div class="w-11 h-11 mx-auto rounded-xl bg-teal-500/12 border border-teal-500/30 flex items-center justify-center text-[var(--km-primary)]">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        </div>
+        <div>
+          <div id="smartDropzoneTitle" class="text-xs font-extrabold text-[var(--km-text)]">Upload or capture a product photo</div>
+          <div id="smartDropzoneHint" class="text-[11px] text-[var(--km-text-muted)] mt-0.5">Supports JPG, JPEG, PNG, WebP &bull; Auto-optimized &bull; Max 10 MB</div>
+        </div>
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          <button type="button" id="smartUploadBtn" class="lak-btn-primary text-xs">
+            Upload Image
+          </button>
+          <button type="button" id="smartCameraBtn" class="lak-btn-secondary text-xs">
+            Use Camera
+          </button>
+        </div>
+      </div>
+
+      <!-- Image Preview + Bounding Box Overlay + Replace/Remove/Analyze Controls -->
+      <div id="smartPreviewCard" class="hidden rounded-2xl bg-[var(--km-surface-2)] border border-[var(--km-border)] p-3 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span id="smartPreviewMeta" class="text-[11px] font-semibold text-[var(--km-text-muted)]">Image ready</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="smartReanalyzeBtn" class="px-2.5 py-1 rounded-lg bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-500 border border-emerald-500/30 text-[11px] font-bold transition-colors">
+              Analyze Now
+            </button>
+            <button type="button" id="smartReplaceBtn" class="px-2.5 py-1 rounded-lg bg-[var(--km-surface)] hover:border-emerald-500/50 text-[var(--km-text)] border border-[var(--km-border)] text-[11px] font-bold transition-colors">
+              Replace
+            </button>
+            <button type="button" id="smartRemoveBtn" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 text-[11px] font-bold transition-colors">
+              Remove
+            </button>
+          </div>
+        </div>
+        <div class="relative rounded-xl overflow-hidden bg-black/25 border border-[var(--km-border-light)] flex items-center justify-center max-h-60">
+          <img id="pkgScanPreview" alt="Uploaded product preview" class="max-h-60 w-auto object-contain block">
+          <canvas id="smartOverlayCanvas" class="hidden absolute inset-0 w-full h-full pointer-events-none"></canvas>
+        </div>
+      </div>
+
+      <!-- Progress & AI Loading State -->
+      <div id="pkgScanSpinner" class="hidden p-4 rounded-2xl bg-[var(--km-surface-2)] border border-emerald-500/30 space-y-2.5">
+        <div class="flex items-center justify-between text-xs font-bold">
+          <span id="smartLoadingLabel" class="text-emerald-400">Analyzing product image with AI Vision...</span>
+          <span id="smartLoadingPct" class="font-mono text-[11px] text-[var(--km-text-muted)]">35%</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-[var(--km-surface)] overflow-hidden">
+          <div id="smartLoadingBar" class="h-full bg-emerald-500 transition-all duration-300" style="width: 35%;"></div>
+        </div>
+        <p class="text-[11px] text-[var(--km-text-muted)]">Identifying visible brand, product name, net weight, expiry date, and checking for pantry duplicates.</p>
+      </div>
+
+      <!-- Error / Empty Detection State -->
+      <div id="smartErrorBox" class="hidden p-4 rounded-2xl bg-rose-500/10 border border-rose-500/40 space-y-2.5">
+        <div class="flex items-start justify-between gap-3">
           <div>
-            <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Product Name</label>
-            <input type="text" id="pkgNameInput" class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] font-semibold">
+            <div id="smartErrorTitle" class="text-xs font-extrabold text-rose-700 dark:text-rose-300">Could not analyze image</div>
+            <p id="smartErrorMsg" class="text-[11px] text-rose-700/90 dark:text-rose-200/90 mt-0.5"></p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="smartRetryBtn" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-800 dark:text-rose-200 border border-rose-500/40 text-xs font-bold transition-colors">
+            Retry Scan
+          </button>
+          <button type="button" id="smartFallbackManualBtn" class="px-3 py-1.5 rounded-xl bg-[var(--km-surface)] hover:border-emerald-500/50 text-[var(--km-text)] border border-[var(--km-border)] text-xs font-bold transition-colors">
+            Enter Details Manually
+          </button>
+        </div>
+      </div>
+
+      <!-- SINGLE PRODUCT REVIEW & CONFIRMATION FORM -->
+      <div id="pkgScanResults" class="hidden space-y-3.5 pt-2 border-t border-[var(--km-border-light)]">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span id="pkgConfidenceBadge" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">Detected</span>
+            <span id="smartSingleReviewBadge" class="hidden px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">Needs Review</span>
+          </div>
+          <span id="pkgStatusMessage" class="text-[11px] text-[var(--km-text)] font-semibold"></span>
+        </div>
+
+        <div id="smartSingleReviewReasons" class="hidden p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-800 dark:text-amber-300 space-y-0.5"></div>
+
+        <!-- Duplicate Detection Banner (Single Mode) -->
+        <div id="smartSingleDuplicateBox" class="hidden p-3 rounded-xl bg-amber-500/10 border border-amber-500/40 space-y-2">
+          <div class="text-xs font-extrabold text-amber-800 dark:text-amber-300" id="smartSingleDupText">Possible duplicate found in your pantry</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label for="smartSingleDupAction" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Duplicate Action</label>
+              <select id="smartSingleDupAction" class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--km-surface)] border border-[var(--km-border)] text-xs font-semibold text-[var(--km-text)]">
+                <option value="increase_quantity">Increase existing item quantity</option>
+                <option value="add_separate">Add as separate pantry entry</option>
+                <option value="ignore">Ignore duplicate (do not save)</option>
+              </select>
+            </div>
+            <div>
+              <label for="smartSingleDupTarget" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Matching Pantry Entry</label>
+              <select id="smartSingleDupTarget" class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--km-surface)] border border-[var(--km-border)] text-xs text-[var(--km-text)]"></select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Core Identity: Product Name & Brand Separate -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label for="pkgNameInput" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Product Name *</label>
+            <input type="text" id="pkgNameInput" placeholder="e.g. Complan, Full Cream Milk" class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] font-semibold outline-none focus:border-emerald-500">
           </div>
           <div>
-            <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Category</label>
-            <select id="pkgCategorySelect" class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+            <label for="pkgBrandInput" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Brand (Separate)</label>
+            <input type="text" id="pkgBrandInput" placeholder="e.g. Complan, Amul, Tata" class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] font-semibold outline-none focus:border-emerald-500">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label for="pkgCategorySelect" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Category</label>
+            <select id="pkgCategorySelect" class="w-full px-2.5 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
               <option value="Produce">Produce</option>
               <option value="Dairy">Dairy</option>
               <option value="Bakery">Bakery</option>
               <option value="Pantry" selected>Pantry</option>
+              <option value="Staples">Staples</option>
+              <option value="Health Drink Mix">Health Drink Mix</option>
               <option value="Snacks">Snacks</option>
               <option value="Beverages">Beverages</option>
               <option value="Spices">Spices</option>
+              <option value="Frozen">Frozen</option>
+              <option value="Meat & Eggs">Meat &amp; Eggs</option>
               <option value="General">General</option>
             </select>
           </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Printed Expiry Date</label>
-            <input type="date" id="pkgExpiryInput" class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+            <label for="pkgVariantInput" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Variant / Type</label>
+            <input type="text" id="pkgVariantInput" placeholder="e.g. Royal Chocolate" class="w-full px-2.5 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
           </div>
           <div>
-            <label class="block text-[11px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Date Semantics</label>
-            <select id="pkgDateTypeSelect" class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+            <label for="pkgPackageSizeInput" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Package Size / Weight</label>
+            <input type="text" id="pkgPackageSizeInput" placeholder="e.g. 500g, 1L" class="w-full px-2.5 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="pkgQuantityInput" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Quantity *</label>
+            <input type="number" id="pkgQuantityInput" value="1" min="0.1" step="0.5" class="w-full px-2 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-center font-mono text-[var(--km-text)]">
+          </div>
+          <div>
+            <label for="pkgUnitSelect" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Unit</label>
+            <select id="pkgUnitSelect" class="w-full px-2 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+              <option value="pcs">pcs</option>
+              <option value="pack">pack</option>
+              <option value="kg">kg</option>
+              <option value="g">g</option>
+              <option value="L">L</option>
+              <option value="ml">ml</option>
+              <option value="bottle">bottle</option>
+              <option value="jar">jar</option>
+              <option value="box">box</option>
+            </select>
+          </div>
+          <div>
+            <label for="pkgCostInput" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Purchase Price (₹)</label>
+            <input type="number" id="pkgCostInput" min="0" step="0.5" placeholder="0.00" class="w-full px-2 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-right text-[var(--km-primary)] font-mono font-bold">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label for="pkgExpiryInput" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Expiry Date (Manual if Unreadable)</label>
+            <input type="date" id="pkgExpiryInput" class="w-full px-2.5 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-mono text-[var(--km-text)]">
+          </div>
+          <div>
+            <label for="pkgDateTypeSelect" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Date Semantics</label>
+            <select id="pkgDateTypeSelect" class="w-full px-2.5 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
               <option value="expiry">Expiry Date</option>
               <option value="best_before">Best Before</option>
               <option value="use_by">Use By</option>
@@ -573,52 +701,108 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-3 gap-2">
-          <div>
-            <label class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Quantity</label>
-            <input type="number" id="pkgQuantityInput" value="1" min="0.1" step="0.5" class="w-full px-2 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-center text-[var(--km-text)]">
+        <details class="rounded-xl bg-[var(--km-surface-2)]/60 border border-[var(--km-border-light)] p-2.5">
+          <summary class="text-[11px] font-bold text-[var(--km-text-muted)] cursor-pointer select-none">Optional Label Details (Manufacturer, MFG Date, Batch #, Store)</summary>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-2.5">
+            <div>
+              <label for="pkgManufacturerInput" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Manufacturer</label>
+              <input type="text" id="pkgManufacturerInput" placeholder="Printed manufacturer" class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--km-surface)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+            </div>
+            <div>
+              <label for="pkgMfgDateInput" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">MFG / Packed Date</label>
+              <input type="date" id="pkgMfgDateInput" class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--km-surface)] border border-[var(--km-border)] text-xs font-mono text-[var(--km-text)]">
+            </div>
+            <div>
+              <label for="pkgBatchInput" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Batch / Lot No</label>
+              <input type="text" id="pkgBatchInput" placeholder="Batch / Lot #" class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--km-surface)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+            </div>
+            <div>
+              <label for="pkgStoreInput" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Store / Supermarket</label>
+              <input type="text" id="pkgStoreInput" placeholder="e.g. DMart, BigBasket" class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--km-surface)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+            </div>
+            <div class="sm:col-span-2">
+              <label for="pkgPurchaseDateInput" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Purchase Date</label>
+              <input type="date" id="pkgPurchaseDateInput" class="w-full px-2.5 py-1.5 rounded-lg bg-[var(--km-surface)] border border-[var(--km-border)] text-xs font-mono text-[var(--km-text)]">
+            </div>
           </div>
-          <div>
-            <label class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Unit</label>
-            <select id="pkgUnitSelect" class="w-full px-2 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
-              <option value="pcs">pcs</option>
-              <option value="pack">pack</option>
-              <option value="kg">kg</option>
-              <option value="g">g</option>
-              <option value="L">L</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Cost (₹)</label>
-            <input type="number" id="pkgCostInput" min="0" step="0.5" placeholder="₹0.00" class="w-full px-2 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-right text-lime-400 font-bold">
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Store Name</label>
-            <input type="text" id="pkgStoreInput" placeholder="Store name" class="w-full px-2.5 py-1.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
-          </div>
-          <div>
-            <label class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Batch / Lot No</label>
-            <input type="text" id="pkgBatchInput" placeholder="Batch / Lot #" class="w-full px-2.5 py-1.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
-          </div>
-        </div>
+        </details>
 
         <!-- Ingredient safety analysis preview -->
-        <div id="pkgIngredientsAnalysisBox" class="hidden space-y-1.5 pt-2"></div>
+        <div id="pkgIngredientsAnalysisBox" class="hidden space-y-1.5 pt-1"></div>
 
-        <button type="button" id="savePkgToKitchenBtn" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-1.5 mt-2">
-          <span>Confirm & Add to My Kitchen</span>
+        <p class="text-[10px] text-[var(--km-text-muted)]">Nothing is saved automatically. Review and correct any AI-detected details before confirming.</p>
+
+        <button type="button" id="savePkgToKitchenBtn" class="lak-btn-primary w-full justify-center py-3">
+          <span>Confirm &amp; Add to My Kitchen</span>
         </button>
+      </div>
+
+      <!-- MULTI-PRODUCT BULK REVIEW & CONFIRMATION PANEL -->
+      <div id="smartBulkResults" class="hidden space-y-3.5 pt-2 border-t border-[var(--km-border-light)]">
+        <!-- Live Summary Banner -->
+        <div class="p-3 rounded-2xl bg-[var(--km-surface-2)] border border-[var(--km-border)] flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2 text-xs font-extrabold">
+            <span class="text-[var(--km-text)]">Detected: <span id="smartBulkDetectedCount" class="font-mono tabular-nums text-[var(--km-primary)]">0</span> products</span>
+            <span class="text-[var(--km-text-muted)]">&bull;</span>
+            <span class="text-[var(--km-text)]">Selected: <span id="smartBulkSelectedCount" class="font-mono tabular-nums text-[var(--km-primary)]">0</span></span>
+            <span class="text-[var(--km-text-muted)]">&bull;</span>
+            <span class="text-[var(--km-text-muted)]">Excluded: <span id="smartBulkExcludedCount" class="font-mono tabular-nums">0</span></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" id="smartBulkSelectAllBtn" class="px-2.5 py-1 rounded-lg bg-[var(--km-surface)] hover:border-[var(--km-primary)] text-[var(--km-text)] border border-[var(--km-border)] text-[11px] font-bold">Select All</button>
+            <button type="button" id="smartBulkDeselectAllBtn" class="px-2.5 py-1 rounded-lg bg-[var(--km-surface)] hover:border-[var(--km-primary)] text-[var(--km-text-muted)] border border-[var(--km-border)] text-[11px] font-bold">Deselect All</button>
+            <button type="button" id="smartBulkAddMissingBtn" class="px-2.5 py-1 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 text-[var(--km-primary)] border border-teal-500/30 text-[11px] font-bold">+ Add Missing</button>
+          </div>
+        </div>
+
+        <!-- Optional Batch Store & Purchase Date -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label for="smartBulkStoreInput" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Batch Store / Supermarket (Optional)</label>
+            <input type="text" id="smartBulkStoreInput" placeholder="e.g. DMart, Blinkit, Local Market" class="w-full px-2.5 py-1.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
+          </div>
+          <div>
+            <label for="smartBulkPurchaseDateInput" class="block text-[10px] font-bold text-[var(--km-text-muted)] uppercase mb-1">Batch Purchase Date (Optional)</label>
+            <input type="date" id="smartBulkPurchaseDateInput" class="w-full px-2.5 py-1.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-mono text-[var(--km-text)]">
+          </div>
+        </div>
+
+        <!-- Detected Products Review Cards -->
+        <div id="smartBulkItemsList" class="space-y-3 max-h-[380px] overflow-y-auto pr-1"></div>
+
+        <p class="text-[10px] text-[var(--km-text-muted)]">Each product is reviewed individually. AI never invents expiry dates — add printed dates where needed before saving.</p>
+
+        <button type="button" id="smartBulkConfirmBtn" class="lak-btn-primary w-full justify-center py-3">
+          <span id="smartBulkConfirmLabel">Confirm &amp; Save Selected Products</span>
+        </button>
+      </div>
+
+      <!-- SAVE RESULTS SUMMARY (SUCCESS / PARTIAL FAILURE / RETRY FAILED) -->
+      <div id="smartSaveResultBox" class="hidden p-4 rounded-2xl bg-[var(--km-surface-2)] border border-[var(--km-border)] space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div id="smartSaveResultTitle" class="text-sm font-extrabold text-[var(--km-text)]">Save Summary</div>
+          <span id="smartSaveResultBadge" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">Completed</span>
+        </div>
+        <div id="smartSaveResultDetails" class="space-y-2 text-xs"></div>
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button type="button" id="smartRetryFailedBtn" class="hidden px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-300 border border-amber-500/40 text-xs font-bold">
+            Edit &amp; Retry Failed Items
+          </button>
+          <button type="button" id="smartScanAnotherBtn" class="lak-btn-secondary text-xs">
+            Scan Another Photo
+          </button>
+          <button type="button" onclick="closeModal('addFoodModal')" class="lak-btn-primary text-xs ml-auto">
+            Done
+          </button>
+        </div>
       </div>
     </div>
 
     <!-- PANE 3: Grocery Receipt OCR -->
     <div id="pane-receipt" class="hidden space-y-4">
-      <div id="rctUploadDropzone" class="p-6 rounded-2xl border-2 border-dashed border-[var(--km-border)] hover:border-emerald-500/70 bg-[var(--km-surface-2)]/60 text-center cursor-pointer transition-all">
+      <div id="rctUploadDropzone" class="p-6 rounded-2xl border-2 border-dashed border-[var(--km-border)] hover:border-[var(--km-primary)] bg-[var(--km-surface-2)] text-center cursor-pointer transition-all">
         <input type="file" id="rctImageInput" accept="image/*" class="hidden">
-        <div class="w-12 h-12 mx-auto rounded-2xl bg-lime-950/60 border border-lime-500/30 flex items-center justify-center text-lime-400 mb-2">
+        <div class="w-12 h-12 mx-auto rounded-xl bg-teal-500/12 border border-teal-500/30 flex items-center justify-center text-[var(--km-primary)] mb-2">
           <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
         </div>
         <div class="text-xs font-bold text-[var(--km-text)]">Click or drag supermarket bill / receipt photo</div>
@@ -627,13 +811,13 @@
 
       <div id="rctScanSpinner" class="hidden py-6 text-center space-y-2">
         <div class="skeleton h-10 w-full rounded-2xl"></div>
-        <div class="text-xs font-bold text-lime-400">Extracting receipt line items & prices...</div>
+        <div class="text-xs font-bold text-[var(--km-primary)]">Extracting receipt line items &amp; prices...</div>
       </div>
 
       <div id="rctScanResults" class="hidden space-y-3.5 pt-2 border-t border-[var(--km-border-light)]">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-[var(--km-text)] font-display">Receipt Review & Confirmation</span>
-          <span id="rctItemCountBadge" class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-lime-950 text-lime-300 border border-lime-500/30">0 Items</span>
+          <span class="text-xs font-bold text-[var(--km-text)] font-display">Receipt Review &amp; Confirmation</span>
+          <span id="rctItemCountBadge" class="font-mono tabular-nums text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-teal-500/15 text-[var(--km-primary)] border border-teal-500/30">0 Items</span>
         </div>
 
         <div class="grid grid-cols-2 gap-3">
@@ -663,7 +847,7 @@
           </table>
         </div>
 
-        <button type="button" id="confirmReceiptBtn" class="w-full py-3 rounded-xl bg-lime-500 hover:bg-lime-400 text-[#07150E] font-extrabold text-xs shadow-md transition-all flex items-center justify-center gap-1.5 mt-2">
+        <button type="button" id="confirmReceiptBtn" class="lak-btn-primary w-full justify-center py-3 mt-2">
           <span>Confirm All to Pantry & Price Intelligence</span>
         </button>
       </div>
@@ -676,13 +860,13 @@
 
       <!-- Report Inaccurate Catalog Data Section -->
       <div class="pt-3 border-t border-[var(--km-border-light)] space-y-2.5">
-        <div class="text-xs font-bold text-amber-400 uppercase tracking-wide">Report Inaccurate Catalog Data</div>
+        <div class="text-xs font-bold text-amber-700 dark:text-amber-300 uppercase tracking-wide">Report Inaccurate Catalog Data</div>
         <div class="grid grid-cols-2 gap-2">
           <input type="text" id="reportProductName" placeholder="Product name" class="w-full px-2.5 py-1.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
           <input type="text" id="reportBarcode" placeholder="Barcode (optional)" class="w-full px-2.5 py-1.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]">
         </div>
         <textarea id="reportCorrection" rows="2" placeholder="Describe the incorrect ingredient, price, or expiry detail..." class="w-full px-2.5 py-1.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)]"></textarea>
-        <button type="button" id="submitWrongDataReportBtn" class="w-full py-2 rounded-xl bg-[var(--km-surface-2)] hover:bg-amber-950/60 text-amber-300 font-bold text-xs border border-amber-500/30 transition-all">
+        <button type="button" id="submitWrongDataReportBtn" class="w-full py-2 rounded-xl bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 font-bold text-xs border border-amber-500/30 transition-all">
           Submit Inaccuracy Report
         </button>
       </div>
@@ -690,15 +874,15 @@
   </div>
 </div>
 
-<!-- Edit Pantry Item Modal (replaces native prompt/alert) -->
-<div id="editFoodModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+<!-- Edit Pantry Item Modal -->
+<div id="editFoodModal" role="dialog" aria-modal="true" aria-label="Edit Pantry Item" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
   <div class="bg-[var(--km-surface)] border border-[var(--km-border)] rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
     <div class="flex items-center justify-between border-b border-[var(--km-border-light)] pb-3">
       <div>
         <h3 class="font-display font-extrabold text-lg text-[var(--km-text)]">Edit Pantry Item</h3>
         <p class="text-[11px] text-[var(--km-text-muted)]">Update quantity, expiry date, store, or cost</p>
       </div>
-      <button type="button" onclick="closeModal('editFoodModal')" class="text-[var(--km-text-muted)] hover:text-[var(--km-text)] text-xl font-bold" aria-label="Close">&times;</button>
+      <button type="button" onclick="closeModal('editFoodModal')" class="text-[var(--km-text-muted)] hover:text-[var(--km-text)] text-xl font-bold p-1" aria-label="Close">&times;</button>
     </div>
 
     <form id="editFoodForm" class="space-y-3.5" onsubmit="submitEditFoodForm(event)">
@@ -745,8 +929,8 @@
         </div>
       </div>
       <div class="flex items-center justify-end gap-2 pt-2">
-        <button type="button" onclick="closeModal('editFoodModal')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text)]">Cancel</button>
-        <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white">Save Changes</button>
+        <button type="button" onclick="closeModal('editFoodModal')" class="lak-btn-secondary text-xs">Cancel</button>
+        <button type="submit" class="lak-btn-primary text-xs">Save Changes</button>
       </div>
     </form>
   </div>
@@ -834,13 +1018,13 @@
           suggContainer.innerHTML = '';
           data.suggestions.forEach(s => {
             const div = document.createElement('div');
-            div.className = 'p-3 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border-light)] space-y-1';
+            div.className = 'py-2.5 space-y-1';
             div.innerHTML = `
-              <div class="font-bold text-xs text-[var(--km-text)] flex items-center gap-1.5">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                <span>${s.title}</span>
+              <div class="font-bold text-xs text-[var(--km-text)] flex items-center gap-2">
+                <span class="w-1.5 h-1.5 rounded-full bg-[var(--km-primary)] shrink-0"></span>
+                <span>${window.escapeHtml(s.title || '')}</span>
               </div>
-              <div class="text-[11px] text-[var(--km-text-muted)] leading-relaxed">${s.desc}</div>
+              <div class="text-[11px] text-[var(--km-text-muted)] leading-relaxed pl-3.5">${window.escapeHtml(s.desc || '')}</div>
             `;
             suggContainer.appendChild(div);
           });
@@ -855,12 +1039,11 @@
             data.recent_activity.forEach(a => {
               const div = document.createElement('div');
               div.className = 'activity-item py-2 flex items-center gap-2';
-              const bgClass = a.act_type === 'consumed' ? 'text-emerald-400' : (a.act_type === 'discarded' ? 'text-rose-400' : 'text-amber-400');
               div.innerHTML = `
-                <span class="w-2 h-2 rounded-full ${a.act_type === 'consumed' ? 'bg-emerald-400' : (a.act_type === 'discarded' ? 'bg-rose-400' : 'bg-amber-400')}"></span>
+                <span class="w-2 h-2 rounded-full ${a.act_type === 'consumed' ? 'bg-emerald-500' : (a.act_type === 'discarded' ? 'bg-rose-500' : 'bg-amber-500')}"></span>
                 <div class="flex-1 min-w-0">
-                  <div class="font-bold text-xs text-[var(--km-text)] truncate">${a.item_name}</div>
-                  <div class="text-[10px] text-[var(--km-text-muted)]">${a.note} &bull; ${a.act_time ? a.act_time.split(' ')[0] : 'Today'}</div>
+                  <div class="font-bold text-xs text-[var(--km-text)] truncate">${window.escapeHtml(a.item_name || '')}</div>
+                  <div class="text-[10px] text-[var(--km-text-muted)] font-mono tabular-nums">${window.escapeHtml(a.note || '')} &bull; ${window.escapeHtml(a.act_time ? a.act_time.split(' ')[0] : 'Today')}</div>
                 </div>
               `;
               actContainer.appendChild(div);
@@ -929,58 +1112,64 @@
 
       function getCategoryBannerImage(category) {
         const cat = (category || '').toLowerCase();
-        if (cat.includes('produce') || cat.includes('veg')) return '/static/img/canva_fresh_produce.webp';
+        if (cat.includes('produce') || cat.includes('veg')) return '/static/img/atelier_fresh_harvest.jpg';
         if (cat.includes('fruit')) return '/static/img/food_fruits.jpg';
         if (cat.includes('dairy')) return '/static/img/food_dairy.jpg';
-        if (cat.includes('pantry') || cat.includes('grain') || cat.includes('rice') || cat.includes('spice')) return '/static/img/food_grains.jpg';
-        return '/static/img/canva_pantry_showcase.webp';
+        if (cat.includes('pantry') || cat.includes('grain') || cat.includes('rice') || cat.includes('spice')) return '/static/img/atelier_pantry_hero.jpg';
+        return '/static/img/atelier_pantry_hero.jpg';
       }
 
       const safeName = window.escapeHtml(item.name || '');
       const safeNameJs = (item.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const statusHairline = item.urgency === 'danger' ? 'bg-rose-500' : (item.urgency === 'warning' ? 'bg-amber-500' : 'bg-[var(--km-primary)]');
 
       card.innerHTML = `
         <div>
-          <!-- Card Header with Real Photography -->
-          <div class="relative h-28 overflow-hidden">
-            <img src="${getCategoryBannerImage(item.category)}" alt="${window.escapeHtml(item.category || 'Food')}" class="w-full h-full object-cover filter brightness-[0.75] hover:scale-105 transition-transform duration-500">
-            <div class="absolute inset-0 bg-gradient-to-t from-[var(--km-surface)] via-transparent to-black/30"></div>
-            
+          <div class="h-1 w-full ${statusHairline}"></div>
+          <!-- Clean Framed Thumbnail Header -->
+          <div class="relative h-28 overflow-hidden bg-[var(--km-surface-2)] border-b border-[var(--km-border-light)]">
+            <img src="${getCategoryBannerImage(item.category)}" alt="${window.escapeHtml(item.category || 'Food')}" loading="lazy" class="w-full h-full object-cover hover:scale-105 transition-transform duration-500">
+
             <div class="absolute top-2.5 right-2.5 flex items-center gap-1.5 flex-wrap justify-end">
               ${item.in_cart ? `
-                <a href="/cart" class="lak-badge lak-badge-emerald" title="Replenishment item is in your Smart Cart">
+                <a href="/cart" class="lak-badge lak-badge-emerald shadow-sm" title="Replenishment item is in your Smart Cart">
                   In Smart Cart
                 </a>
               ` : ''}
-              <span class="lak-badge ${badgeClass}">${window.escapeHtml(item.badge_text || 'Active')}</span>
+              <span class="lak-badge ${badgeClass} shadow-sm">${window.escapeHtml(item.badge_text || 'Active')}</span>
             </div>
           </div>
 
           <!-- Card Body Content -->
           <div class="p-4 space-y-2">
             <div>
-              <h4 class="font-extrabold text-sm text-[var(--km-text)] font-display">${safeName}</h4>
-              <div class="text-xs text-[var(--km-text-muted)] mt-1 flex items-center justify-between gap-2">
+              <h4 class="font-bold text-sm text-[var(--km-text)] font-display">${safeName}</h4>
+              ${(item.brand || item.variant || item.package_size) ? `
+                <div class="text-[11px] font-medium text-[var(--km-text-muted)] truncate mt-0.5">
+                  ${[item.brand, item.variant, item.package_size].filter(Boolean).map(v => window.escapeHtml(v)).join(' · ')}
+                </div>
+              ` : ''}
+              <div class="text-xs text-[var(--km-text-muted)] mt-1.5 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5">
                   <span>${window.escapeHtml(item.category || 'General')}</span>
                   <span>&bull;</span>
                   <span class="inline-flex items-center gap-1 bg-[var(--km-surface-2)] border border-[var(--km-border)] rounded-lg px-1.5 py-0.5">
-                    <button type="button" onclick="adjustInventoryQty(${item.id}, -1)" class="px-1 font-bold hover:text-emerald-500" aria-label="Decrease quantity">&minus;</button>
+                    <button type="button" onclick="adjustInventoryQty(${item.id}, -1)" class="px-1 font-bold hover:text-[var(--km-primary)]" aria-label="Decrease quantity">&minus;</button>
                     <span class="font-mono tabular-nums font-bold text-[var(--km-text)]">${item.quantity} ${window.escapeHtml(item.unit || 'pcs')}</span>
-                    <button type="button" onclick="adjustInventoryQty(${item.id}, 1)" class="px-1 font-bold hover:text-emerald-500" aria-label="Increase quantity">+</button>
+                    <button type="button" onclick="adjustInventoryQty(${item.id}, 1)" class="px-1 font-bold hover:text-[var(--km-primary)]" aria-label="Increase quantity">+</button>
                   </span>
                 </div>
-                ${item.cost > 0 ? `<span class="font-mono tabular-nums font-extrabold text-emerald-600 dark:text-emerald-400">₹${item.current_value !== undefined ? item.current_value : item.cost}</span>` : ''}
+                ${item.cost > 0 ? `<span class="font-mono tabular-nums font-bold text-[var(--km-primary)]">₹${item.current_value !== undefined ? item.current_value : item.cost}</span>` : ''}
               </div>
               ${item.cost > 0 ? `
                 <div class="text-[10px] text-[var(--km-text-muted)] flex items-center justify-between pt-0.5">
                   <span class="font-mono tabular-nums">Cost: ₹${item.cost}${item.is_partially_consumed ? ` &bull; Value: ₹${item.current_value}` : ''}</span>
-                  ${item.store_name ? `<span class="italic text-[10px] text-emerald-700 dark:text-lime-400/80">${window.escapeHtml(item.store_name)}</span>` : ''}
+                  ${item.store_name ? `<span class="italic text-[10px] text-[var(--km-primary)]">${window.escapeHtml(item.store_name)}</span>` : ''}
                 </div>
               ` : ''}
             </div>
 
-            <div class="text-xs font-semibold ${!item.expiry_date ? 'text-amber-600 dark:text-amber-400' : 'text-[var(--km-text-muted)]'}">
+            <div class="text-xs font-semibold font-mono tabular-nums ${!item.expiry_date ? 'text-amber-700 dark:text-amber-300' : 'text-[var(--km-text-muted)]'}">
               ${window.escapeHtml(expiryDisplay)}
             </div>
 
@@ -1233,8 +1422,8 @@
         document.querySelectorAll('.km-urg-btn').forEach(b => {
           const isAct = (b.getAttribute('data-urgency') || 'all') === window.activeUrgency;
           b.className = isAct
-            ? 'km-urg-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-700 text-white transition-colors'
-            : 'km-urg-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--km-surface)] border border-[var(--km-border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors';
+            ? 'km-urg-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-primary)] text-white transition-colors'
+            : 'km-urg-btn px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors';
         });
         renderInventory();
       });

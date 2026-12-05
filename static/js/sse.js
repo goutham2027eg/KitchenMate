@@ -125,11 +125,22 @@ class SSEClient {
       this.eventSource.addEventListener('notification.new', (e) => {
         const payload = JSON.parse(e.data);
         const data = payload.data || payload;
+        window.kmNotifications?.handleRealtimeNotification(data);
         const action = data.action_label ? {
           label: data.action_label,
-          callback: () => { window.location.href = data.action_url || '/use-first'; }
+          callback: () => { window.location.href = data.action_url || '/notifications'; }
         } : null;
         window.showToast?.(data.message, data.type || 'info', action);
+      });
+
+      this.eventSource.addEventListener('notification.unread_count', (e) => {
+        try {
+          const payload = JSON.parse(e.data);
+          const data = payload.data || payload;
+          if (typeof data.unread_count === 'number') {
+            window.kmNotifications?.setUnreadCount(data.unread_count);
+          }
+        } catch {}
       });
 
       this.eventSource.addEventListener('settings.updated', (e) => {

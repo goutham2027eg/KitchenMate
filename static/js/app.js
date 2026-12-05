@@ -150,7 +150,7 @@ window.showToast = function(message, type = 'info', action = null) {
     warning: '<span class="w-5 h-5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center flex-shrink-0"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg></span>',
     danger: '<span class="w-5 h-5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center flex-shrink-0"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></span>',
     error: '<span class="w-5 h-5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center flex-shrink-0"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></span>',
-    info: '<span class="w-5 h-5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-lime-400 flex items-center justify-center flex-shrink-0"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span>'
+    info: '<span class="w-5 h-5 rounded-full bg-teal-500/15 text-teal-700 dark:text-teal-300 flex items-center justify-center flex-shrink-0"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span>'
   };
 
   const borderColors = {
@@ -158,7 +158,7 @@ window.showToast = function(message, type = 'info', action = null) {
     warning: 'border border-amber-500/40',
     danger: 'border border-rose-500/40',
     error: 'border border-rose-500/40',
-    info: 'border border-emerald-500/25'
+    info: 'border border-teal-500/30'
   };
 
   const borderClass = borderColors[type] || borderColors.info;
@@ -167,7 +167,7 @@ window.showToast = function(message, type = 'info', action = null) {
   let actionHtml = '';
   if (action && action.label && action.callback) {
     const actionId = `toast_action_${Date.now()}_${Math.floor(Math.random()*1000)}`;
-    actionHtml = `<button id="${actionId}" class="ml-2 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-800 dark:text-lime-300 text-xs font-bold hover:bg-emerald-500/25 transition-colors">${window.escapeHtml(action.label)}</button>`;
+    actionHtml = `<button id="${actionId}" class="ml-2 px-2.5 py-1 rounded-lg bg-teal-500/15 text-teal-800 dark:text-teal-300 text-xs font-bold hover:bg-teal-500/25 transition-colors">${window.escapeHtml(action.label)}</button>`;
     setTimeout(() => {
       document.getElementById(actionId)?.addEventListener('click', () => {
         action.callback();
@@ -178,9 +178,9 @@ window.showToast = function(message, type = 'info', action = null) {
 
   toast.innerHTML = `
     ${icons[type] || icons.info}
-    <div class="flex-1 text-xs font-semibold text-stone-900 dark:text-stone-100">${window.escapeHtml(message)}</div>
+    <div class="flex-1 text-xs font-semibold text-[var(--km-text)]">${window.escapeHtml(message)}</div>
     ${actionHtml}
-    <button class="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 text-lg leading-none p-1" aria-label="Close notification">&times;</button>
+    <button class="text-[var(--km-text-muted)] hover:text-[var(--km-text)] text-lg leading-none p-1" aria-label="Close notification">&times;</button>
   `;
 
   const closeBtn = toast.querySelector('button[aria-label="Close notification"]');
@@ -253,7 +253,7 @@ window.burstConfetti = function(x, y) {
   window.motionPriorityManager?.request(window.motionPriorityManager.PRIORITIES.P2_STATE_CHANGE, 1200);
 
   const count = 35;
-  const colors = ['#F59E0B', '#E8890C', '#10B981', '#FBBF24', '#34D399', '#F97316', '#EF4444'];
+  const colors = ['#10B981', '#34D399', '#84CC16', '#0F5132', '#F59E0B', '#38BDF8'];
   const particles = [];
   const originX = x !== undefined ? x : window.innerWidth / 2;
   const originY = y !== undefined ? y : window.innerHeight / 2;
@@ -413,25 +413,23 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// 8. Theme Manager (Light ☀️, Dark 🌙, Warm Sunset 🌅)
+// 8. Theme Manager (Light Ivory Linen <-> Dark Obsidian Forest)
 window.themeManager = {
   init() {
-    const savedTheme = localStorage.getItem('km_theme') || (window.currentUser && window.currentUser.theme) || 'light';
-    this.applyTheme(savedTheme);
+    const rawSaved = localStorage.getItem('km_theme') || (window.currentUser && window.currentUser.theme) || 'dark';
+    const initialTheme = rawSaved === 'light' ? 'light' : 'dark';
+    this.applyTheme(initialTheme);
 
     const toggleBtn = document.getElementById('themeToggleBtn');
     if (toggleBtn) {
       toggleBtn.addEventListener('click', () => {
-        const current = document.documentElement.getAttribute('data-theme') || 'light';
-        let next = 'dark';
-        if (current === 'light') next = 'dark';
-        else if (current === 'dark') next = 'sunset';
-        else next = 'light';
+        const current = document.documentElement.getAttribute('data-theme') || 'dark';
+        const next = current === 'dark' ? 'light' : 'dark';
 
         this.applyTheme(next);
         this.syncThemeToServer(next);
         if (window.showToast) {
-          const names = { light: '☀️ Light Cream Theme', dark: '🌙 Dark Warm Charcoal', sunset: '🌅 Sunset Amber Theme' };
+          const names = { light: 'Light Linen Theme', dark: 'Dark Obsidian Theme' };
           window.showToast(`Switched to ${names[next]}`, 'info');
         }
       });
@@ -439,14 +437,17 @@ window.themeManager = {
   },
 
   applyTheme(theme) {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('km_theme', theme);
+    const clean = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', clean);
+    document.documentElement.classList.toggle('dark', clean === 'dark');
+    localStorage.setItem('km_theme', clean);
+    const svg = clean === 'dark'
+      ? '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>'
+      : '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
     const icon = document.getElementById('themeToggleIcon');
-    if (icon) {
-      if (theme === 'dark') icon.textContent = '🌙';
-      else if (theme === 'sunset') icon.textContent = '🌅';
-      else icon.textContent = '☀️';
-    }
+    const mobileIcon = document.getElementById('mobileThemeIcon');
+    if (icon) icon.innerHTML = svg;
+    if (mobileIcon) mobileIcon.innerHTML = svg;
   },
 
   async syncThemeToServer(theme) {
@@ -478,11 +479,11 @@ window.onboardingWizard = {
     document.querySelectorAll('.onboard-diet-card').forEach(card => {
       card.addEventListener('click', () => {
         document.querySelectorAll('.onboard-diet-card').forEach(c => {
-          c.classList.remove('border-2', 'border-[var(--lak-accent-emerald)]', 'bg-[var(--lak-accent-emerald)]/10', 'ring-2', 'ring-[var(--lak-accent-emerald)]/40');
-          c.classList.add('border', 'border-[var(--lak-border)]', 'bg-[var(--lak-bg-surface-elevated)]');
+          c.classList.remove('border-2', 'border-[var(--km-primary)]', 'bg-[var(--km-safe-bg)]');
+          c.classList.add('border', 'border-[var(--km-border)]', 'bg-[var(--km-surface-2)]');
         });
-        card.classList.remove('border', 'border-[var(--lak-border)]', 'bg-[var(--lak-bg-surface-elevated)]');
-        card.classList.add('border-2', 'border-[var(--lak-accent-emerald)]', 'bg-[var(--lak-accent-emerald)]/10', 'ring-2', 'ring-[var(--lak-accent-emerald)]/40');
+        card.classList.remove('border', 'border-[var(--km-border)]', 'bg-[var(--km-surface-2)]');
+        card.classList.add('border', 'border-[var(--km-primary)]', 'bg-[var(--km-safe-bg)]');
         this.selectedDiet = card.getAttribute('data-diet') || 'vegetarian';
       });
     });
@@ -626,8 +627,8 @@ window.motionEngine = {
     const hud = document.createElement('div');
     hud.id = 'kmMotionDebugHUD';
     hud.innerHTML = `
-      <div style="font-weight:bold;color:#F59E0B;display:flex;align-items:center;gap:6px;">
-        <span>⚡</span> <span>KM Motion & Priority Debugger</span>
+      <div style="font-weight:bold;color:#10B981;display:flex;align-items:center;gap:6px;">
+        <span>KM Motion & Priority Debugger</span>
       </div>
       <div>FPS: <span id="debugFPS" style="color:#10B981;font-weight:bold;">60</span></div>
       <div>Active Priority: <span id="debugPriority" style="color:#FBBF24;font-weight:bold;">P6 AMBIENT</span></div>
@@ -842,18 +843,42 @@ window.kmSmoothRouter = {
     const targetUrl = new URL(urlStr, window.location.origin);
     const path = targetUrl.pathname;
 
-    // Desktop Left Sidebar
+    // Desktop Left Workspace Rail
     document.querySelectorAll('aside nav a').forEach(a => {
       try {
         const aPath = new URL(a.href, window.location.origin).pathname;
         const isActive = (aPath === path) || (path === '/' && aPath === '/kitchen') || (path !== '/' && aPath !== '/' && path.startsWith(aPath));
+        const svg = a.querySelector('svg');
         if (isActive) {
-          a.className = "flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all bg-emerald-800/12 dark:bg-emerald-950/60 text-emerald-900 dark:text-lime-300 font-extrabold border border-emerald-600/30 dark:border-lime-400/30 shadow-xs";
+          a.setAttribute('aria-current', 'page');
+          a.className = "flex items-center gap-3 px-3 py-2 rounded-lg text-[13.5px] transition-colors whitespace-nowrap bg-[var(--km-surface-2)] text-[var(--km-text)] font-semibold";
+          if (svg) svg.classList.add('text-[var(--km-primary)]');
         } else {
-          a.className = "flex items-center gap-3.5 px-4 py-3 rounded-xl font-medium text-sm transition-all text-[var(--km-text-muted)] hover:bg-[var(--km-surface-2)] hover:text-[var(--km-text)]";
+          a.removeAttribute('aria-current');
+          a.className = "flex items-center gap-3 px-3 py-2 rounded-lg text-[13.5px] transition-colors whitespace-nowrap text-[var(--km-text-muted)] font-medium hover:bg-[var(--km-surface-2)]/60 hover:text-[var(--km-text)]";
+          if (svg) svg.classList.remove('text-[var(--km-primary)]');
         }
       } catch(e) {}
     });
+
+    // Update desktop top bar page title breadcrumb
+    const pageTitleMap = {
+      '/': 'My Kitchen',
+      '/kitchen': 'My Kitchen',
+      '/use-first': 'Use First',
+      '/cart': 'Smart Cart',
+      '/food-rescue': 'Food Rescue',
+      '/meal-planner': 'Meal Planner',
+      '/price-intelligence': 'Price Intelligence',
+      '/insights': 'Insights',
+      '/settings': 'Settings',
+      '/notifications': 'Notifications',
+      '/notifications/settings': 'Notification Settings',
+    };
+    const breadcrumbEl = document.getElementById('kmTopPageTitle');
+    if (breadcrumbEl) {
+      breadcrumbEl.textContent = pageTitleMap[path] || 'Workspace';
+    }
 
     // Mobile Bottom Navigation Bar
     document.querySelectorAll('nav.fixed a, nav.md\\:hidden a').forEach(a => {
@@ -861,9 +886,11 @@ window.kmSmoothRouter = {
         const aPath = new URL(a.href, window.location.origin).pathname;
         const isActive = (aPath === path) || (path === '/' && aPath === '/kitchen') || (path !== '/' && aPath !== '/' && path.startsWith(aPath));
         if (isActive) {
-          a.className = "flex flex-col items-center gap-0.5 py-1 px-1.5 rounded-xl text-xs whitespace-nowrap text-emerald-600 dark:text-lime-300 font-bold";
+          a.setAttribute('aria-current', 'page');
+          a.className = "flex flex-col items-center justify-center gap-0.5 min-w-[52px] min-h-[44px] py-1 px-1.5 rounded-lg text-xs whitespace-nowrap shrink-0 text-[var(--km-primary)] bg-[var(--km-surface-2)] font-semibold";
         } else {
-          a.className = "flex flex-col items-center gap-0.5 py-1 px-1.5 rounded-xl text-xs whitespace-nowrap text-[var(--km-text-muted)]";
+          a.removeAttribute('aria-current');
+          a.className = "flex flex-col items-center justify-center gap-0.5 min-w-[52px] min-h-[44px] py-1 px-1.5 rounded-lg text-xs whitespace-nowrap shrink-0 text-[var(--km-text-muted)]";
         }
       } catch(e) {}
     });
@@ -899,6 +926,14 @@ window.kmSmoothRouter = {
       if (['insights', 'price_intelligence', 'food_rescue'].includes(nextPage)) {
         await this.ensureChartDependencies();
       }
+    }
+
+    // 0b. Sync CSRF token if document provided a newer session token (only when not currently overriding)
+    const nextCsrf = doc.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+    if (nextCsrf && (!window.kmFirebase?.getState?.()?.signedIn || !window.csrfToken)) {
+      window.csrfToken = nextCsrf;
+      const curMeta = document.querySelector('meta[name="csrf-token"]');
+      if (curMeta) curMeta.setAttribute('content', nextCsrf);
     }
 
     // 1. Evaluate page-specific scripts from <main> and #kmPageScripts
@@ -937,8 +972,12 @@ window.kmSmoothRouter = {
       if (typeof window.loadKitchenCoach === 'function') window.loadKitchenCoach();
     } else if (path === '/settings') {
       if (typeof window.loadHealthProfile === 'function') window.loadHealthProfile();
+    } else if (path === '/price-intelligence') {
+      if (typeof window.loadPriceIntelligence === 'function') window.loadPriceIntelligence();
     } else if (path === '/cart') {
       if (typeof window.loadCartData === 'function') window.loadCartData();
+    } else if (path === '/notifications' || path === '/notifications/settings') {
+      window.kmNotifications?.initPage();
     }
   },
 
@@ -1139,7 +1178,7 @@ window.kmCommandPalette = {
               .slice(0, 5)
               .map(
                 (s) =>
-                  `<a href="${window.escapeHtml(s.uri)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-emerald-700 dark:text-lime-300 hover:underline truncate max-w-[220px]">${window.escapeHtml(s.title || s.uri)} ↗</a>`
+                  `<a href="${window.escapeHtml(s.uri)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-teal-700 dark:text-teal-300 hover:underline truncate max-w-[220px]">${window.escapeHtml(s.title || s.uri)} ↗</a>`
               )
               .join('<span class="text-[var(--km-text-muted)]">·</span>')}
           </div>`
@@ -1147,7 +1186,7 @@ window.kmCommandPalette = {
 
       box.innerHTML = `
         <div class="flex items-center justify-between gap-2">
-          <div class="text-[11px] font-bold text-emerald-700 dark:text-lime-300">Live Google Search Answer · ${window.escapeHtml(result.model || 'gemini-4-hydrogen')}</div>
+          <div class="text-[11px] font-bold text-teal-700 dark:text-teal-300">Live Google Search Answer · ${window.escapeHtml(result.model || 'gemini-4-hydrogen')}</div>
           <button type="button" onclick="document.getElementById('kmCmdGroundedBox')?.classList.add('hidden')" class="text-xs text-[var(--km-text-muted)] hover:text-[var(--km-text)]">Dismiss</button>
         </div>
         <div class="text-xs text-[var(--km-text)] leading-relaxed">${safeAnswer}</div>

@@ -3,6 +3,7 @@ import {
   AIChatResult,
   AIHealthSnapshot,
   AIMode,
+  AIModePreference,
   AIProviderName,
   ProviderCircuitStatus,
 } from '../types.js';
@@ -53,9 +54,17 @@ class AIProviderManager {
     return st;
   }
 
-  private isCircuitOpen(provider: AIProviderName): boolean {
+  isCircuitOpen(provider: AIProviderName): boolean {
     const st = this.getCircuit(provider);
     return Boolean(st.openUntil && Date.now() < st.openUntil);
+  }
+
+  recordExternalSuccess(provider: AIProviderName, latencyMs: number) {
+    this.recordSuccess(provider, latencyMs);
+  }
+
+  recordExternalFailure(provider: AIProviderName, err: unknown) {
+    this.recordFailure(provider, err);
   }
 
   private recordSuccess(provider: AIProviderName, latencyMs: number) {
@@ -102,7 +111,17 @@ class AIProviderManager {
     throw lastErr;
   }
 
-  async getHealthSnapshot(privacyMode = false): Promise<AIHealthSnapshot> {
+  canUseGemini(privacyMode = false, preferredMode: AIModePreference = 'auto'): boolean {
+    if (privacyMode) return false;
+    if (preferredMode === 'offline_deterministic' || preferredMode === 'local_ollama') return false;
+    const configured = Boolean(this.testHooks.geminiChat) || geminiProvider.isConfigured();
+    return configured && !this.isCircuitOpen('gemini');
+  }
+
+  async getHealthSnapshot(
+    privacyMode = false,
+    preferredMode: AIModePreference = 'auto'
+  ): Promise<AIHealthSnapshot> {
     const geminiConfigured = Boolean(this.testHooks.geminiChat) || geminiProvider.isConfigured();
     const groqConfigured = Boolean(this.testHooks.groqChat) || groqProvider.isConfigured();
     const ollamaAvail = this.testHooks.ollamaAvailable
@@ -128,21 +147,27 @@ class AIProviderManager {
       };
     };
 
-    const gStatus = buildStatus('gemini', geminiConfigured, geminiConfigured && !privacyMode);
-    const qStatus = buildStatus('groq', groqConfigured, groqConfigured && !privacyMode);
-    const oStatus = buildStatus('ollama', true, ollamaAvail);
+    const allowCloud = !privacyMode && (preferredMode === 'auto' || preferredMode === 'online_cloud');
+    const allowOllama = preferredMode !== 'offline_deterministic';
+
+    const gStatus = buildStatus('gemini', geminiConfigured, geminiConfigured && allowCloud);
+    const qStatus = buildStatus('groq', groqConfigured, groqConfigured && allowCloud);
+    const oStatus = buildStatus('ollama', true, ollamaAvail && allowOllama);
     const dStatus = buildStatus('deterministic', true, true);
 
     let activeMode: AIMode = 'offline_deterministic';
     let activeProvider: AIProviderName = 'deterministic';
 
-    if (!privacyMode && gStatus.available) {
+    if (preferredMode === 'offline_deterministic') {
+      activeMode = 'offline_deterministic';
+      activeProvider = 'deterministic';
+    } else if (allowCloud && gStatus.available) {
       activeMode = 'online_cloud';
       activeProvider = 'gemini';
-    } else if (!privacyMode && qStatus.available) {
+    } else if (allowCloud && qStatus.available) {
       activeMode = 'online_cloud';
       activeProvider = 'groq';
-    } else if (oStatus.available) {
+    } else if (allowOllama && oStatus.available) {
       activeMode = 'local_ollama';
       activeProvider = 'ollama';
     }
@@ -157,7 +182,7 @@ class AIProviderManager {
   }
 
   /**
-   * Automatic Hybrid Fallback Chain:
+   * Automatic Hybrid Fallback Chain honoring privacyMode & preferredMode:
    * Online Cloud (Gemini -> Groq) -> Local Ollama -> Deterministic Fallback signal (null)
    */
   async executeChat(opts: AIChatOptions): Promise<{
@@ -168,8 +193,20 @@ class AIProviderManager {
   }> {
     const errors: string[] = [];
     const maxRetries = Math.min(1, Math.max(0, opts.maxRetries ?? 1));
+    const preferredMode: AIModePreference = opts.preferredMode || 'auto';
 
-    if (!opts.privacyMode) {
+    if (preferredMode === 'offline_deterministic') {
+      return {
+        result: null,
+        activeMode: 'offline_deterministic',
+        activeProvider: 'deterministic',
+        errors,
+      };
+    }
+
+    const allowCloud = !opts.privacyMode && (preferredMode === 'auto' || preferredMode === 'online_cloud');
+
+    if (allowCloud) {
       // 1. Primary Cloud Provider: Gemini
       const canGemini = (Boolean(this.testHooks.geminiChat) || geminiProvider.isConfigured()) && !this.isCircuitOpen('gemini');
       if (canGemini) {
@@ -200,19 +237,22 @@ class AIProviderManager {
     }
 
     // 3. Offline Local Inference: Ollama (never receives raw external cloud calls)
-    const ollamaAvail = this.testHooks.ollamaAvailable
-      ? await this.testHooks.ollamaAvailable()
-      : await ollamaProvider.isAvailable(false);
-    if (ollamaAvail && !this.isCircuitOpen('ollama')) {
-      try {
-        const fn = () =>
-          this.testHooks.ollamaChat ? this.testHooks.ollamaChat(opts) : ollamaProvider.chat(opts);
-        const result = await this.runWithBoundedRetry('ollama', fn, 0);
-        result.fallbackUsed = errors.length > 0;
-        result.fallbackReason = errors.join('; ') || undefined;
-        return { result, activeMode: 'local_ollama', activeProvider: 'ollama', errors };
-      } catch (err) {
-        errors.push(`ollama: ${err instanceof Error ? err.message : String(err)}`);
+    const allowOllama = preferredMode === 'auto' || preferredMode === 'local_ollama' || (preferredMode === 'online_cloud' && errors.length > 0);
+    if (allowOllama) {
+      const ollamaAvail = this.testHooks.ollamaAvailable
+        ? await this.testHooks.ollamaAvailable()
+        : await ollamaProvider.isAvailable(false);
+      if (ollamaAvail && !this.isCircuitOpen('ollama')) {
+        try {
+          const fn = () =>
+            this.testHooks.ollamaChat ? this.testHooks.ollamaChat(opts) : ollamaProvider.chat(opts);
+          const result = await this.runWithBoundedRetry('ollama', fn, 0);
+          result.fallbackUsed = errors.length > 0;
+          result.fallbackReason = errors.join('; ') || undefined;
+          return { result, activeMode: 'local_ollama', activeProvider: 'ollama', errors };
+        } catch (err) {
+          errors.push(`ollama: ${err instanceof Error ? err.message : String(err)}`);
+        }
       }
     }
 

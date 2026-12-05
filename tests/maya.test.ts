@@ -372,3 +372,167 @@ test('08. Frontend Maya JS/CSS/Template asset integration check', () => {
   assert.ok(baseHtml.includes('maya_wakeword.js'));
   assert.ok(baseHtml.includes('maya.js'));
 });
+
+test('09. Advanced Maya Remodel: new tools, /audit & /remember slash commands, smart_pantry_audit workflow, and enriched briefing', async () => {
+  const sid = 'test_maya_remodel_adv';
+  resetCleanSession(sid);
+  inventoryService.addItem({
+    sessionId: sid,
+    name: 'Organic Curd',
+    category: 'Dairy',
+    quantity: 1,
+    unit: 'pack',
+    expiryDate: todayDateStr(1),
+    cost: 55,
+  });
+
+  // Verify new registered tools exist
+  const regRes = await api('/api/maya/commands', 'GET', undefined, sid);
+  const ids = regRes.json.commands.map((c: any) => c.id);
+  assert.ok(ids.includes('web_search_kitchen'));
+  assert.ok(ids.includes('manage_kitchen_memory'));
+  assert.ok(ids.includes('run_kitchen_workflow'));
+  assert.ok(ids.includes('batch_add_pantry_items'));
+
+  // Verify enriched briefing intelligence fields
+  const briefRes = await api('/api/maya/briefing', 'GET', undefined, sid);
+  assert.equal(briefRes.status, 200);
+  assert.ok(Array.isArray(briefRes.json.urgent_items));
+  assert.ok(briefRes.json.urgent_items.some((u: any) => u.name === 'Organic Curd'));
+  assert.ok(Array.isArray(briefRes.json.available_workflows));
+  assert.ok(briefRes.json.available_workflows.some((w: any) => w.id === 'smart_pantry_audit'));
+  assert.equal(typeof briefRes.json.freshness_score, 'number');
+
+  // Verify /audit slash command runs smart_pantry_audit workflow
+  const auditRes = await api('/api/maya/chat', 'POST', { text: '/audit', language: 'en' }, sid);
+  assert.equal(auditRes.status, 200);
+  assert.equal(auditRes.json.detected_intent, 'WORKFLOW_AUDIT');
+  assert.equal(auditRes.json.workflow?.type, 'smart_pantry_audit');
+  assert.ok(Array.isArray(auditRes.json.workflow?.steps) && auditRes.json.workflow.steps.length >= 3);
+
+  // Verify /remember and /memory slash commands persist & recall memory
+  const remRes = await api('/api/maya/chat', 'POST', { text: '/remember I prefer cold-pressed coconut oil', language: 'en' }, sid);
+  assert.equal(remRes.status, 200);
+  assert.match(String(remRes.json.detected_intent), /^MEMORY_SAVE/i);
+
+  const memRes = await api('/api/maya/chat', 'POST', { text: '/memory', language: 'en' }, sid);
+  assert.equal(memRes.status, 200);
+  assert.equal(memRes.json.detected_intent, 'MEMORY_LIST');
+  assert.match(memRes.json.spoken_text, /coconut oil/i);
+
+  // Verify smart_pantry_audit via /api/ai/workflows REST route
+  const wfApi = await api('/api/ai/workflows', 'POST', { type: 'smart_pantry_audit' }, sid);
+  assert.equal(wfApi.status, 201);
+  assert.equal(wfApi.json.workflow?.type, 'smart_pantry_audit');
+
+  // Verify remodeled frontend assets include 4-tab workspace & slash palette
+  const root = path.resolve('.');
+  const mayaJs = fs.readFileSync(path.join(root, 'static/js/maya.js'), 'utf-8');
+  const mayaCss = fs.readFileSync(path.join(root, 'static/css/maya.css'), 'utf-8');
+  assert.ok(mayaJs.includes('mayaSlashMenu'));
+  assert.ok(mayaJs.includes('mayaTabWorkflows'));
+  assert.ok(mayaJs.includes('mayaTabBriefing'));
+  assert.ok(mayaJs.includes('mayaTabMemory'));
+  assert.ok(mayaCss.includes('#mayaWindow.is-expanded'));
+});
+
+test('10. Natural conversational queries: "how many tomato s", plurals/typos, existence checks, item expiry, category synonyms, bare food queries, flexible timers, and batch add', async () => {
+  const sid = 'test_maya_conversational_nlu';
+  resetCleanSession(sid);
+
+  inventoryService.addItem({
+    sessionId: sid,
+    name: 'Fresh Tomato',
+    category: 'Produce',
+    quantity: 2,
+    unit: 'kg',
+    expiryDate: todayDateStr(1),
+    cost: 80,
+  });
+  inventoryService.addItem({
+    sessionId: sid,
+    name: 'Amul Milk',
+    category: 'Dairy',
+    quantity: 1,
+    unit: 'L',
+    expiryDate: todayDateStr(2),
+    cost: 68,
+  });
+  inventoryService.addItem({
+    sessionId: sid,
+    name: 'Baby Spinach',
+    category: 'Produce',
+    quantity: 1,
+    unit: 'pack',
+    expiryDate: todayDateStr(2),
+    cost: 40,
+  });
+
+  // 1. Exact user phrase with detached plural suffix: "how many tomato s"
+  const r1 = await api('/api/maya/chat', 'POST', { text: 'how many tomato s', language: 'en' }, sid);
+  assert.equal(r1.status, 200);
+  assert.equal(r1.json.detected_intent, 'INVENTORY_STOCK_QUERY');
+  assert.match(r1.json.spoken_text, /2\s*kg/i);
+  assert.match(r1.json.spoken_text, /Fresh Tomato/i);
+  assert.equal(r1.json.rich_card?.type, 'pantry');
+
+  // 2. Natural plural phrasing
+  const r2 = await api('/api/maya/chat', 'POST', { text: 'How many tomatoes do I have?', language: 'en' }, sid);
+  assert.equal(r2.json.detected_intent, 'INVENTORY_STOCK_QUERY');
+  assert.match(r2.json.spoken_text, /2\s*kg/i);
+  assert.match(r2.json.spoken_text, /Fresh Tomato/i);
+
+  // 3. Typo-tolerant matching ("tomatos" / "tamato")
+  const r3 = await api('/api/maya/chat', 'POST', { text: 'how many tamato', language: 'en' }, sid);
+  assert.equal(r3.json.detected_intent, 'INVENTORY_STOCK_QUERY');
+  assert.match(r3.json.spoken_text, /Fresh Tomato/i);
+
+  // 4. Existence check ("do I have milk?")
+  const r4 = await api('/api/maya/chat', 'POST', { text: 'do I have milk?', language: 'en' }, sid);
+  assert.equal(r4.json.detected_intent, 'INVENTORY_STOCK_QUERY');
+  assert.match(r4.json.spoken_text, /1\s*L/i);
+  assert.match(r4.json.spoken_text, /Amul Milk/i);
+
+  // 5. Missing item reports 0 cleanly instead of generic HELP fallback
+  const r5 = await api('/api/maya/chat', 'POST', { text: 'how many apples left', language: 'en' }, sid);
+  assert.equal(r5.json.detected_intent, 'INVENTORY_STOCK_QUERY');
+  assert.match(r5.json.spoken_text, /0\s+Apple/i);
+
+  // 6. Item-specific expiry & price checks
+  const r6 = await api('/api/maya/chat', 'POST', { text: 'when does tomato expire?', language: 'en' }, sid);
+  assert.equal(r6.json.detected_intent, 'ITEM_EXPIRY_CHECK');
+  assert.match(r6.json.spoken_text, /Fresh Tomato/i);
+
+  const r6p = await api('/api/maya/chat', 'POST', { text: 'price of tomato', language: 'en' }, sid);
+  assert.equal(r6p.json.detected_intent, 'ITEM_PRICE_QUERY');
+  assert.match(r6p.json.spoken_text, /80/);
+
+  // 7. Category synonym ("vegetables") and bare food query ("tomato s")
+  const r7 = await api('/api/maya/chat', 'POST', { text: 'vegetables', language: 'en' }, sid);
+  assert.equal(r7.json.detected_intent, 'INVENTORY_CATEGORY_QUERY');
+  assert.match(r7.json.spoken_text, /Fresh Tomato/i);
+  assert.match(r7.json.spoken_text, /Baby Spinach/i);
+
+  const r8 = await api('/api/maya/chat', 'POST', { text: 'tomato s', language: 'en' }, sid);
+  assert.equal(r8.json.detected_intent, 'INVENTORY_STOCK_QUERY');
+  assert.match(r8.json.spoken_text, /Fresh Tomato/i);
+
+  // 8. Flexible timer phrasing ("timer 5 min")
+  const r9 = await api('/api/maya/chat', 'POST', { text: 'timer 5 min', language: 'en' }, sid);
+  assert.equal(r9.json.detected_intent, 'TIMER');
+  assert.equal(r9.json.timer?.seconds, 300);
+
+  // 9. Multi-item natural add
+  const r10 = await api('/api/maya/chat', 'POST', { text: 'add 2 L curd and 1 kg onion', language: 'en' }, sid);
+  assert.equal(r10.json.detected_intent, 'INVENTORY_BATCH_ADD');
+  const invAfter = inventoryService.getInventory(sid);
+  assert.ok(invAfter.some((i) => /curd/i.test(i.name)));
+  assert.ok(invAfter.some((i) => /onion/i.test(i.name)));
+
+  // 10. Friendly greeting with live count
+  const r11 = await api('/api/maya/chat', 'POST', { text: 'hi', language: 'en' }, sid);
+  assert.equal(r11.json.detected_intent, 'GREETING');
+  assert.match(r11.json.spoken_text, /5 items/i);
+});
+
+

@@ -45,11 +45,25 @@ import { sanitizeUntrustedInput } from './src/security/promptGuard.js';
 import { aiProviderManager } from './src/ai/providers/providerManager.js';
 import { memoryService } from './src/ai/memory/memoryService.js';
 import { aiAuditLogger } from './src/ai/orchestrator/auditLogger.js';
+import { autonomousPlanner } from './src/ai/planner/autonomousPlanner.js';
+import { proactiveEngine } from './src/ai/proactive/proactiveEngine.js';
 import { workflowEngine, WorkflowType } from './src/ai/workflows/workflowEngine.js';
 import {
   GroundedSearchMode,
   searchGroundingService,
 } from './src/services/searchGroundingService.js';
+import {
+  ScanMode,
+  SmartScannerError,
+  smartScannerService,
+} from './src/services/smartScannerService.js';
+import { notificationEventService } from './src/notifications/NotificationEventService.js';
+import { notificationHistoryService } from './src/notifications/NotificationHistoryService.js';
+import { notificationPreferenceService } from './src/notifications/NotificationPreferenceService.js';
+import { notificationPushService } from './src/notifications/NotificationPushService.js';
+import { notificationEmailService } from './src/notifications/NotificationEmailService.js';
+import { notificationQueue } from './src/notifications/NotificationQueue.js';
+import { notificationScheduler } from './src/notifications/NotificationScheduler.js';
 
 // Ensure versioned SQLite AI tables/migrations are initialized cleanly
 sqliteClient.getDb();
@@ -101,6 +115,12 @@ app.get('/favicon.ico', (_req, res) => {
   res.type('image/svg+xml');
   res.sendFile(path.join(staticDir, 'img', 'favicon.svg'));
 });
+app.get('/sw.js', (_req, res) => {
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Service-Worker-Allowed', '/');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.sendFile(path.join(staticDir, 'sw.js'));
+});
 
 // Session, CSRF & Rate Limit protection
 const sessionCsrfTokens = new Map<string, string>();
@@ -108,12 +128,12 @@ const authRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 25, p
 const apiRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 300, prefix: 'api' });
 const aiRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 120, prefix: 'ai' });
 const scanRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 60, prefix: 'scan' });
+const notifTestRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 12, prefix: 'notif_test' });
 
 // Baseline Security Headers (CSP, X-Content-Type-Options, Frame Guard, Referrer, HSTS)
 app.use((req: Request, res: Response, next: NextFunction) => {
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
@@ -121,7 +141,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://apis.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com; frame-ancestors 'self';"
+    "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://apis.google.com https://accounts.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' https://*.googleapis.com https://apis.google.com https://accounts.google.com https://www.gstatic.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com wss://*.firestore.googleapis.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com https://*.google.com; frame-ancestors 'self' https://aistudio.google.com https://*.google.com https://*.usercontent.goog;"
   );
   if (isHttps) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -161,12 +181,14 @@ declare global {
     interface Request {
       kmSessionId: string;
       kmCsrfToken: string;
+      kmHasEstablishedSession: boolean;
+      kmAuthMethod?: 'cookie' | 'firebase_bearer';
     }
   }
 }
 
-// Session middleware (HMAC signed cookies + isolated random guests + SQLite state recovery & persistence)
-app.use((req: Request, res: Response, next: NextFunction) => {
+// Session middleware (HMAC signed cookies + verified Firebase Bearer fallback + SQLite state recovery)
+app.use(async (req: Request, res: Response, next: NextFunction) => {
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
   const prodSecure = process.env.NODE_ENV === 'production' || isHttps;
   const cookieSid = req.cookies?.km_session_id;
@@ -180,14 +202,47 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   }
 
   const verified = verifySignedSessionCookie(cookieSid);
-  const sessionId = verified.sessionId;
+  let sessionId = verified.sessionId;
+  let authMethod: 'cookie' | 'firebase_bearer' = 'cookie';
+  let hasEstablished = Boolean(
+    cookieSid && !verified.needsSetCookie && !verified.tampered && !verified.expiredOrRevoked
+  );
 
-  if (!cookieSid || verified.needsSetCookie) {
+  // Fallback for embedded iframes where third-party session cookies are blocked by browser privacy rules:
+  // If no valid authenticated user_* cookie was sent, allow a cryptographically verified Firebase Bearer ID token.
+  const authHeader = String(req.headers.authorization || '');
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (
+    bearerToken &&
+    !sessionId.startsWith('user_') &&
+    req.path !== '/api/auth/session' &&
+    req.path !== '/api/auth/logout'
+  ) {
+    try {
+      const verifiedUser = await verifyFirebaseIdToken(bearerToken);
+      const bearerSessionId = `user_${verifiedUser.uid}`;
+      registerSessionRecord({
+        sessionId: bearerSessionId,
+        kind: 'firebase',
+        ownerUid: verifiedUser.uid,
+        ttlMs: AUTH_SESSION_TTL_MS,
+      });
+      sessionId = bearerSessionId;
+      authMethod = 'firebase_bearer';
+      hasEstablished = true;
+    } catch {
+      // Invalid bearer token falls back to isolated guest session
+    }
+  }
+
+  if (authMethod !== 'firebase_bearer' && (!cookieSid || verified.needsSetCookie)) {
     const ttl = sessionId.startsWith('user_') ? AUTH_SESSION_TTL_MS : GUEST_SESSION_TTL_MS;
+    const isCrossSiteCookie = prodSecure && isHttps;
     res.cookie('km_session_id', signSessionId(sessionId), {
       httpOnly: true,
-      sameSite: prodSecure && isHttps ? 'none' : 'lax',
+      sameSite: isCrossSiteCookie ? 'none' : 'lax',
       secure: prodSecure,
+      partitioned: isCrossSiteCookie,
       maxAge: ttl,
     });
   }
@@ -199,6 +254,8 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   const csrfToken = getOrCreateCsrf(sessionId);
   req.kmSessionId = sessionId;
   req.kmCsrfToken = csrfToken;
+  req.kmHasEstablishedSession = hasEstablished;
+  req.kmAuthMethod = authMethod;
 
   const cartCount = store.shoppingList.filter(
     (c) => c.session_id === sessionId && c.is_checked === 0
@@ -207,6 +264,11 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   res.locals.csrf_token = csrfToken;
   res.locals.cart_count = cartCount;
   res.locals.user = user;
+  try {
+    res.locals.unread_notifications_count = notificationHistoryService.getUnreadCount(sessionId);
+  } catch {
+    res.locals.unread_notifications_count = 0;
+  }
 
   if (req.path.startsWith('/api/') && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
     res.on('finish', () => {
@@ -305,6 +367,16 @@ app.get('/settings', (req, res) => {
   res.render('settings.html', { active_page: 'settings', user });
 });
 
+app.get('/notifications', (req, res) => {
+  const user = store.ensureUserSession(req.kmSessionId);
+  res.render('notifications.html', { active_page: 'notifications', user });
+});
+
+app.get('/notifications/settings', (req, res) => {
+  const user = store.ensureUserSession(req.kmSessionId);
+  res.render('notification_settings.html', { active_page: 'notification_settings', user });
+});
+
 // ───────────────────────────────────────────────────────────────────────────
 // 1. KITCHEN / INVENTORY API
 // ───────────────────────────────────────────────────────────────────────────
@@ -356,6 +428,10 @@ app.post('/api/inventory', (req, res) => {
     res.status(400).json({ error: 'Expiry date must be in YYYY-MM-DD format' });
     return;
   }
+  if (data.mfg_date && !isValidDateFormat(data.mfg_date)) {
+    res.status(400).json({ error: 'Manufacturing date must be in YYYY-MM-DD format' });
+    return;
+  }
   if (data.purchase_date && !isValidDateFormat(data.purchase_date)) {
     res.status(400).json({ error: 'Purchase date must be in YYYY-MM-DD format' });
     return;
@@ -364,6 +440,12 @@ app.post('/api/inventory', (req, res) => {
   const newItem = inventoryService.addItem({
     sessionId,
     name,
+    brand: data.brand ? String(data.brand).trim().slice(0, 100) : null,
+    variant: data.variant ? String(data.variant).trim().slice(0, 100) : null,
+    packageSize: data.package_size ? String(data.package_size).trim().slice(0, 60) : null,
+    manufacturer: data.manufacturer ? String(data.manufacturer).trim().slice(0, 120) : null,
+    mfgDate: data.mfg_date ?? null,
+    batchNo: data.batch_no ? String(data.batch_no).trim().slice(0, 60) : null,
     category: String(data.category || 'General').trim().slice(0, 50),
     quantity,
     unit: String(data.unit || 'pcs').trim().slice(0, 20),
@@ -371,6 +453,15 @@ app.post('/api/inventory', (req, res) => {
     dateType: String(data.date_type || 'expiry').trim(),
     expiryConfidence: String(data.expiry_confidence || 'manual').trim(),
     expirySource: String(data.expiry_source || 'manual').trim(),
+    scanMode:
+      data.scan_mode === 'single_image' || data.scan_mode === 'bulk_image'
+        ? data.scan_mode
+        : null,
+    scanConfidence:
+      data.scan_confidence !== undefined && data.scan_confidence !== null
+        ? Number(data.scan_confidence)
+        : null,
+    scanId: data.scan_id ? String(data.scan_id).trim().slice(0, 80) : null,
     cost,
     purchaseDate: data.purchase_date ?? null,
     storeName: data.store_name ? String(data.store_name).trim().slice(0, 100) : null,
@@ -1373,19 +1464,61 @@ app.post('/api/auth/session', async (req, res) => {
     ttlMs: AUTH_SESSION_TTL_MS,
   });
 
+  const isCrossSiteCookie = prodSecure && isHttps;
   res.cookie('km_session_id', signSessionId(targetSessionId), {
     httpOnly: true,
-    sameSite: prodSecure && isHttps ? 'none' : 'lax',
+    sameSite: isCrossSiteCookie ? 'none' : 'lax',
     secure: prodSecure,
+    partitioned: isCrossSiteCookie,
     maxAge: AUTH_SESSION_TTL_MS,
   });
 
-  store.ensureUserSession(targetSessionId, (sid) => {
+  const user = store.ensureUserSession(targetSessionId, (sid) => {
     inventoryService.seedDemoPantryItems(sid);
   });
+  if (verifiedUser.email) {
+    user.email = verifiedUser.email;
+    user.email_verified = Boolean(verifiedUser.emailVerified);
+  }
+  if (verifiedUser.name) {
+    user.display_name = verifiedUser.name;
+  }
   store.persistSessionToDb(targetSessionId);
 
-  res.json({ success: true, sessionId: targetSessionId, uid: verifiedUser.uid, switched });
+  notificationPreferenceService.syncVerifiedAccountEmail({
+    sessionId: targetSessionId,
+    ownerUid: verifiedUser.uid,
+    email: verifiedUser.email ?? user.email ?? null,
+    emailVerified: Boolean(verifiedUser.emailVerified),
+  });
+
+  if (switched) {
+    void notificationEventService.emitEvent({
+      sessionId: targetSessionId,
+      ownerUid: verifiedUser.uid,
+      category: 'security',
+      eventType: 'security.sign_in',
+      priority: 'high',
+      title: 'Signed in to Kitchen Mate',
+      message: `Your account (${verifiedUser.email || verifiedUser.uid}) signed in and synced with Kitchen Mate.`,
+      actionLabel: 'Review Settings',
+      actionUrl: '/notifications/settings',
+      dedupeKey: `security_signin:${targetSessionId}:${new Date().toISOString().slice(0, 13)}`,
+      dedupeWindowMinutes: 60,
+    });
+  }
+
+  const newCsrfToken = getOrCreateCsrf(targetSessionId);
+  req.kmSessionId = targetSessionId;
+  req.kmCsrfToken = newCsrfToken;
+
+  res.json({
+    success: true,
+    sessionId: targetSessionId,
+    uid: verifiedUser.uid,
+    switched,
+    csrfToken: newCsrfToken,
+  });
 });
 
 app.post('/api/auth/logout', (req, res) => {
@@ -1395,16 +1528,19 @@ app.post('/api/auth/logout', (req, res) => {
 
   const freshGuestSid = generateGuestSessionId();
   registerSessionRecord({ sessionId: freshGuestSid, kind: 'guest', ttlMs: GUEST_SESSION_TTL_MS });
+  const freshCsrfToken = getOrCreateCsrf(freshGuestSid);
 
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
   const prodSecure = process.env.NODE_ENV === 'production' || isHttps;
+  const isCrossSiteCookie = prodSecure && isHttps;
   res.cookie('km_session_id', signSessionId(freshGuestSid), {
     httpOnly: true,
-    sameSite: prodSecure && isHttps ? 'none' : 'lax',
+    sameSite: isCrossSiteCookie ? 'none' : 'lax',
     secure: prodSecure,
+    partitioned: isCrossSiteCookie,
     maxAge: GUEST_SESSION_TTL_MS,
   });
-  res.json({ success: true, sessionId: freshGuestSid });
+  res.json({ success: true, sessionId: freshGuestSid, csrfToken: freshCsrfToken });
 });
 
 app.post('/api/cloud/hydrate', (req, res) => {
@@ -1743,6 +1879,127 @@ app.post('/api/scan/package', async (req, res) => {
   res.json(result);
 });
 
+// Smart Product Scanner (Single Product + Multi-Product Bulk Vision Recognition)
+function requireScannerSession(req: Request, res: Response): boolean {
+  if (!req.kmHasEstablishedSession) {
+    res.status(401).json({
+      error: 'Valid Kitchen Mate session is required to use the Smart Product Scanner.',
+      code: 'UNAUTHORIZED',
+    });
+    return false;
+  }
+  return true;
+}
+
+async function handleSmartScanAnalyze(req: Request, res: Response, forcedMode?: ScanMode) {
+  if (!requireScannerSession(req, res)) return;
+
+  const rawMode = String(forcedMode || req.body?.mode || 'single_image').trim().toLowerCase();
+  const mode: ScanMode =
+    rawMode === 'bulk_image' || rawMode === 'bulk' || rawMode === 'multi'
+      ? 'bulk_image'
+      : 'single_image';
+
+  const imageData = req.body?.image;
+  if (!imageData || typeof imageData !== 'string') {
+    res.status(400).json({ error: 'Image payload is required (JPG, PNG, or WebP).', code: 'MISSING_IMAGE' });
+    return;
+  }
+
+  try {
+    const result = await smartScannerService.analyzeImage({
+      sessionId: req.kmSessionId,
+      mode,
+      imageData,
+    });
+    res.json({ success: true, ...result });
+  } catch (err: any) {
+    if (err instanceof SmartScannerError) {
+      res.status(err.statusCode).json({
+        success: false,
+        error: err.message,
+        code: err.code,
+      });
+      return;
+    }
+    res.status(500).json({
+      success: false,
+      error: 'Unable to analyze product image right now. Please retry.',
+      code: 'SCANNER_INTERNAL_ERROR',
+    });
+  }
+}
+
+app.post('/api/scan/smart/analyze', (req, res) => {
+  void handleSmartScanAnalyze(req, res);
+});
+
+app.post('/api/scan/smart/single', (req, res) => {
+  void handleSmartScanAnalyze(req, res, 'single_image');
+});
+
+app.post('/api/scan/smart/bulk', (req, res) => {
+  void handleSmartScanAnalyze(req, res, 'bulk_image');
+});
+
+app.post('/api/scan/smart/confirm', (req, res) => {
+  if (!requireScannerSession(req, res)) return;
+
+  const body = req.body || {};
+  const rawMode = String(body.mode || 'single_image').trim().toLowerCase();
+  const mode: ScanMode =
+    rawMode === 'bulk_image' || rawMode === 'bulk' || rawMode === 'multi'
+      ? 'bulk_image'
+      : 'single_image';
+
+  try {
+    const result = smartScannerService.confirmScannedProducts({
+      sessionId: req.kmSessionId,
+      mode,
+      scanId: body.scan_id ? String(body.scan_id).trim().slice(0, 100) : null,
+      submissionId: body.submission_id ? String(body.submission_id).trim().slice(0, 100) : null,
+      items: Array.isArray(body.items) ? body.items : [],
+      defaultStoreName: body.store_name ?? null,
+      defaultPurchaseDate: body.purchase_date ?? null,
+    });
+
+    const savedTotal = result.summary.added + result.summary.updated;
+    const status = result.idempotent_replay
+      ? 200
+      : result.partial_failure
+      ? savedTotal > 0
+        ? 207
+        : 400
+      : savedTotal > 0
+      ? 201
+      : 200;
+
+    res.status(status).json({
+      success: !result.partial_failure || savedTotal > 0,
+      ...result,
+    });
+  } catch (err: any) {
+    if (err instanceof SmartScannerError) {
+      res.status(err.statusCode).json({
+        success: false,
+        error: err.message,
+        code: err.code,
+      });
+      return;
+    }
+    res.status(500).json({
+      success: false,
+      error: 'Failed to save confirmed scanned products.',
+      code: 'SCANNER_CONFIRM_ERROR',
+    });
+  }
+});
+
+app.get('/api/scan/smart/insights', (req, res) => {
+  if (!requireScannerSession(req, res)) return;
+  res.json(smartScannerService.getScannedInventoryInsights(req.kmSessionId));
+});
+
 app.post('/api/scan/report-wrong-data', (req, res) => {
   const data = req.body || {};
   const barcode = String(data.barcode || '').trim().slice(0, 50);
@@ -1837,10 +2094,15 @@ app.post('/api/scan/bill/confirm', (req, res) => {
     added.push(newItem);
   }
 
-  eventManager.broadcastToSession(sessionId, 'notification.new', {
+  void notificationEventService.emitEvent({
+    sessionId,
+    category: 'inventory',
+    eventType: 'scanner.bill_confirmed',
+    priority: 'normal',
     title: 'Grocery Items Added',
     message: `Successfully added ${added.length} items from your receipt to your pantry.`,
-    type: 'success',
+    actionLabel: 'View Pantry',
+    actionUrl: '/kitchen',
   });
   res.status(201).json({ added_count: added.length, items: added });
 });
@@ -2164,6 +2426,15 @@ app.get('/api/events', (req, res) => {
   res.write(`event: connected\ndata: ${JSON.stringify(initPayload)}\n\n`);
 
   try {
+    const unread = notificationHistoryService.getUnreadCount(sessionId);
+    res.write(
+      `event: notification.unread_count\ndata: ${JSON.stringify({ event: 'notification.unread_count', data: { unread_count: unread }, timestamp: Math.floor(Date.now() / 1000) })}\n\n`
+    );
+  } catch {
+    // Non-fatal
+  }
+
+  try {
     const alerts = inventoryService.getActiveExpiryAlerts(sessionId);
     if (alerts.length > 0) {
       const alertPayload = {
@@ -2204,10 +2475,13 @@ app.get('/api/maya/status', (req, res) => {
   const sessionId = req.kmSessionId;
   const pending = mayaContextService.getPendingAction(sessionId);
   const briefing = mayaService.getKitchenBriefing(sessionId, String(req.query.lang || 'en'));
+  const prefs = memoryService.getAiPreferences(sessionId);
   res.json({
     status: 'ready',
     name: 'Maya AI 3.0',
     version: '3.0.0',
+    architecture: 'maya-4.0-unified',
+    ai_mode_preference: prefs.ai_mode_preference,
     session_id: sessionId,
     ai_powered: briefing.ai_powered,
     tts_available: briefing.tts_available,
@@ -2329,6 +2603,48 @@ app.post('/api/maya/clear', (req, res) => {
   res.json({ success: true, message: 'Conversation context cleared' });
 });
 
+app.post('/api/maya/stop', (req, res) => {
+  const sessionId = req.kmSessionId;
+  const activePlans = autonomousPlanner
+    .listPlans(sessionId)
+    .filter((p) => ['RUNNING', 'PAUSED', 'WAITING_FOR_CONFIRMATION'].includes(p.state));
+  let cancelledPlans = 0;
+  for (const plan of activePlans) {
+    const cancelled = autonomousPlanner.cancelPlan(sessionId, plan.id);
+    if (cancelled) cancelledPlans += 1;
+  }
+
+  const activeWorkflows = workflowEngine
+    .listForSession(sessionId)
+    .filter((w) => ['RUNNING', 'WAITING_FOR_CONFIRMATION'].includes(w.state));
+  let cancelledWorkflows = 0;
+  for (const wf of activeWorkflows) {
+    if (workflowEngine.cancelWorkflow(sessionId, wf.id)) cancelledWorkflows += 1;
+  }
+
+  const hadPending = Boolean(mayaContextService.getPendingAction(sessionId));
+  mayaContextService.clearPendingAction(sessionId);
+  mayaContextService.setPendingSlot(sessionId, null);
+
+  aiAuditLogger.logToolExecution({
+    sessionId,
+    toolName: 'maya_global_stop',
+    args: { cancelledPlans, cancelledWorkflows, hadPending },
+    status: 'CANCELLED',
+    provider: 'deterministic',
+    aiMode: 'offline_deterministic',
+    durationMs: 0,
+  });
+
+  res.json({
+    success: true,
+    cancelled_plans: cancelledPlans,
+    cancelled_workflows: cancelledWorkflows,
+    cleared_pending_confirmation: hadPending,
+    message: 'Stopped Maya speech, pending confirmations, and active autonomous tasks.',
+  });
+});
+
 app.get('/api/maya/history', (req, res) => {
   res.json({ history: mayaContextService.getHistory(req.kmSessionId) });
 });
@@ -2338,10 +2654,15 @@ app.get('/api/maya/history', (req, res) => {
 // ───────────────────────────────────────────────────────────────────────────
 
 app.get('/api/ai/health', async (req, res) => {
-  const privacy = req.query.privacy_mode === '1' || req.query.privacy_mode === 'true';
-  const health = await aiProviderManager.getHealthSnapshot(privacy);
+  const prefs = memoryService.getAiPreferences(req.kmSessionId);
+  const privacy = req.query.privacy_mode === '1' || req.query.privacy_mode === 'true' || prefs.privacy_mode;
+  const health = await aiProviderManager.getHealthSnapshot(privacy, prefs.ai_mode_preference);
   const migrations = sqliteClient.getAppliedMigrations();
-  res.json({ ...health, migrations_applied: migrations.length });
+  res.json({
+    ...health,
+    preferred_mode: prefs.ai_mode_preference,
+    migrations_applied: migrations.length,
+  });
 });
 
 app.get('/api/inventory/predictions', (req, res) => {
@@ -2370,6 +2691,34 @@ app.post('/api/ai/memory', (req, res) => {
     res.status(201).json({ success: true, record: rec });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || 'Failed to save memory record' });
+  }
+});
+
+app.get('/api/ai/memory/tasks', (req, res) => {
+  const limit = Math.max(1, Math.min(20, Number(req.query.limit || 8) || 8));
+  res.json({ tasks: memoryService.getRecentTaskHistory(req.kmSessionId, limit) });
+});
+
+app.patch('/api/ai/memory/:recordId', (req, res) => {
+  const recordId = Number(req.params.recordId);
+  if (!Number.isFinite(recordId) || recordId <= 0) {
+    res.status(400).json({ error: 'Valid memory record ID is required' });
+    return;
+  }
+  const data = req.body || {};
+  try {
+    const updated = memoryService.updateMemory(req.kmSessionId, recordId, {
+      value: data.value !== undefined ? String(data.value) : data.mem_value !== undefined ? String(data.mem_value) : undefined,
+      key: data.key !== undefined ? String(data.key) : data.mem_key !== undefined ? String(data.mem_key) : undefined,
+      category: data.category || undefined,
+    });
+    if (!updated) {
+      res.status(404).json({ error: 'Memory record not found' });
+      return;
+    }
+    res.json({ success: true, record: updated });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Failed to update memory record' });
   }
 });
 
@@ -2403,7 +2752,12 @@ app.get('/api/ai/workflows', (req, res) => {
 
 app.post('/api/ai/workflows', async (req, res) => {
   const rawType = String(req.body?.type || 'fridge_expiry_rescue');
-  const allowed: WorkflowType[] = ['fridge_expiry_rescue', 'weekly_shopping_prep', 'grocery_budget_analysis'];
+  const allowed: WorkflowType[] = [
+    'fridge_expiry_rescue',
+    'weekly_shopping_prep',
+    'grocery_budget_analysis',
+    'smart_pantry_audit',
+  ];
   if (!allowed.includes(rawType as WorkflowType)) {
     res.status(400).json({ error: 'Unsupported workflow type' });
     return;
@@ -2435,6 +2789,97 @@ app.post('/api/ai/workflows/:workflowId/cancel', (req, res) => {
   res.json({ success: true, workflow: wf });
 });
 
+app.get('/api/ai/proactive', (req, res) => {
+  res.json(proactiveEngine.analyzeKitchen(req.kmSessionId));
+});
+
+app.get('/api/ai/permissions', (req, res) => {
+  res.json({ permissions: proactiveEngine.getPermissions(req.kmSessionId) });
+});
+
+app.post('/api/ai/permissions', (req, res) => {
+  const updated = proactiveEngine.updatePermissions(req.kmSessionId, req.body || {});
+  res.json({ success: true, permissions: updated });
+});
+
+app.get('/api/ai/plans', (req, res) => {
+  res.json({ plans: autonomousPlanner.listPlans(req.kmSessionId) });
+});
+
+app.post('/api/ai/plans', async (req, res) => {
+  const data = req.body || {};
+  const goal = sanitizeUntrustedInput(String(data.goal || 'Manage my kitchen for this week'), 240);
+  const startPaused = Boolean(data.start_paused);
+  const budget = data.budget && typeof data.budget === 'object' ? data.budget : undefined;
+  const plan = await autonomousPlanner.startPlan({
+    sessionId: req.kmSessionId,
+    goal,
+    goalType: data.goal_type || undefined,
+    startPaused,
+    budget,
+  });
+  res.status(201).json({ success: true, plan });
+});
+
+app.post('/api/ai/plans/recover', (req, res) => {
+  const recovered = autonomousPlanner.recoverInterruptedPlans(req.kmSessionId);
+  res.json({ success: true, recovered_count: recovered.length, plans: recovered });
+});
+
+app.get('/api/ai/plans/:planId', (req, res) => {
+  const plan = autonomousPlanner.getPlan(req.kmSessionId, String(req.params.planId));
+  if (!plan) {
+    res.status(404).json({ error: 'Autonomous plan not found' });
+    return;
+  }
+  res.json({ plan });
+});
+
+app.post('/api/ai/plans/:planId/pause', (req, res) => {
+  const out = autonomousPlanner.pausePlan(req.kmSessionId, String(req.params.planId));
+  if (!out.ok) {
+    res.status(out.status || 400).json({ error: out.error, plan: out.plan });
+    return;
+  }
+  res.json({ success: true, plan: out.plan });
+});
+
+app.post('/api/ai/plans/:planId/resume', async (req, res) => {
+  const out = await autonomousPlanner.resumePlan(req.kmSessionId, String(req.params.planId));
+  if (!out.ok) {
+    res.status(out.status || 400).json({ error: out.error, plan: out.plan });
+    return;
+  }
+  res.json({ success: true, plan: out.plan });
+});
+
+app.post('/api/ai/plans/:planId/confirm', async (req, res) => {
+  const decision = String(req.body?.decision ?? '').trim().toLowerCase();
+  if (decision !== 'yes' && decision !== 'no') {
+    res.status(400).json({ error: "Explicit decision ('yes' or 'no') is required." });
+    return;
+  }
+  const out = await autonomousPlanner.confirmPendingStep(
+    req.kmSessionId,
+    String(req.params.planId),
+    decision as 'yes' | 'no'
+  );
+  if (!out.ok) {
+    res.status(out.status || 400).json({ error: out.error, plan: out.plan });
+    return;
+  }
+  res.json({ success: true, plan: out.plan });
+});
+
+app.post('/api/ai/plans/:planId/cancel', (req, res) => {
+  const cancelled = autonomousPlanner.cancelPlan(req.kmSessionId, String(req.params.planId));
+  if (!cancelled) {
+    res.status(404).json({ error: 'Autonomous plan not found' });
+    return;
+  }
+  res.json({ success: true, plan: cancelled });
+});
+
 app.get('/api/ai/logs', (req, res) => {
   res.json({ logs: aiAuditLogger.getExecutionLogs(req.kmSessionId, Number(req.query.limit || 30)) });
 });
@@ -2448,6 +2893,248 @@ app.post('/api/ai/feedback', (req, res) => {
     messageId: req.body?.message_id ?? null,
   });
   res.status(201).json({ success: true, feedback: fb });
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+// 12. SMART MULTI-CHANNEL NOTIFICATION SYSTEM API
+// ───────────────────────────────────────────────────────────────────────────
+
+app.get('/api/notifications', (req, res) => {
+  const sessionId = req.kmSessionId;
+  const category = req.query.category ? String(req.query.category).trim() : null;
+  const unreadOnly = req.query.unread_only === '1' || req.query.unread_only === 'true';
+  const limit = Number(req.query.limit || 40) || 40;
+  const offset = Number(req.query.offset || 0) || 0;
+  res.json(
+    notificationHistoryService.listNotifications(sessionId, {
+      category,
+      unreadOnly,
+      limit,
+      offset,
+    })
+  );
+});
+
+app.get('/api/notifications/unread-count', (req, res) => {
+  res.json({ unread_count: notificationHistoryService.getUnreadCount(req.kmSessionId) });
+});
+
+app.post('/api/notifications/read-all', (req, res) => {
+  const sessionId = req.kmSessionId;
+  const category = req.body?.category ? String(req.body.category).trim() : null;
+  const updated = notificationHistoryService.markAllRead(sessionId, category);
+  const unreadCount = notificationHistoryService.getUnreadCount(sessionId);
+  eventManager.broadcastToSession(sessionId, 'notification.unread_count', {
+    unread_count: unreadCount,
+  });
+  res.json({ success: true, updated, unread_count: unreadCount });
+});
+
+app.post('/api/notifications/:id/read', (req, res) => {
+  const sessionId = req.kmSessionId;
+  const notif = notificationHistoryService.markRead(sessionId, String(req.params.id));
+  if (!notif) {
+    res.status(404).json({ error: 'Notification not found' });
+    return;
+  }
+  const unreadCount = notificationHistoryService.getUnreadCount(sessionId);
+  eventManager.broadcastToSession(sessionId, 'notification.unread_count', {
+    unread_count: unreadCount,
+  });
+  res.json({ success: true, notification: notif, unread_count: unreadCount });
+});
+
+app.delete('/api/notifications/:id', (req, res) => {
+  const sessionId = req.kmSessionId;
+  const deleted = notificationHistoryService.deleteNotification(sessionId, String(req.params.id));
+  if (!deleted) {
+    res.status(404).json({ error: 'Notification not found' });
+    return;
+  }
+  const unreadCount = notificationHistoryService.getUnreadCount(sessionId);
+  eventManager.broadcastToSession(sessionId, 'notification.unread_count', {
+    unread_count: unreadCount,
+  });
+  res.json({ success: true, unread_count: unreadCount });
+});
+
+app.get('/api/notifications/preferences', (req, res) => {
+  const sessionId = req.kmSessionId;
+  const prefs = notificationPreferenceService.ensurePreferences(sessionId);
+  const vapid = notificationPushService.getVapidConfig();
+  const emailStatus = notificationEmailService.getProviderStatus();
+  const subscriptions = notificationPushService.listSubscriptions(sessionId);
+  res.json({
+    preferences: prefs,
+    providers: {
+      push: {
+        configured: vapid.configured,
+        public_key_available: Boolean(vapid.publicKey),
+        active_devices_count: subscriptions.length,
+        reason: vapid.reason || null,
+      },
+      email: {
+        configured: emailStatus.configured,
+        provider: emailStatus.provider,
+        reason: emailStatus.reason || null,
+      },
+    },
+    subscriptions,
+  });
+});
+
+app.post('/api/notifications/preferences', (req, res) => {
+  const sessionId = req.kmSessionId;
+  try {
+    const updated = notificationPreferenceService.updatePreferences(sessionId, req.body || {});
+    res.json({ success: true, preferences: updated });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Invalid notification preferences' });
+  }
+});
+
+app.get('/api/notifications/push/vapid-key', (_req, res) => {
+  const vapid = notificationPushService.getVapidConfig();
+  res.json({
+    configured: vapid.configured,
+    publicKey: vapid.publicKey,
+    reason: vapid.reason || null,
+  });
+});
+
+app.get('/api/notifications/push/subscriptions', (req, res) => {
+  res.json({ subscriptions: notificationPushService.listSubscriptions(req.kmSessionId) });
+});
+
+app.post('/api/notifications/push/subscribe', (req, res) => {
+  const sessionId = req.kmSessionId;
+  try {
+    const ownerUid = sessionId.startsWith('user_') ? sessionId.slice(5) : null;
+    const saved = notificationPushService.saveSubscription({
+      sessionId,
+      ownerUid,
+      subscription: req.body?.subscription || req.body,
+      userAgent: req.headers['user-agent'] ? String(req.headers['user-agent']) : null,
+    });
+    res.status(201).json({ success: true, subscription: saved });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Invalid push subscription' });
+  }
+});
+
+app.delete('/api/notifications/push/subscribe', (req, res) => {
+  const sessionId = req.kmSessionId;
+  const id = req.body?.id || req.query.id ? String(req.body?.id || req.query.id) : null;
+  const endpoint =
+    req.body?.endpoint || req.query.endpoint
+      ? String(req.body?.endpoint || req.query.endpoint)
+      : null;
+  if (!id && !endpoint) {
+    res.status(400).json({ error: 'Subscription id or endpoint is required.' });
+    return;
+  }
+  const removed = notificationPushService.removeSubscription({ sessionId, id, endpoint });
+  if (!removed) {
+    res.status(404).json({ error: 'Push subscription not found for your session.' });
+    return;
+  }
+  res.json({ success: true, subscriptions: notificationPushService.listSubscriptions(sessionId) });
+});
+
+app.post('/api/notifications/test', notifTestRateLimiter, async (req, res) => {
+  const sessionId = req.kmSessionId;
+  const rawChan = String(req.body?.channel || 'all').toLowerCase();
+  const channelsOverride =
+    rawChan === 'in_app'
+      ? (['in_app'] as const)
+      : rawChan === 'push'
+      ? (['push'] as const)
+      : rawChan === 'email'
+      ? (['email'] as const)
+      : (['in_app', 'push', 'email'] as const);
+
+  const outcome = await notificationEventService.emitEvent({
+    sessionId,
+    category: 'maya',
+    eventType: 'notification.test',
+    priority: 'critical',
+    title: 'Kitchen Mate Notification Test',
+    message:
+      rawChan === 'email'
+        ? 'Your transactional email notification channel is working properly.'
+        : rawChan === 'push'
+        ? 'Your browser push notification channel is working properly.'
+        : 'Multi-channel notification delivery test completed.',
+    actionLabel: 'Open Notification Center',
+    actionUrl: '/notifications',
+    channelsOverride: [...channelsOverride],
+    bypassFrequencyCap: true,
+    ignoreCategoryPreference: true,
+    processImmediately: true,
+  });
+
+  res.status(200).json({
+    success: outcome.emitted,
+    notification: outcome.notification || null,
+    decision: outcome.decision,
+    delivery_results: outcome.immediateResults || [],
+  });
+});
+
+app.get('/api/notifications/unsubscribe', (req, res) => {
+  const token = String(req.query.token || '').trim();
+  const result = notificationPreferenceService.verifyAndApplyUnsubscribeToken(token);
+  const wantsJson = req.headers.accept?.includes('application/json');
+  if (wantsJson) {
+    res.status(result.ok ? 200 : 400).json(result);
+    return;
+  }
+  const title = result.ok ? 'Unsubscribed — Kitchen Mate' : 'Unsubscribe Error — Kitchen Mate';
+  const msg = result.ok
+    ? `You have been unsubscribed from ${result.category === 'all' ? 'Kitchen Mate non-security email alerts' : `${result.category} email alerts`}. Critical account security alerts remain active.`
+    : result.error || 'Invalid or expired unsubscribe link.';
+  res.status(result.ok ? 200 : 400).send(`<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head>
+<body style="font-family:system-ui,sans-serif;background:#0F172A;color:#F8FAFC;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;margin:0;">
+  <div style="max-width:460px;background:#1E293B;border:1px solid #334155;border-radius:16px;padding:28px;text-align:center;">
+    <div style="font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#2DD4BF;">Kitchen Mate</div>
+    <h1 style="font-size:20px;margin:10px 0 12px;">${result.ok ? 'Email Preferences Updated' : 'Unable to Unsubscribe'}</h1>
+    <p style="font-size:14px;line-height:1.6;color:#CBD5E1;margin:0 0 20px;">${msg.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>
+    <a href="/notifications/settings" style="display:inline-block;padding:10px 18px;border-radius:10px;background:#0D9488;color:#fff;font-weight:700;font-size:13px;text-decoration:none;">Manage Notification Settings</a>
+  </div>
+</body></html>`);
+});
+
+app.post('/api/notifications/unsubscribe', (req, res) => {
+  const token = String(req.body?.token || req.query.token || '').trim();
+  const result = notificationPreferenceService.verifyAndApplyUnsubscribeToken(token);
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
+app.post('/api/notifications/email/webhook', (req, res) => {
+  const configuredSecret = (process.env.EMAIL_WEBHOOK_SECRET || '').trim();
+  if (configuredSecret) {
+    const provided = String(req.headers['x-webhook-secret'] || '').trim();
+    const a = Buffer.from(provided);
+    const b = Buffer.from(configuredSecret);
+    if (!provided || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      res.status(401).json({ error: 'Invalid email webhook signature' });
+      return;
+    }
+  }
+  const eventType = String(req.body?.type || '').toLowerCase();
+  const email = String(req.body?.email || req.body?.data?.to?.[0] || '').trim().toLowerCase();
+  if (email && (eventType.includes('bounce') || eventType.includes('complained'))) {
+    const db = sqliteClient.getDb();
+    db.prepare(
+      `UPDATE notification_preferences SET email_unsubscribed = 1, updated_at = ? WHERE LOWER(email) = ?`
+    ).run(new Date().toISOString(), email);
+  }
+  res.json({ received: true });
+});
+
+app.get('/api/notifications/queue/status', (req, res) => {
+  res.json(notificationQueue.getSessionQueueSummary(req.kmSessionId));
 });
 
 // 404 fallback renders Kitchen page
@@ -2465,6 +3152,7 @@ export { app };
 const PORT = Number(process.env.PORT) || 3000;
 if (process.env.KM_NO_LISTEN !== '1') {
   app.listen(PORT, '0.0.0.0', () => {
+    notificationScheduler.start();
     console.log(`Kitchen Mate v2 running at http://0.0.0.0:${PORT}`);
   });
 }

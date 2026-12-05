@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}Notifications — Kitchen Mate{% endblock %}
+
+{% block content %}
+<div id="kmNotificationsPage" class="space-y-6 page-transition max-w-4xl">
+  <header class="km-page-header">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div class="space-y-1.5">
+        <div class="km-page-kicker">
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+          <span>Notification Center</span>
+        </div>
+        <h1 class="km-page-title">Kitchen Alerts &amp; Activity</h1>
+        <p id="kmNotifHistorySummary" class="km-page-subtitle">
+          Track expiry warnings, Use First priorities, Food Rescue recipes, Smart Cart updates, and account security alerts.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button type="button" onclick="window.kmNotifications.markAllRead(window.kmNotifications.historyFilter.category)" class="lak-btn-secondary text-xs whitespace-nowrap">
+          Mark All Read
+        </button>
+        <a href="/notifications/settings" class="lak-btn-primary text-xs whitespace-nowrap">
+          Channel Settings
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Filters Toolbar -->
+  <div class="lak-panel p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
+      <button type="button" data-notif-cat="all" onclick="window.kmNotifications.setHistoryFilter('category', 'all')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-primary)] text-white whitespace-nowrap">All</button>
+      <button type="button" data-notif-cat="expiry" onclick="window.kmNotifications.setHistoryFilter('category', 'expiry')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap">Expiry</button>
+      <button type="button" data-notif-cat="use_first" onclick="window.kmNotifications.setHistoryFilter('category', 'use_first')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap">Use First</button>
+      <button type="button" data-notif-cat="food_rescue" onclick="window.kmNotifications.setHistoryFilter('category', 'food_rescue')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap">Food Rescue</button>
+      <button type="button" data-notif-cat="shopping" onclick="window.kmNotifications.setHistoryFilter('category', 'shopping')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap">Shopping</button>
+      <button type="button" data-notif-cat="recipes" onclick="window.kmNotifications.setHistoryFilter('category', 'recipes')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap">Recipes</button>
+      <button type="button" data-notif-cat="maya" onclick="window.kmNotifications.setHistoryFilter('category', 'maya')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap">Maya AI</button>
+      <button type="button" data-notif-cat="security" onclick="window.kmNotifications.setHistoryFilter('category', 'security')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap">Security</button>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <button id="kmNotifUnreadToggle" type="button" onclick="window.kmNotifications.setHistoryFilter('unreadOnly', !window.kmNotifications.historyFilter.unreadOnly)" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap">
+        Unread Only
+      </button>
+    </div>
+  </div>
+
+  <!-- Grouped Feed Container -->
+  <div id="kmNotifHistoryGroups" class="space-y-6">
+    <div class="space-y-3">
+      <div class="h-20 rounded-xl bg-[var(--km-surface)] border border-[var(--border)] animate-pulse"></div>
+      <div class="h-20 rounded-xl bg-[var(--km-surface)] border border-[var(--border)] animate-pulse"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

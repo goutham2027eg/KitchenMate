@@ -1,281 +1,361 @@
 /**
- * Maya AI 3.0 — Multimodal Agentic Voice Assistant Controller
- * Features:
- * 1. 9 Reactive Voice States + Real-time Canvas Audio Waveform
- * 2. Proactive Kitchen Briefing & Urgent Alert Badge
- * 3. Dual-Mode Voice Input: Browser STT + Studio AI Mic (Gemini 3.5 Transcribe)
- * 4. Studio Neural Voice (Gemini 3.8 Flash Lite TTS) + Seamless Web Speech Fallback
- * 5. Hands-Free Continuous Conversation & "Hey Maya" Wake Word
- * 6. Multimodal Camera/Photo Analysis inside Maya
- * 7. Inline Rich Cards (Recipes, Health Verdicts, Pantry, Cart, Insights) & Action Badges
- * 8. Live Countdown Cooking Timers with Audio Chime + Live Page UI Sync
+ * Maya AI — Remodeled Obsidian Botanical Command Center
+ * Multimodal Voice + Slash Commands + Multi-Step Workflows + Live Briefing + Personal Memory
  */
 
-class MayaAssistantController {
+class MayaAssistant {
   constructor() {
+    this.isOpen = false;
+    this.isExpanded = localStorage.getItem("maya_expanded") === "true";
+    this.activeTab = "chat";
     this.state = "IDLE";
     this.currentLanguage = localStorage.getItem("maya_lang") || "en";
     this.wakeWordEnabled = localStorage.getItem("maya_ww_enabled") === "true";
-    this.strictWakePhrase = localStorage.getItem("maya_ww_strict") === "true";
     this.neuralVoiceEnabled = localStorage.getItem("maya_neural_voice") !== "false";
-    this.handsFreeEnabled = localStorage.getItem("maya_hands_free") === "true";
+    this.handsFreeEnabled = localStorage.getItem("maya_hands_free") !== "false";
     this.privacyMode = localStorage.getItem("maya_privacy_mode") === "true";
-    this.speechRate = Math.min(1.5, Math.max(0.7, Number(localStorage.getItem("maya_speech_rate") || 1.02)));
-    this.speechVolume = Math.min(1.0, Math.max(0.1, Number(localStorage.getItem("maya_speech_volume") || 1.0)));
-    this.activeDrawer = null; // 'settings' | 'history' | 'diag' | null
-    this.lastSpokenText = "";
-    this.isOpen = false;
-    this.briefingLoaded = false;
-    this.aiCapabilities = { ai_powered: false, tts_available: false, transcribe_available: false };
-    this.urgentCount = 0;
+    this.strictWakePhrase = localStorage.getItem("maya_ww_strict") !== "false";
+    this.speechRate = Math.min(1.5, Math.max(0.7, parseFloat(localStorage.getItem("maya_speech_rate") || "1.02") || 1.02));
+    this.speechVolume = Math.min(1.0, Math.max(0.1, parseFloat(localStorage.getItem("maya_speech_volume") || "1.0") || 1.0));
 
-    // Pipeline synchronization & deduplication state
+    this.activeRecognition = null;
     this.isStartingCommandRec = false;
     this.isDispatching = false;
     this.lastDispatchedText = "";
     this.lastDispatchedAt = 0;
-    this.gestureArmed = false;
-
-    // Developer Diagnostics Telemetry (no tokens, passwords, or keys ever stored)
-    this.isDeveloperMode =
-      window.location.search.includes("maya_debug=1") ||
-      ["localhost", "127.0.0.1", "0.0.0.0"].includes(window.location.hostname) ||
-      localStorage.getItem("maya_dev_diag") === "true";
-    this.diag = {
-      sttStatus: "IDLE",
-      currentTranscript: "",
-      aiStatus: "IDLE",
-      detectedLanguage: this.currentLanguage,
-      detectedIntent: "none",
-      selectedAction: "none",
-      actionResult: "none",
-      ttsStatus: "IDLE",
-      lastError: "",
-    };
-    this.diagEvents = [];
-    this._onSpeechComplete = null;
-    this._ttsWatchdog = null;
-
-    this.activeRecognition = null;
     this.currentUtterance = null;
     this.currentAudio = null;
     this.ttsAbortController = null;
     this.selectedVoice = null;
     this.animationFrameId = null;
+    this.lastSpokenText = "";
+    this._onSpeechComplete = null;
+    this._ttsWatchdog = null;
 
-    // Studio AI Mic (MediaRecorder) state
+    this.diagEvents = [];
+    this.diag = {
+      detectedLanguage: this.currentLanguage,
+      sttStatus: "IDLE",
+      aiStatus: "READY",
+      ttsStatus: "IDLE",
+      detectedIntent: "NONE",
+      selectedAction: "NONE",
+      actionResult: "NONE",
+      currentTranscript: "",
+      lastError: "",
+    };
+
+    // Studio MediaRecorder state
     this.mediaRecorder = null;
     this.recordedChunks = [];
     this.recordingStream = null;
-    this.recordingStopTimer = null;
     this.isRecordingStudio = false;
+    this.recordingStopTimer = null;
 
     // Multimodal photo attachment state
     this.pendingImageBase64 = null;
 
-    // Active kitchen timers
+    // Live data snapshots
+    this.aiCapabilities = { ai_powered: false, tts_available: false, transcribe_available: false };
+    this.briefingData = null;
+    this.briefingLoaded = false;
+    this.urgentCount = 0;
+    this.isTriggerHovered = false;
+    this.slashIndex = 0;
+    this.slashFiltered = [];
+
+    // Live cooking timers
     this.timers = [];
     this.timerInterval = null;
     this.nextTimerId = 1;
+    this.gestureArmed = false;
+
+    this.slashCommands = [
+      { cmd: "/audit", desc: "Run Smart Pantry Audit (expiry, missing dates, duplicates)" },
+      { cmd: "/rescue", desc: "Launch Zero-Waste Expiry Rescue workflow" },
+      { cmd: "/plan", desc: "Run Weekly Shopping Prep from your meal plan" },
+      { cmd: "/budget", desc: "Analyze grocery spending & budget baseline" },
+      { cmd: "/expiry", desc: "Show items expiring soon or expired" },
+      { cmd: "/cart", desc: "Inspect Smart Cart & budget summary" },
+      { cmd: "/waste", desc: "Show food waste & efficiency analytics" },
+      { cmd: "/web ", desc: "Live Google Search for prices, safety, or nutrition" },
+      { cmd: "/remember ", desc: "Save a personal kitchen preference to memory" },
+      { cmd: "/memory", desc: "List remembered kitchen preferences" },
+      { cmd: "/scan", desc: "Open Kitchen Smart Product Scanner" },
+    ];
 
     this.stateDescriptions = {
-      IDLE: { en: "Tap wave, speak, or snap a photo", ta: "அலையைத் தொடவும் அல்லது பேசவும்" },
-      WAKE_WORD_LISTENING: { en: "Listening for 'Hey Maya'...", ta: "'Hey Maya' என அழைக்க காத்திருக்கிறது..." },
-      ACTIVATED: { en: "Listening to you...", ta: "நான் கேட்கிறேன்..." },
-      USER_SPEAKING: { en: "Listening...", ta: "கேட்கிறது..." },
-      PROCESSING: { en: "Thinking & running kitchen tools...", ta: "செயலாக்குகிறது..." },
-      MAYA_SPEAKING: { en: "Speaking...", ta: "பதிலளிக்கிறது..." },
-      INTERRUPTED: { en: "Stopped", ta: "நிறுத்தப்பட்டது" },
-      ERROR: { en: "Could not complete request", ta: "பிழை ஏற்பட்டது" },
-      OFFLINE: { en: "Assistant offline", ta: "ஆஃப்லைனில் உள்ளது" },
+      IDLE: { en: "Ready • Voice, text, or /commands", ta: "தயார் • குரல் அல்லது உரை கட்டளை" },
+      WAKE_WORD_LISTENING: { en: 'Listening for "Hey Maya"', ta: '"ஹே மாயா" கேட்கிறது' },
+      ACTIVATED: { en: "Listening...", ta: "கேட்கிறேன்..." },
+      USER_SPEAKING: { en: "Hearing your command...", ta: "உங்கள் குரலைக் கேட்கிறேன்..." },
+      PROCESSING: { en: "Reasoning with kitchen data...", ta: "சிந்திக்கிறேன்..." },
+      MAYA_SPEAKING: { en: "Speaking...", ta: "பேசுகிறேன்..." },
+      INTERRUPTED: { en: "Paused", ta: "நிறுத்தப்பட்டது" },
+      ERROR: { en: "Check input or mic access", ta: "தயவுசெய்து மீண்டும் முயற்சிக்கவும்" },
     };
 
-    this._initDom();
+    this._injectUI();
     this._initVoices();
     this._bindEvents();
     this._startWaveformRenderer();
     this._loadBriefing(false);
 
-    if (this.wakeWordEnabled) {
-      setTimeout(() => {
-        this._armWakeWordOnLoad();
-      }, 650);
-    } else if (localStorage.getItem("maya_ww_enabled") === null) {
-      setTimeout(() => {
-        this._maybeAutoArmGrantedMic();
-      }, 800);
+    if (this.wakeWordEnabled && window.mayaWakeWord) {
+      this._armWakeWordOnLoad();
+    } else {
+      this._maybeAutoArmGrantedMic();
     }
   }
 
-  _initDom() {
+  _esc(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  _getCsrf() {
+    return window.csrfToken || document.querySelector('meta[name="csrf-token"]')?.content || "";
+  }
+
+  _injectUI() {
     if (document.getElementById("mayaFloatingContainer")) return;
 
     const container = document.createElement("div");
     container.id = "mayaFloatingContainer";
     container.className = "state-idle";
+
     container.innerHTML = `
-      <!-- Floating Waveform Trigger Button -->
-      <button class="maya-trigger-btn" id="mayaTriggerBtn" aria-label="Open Maya Voice Assistant" title="Maya AI 3.0 (Alt+M)">
-        <div class="maya-btn-waveform">
-          <span class="m-bar m-bar-1"></span>
-          <span class="m-bar m-bar-2"></span>
-          <span class="m-bar m-bar-3"></span>
-          <span class="m-bar m-bar-4"></span>
-          <span class="m-bar m-bar-5"></span>
-        </div>
-        <span class="maya-trigger-badge" id="mayaTriggerBadge" aria-hidden="true"></span>
-      </button>
-
-      <!-- Glassmorphism Assistant Window -->
-      <div class="maya-window" id="mayaWindow" role="dialog" aria-label="Maya AI 3.0 Assistant">
-        <!-- Header -->
+      <div id="mayaWindow" class="${this.isExpanded ? "is-expanded" : ""}" role="dialog" aria-label="Maya AI Kitchen Command Center">
         <div class="maya-header">
-          <div class="maya-title-wrap">
-            <span class="maya-title-name">Maya AI</span>
-            <span class="maya-badge">3.0</span>
-            <span class="maya-engine-pill is-local" id="mayaAiModePill" title="Active Hybrid AI Mode">Offline Ready</span>
-          </div>
-          <div class="maya-header-controls">
-            ${this.isDeveloperMode ? `<button class="maya-icon-btn" id="mayaDiagBtn" title="Developer Diagnostics" aria-label="Maya Diagnostics" style="font-size:10px;font-weight:800;">DBG</button>` : ""}
-            <button class="maya-icon-btn" id="mayaHistoryBtn" title="Command History" aria-label="Command History">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-            </button>
-            <button class="maya-icon-btn" id="mayaSettingsBtn" title="Voice & Privacy Settings" aria-label="Voice Settings">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-            </button>
-            <button class="maya-icon-btn" id="mayaBriefBtn" title="Kitchen Briefing" aria-label="Kitchen Briefing">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
-            </button>
-            <button class="maya-icon-btn" id="mayaClearBtn" title="Clear Conversation" aria-label="Clear Conversation">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18m-2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-            </button>
-            <button class="maya-icon-btn" id="mayaStopBtn" title="Stop Speaking" aria-label="Stop Speaking">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
-            </button>
-            <button class="maya-icon-btn" id="mayaCloseBtn" title="Close" aria-label="Close Assistant">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
-          </div>
-        </div>
-
-        <!-- Active Cooking Timers Bar -->
-        <div class="maya-active-timers" id="mayaActiveTimers"></div>
-
-        <!-- Waveform Assistant Arena -->
-        <div class="maya-waveform-section">
-          <div class="maya-waveform-stage" id="mayaMainOrb" role="button" aria-label="Audio Waveform - Click to speak" title="Click to speak">
-            <div class="maya-wave-ambient-glow"></div>
-            <div class="maya-center-orb" aria-hidden="true">
-              <span class="maya-orb-ring-outer"></span>
-              <span class="maya-orb-ring-inner"></span>
-              <span class="maya-orb-core"></span>
+          <div class="maya-header-left">
+            <div class="maya-brand-glyph" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6L12 3z"></path>
+              </svg>
             </div>
-            <canvas id="mayaWaveformCanvas" width="360" height="82"></canvas>
-            <div class="maya-waveform-hint">
-              <span class="mwh-pulse"></span>
-              <span class="mwh-label">Live Voice</span>
-            </div>
-          </div>
-          <div class="maya-status-text" id="mayaStatusText">Tap wave, speak, or snap a photo</div>
-          <div class="maya-intent-badge" id="mayaIntentBadge">Intent: Standby</div>
-          <div class="maya-voice-action-row">
-            <button type="button" class="maya-tap-speak-btn" id="mayaTapSpeakBtn" title="Instant Browser Voice">
-              <div class="maya-btn-mini-wave">
-                <span class="mbw-bar"></span>
-                <span class="mbw-bar"></span>
-                <span class="mbw-bar"></span>
+            <div class="maya-brand-text">
+              <div class="maya-title-row">
+                <span class="maya-title">Maya AI</span>
+                <span class="maya-mode-tag" id="mayaAiModePill">Ready</span>
               </div>
-              <span id="mayaTapSpeakText">Tap to Speak</span>
+              <div class="maya-subtitle" id="mayaStatusText">Ready • Voice, text, or /commands</div>
+              <span class="maya-sr-only" id="mayaIntentBadge">Intent: STANDBY</span>
+            </div>
+          </div>
+
+          <div class="maya-header-actions">
+            <button type="button" class="maya-icon-btn" id="mayaStopBtn" title="Stop speaking" aria-label="Stop speaking">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>
             </button>
-            <button type="button" class="maya-studio-mic-btn" id="mayaStudioMicBtn" title="Record audio for high-accuracy multilingual AI transcription (English, Tamil, Tanglish)">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
-              <span id="mayaStudioMicText">Studio Mic</span>
+            <button type="button" class="maya-icon-btn ${this.isExpanded ? "is-active" : ""}" id="mayaExpandBtn" title="Expand or compact workspace" aria-label="Expand workspace">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline>
+                <line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line>
+              </svg>
+            </button>
+            <button type="button" class="maya-icon-btn" id="mayaClearBtn" title="New conversation" aria-label="Clear conversation">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M19 6l-1 14H6L5 6"></path>
+              </svg>
+            </button>
+            <button type="button" class="maya-icon-btn" id="mayaCloseBtn" title="Close Maya (Esc)" aria-label="Close Maya">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
             </button>
           </div>
         </div>
 
-        <!-- Contextual Quick Command Chips -->
-        <div class="maya-quick-chips" id="mayaQuickChips"></div>
-
-        <!-- Voice Diagnostics & Recovery Strip -->
-        <div class="maya-diag-strip">
-          <span class="maya-diag-pill">
-            <span class="maya-diag-dot" id="mayaMicDot"></span>
-            <span id="mayaMicStatus">Mic: Ready</span>
-          </span>
-          <span id="mayaVoiceProviderStatus">Speech: Auto</span>
-        </div>
-        <div class="maya-recovery-hint" id="mayaRecoveryHint"></div>
-
-        <!-- Collapsible Settings & History Drawer -->
-        <div class="maya-settings-panel" id="mayaSettingsPanel"></div>
-
-        <!-- Conversation Transcript Area -->
-        <div class="maya-transcript-area" id="mayaTranscriptArea">
-          <div class="maya-msg maya-msg-assistant">
-            Hello! I am Maya AI 3.0. Ask me to manage your pantry, check food safety, cook rescue meals, set timers, or snap a photo of any ingredient.
-          </div>
-        </div>
-
-        <!-- Photo Attachment Preview Bar -->
-        <div class="maya-photo-preview" id="mayaPhotoPreview">
-          <div class="maya-photo-preview-left">
-            <img id="mayaPhotoThumb" alt="Attached food photo" />
-            <span>Photo ready — ask Maya or tap Send</span>
-          </div>
-          <button type="button" class="maya-timer-btn" id="mayaPhotoRemoveBtn" aria-label="Remove photo">Remove</button>
-        </div>
-
-        <!-- Interactive Input Bar with Camera / Photo Upload -->
-        <form class="maya-text-form" id="mayaTextForm">
-          <input type="file" id="mayaPhotoInput" accept="image/*" capture="environment" style="display:none" />
-          <button type="button" class="maya-photo-btn" id="mayaPhotoBtn" title="Snap or upload food / label photo" aria-label="Attach food photo">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        <div class="maya-tab-bar" role="tablist" aria-label="Maya workspace tabs">
+          <button type="button" class="maya-tab-btn is-active" data-tab="chat" role="tab" aria-selected="true">Chat</button>
+          <button type="button" class="maya-tab-btn" data-tab="workflows" role="tab" aria-selected="false">Workflows</button>
+          <button type="button" class="maya-tab-btn" data-tab="briefing" role="tab" aria-selected="false">
+            Briefing <span class="maya-tab-count" id="mayaBriefTabCount"></span>
           </button>
-          <input type="text" class="maya-text-input" id="mayaTextInput" placeholder="Ask Maya anything in your kitchen..." autocomplete="off" />
-          <button type="submit" class="maya-send-btn" title="Send message" aria-label="Send">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-          </button>
-        </form>
+          <button type="button" class="maya-tab-btn" data-tab="memory" role="tab" aria-selected="false">Memory</button>
+        </div>
 
-        <!-- Footer Controls -->
-        <div class="maya-footer">
-          <div class="maya-lang-toggle">
-            <div class="maya-lang-opt ${this.currentLanguage === "en" ? "is-active" : ""}" data-lang="en">EN</div>
-            <div class="maya-lang-opt ${this.currentLanguage === "ta" ? "is-active" : ""}" data-lang="ta">தமிழ்</div>
+        <div class="maya-workspace">
+          <!-- TAB 1: CHAT & VOICE -->
+          <div class="maya-tab-panel is-active" id="mayaTabChat" data-panel="chat">
+            <div class="maya-voice-stage">
+              <div class="maya-center-orb" id="mayaMainOrb" title="Tap to speak to Maya">
+                <canvas id="mayaWaveformCanvas" width="320" height="84"></canvas>
+              </div>
+              <div class="maya-voice-controls">
+                <button type="button" class="maya-speak-btn" id="mayaTapSpeakBtn" title="Tap to speak (Alt+M)">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"></path>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="22"></line>
+                  </svg>
+                  <span id="mayaTapSpeakText">Speak</span>
+                </button>
+                <button type="button" class="maya-studio-btn" id="mayaStudioMicBtn" title="Record Studio AI Voice">
+                  <span id="mayaStudioMicText">Studio</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="maya-recovery-hint" id="mayaRecoveryHint"></div>
+            <div class="maya-timers-bar" id="mayaActiveTimers"></div>
+
+            <div id="mayaTranscriptArea" aria-live="polite">
+              <div class="maya-msg maya-msg-assistant">
+                <span>Ask anything about your pantry, snap a food photo, or type / for instant workflows.</span>
+              </div>
+            </div>
+
+            <div class="maya-quick-chips" id="mayaQuickChips"></div>
+
+            <div class="maya-composer-wrap">
+              <div class="maya-slash-menu" id="mayaSlashMenu" role="listbox" aria-label="Slash commands"></div>
+
+              <div class="maya-photo-preview" id="mayaPhotoPreview">
+                <img id="mayaPhotoThumb" alt="Attached kitchen photo preview" />
+                <span>Photo attached — ask Maya to identify, check safety, or add items</span>
+                <button type="button" class="maya-photo-remove" id="mayaPhotoRemoveBtn" aria-label="Remove photo">✕</button>
+              </div>
+
+              <form id="mayaTextForm" autocomplete="off">
+                <input type="file" id="mayaPhotoInput" accept="image/*" capture="environment" style="display:none" />
+                <button type="button" class="maya-composer-icon" id="mayaPhotoBtn" title="Attach or snap food photo (or paste image)" aria-label="Attach photo">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                    <circle cx="12" cy="13" r="4"></circle>
+                  </svg>
+                </button>
+                <button type="button" class="maya-composer-icon" id="mayaSlashTriggerBtn" title="Browse /commands" aria-label="Insert slash command">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="16" y1="4" x2="8" y2="20"></line>
+                  </svg>
+                </button>
+                <input type="text" id="mayaTextInput" placeholder="Ask Maya or type / for workflows..." aria-label="Message Maya AI" />
+                <button type="submit" class="maya-send-btn" title="Send" aria-label="Send message">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="22" y1="2" x2="11" y2="13"></line>
+                    <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                  </svg>
+                </button>
+              </form>
+            </div>
           </div>
 
-          <div class="maya-toggles-group">
-            <div class="maya-ww-wrap" id="mayaNeuralToggle" title="Use Studio Neural Voice">
-              <div class="maya-switch ${this.neuralVoiceEnabled ? "is-on" : ""}" id="mayaNeuralSwitch">
-                <div class="maya-switch-thumb"></div>
+          <!-- TAB 2: AGENTIC WORKFLOWS -->
+          <div class="maya-tab-panel" id="mayaTabWorkflows" data-panel="workflows">
+            <div class="maya-scroll-pane" id="mayaWorkflowsPane">
+              <div class="maya-section-head">
+                <span class="maya-section-title">Multi-Step AI Workflows</span>
+                <button type="button" class="maya-rc-mini-btn" id="mayaRefreshWfBtn">Refresh</button>
               </div>
-              <span>HD Voice</span>
+              <div class="maya-wf-grid" id="mayaWfLaunchGrid"></div>
+              <div class="maya-section-head" style="margin-top:4px;">
+                <span class="maya-section-title">Recent Executions</span>
+              </div>
+              <div id="mayaWfHistoryList" class="maya-rc-list"></div>
             </div>
+          </div>
 
-            <div class="maya-ww-wrap" id="mayaHandsFreeToggle" title="Auto-listen after Maya replies">
-              <div class="maya-switch ${this.handsFreeEnabled ? "is-on" : ""}" id="mayaHandsFreeSwitch">
-                <div class="maya-switch-thumb"></div>
+          <!-- TAB 3: LIVE KITCHEN BRIEFING -->
+          <div class="maya-tab-panel" id="mayaTabBriefing" data-panel="briefing">
+            <div class="maya-scroll-pane" id="mayaBriefingPane">
+              <div class="maya-section-head">
+                <span class="maya-section-title">Live Kitchen Intelligence</span>
+                <button type="button" class="maya-rc-mini-btn" id="mayaSpeakBriefBtn">Speak Brief</button>
               </div>
-              <span>Auto</span>
+              <div id="mayaBriefingContent"></div>
             </div>
+          </div>
 
-            <div class="maya-ww-wrap" id="mayaWwToggle" title="Continuous 'Hey Maya' Wake Word">
-              <div class="maya-switch ${this.wakeWordEnabled ? "is-on" : ""}" id="mayaWwSwitch">
-                <div class="maya-switch-thumb"></div>
+          <!-- TAB 4: PERSONAL MEMORY & VOICE CONTROLS -->
+          <div class="maya-tab-panel" id="mayaTabMemory" data-panel="memory">
+            <div class="maya-scroll-pane">
+              <div class="maya-section-head">
+                <span class="maya-section-title">Personal Kitchen Memory</span>
+                <button type="button" class="maya-rc-mini-btn" id="mayaClearMemoriesBtn">Clear All</button>
               </div>
-              <span>Hey Maya</span>
+              <form class="maya-memory-form" id="mayaAddMemoryForm">
+                <select class="maya-input-sm" id="mayaMemCat">
+                  <option value="food_preference">Food Preference</option>
+                  <option value="shopping_preference">Shopping Habit</option>
+                  <option value="favorite_recipe">Favorite Recipe</option>
+                  <option value="frequent_product">Frequent Brand</option>
+                  <option value="budget">Budget Note</option>
+                </select>
+                <input type="text" class="maya-input-sm" id="mayaMemKey" placeholder="Label (e.g. milk)" required />
+                <div class="maya-memory-form-full">
+                  <input type="text" class="maya-input-sm" id="mayaMemVal" placeholder="Value (e.g. Prefers A2 organic toned milk)" required />
+                  <button type="submit" class="maya-btn-confirm">Save</button>
+                </div>
+              </form>
+              <div id="mayaMemoryList" class="maya-rc-list"></div>
+
+              <div class="maya-section-head" style="margin-top:4px;">
+                <span class="maya-section-title">Voice, Language & Privacy</span>
+              </div>
+              <div class="maya-settings-card">
+                <div class="maya-settings-row">
+                  <div><strong>Language</strong><small>Voice & response language</small></div>
+                  <div class="maya-lang-seg">
+                    <button type="button" class="maya-lang-opt ${this.currentLanguage === "en" ? "is-active" : ""}" data-lang="en">EN</button>
+                    <button type="button" class="maya-lang-opt ${this.currentLanguage === "ta" ? "is-active" : ""}" data-lang="ta">தமிழ்</button>
+                  </div>
+                </div>
+                <div class="maya-settings-row">
+                  <div><strong>HD Neural Voice</strong><small>Studio speech synthesis</small></div>
+                  <div class="maya-switch ${this.neuralVoiceEnabled ? "is-on" : ""}" id="mayaNeuralSwitch" role="switch" aria-checked="${this.neuralVoiceEnabled}" tabindex="0"><div class="maya-switch-thumb"></div></div>
+                </div>
+                <div class="maya-settings-row">
+                  <div><strong>Auto Hands-Free</strong><small>Continue listening after replies</small></div>
+                  <div class="maya-switch ${this.handsFreeEnabled ? "is-on" : ""}" id="mayaHandsFreeSwitch" role="switch" aria-checked="${this.handsFreeEnabled}" tabindex="0"><div class="maya-switch-thumb"></div></div>
+                </div>
+                <div class="maya-settings-row">
+                  <div><strong>"Hey Maya" Wake Word</strong><small>Hands-free voice activation</small></div>
+                  <div class="maya-switch ${this.wakeWordEnabled ? "is-on" : ""}" id="mayaWwSwitch" role="switch" aria-checked="${this.wakeWordEnabled}" tabindex="0"><div class="maya-switch-thumb"></div></div>
+                </div>
+                <div class="maya-settings-row">
+                  <div><strong>Strict Wake Phrase</strong><small>Require exact "Hey Maya"</small></div>
+                  <div class="maya-switch ${this.strictWakePhrase ? "is-on" : ""}" id="mayaStrictWwSwitch" role="switch" aria-checked="${this.strictWakePhrase}" tabindex="0"><div class="maya-switch-thumb"></div></div>
+                </div>
+                <div class="maya-settings-row">
+                  <div><strong>Voice Privacy Mode</strong><small>Local only, zero cloud audio</small></div>
+                  <div class="maya-switch ${this.privacyMode ? "is-on" : ""}" id="mayaPrivacySwitch" role="switch" aria-checked="${this.privacyMode}" tabindex="0"><div class="maya-switch-thumb"></div></div>
+                </div>
+                <div class="maya-settings-row">
+                  <div><strong>Speech Speed</strong> <span id="mayaRateVal">${this.speechRate.toFixed(2)}x</span></div>
+                  <input type="range" id="mayaRateSlider" min="0.7" max="1.5" step="0.05" value="${this.speechRate}" />
+                </div>
+                <div class="maya-settings-row">
+                  <div><strong>Voice Volume</strong> <span id="mayaVolVal">${Math.round(this.speechVolume * 100)}%</span></div>
+                  <input type="range" id="mayaVolSlider" min="0.1" max="1.0" step="0.05" value="${this.speechVolume}" />
+                </div>
+              </div>
+
+              <div class="maya-section-head" style="margin-top:4px;">
+                <span class="maya-section-title">Session History & Diagnostics</span>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="maya-rc-mini-btn" id="mayaShowHistBtn">History</button>
+                  <button type="button" class="maya-rc-mini-btn" id="mayaShowDiagBtn">Diagnostics</button>
+                </div>
+              </div>
+              <div id="mayaAuxPanel"></div>
             </div>
           </div>
         </div>
       </div>
+
+      <button type="button" id="mayaTriggerBtn" aria-label="Open Maya AI Assistant" title="Maya AI (Alt+M)">
+        <canvas id="mayaTriggerWaveCanvas" width="240" height="96"></canvas>
+      </button>
     `;
 
     document.body.appendChild(container);
     this._renderQuickChips(
       this.currentLanguage === "ta"
         ? ["எது காலாவதியாகிறது?", "என்ன சமைக்கலாம்?", "கார்ட் காட்டு", "5 நிமிட டைமர்"]
-        : ["What's expiring soon?", "What can I cook?", "Is Maggi safe?", "Set 5 min timer"]
+        : ["What's expiring soon?", "/audit", "What can I cook?", "Set 5 min timer"]
     );
   }
 
@@ -284,7 +364,6 @@ class MayaAssistantController {
     const loadVoices = () => {
       const voices = window.speechSynthesis.getVoices();
       if (!voices || voices.length === 0) return;
-
       if (this.currentLanguage === "ta") {
         this.selectedVoice = voices.find((v) => v.lang.startsWith("ta") || v.lang.includes("Tamil")) || null;
       } else {
@@ -300,7 +379,6 @@ class MayaAssistantController {
           null;
       }
     };
-
     loadVoices();
     if (window.speechSynthesis.onvoiceschanged !== undefined) {
       window.speechSynthesis.onvoiceschanged = loadVoices;
@@ -315,37 +393,122 @@ class MayaAssistantController {
     const closeBtn = document.getElementById("mayaCloseBtn");
     const clearBtn = document.getElementById("mayaClearBtn");
     const stopBtn = document.getElementById("mayaStopBtn");
-    const briefBtn = document.getElementById("mayaBriefBtn");
-    const settingsBtn = document.getElementById("mayaSettingsBtn");
-    const historyBtn = document.getElementById("mayaHistoryBtn");
-    const diagBtn = document.getElementById("mayaDiagBtn");
-    const wwToggle = document.getElementById("mayaWwToggle");
-    const neuralToggle = document.getElementById("mayaNeuralToggle");
-    const handsFreeToggle = document.getElementById("mayaHandsFreeToggle");
+    const expandBtn = document.getElementById("mayaExpandBtn");
     const textForm = document.getElementById("mayaTextForm");
     const textInput = document.getElementById("mayaTextInput");
     const photoBtn = document.getElementById("mayaPhotoBtn");
     const photoInput = document.getElementById("mayaPhotoInput");
     const photoRemoveBtn = document.getElementById("mayaPhotoRemoveBtn");
+    const slashBtn = document.getElementById("mayaSlashTriggerBtn");
 
+    triggerBtn.addEventListener("mouseenter", () => { this.isTriggerHovered = true; });
+    triggerBtn.addEventListener("mouseleave", () => { this.isTriggerHovered = false; });
     triggerBtn.addEventListener("click", () => this.toggleWindow());
     mainOrb.addEventListener("click", () => this.startListeningUserCommand());
     tapSpeakBtn.addEventListener("click", () => this.startListeningUserCommand());
     studioMicBtn.addEventListener("click", () => this.toggleStudioRecording());
     closeBtn.addEventListener("click", () => this.closeWindow());
     clearBtn.addEventListener("click", () => this.clearHistory());
-    stopBtn.addEventListener("click", () => this.interruptSpeech());
-    briefBtn.addEventListener("click", () => this._loadBriefing(true));
-    if (settingsBtn) settingsBtn.addEventListener("click", () => this._toggleDrawer("settings"));
-    if (historyBtn) historyBtn.addEventListener("click", () => this._toggleDrawer("history"));
-    if (diagBtn) diagBtn.addEventListener("click", () => this._toggleDrawer("diag"));
+    stopBtn.addEventListener("click", () => {
+      this.interruptSpeech();
+      this.globalStopBackend();
+    });
 
+    expandBtn.addEventListener("click", () => {
+      this.isExpanded = !this.isExpanded;
+      localStorage.setItem("maya_expanded", this.isExpanded ? "true" : "false");
+      document.getElementById("mayaWindow")?.classList.toggle("is-expanded", this.isExpanded);
+      expandBtn.classList.toggle("is-active", this.isExpanded);
+    });
+
+    // Tab switching
+    document.querySelectorAll("#mayaFloatingContainer .maya-tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => this.switchTab(btn.dataset.tab));
+    });
+
+    // Composer + Slash command autocomplete + Paste/Drop photo
     textForm.addEventListener("submit", (e) => {
       e.preventDefault();
+      this._hideSlashMenu();
       const val = textInput.value.trim();
       if (val || this.pendingImageBase64) {
         textInput.value = "";
         this._dispatchUserQuery(val);
+      }
+    });
+
+    textInput.addEventListener("input", () => {
+      const val = textInput.value;
+      if (val.startsWith("/")) {
+        this._showSlashMenu(val);
+      } else {
+        this._hideSlashMenu();
+      }
+    });
+
+    textInput.addEventListener("keydown", (e) => {
+      const menu = document.getElementById("mayaSlashMenu");
+      if (!menu || !menu.classList.contains("is-open") || this.slashFiltered.length === 0) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        this.slashIndex = (this.slashIndex + 1) % this.slashFiltered.length;
+        this._renderSlashItems();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        this.slashIndex = (this.slashIndex - 1 + this.slashFiltered.length) % this.slashFiltered.length;
+        this._renderSlashItems();
+      } else if (e.key === "Tab" || (e.key === "Enter" && this.slashFiltered[this.slashIndex])) {
+        const chosen = this.slashFiltered[this.slashIndex];
+        if (chosen && textInput.value.trim() !== chosen.cmd.trim()) {
+          e.preventDefault();
+          textInput.value = chosen.cmd;
+          this._hideSlashMenu();
+          if (!chosen.cmd.endsWith(" ")) {
+            textInput.value = "";
+            this._dispatchUserQuery(chosen.cmd);
+          } else {
+            textInput.focus();
+          }
+        }
+      } else if (e.key === "Escape") {
+        this._hideSlashMenu();
+      }
+    });
+
+    textInput.addEventListener("paste", (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type && item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (file) {
+            this._handlePhotoFile(file);
+            break;
+          }
+        }
+      }
+    });
+
+    const chatPane = document.getElementById("mayaTabChat");
+    if (chatPane) {
+      chatPane.addEventListener("dragover", (e) => e.preventDefault());
+      chatPane.addEventListener("drop", (e) => {
+        e.preventDefault();
+        const file = e.dataTransfer?.files?.[0];
+        if (file && file.type.startsWith("image/")) {
+          this._handlePhotoFile(file);
+        }
+      });
+    }
+
+    slashBtn.addEventListener("click", () => {
+      const menu = document.getElementById("mayaSlashMenu");
+      if (menu && menu.classList.contains("is-open")) {
+        this._hideSlashMenu();
+      } else {
+        textInput.value = "/";
+        textInput.focus();
+        this._showSlashMenu("/");
       }
     });
 
@@ -357,41 +520,119 @@ class MayaAssistantController {
     });
     photoRemoveBtn.addEventListener("click", () => this._clearPendingPhoto());
 
-    wwToggle.addEventListener("click", () => this.enableWakeWord(!this.wakeWordEnabled));
-    neuralToggle.addEventListener("click", () => {
+    // Workflows & Briefing buttons
+    document.getElementById("mayaRefreshWfBtn")?.addEventListener("click", () => this._loadWorkflowsTab());
+    document.getElementById("mayaSpeakBriefBtn")?.addEventListener("click", () => this._loadBriefing(true));
+
+    // Memory form & Voice settings
+    document.getElementById("mayaAddMemoryForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const cat = document.getElementById("mayaMemCat")?.value || "food_preference";
+      const keyEl = document.getElementById("mayaMemKey");
+      const valEl = document.getElementById("mayaMemVal");
+      const key = (keyEl?.value || "").trim();
+      const val = (valEl?.value || "").trim();
+      if (!key || !val) return;
+      try {
+        const res = await fetch("/api/ai/memory", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": this._getCsrf() },
+          body: JSON.stringify({ category: cat, key, value: val }),
+        });
+        if (res.ok) {
+          if (keyEl) keyEl.value = "";
+          if (valEl) valEl.value = "";
+          this._loadMemoryTab();
+          this._loadBriefing(false);
+        }
+      } catch {}
+    });
+
+    document.getElementById("mayaClearMemoriesBtn")?.addEventListener("click", async () => {
+      try {
+        await fetch("/api/ai/memory", {
+          method: "DELETE",
+          headers: { "X-CSRFToken": this._getCsrf() },
+        });
+        this._loadMemoryTab();
+        this._loadBriefing(false);
+      } catch {}
+    });
+
+    document.getElementById("mayaWwSwitch")?.addEventListener("click", () => this.enableWakeWord(!this.wakeWordEnabled));
+    document.getElementById("mayaNeuralSwitch")?.addEventListener("click", (e) => {
       this.neuralVoiceEnabled = !this.neuralVoiceEnabled;
       localStorage.setItem("maya_neural_voice", this.neuralVoiceEnabled ? "true" : "false");
-      document.getElementById("mayaNeuralSwitch")?.classList.toggle("is-on", this.neuralVoiceEnabled);
+      e.currentTarget.classList.toggle("is-on", this.neuralVoiceEnabled);
+      e.currentTarget.setAttribute("aria-checked", String(this.neuralVoiceEnabled));
     });
-    handsFreeToggle.addEventListener("click", () => {
+    document.getElementById("mayaHandsFreeSwitch")?.addEventListener("click", (e) => {
       this.handsFreeEnabled = !this.handsFreeEnabled;
       localStorage.setItem("maya_hands_free", this.handsFreeEnabled ? "true" : "false");
-      document.getElementById("mayaHandsFreeSwitch")?.classList.toggle("is-on", this.handsFreeEnabled);
+      e.currentTarget.classList.toggle("is-on", this.handsFreeEnabled);
+      e.currentTarget.setAttribute("aria-checked", String(this.handsFreeEnabled));
+    });
+    document.getElementById("mayaStrictWwSwitch")?.addEventListener("click", (e) => {
+      this.strictWakePhrase = !this.strictWakePhrase;
+      localStorage.setItem("maya_ww_strict", this.strictWakePhrase ? "true" : "false");
+      e.currentTarget.classList.toggle("is-on", this.strictWakePhrase);
+      if (window.mayaWakeWord) window.mayaWakeWord.setStrictMode(this.strictWakePhrase);
+    });
+    document.getElementById("mayaPrivacySwitch")?.addEventListener("click", (e) => {
+      this.privacyMode = !this.privacyMode;
+      localStorage.setItem("maya_privacy_mode", this.privacyMode ? "true" : "false");
+      e.currentTarget.classList.toggle("is-on", this.privacyMode);
+      if (this.privacyMode && this.isRecordingStudio) this._stopStudioRecording(true);
+      this._syncStudioMicVisibility();
+      this._loadBriefing(false);
+    });
+    document.getElementById("mayaRateSlider")?.addEventListener("input", (e) => {
+      this.speechRate = Number(e.target.value);
+      localStorage.setItem("maya_speech_rate", String(this.speechRate));
+      const lbl = document.getElementById("mayaRateVal");
+      if (lbl) lbl.textContent = `${this.speechRate.toFixed(2)}x`;
+    });
+    document.getElementById("mayaVolSlider")?.addEventListener("input", (e) => {
+      this.speechVolume = Number(e.target.value);
+      localStorage.setItem("maya_speech_volume", String(this.speechVolume));
+      const lbl = document.getElementById("mayaVolVal");
+      if (lbl) lbl.textContent = `${Math.round(this.speechVolume * 100)}%`;
     });
 
     document.querySelectorAll("#mayaFloatingContainer .maya-lang-opt").forEach((opt) => {
-      opt.addEventListener("click", (e) => {
-        const lang = e.currentTarget.dataset.lang;
-        this.setLanguage(lang);
-      });
+      opt.addEventListener("click", (e) => this.setLanguage(e.currentTarget.dataset.lang));
     });
 
+    document.getElementById("mayaShowHistBtn")?.addEventListener("click", () => this._toggleAuxPanel("history"));
+    document.getElementById("mayaShowDiagBtn")?.addEventListener("click", () => this._toggleAuxPanel("diag"));
+
+    // Keyboard shortcuts: Alt+M toggle & listen, Esc close
     document.addEventListener("keydown", (e) => {
       if (e.altKey && (e.key === "m" || e.key === "M")) {
         e.preventDefault();
         this.toggleWindow();
         if (this.isOpen) {
+          this.switchTab("chat");
           this.startListeningUserCommand();
+        }
+      } else if (e.key === "Escape" && this.isOpen) {
+        const menu = document.getElementById("mayaSlashMenu");
+        if (menu && menu.classList.contains("is-open")) {
+          this._hideSlashMenu();
+        } else {
+          this.closeWindow();
         }
       }
     });
 
+    // Wake word hooks
     if (window.mayaWakeWord) {
       window.mayaWakeWord.onActivated((payload) => {
         const trailing = typeof payload === "string" ? "" : (payload?.trailingCommand || "");
         this.diag.currentTranscript = typeof payload === "string" ? payload : (payload?.transcript || "");
         this._logDiag("WAKE", `Triggered (${trailing ? `command="${trailing}"` : "awaiting command"})`);
         this.openWindow();
+        this.switchTab("chat");
         if (trailing) {
           const tLower = trailing.toLowerCase();
           if (tLower === "stop listening" || tLower === "disable wake word") {
@@ -402,9 +643,7 @@ class MayaAssistantController {
           if (tLower === "stop" || tLower === "stop maya") {
             this.interruptSpeech(true);
             this.setState("INTERRUPTED", "Maya paused");
-            setTimeout(() => {
-              this.setState(this.wakeWordEnabled ? "WAKE_WORD_LISTENING" : "IDLE");
-            }, 600);
+            setTimeout(() => this.setState(this.wakeWordEnabled ? "WAKE_WORD_LISTENING" : "IDLE"), 600);
             return;
           }
           window.mayaWakeWord.pause("PAUSED_COMMAND");
@@ -412,7 +651,6 @@ class MayaAssistantController {
           this._dispatchUserQuery(trailing);
           return;
         }
-        // Section 1 flow (Steps 5-7): Speak prompt greeting, then open command STT cleanly
         this.diag.detectedIntent = "WAKE_GREETING";
         const badge = document.getElementById("mayaIntentBadge");
         if (badge) badge.textContent = "Intent: WAKE_WORD";
@@ -423,20 +661,13 @@ class MayaAssistantController {
         this._appendTranscriptMessage(greetText, "assistant");
         this.setState("ACTIVATED", greetText);
         this.speakText(greetText, greetEn, false, () => {
-          if (this.isOpen) {
-            this.startListeningUserCommand();
-          }
+          if (this.isOpen) this.startListeningUserCommand();
         });
       });
 
-      window.mayaWakeWord.onStatusChange((st) => {
-        this._updateDiagnostics(st.reason);
-      });
-
+      window.mayaWakeWord.onStatusChange((st) => this._updateDiagnostics(st.reason));
       if (typeof window.mayaWakeWord.onDiagnostic === "function") {
-        window.mayaWakeWord.onDiagnostic((ev) => {
-          this._logDiag(ev.stage || "WAKE_WORD", ev.message || "");
-        });
+        window.mayaWakeWord.onDiagnostic((ev) => this._logDiag(ev.stage || "WAKE_WORD", ev.message || ""));
       }
     }
 
@@ -448,26 +679,477 @@ class MayaAssistantController {
         this._updateDiagnostics("mic_error", msg);
       });
       window.mayaAudio.on("onPermissionChange", (perm) => {
-        this._logDiag("MIC_PERM", `Permission state -> ${perm}`);
+        this._logDiag("MIC_PERM", `Permission -> ${perm}`);
         this._updateDiagnostics("perm_change");
       });
-      window.mayaAudio.on("onDiagnostic", (ev) => {
-        this._logDiag(ev.stage || "MIC", ev.message || "");
-      });
+      window.mayaAudio.on("onDiagnostic", (ev) => this._logDiag(ev.stage || "MIC", ev.message || ""));
     }
 
-    window.addEventListener("beforeunload", () => {
-      this._cleanupResources();
-    });
-
+    window.addEventListener("beforeunload", () => this._cleanupResources());
     this._updateDiagnostics("init");
   }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Workspace Navigation & Slash Commands
+  // ─────────────────────────────────────────────────────────────────────────
+
+  switchTab(tab) {
+    this.activeTab = tab || "chat";
+    document.querySelectorAll("#mayaFloatingContainer .maya-tab-btn").forEach((btn) => {
+      const isAct = btn.dataset.tab === this.activeTab;
+      btn.classList.toggle("is-active", isAct);
+      btn.setAttribute("aria-selected", String(isAct));
+    });
+    document.querySelectorAll("#mayaFloatingContainer .maya-tab-panel").forEach((panel) => {
+      panel.classList.toggle("is-active", panel.dataset.panel === this.activeTab);
+    });
+
+    if (this.activeTab === "workflows") this._loadWorkflowsTab();
+    else if (this.activeTab === "briefing") this._renderBriefingTab();
+    else if (this.activeTab === "memory") this._loadMemoryTab();
+  }
+
+  _showSlashMenu(query) {
+    const q = String(query || "/").toLowerCase();
+    this.slashFiltered = this.slashCommands.filter(
+      (c) => c.cmd.toLowerCase().startsWith(q) || c.desc.toLowerCase().includes(q.slice(1))
+    );
+    this.slashIndex = 0;
+    const menu = document.getElementById("mayaSlashMenu");
+    if (!menu) return;
+    if (this.slashFiltered.length === 0) {
+      menu.classList.remove("is-open");
+      return;
+    }
+    this._renderSlashItems();
+    menu.classList.add("is-open");
+  }
+
+  _renderSlashItems() {
+    const menu = document.getElementById("mayaSlashMenu");
+    const input = document.getElementById("mayaTextInput");
+    if (!menu) return;
+    menu.innerHTML = "";
+    this.slashFiltered.forEach((item, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `maya-slash-item${idx === this.slashIndex ? " is-selected" : ""}`;
+      const cmdSpan = document.createElement("span");
+      cmdSpan.className = "maya-slash-cmd";
+      cmdSpan.textContent = item.cmd.trim();
+      const descSpan = document.createElement("span");
+      descSpan.className = "maya-slash-desc";
+      descSpan.textContent = item.desc;
+      btn.appendChild(cmdSpan);
+      btn.appendChild(descSpan);
+      btn.addEventListener("click", () => {
+        this._hideSlashMenu();
+        if (item.cmd.endsWith(" ")) {
+          if (input) {
+            input.value = item.cmd;
+            input.focus();
+          }
+        } else {
+          if (input) input.value = "";
+          this._dispatchUserQuery(item.cmd);
+        }
+      });
+      menu.appendChild(btn);
+    });
+  }
+
+  _hideSlashMenu() {
+    document.getElementById("mayaSlashMenu")?.classList.remove("is-open");
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Tab 2: Multi-Step Workflows Panel
+  // ─────────────────────────────────────────────────────────────────────────
+
+  async _loadWorkflowsTab() {
+    const launchGrid = document.getElementById("mayaWfLaunchGrid");
+    const histList = document.getElementById("mayaWfHistoryList");
+    if (!launchGrid || !histList) return;
+
+    const defs = this.briefingData?.available_workflows || [
+      { id: "fridge_expiry_rescue", title: "Zero-Waste Expiry Rescue", summary: "Prioritizes expiring items and prepares a rescue meal plan." },
+      { id: "smart_pantry_audit", title: "Smart Pantry Audit", summary: "Audits expiry risk, missing dates, duplicates, and low-stock staples." },
+      { id: "weekly_shopping_prep", title: "Weekly Shopping Prep", summary: "Finds missing meal-plan ingredients and prepares cart additions." },
+      { id: "grocery_budget_analysis", title: "Grocery Budget Analysis", summary: "Compares actual spend against historical monthly baselines." },
+    ];
+
+    launchGrid.innerHTML = "";
+    defs.forEach((d) => {
+      const card = document.createElement("div");
+      card.className = "maya-wf-launch-card";
+      const t = document.createElement("div");
+      t.className = "maya-wf-launch-title";
+      t.textContent = d.title;
+      const s = document.createElement("div");
+      s.className = "maya-wf-launch-desc";
+      s.textContent = d.summary;
+      const runBtn = document.createElement("button");
+      runBtn.type = "button";
+      runBtn.className = "maya-rc-link-btn";
+      runBtn.textContent = "Run Workflow";
+      runBtn.addEventListener("click", async () => {
+        runBtn.disabled = true;
+        runBtn.textContent = "Running...";
+        try {
+          const res = await fetch("/api/ai/workflows", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": this._getCsrf() },
+            body: JSON.stringify({ type: d.id }),
+          });
+          if (res.ok) {
+            await this._loadWorkflowsTab();
+            this._syncKitchenUi();
+          }
+        } finally {
+          runBtn.disabled = false;
+          runBtn.textContent = "Run Workflow";
+        }
+      });
+      card.appendChild(t);
+      card.appendChild(s);
+      card.appendChild(runBtn);
+      launchGrid.appendChild(card);
+    });
+
+    try {
+      const res = await fetch("/api/ai/workflows");
+      const data = await res.json();
+      const workflows = data.workflows || [];
+      histList.innerHTML = "";
+      if (workflows.length === 0) {
+        histList.innerHTML = `<div class="maya-empty-note">No workflows executed yet. Launch one above to automate kitchen tasks.</div>`;
+        return;
+      }
+      workflows.slice(0, 6).forEach((wf) => {
+        histList.appendChild(this._buildWorkflowElement(wf, true));
+      });
+    } catch {
+      histList.innerHTML = `<div class="maya-empty-note">Could not load workflow history right now.</div>`;
+    }
+  }
+
+  _buildWorkflowElement(wf, refreshTabOnChange = false) {
+    const card = document.createElement("div");
+    card.className = "maya-rich-card";
+
+    const hdr = document.createElement("div");
+    hdr.className = "maya-rc-header";
+    const title = document.createElement("div");
+    title.className = "maya-rc-title";
+    title.textContent = String(wf.type || "workflow").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    const badge = document.createElement("span");
+    badge.className = "maya-rc-meta";
+    badge.textContent = wf.state || "RUNNING";
+    hdr.appendChild(title);
+    hdr.appendChild(badge);
+    card.appendChild(hdr);
+
+    if (wf.result_summary) {
+      const sum = document.createElement("div");
+      sum.style.color = "#cbd5e1";
+      sum.style.fontSize = "12px";
+      sum.textContent = wf.result_summary;
+      card.appendChild(sum);
+    }
+
+    const stepsList = document.createElement("div");
+    stepsList.className = "maya-rc-list";
+    (wf.steps || []).forEach((s) => {
+      const row = document.createElement("div");
+      row.className = "maya-rc-row";
+      const left = document.createElement("span");
+      left.className = "maya-rc-row-main";
+      left.textContent = s.summary ? `${s.name}: ${s.summary}` : s.name;
+      left.title = left.textContent;
+      const right = document.createElement("span");
+      right.className = "maya-rc-meta";
+      right.style.color = s.status === "failed" ? "#fda4af" : "#34d399";
+      right.textContent = String(s.status || "done").toUpperCase();
+      row.appendChild(left);
+      row.appendChild(right);
+      stepsList.appendChild(row);
+    });
+    card.appendChild(stepsList);
+
+    if (wf.state === "WAITING_FOR_CONFIRMATION" && wf.id) {
+      const actions = document.createElement("div");
+      actions.className = "maya-confirm-actions";
+
+      const approveBtn = document.createElement("button");
+      approveBtn.type = "button";
+      approveBtn.className = "maya-btn-confirm";
+      approveBtn.textContent = "Approve & Apply";
+      approveBtn.addEventListener("click", async () => {
+        approveBtn.disabled = true;
+        const res = await fetch(`/api/ai/workflows/${encodeURIComponent(wf.id)}/confirm`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": this._getCsrf() },
+          body: JSON.stringify({ decision: "yes" }),
+        });
+        if (res.ok) {
+          const out = await res.json();
+          badge.textContent = out.workflow?.state || "COMPLETED";
+          actions.remove();
+          this._syncKitchenUi();
+          if (refreshTabOnChange) this._loadWorkflowsTab();
+        }
+      });
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "maya-btn-cancel";
+      cancelBtn.textContent = "Cancel";
+      cancelBtn.addEventListener("click", async () => {
+        await fetch(`/api/ai/workflows/${encodeURIComponent(wf.id)}/cancel`, {
+          method: "POST",
+          headers: { "X-CSRFToken": this._getCsrf() },
+        });
+        badge.textContent = "CANCELLED";
+        actions.remove();
+        if (refreshTabOnChange) this._loadWorkflowsTab();
+      });
+
+      actions.appendChild(approveBtn);
+      actions.appendChild(cancelBtn);
+      card.appendChild(actions);
+    }
+
+    return card;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Tab 3: Live Kitchen Briefing Panel
+  // ─────────────────────────────────────────────────────────────────────────
+
+  async _renderBriefingTab() {
+    const container = document.getElementById("mayaBriefingContent");
+    if (!container) return;
+    if (!this.briefingData) {
+      await this._loadBriefing(false);
+    }
+    const b = this.briefingData;
+    if (!b) {
+      container.innerHTML = `<div class="maya-empty-note">Briefing unavailable right now.</div>`;
+      return;
+    }
+
+    container.innerHTML = "";
+
+    const kpiGrid = document.createElement("div");
+    kpiGrid.className = "maya-kpi-grid";
+    const kpis = [
+      { label: "Active Items", val: String(b.total_items || 0), cls: "" },
+      { label: "Freshness", val: `${Math.round(b.freshness_score || 0)}%`, cls: (b.freshness_score || 0) >= 75 ? "is-good" : "is-warn" },
+      { label: "Pantry Value", val: `₹${Math.round(b.pantry_value || 0)}`, cls: "" },
+      { label: "Expiring Soon", val: String(b.urgent_count || 0), cls: (b.urgent_count || 0) > 0 ? "is-warn" : "is-good" },
+    ];
+    kpis.forEach((k) => {
+      const box = document.createElement("div");
+      box.className = "maya-kpi-box";
+      box.innerHTML = `<span class="maya-kpi-label">${this._esc(k.label)}</span><span class="maya-kpi-val ${k.cls}">${this._esc(k.val)}</span>`;
+      kpiGrid.appendChild(box);
+    });
+    container.appendChild(kpiGrid);
+
+    // Expiring Priority Section
+    const expCard = document.createElement("div");
+    expCard.className = "maya-rich-card";
+    expCard.innerHTML = `<div class="maya-rc-header"><span class="maya-rc-title">Priority: Expiring Within 3 Days</span><span class="maya-rc-meta">${(b.urgent_items || []).length} items</span></div>`;
+
+    if (Array.isArray(b.urgent_items) && b.urgent_items.length > 0) {
+      const list = document.createElement("div");
+      list.className = "maya-rc-list";
+      b.urgent_items.forEach((item) => {
+        const row = document.createElement("div");
+        row.className = "maya-rc-row";
+        const left = document.createElement("span");
+        left.className = "maya-rc-row-main";
+        left.textContent = `${item.name} (${item.qty})`;
+        const right = document.createElement("div");
+        right.className = "maya-rc-row-right";
+        const tag = document.createElement("span");
+        tag.className = "maya-rc-meta";
+        tag.style.color = item.urgency === "danger" ? "#fda4af" : "#fbbf24";
+        tag.textContent = item.badge || `${item.days_left}d`;
+        const rescueBtn = document.createElement("button");
+        rescueBtn.type = "button";
+        rescueBtn.className = "maya-rc-mini-btn";
+        rescueBtn.textContent = "Rescue";
+        rescueBtn.addEventListener("click", () => {
+          this.switchTab("chat");
+          this._dispatchUserQuery(`Rescue recipe for ${item.name}`);
+        });
+        right.appendChild(tag);
+        right.appendChild(rescueBtn);
+        row.appendChild(left);
+        row.appendChild(right);
+        list.appendChild(row);
+      });
+      expCard.appendChild(list);
+    } else {
+      const ok = document.createElement("div");
+      ok.className = "maya-rc-banner is-safe";
+      ok.textContent = "No pantry items are expiring in the next 3 days.";
+      expCard.appendChild(ok);
+    }
+    container.appendChild(expCard);
+
+    // Scanner & Hygiene Signals
+    const hygieneCard = document.createElement("div");
+    hygieneCard.className = "maya-rich-card";
+    hygieneCard.innerHTML = `
+      <div class="maya-rc-header"><span class="maya-rc-title">Pantry Hygiene & Scanner</span><span class="maya-rc-meta">${b.scanned_today_count || 0} scanned today</span></div>
+      <div class="maya-rc-list">
+        <div class="maya-rc-row">
+          <span class="maya-rc-row-main">Products missing expiry dates</span>
+          <span class="maya-rc-meta" style="color:${(b.needs_expiry_count || 0) > 0 ? "#fbbf24" : "#34d399"}">${b.needs_expiry_count || 0}</span>
+        </div>
+        <div class="maya-rc-row">
+          <span class="maya-rc-row-main">Possible duplicate entries</span>
+          <span class="maya-rc-meta" style="color:${(b.duplicates_count || 0) > 0 ? "#fbbf24" : "#34d399"}">${b.duplicates_count || 0}</span>
+        </div>
+        <div class="maya-rc-row">
+          <span class="maya-rc-row-main">Smart Cart total (${b.cart_count || 0} items)</span>
+          <span class="maya-rc-meta">₹${Math.round(b.cart_total || 0)}</span>
+        </div>
+      </div>
+    `;
+    const actRow = document.createElement("div");
+    actRow.className = "maya-rc-actions-row";
+    const auditBtn = document.createElement("button");
+    auditBtn.type = "button";
+    auditBtn.className = "maya-rc-link-btn";
+    auditBtn.textContent = "Run Smart Pantry Audit";
+    auditBtn.addEventListener("click", () => {
+      this.switchTab("chat");
+      this._dispatchUserQuery("/audit");
+    });
+    actRow.appendChild(auditBtn);
+    if (b.top_rescue_recipe) {
+      const cookBtn = document.createElement("button");
+      cookBtn.type = "button";
+      cookBtn.className = "maya-rc-link-btn";
+      cookBtn.textContent = `Cook ${b.top_rescue_recipe.title}`;
+      cookBtn.addEventListener("click", () => {
+        this.switchTab("chat");
+        this._dispatchUserQuery(`How do I cook ${b.top_rescue_recipe.title}?`);
+      });
+      actRow.appendChild(cookBtn);
+    }
+    hygieneCard.appendChild(actRow);
+    container.appendChild(hygieneCard);
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Tab 4: Personal Memory & Aux Diagnostics/History
+  // ─────────────────────────────────────────────────────────────────────────
+
+  async _loadMemoryTab() {
+    const list = document.getElementById("mayaMemoryList");
+    if (!list) return;
+    try {
+      const res = await fetch("/api/ai/memory");
+      const data = await res.json();
+      const memories = data.memories || [];
+      list.innerHTML = "";
+      if (memories.length === 0) {
+        list.innerHTML = `<div class="maya-empty-note">No saved preferences yet. Add one above or tell Maya "remember I prefer low sodium".</div>`;
+        return;
+      }
+      memories.forEach((m) => {
+        const row = document.createElement("div");
+        row.className = "maya-rc-row";
+        const left = document.createElement("span");
+        left.className = "maya-rc-row-main";
+        left.textContent = `${m.mem_key}: ${m.mem_value}`;
+        left.title = `${m.category} — ${m.mem_value}`;
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "maya-rc-mini-btn";
+        delBtn.textContent = "Remove";
+        delBtn.addEventListener("click", async () => {
+          await fetch(`/api/ai/memory/${encodeURIComponent(m.id)}`, {
+            method: "DELETE",
+            headers: { "X-CSRFToken": this._getCsrf() },
+          });
+          this._loadMemoryTab();
+          this._loadBriefing(false);
+        });
+        row.appendChild(left);
+        row.appendChild(delBtn);
+        list.appendChild(row);
+      });
+    } catch {
+      list.innerHTML = `<div class="maya-empty-note">Could not load personal memory.</div>`;
+    }
+  }
+
+  async _toggleAuxPanel(mode) {
+    const panel = document.getElementById("mayaAuxPanel");
+    if (!panel) return;
+    if (this.activeAux === mode) {
+      this.activeAux = null;
+      panel.innerHTML = "";
+      return;
+    }
+    this.activeAux = mode;
+    if (mode === "diag") {
+      this._renderDiagPanel(panel);
+    } else if (mode === "history") {
+      panel.innerHTML = `<div class="maya-empty-note">Loading command history...</div>`;
+      try {
+        const res = await fetch("/api/maya/history");
+        const data = await res.json();
+        const turns = (data.history || []).slice(-10).reverse();
+        panel.innerHTML = "";
+        if (turns.length === 0) {
+          panel.innerHTML = `<div class="maya-empty-note">No commands recorded in this session yet.</div>`;
+          return;
+        }
+        const wrap = document.createElement("div");
+        wrap.className = "maya-rc-list";
+        turns.forEach((t) => {
+          const item = document.createElement("div");
+          item.className = "maya-history-item";
+          const top = document.createElement("div");
+          top.style.fontWeight = "700";
+          top.style.fontSize = "12px";
+          top.style.color = "#ecfdf5";
+          top.textContent = t.user;
+          const sub = document.createElement("div");
+          sub.style.fontSize = "10.5px";
+          sub.style.color = "#94a89f";
+          sub.textContent = `${t.intent || "CMD"} — ${String(t.maya || "").slice(0, 72)}`;
+          item.appendChild(top);
+          item.appendChild(sub);
+          item.addEventListener("click", () => {
+            this.switchTab("chat");
+            this._dispatchUserQuery(t.user);
+          });
+          wrap.appendChild(item);
+        });
+        panel.appendChild(wrap);
+      } catch {
+        panel.innerHTML = `<div class="maya-empty-note">Could not load history right now.</div>`;
+      }
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Briefing & Window Lifecycle
+  // ─────────────────────────────────────────────────────────────────────────
 
   async _loadBriefing(announceInChat = false) {
     try {
       const res = await fetch(`/api/maya/briefing?lang=${encodeURIComponent(this.currentLanguage)}`);
       if (!res.ok) return;
       const data = await res.json();
+      this.briefingData = data;
       this.aiCapabilities = {
         ai_powered: Boolean(data.ai_powered),
         tts_available: Boolean(data.tts_available),
@@ -476,44 +1158,53 @@ class MayaAssistantController {
       this.urgentCount = Number(data.urgent_count || 0);
       this._updateTriggerBadge();
       this._refreshAiModeBadge(data.ai_powered ? "online_cloud" : "offline_deterministic", data.model);
+
+      const briefCountEl = document.getElementById("mayaBriefTabCount");
+      if (briefCountEl) {
+        briefCountEl.textContent = this.urgentCount > 0 ? String(this.urgentCount) : "";
+      }
+
+      this._syncStudioMicVisibility();
+
       fetch(`/api/ai/health?privacy_mode=${this.privacyMode ? "1" : "0"}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((h) => {
-          if (h && h.activeMode) {
-            this._refreshAiModeBadge(h.activeMode, h.activeProvider);
-          }
+          if (h && h.activeMode) this._refreshAiModeBadge(h.activeMode, h.activeProvider);
         })
         .catch(() => {});
-
-      const studioBtn = document.getElementById("mayaStudioMicBtn");
-      if (studioBtn) {
-        studioBtn.style.display =
-          !this.privacyMode && this.aiCapabilities.transcribe_available && typeof MediaRecorder !== "undefined"
-            ? "inline-flex"
-            : "none";
-      }
-      this._updateDiagnostics("briefing");
 
       const prompts = data.quick_prompts || data.starter_prompts;
       if (Array.isArray(prompts) && prompts.length > 0) {
         this._renderQuickChips(prompts);
       }
 
+      if (this.activeTab === "briefing") {
+        this._renderBriefingTab();
+      }
+
       const greetingText = data.headline || data.greeting;
       if (announceInChat && greetingText) {
+        this.switchTab("chat");
         this._appendTranscriptMessage(greetingText, "assistant");
-        if (this.isOpen) {
-          this.speakText(greetingText, greetingText, false);
-        }
+        if (this.isOpen) this.speakText(greetingText, greetingText, false);
       } else if (!this.briefingLoaded && greetingText) {
         this.briefingLoaded = true;
         const area = document.getElementById("mayaTranscriptArea");
         if (area && area.children.length === 1) {
-          area.children[0].textContent = greetingText;
+          const span = area.children[0].querySelector("span");
+          if (span) span.textContent = greetingText;
         }
       }
-    } catch {
-      // Non-fatal
+    } catch {}
+  }
+
+  _syncStudioMicVisibility() {
+    const studioBtn = document.getElementById("mayaStudioMicBtn");
+    if (studioBtn) {
+      studioBtn.style.display =
+        !this.privacyMode && this.aiCapabilities.transcribe_available && typeof MediaRecorder !== "undefined"
+          ? "inline-flex"
+          : "none";
     }
   }
 
@@ -545,9 +1236,7 @@ class MayaAssistantController {
       btn.type = "button";
       btn.className = "maya-chip-btn";
       btn.textContent = text;
-      btn.addEventListener("click", () => {
-        this._dispatchUserQuery(text);
-      });
+      btn.addEventListener("click", () => this._dispatchUserQuery(text));
       bar.appendChild(btn);
     });
   }
@@ -584,6 +1273,7 @@ class MayaAssistantController {
     this.isOpen = false;
     const win = document.getElementById("mayaWindow");
     if (win) win.classList.remove("is-open");
+    this._hideSlashMenu();
     this.interruptSpeech();
     if (this.isRecordingStudio) this._stopStudioRecording(true);
     this.setState(this.wakeWordEnabled ? "WAKE_WORD_LISTENING" : "IDLE");
@@ -595,6 +1285,9 @@ class MayaAssistantController {
     document.querySelectorAll("#mayaFloatingContainer .maya-lang-opt").forEach((opt) => {
       opt.classList.toggle("is-active", opt.dataset.lang === lang);
     });
+    if (window.mayaWakeWord && typeof window.mayaWakeWord.setLanguage === "function") {
+      window.mayaWakeWord.setLanguage(lang);
+    }
     this._initVoices();
     this.setState(this.state);
     this._loadBriefing(false);
@@ -620,10 +1313,9 @@ class MayaAssistantController {
       this.setState("WAKE_WORD_LISTENING");
       return;
     }
-    // Browser requires a user gesture after page refresh before opening microphone
     if (!this.gestureArmed) {
       this.gestureArmed = true;
-      this._updateDiagnostics("needs_gesture", "Tap page or Speak button to resume 'Hey Maya' after reload.");
+      this._updateDiagnostics("needs_gesture", "Tap Speak or interact with the page to resume 'Hey Maya' wake word.");
       const resumeOnce = async () => {
         document.removeEventListener("pointerdown", resumeOnce, true);
         document.removeEventListener("keydown", resumeOnce, true);
@@ -644,8 +1336,11 @@ class MayaAssistantController {
   async enableWakeWord(enable) {
     this.wakeWordEnabled = enable;
     localStorage.setItem("maya_ww_enabled", enable ? "true" : "false");
-    document.getElementById("mayaWwSwitch")?.classList.toggle("is-on", enable);
-
+    const sw = document.getElementById("mayaWwSwitch");
+    if (sw) {
+      sw.classList.toggle("is-on", enable);
+      sw.setAttribute("aria-checked", String(enable));
+    }
     if (enable) {
       if (window.mayaWakeWord) {
         const started = await window.mayaWakeWord.start();
@@ -665,13 +1360,12 @@ class MayaAssistantController {
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // Voice Input Mode 1: Stable Browser SpeechRecognition (with Lock & Interlock)
+  // Voice Input: SpeechRecognition + Studio AI MediaRecorder
   // ─────────────────────────────────────────────────────────────────────────
 
   async startListeningUserCommand() {
     if (this.isStartingCommandRec) return;
     this.isStartingCommandRec = true;
-
     try {
       this.interruptSpeech(true);
       if (this.isRecordingStudio) {
@@ -705,7 +1399,7 @@ class MayaAssistantController {
         this.diag.sttStatus = "MIC_BLOCKED";
         this.diag.lastError = micErr?.message || "Microphone access denied";
         this._logDiag("MIC", this.diag.lastError);
-        this.setState("ERROR", "Microphone access denied. Please allow mic or type below.");
+        this.setState("ERROR", "Microphone access denied. Allow mic or type below.");
         return;
       }
 
@@ -719,7 +1413,7 @@ class MayaAssistantController {
       this.diag.sttStatus = "LISTENING";
       this._logDiag("STT", `Listening (${this.currentLanguage === "ta" ? "ta-IN" : "en-US"})`);
       const tapBtn = document.getElementById("mayaTapSpeakText");
-      if (tapBtn) tapBtn.textContent = "Listening...";
+      if (tapBtn) tapBtn.textContent = "Listening";
 
       const rec = new SpeechRec();
       rec.continuous = false;
@@ -744,8 +1438,7 @@ class MayaAssistantController {
             interim += (interim ? " " : "") + txt;
           }
         }
-        const combinedFinal = finalChunks.join(" ").trim();
-        const liveText = combinedFinal || interim;
+        const liveText = finalChunks.join(" ").trim() || interim;
         if (liveText) {
           this.diag.currentTranscript = liveText;
           const statusText = document.getElementById("mayaStatusText");
@@ -756,22 +1449,16 @@ class MayaAssistantController {
 
       rec.onerror = (e) => {
         this.diag.sttStatus = `ERROR (${e.error})`;
-        if (tapBtn) tapBtn.textContent = "Tap to Speak";
-        if (!this.wakeWordEnabled && window.mayaAudio) {
-          window.mayaAudio.releaseMicrophone();
-        }
+        if (tapBtn) tapBtn.textContent = "Speak";
+        if (!this.wakeWordEnabled && window.mayaAudio) window.mayaAudio.releaseMicrophone();
         if (e.error !== "no-speech" && e.error !== "aborted") {
-          const hint =
-            e.error === "network"
-              ? "Browser speech service unreachable. Type below or check connection."
-              : `Speech recognition error: ${e.error}`;
+          const hint = e.error === "network" ? "Browser speech unreachable. Type below." : `Speech error: ${e.error}`;
           this.diag.lastError = hint;
           this._logDiag("STT_ERR", hint);
           this.setState("ERROR", hint);
           this._updateDiagnostics("stt_error", hint);
         } else {
           this.diag.sttStatus = "IDLE";
-          this._logDiag("STT", `Ended (${e.error})`);
           this.setState(this.wakeWordEnabled ? "WAKE_WORD_LISTENING" : "IDLE");
         }
         if (this.wakeWordEnabled && window.mayaWakeWord) window.mayaWakeWord.resume();
@@ -780,21 +1467,17 @@ class MayaAssistantController {
       rec.onend = () => {
         this.activeRecognition = null;
         this.diag.sttStatus = "IDLE";
-        if (tapBtn) tapBtn.textContent = "Tap to Speak";
-        if (!this.wakeWordEnabled && window.mayaAudio) {
-          window.mayaAudio.releaseMicrophone();
-        }
+        if (tapBtn) tapBtn.textContent = "Speak";
+        if (!this.wakeWordEnabled && window.mayaAudio) window.mayaAudio.releaseMicrophone();
         const finalTranscript = finalChunks.join(" ").trim();
         if (finalTranscript) {
           this._logDiag("STT_FINAL", `"${finalTranscript}"`);
           this._dispatchUserQuery(finalTranscript);
+        } else if (this.wakeWordEnabled && window.mayaWakeWord) {
+          window.mayaWakeWord.resume();
+          this.setState("WAKE_WORD_LISTENING");
         } else {
-          if (this.wakeWordEnabled && window.mayaWakeWord) {
-            window.mayaWakeWord.resume();
-            this.setState("WAKE_WORD_LISTENING");
-          } else {
-            this.setState("IDLE");
-          }
+          this.setState("IDLE");
         }
       };
 
@@ -803,37 +1486,14 @@ class MayaAssistantController {
         rec.start();
       } catch (err) {
         this.activeRecognition = null;
-        const msg = err?.message || "SpeechRecognition start blocked";
-        this.diag.lastError = msg;
-        this.diag.sttStatus = "START_FAILED";
-        this._logDiag("STT_ERR", `${msg} — retrying once`);
-        setTimeout(() => {
-          try {
-            const retryRec = new SpeechRec();
-            retryRec.continuous = false;
-            retryRec.interimResults = true;
-            retryRec.lang = rec.lang;
-            retryRec.onresult = rec.onresult;
-            retryRec.onerror = rec.onerror;
-            retryRec.onend = rec.onend;
-            this.activeRecognition = retryRec;
-            retryRec.start();
-          } catch (retryErr) {
-            this.activeRecognition = null;
-            if (tapBtn) tapBtn.textContent = "Tap to Speak";
-            this.setState("ERROR", "Voice input busy. Please tap again or type below.");
-            if (this.wakeWordEnabled && window.mayaWakeWord) window.mayaWakeWord.resume();
-          }
-        }, 280);
+        if (tapBtn) tapBtn.textContent = "Speak";
+        this.setState("ERROR", "Voice input busy. Tap again or type below.");
+        if (this.wakeWordEnabled && window.mayaWakeWord) window.mayaWakeWord.resume();
       }
     } finally {
       this.isStartingCommandRec = false;
     }
   }
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // Voice Input Mode 2: Studio AI Mic (MediaRecorder -> Gemini 3.5 Transcribe)
-  // ─────────────────────────────────────────────────────────────────────────
 
   async toggleStudioRecording() {
     if (this.privacyMode) {
@@ -844,15 +1504,12 @@ class MayaAssistantController {
       this._stopStudioRecording(false);
       return;
     }
-
     this.interruptSpeech();
     if (window.mayaWakeWord) window.mayaWakeWord.pause();
-
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       this.setState("ERROR", "Audio recording not supported in this browser.");
       return;
     }
-
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       this.recordingStream = stream;
@@ -866,11 +1523,10 @@ class MayaAssistantController {
       const recorder = new MediaRecorder(stream, { mimeType });
       this.mediaRecorder = recorder;
       this.isRecordingStudio = true;
-
       const btn = document.getElementById("mayaStudioMicBtn");
       const btnText = document.getElementById("mayaStudioMicText");
       if (btn) btn.classList.add("is-recording");
-      if (btnText) btnText.textContent = "Stop & Send";
+      if (btnText) btnText.textContent = "Stop";
       this.setState("USER_SPEAKING", "Studio Mic recording... tap Stop when done");
 
       recorder.ondataavailable = (ev) => {
@@ -885,43 +1541,33 @@ class MayaAssistantController {
           this.recordingStopTimer = null;
         }
         if (btn) btn.classList.remove("is-recording");
-        if (btnText) btnText.textContent = "Studio Mic";
+        if (btnText) btnText.textContent = "Studio";
         if (this.recordingStream) {
           this.recordingStream.getTracks().forEach((t) => t.stop());
           this.recordingStream = null;
         }
-
         if (cancelled || this.recordedChunks.length === 0) {
           this.setState(this.wakeWordEnabled ? "WAKE_WORD_LISTENING" : "IDLE");
           return;
         }
-
         const blob = new Blob(this.recordedChunks, { type: mimeType.split(";")[0] });
         this.setState("PROCESSING", "Transcribing with Studio AI...");
         try {
           const base64 = await this._blobToBase64(blob);
           const res = await fetch("/api/maya/transcribe", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              audio: base64,
-              mime_type: mimeType.split(";")[0],
-              language: this.currentLanguage,
-            }),
+            headers: { "Content-Type": "application/json", "X-CSRFToken": this._getCsrf() },
+            body: JSON.stringify({ audio: base64, mime_type: mimeType.split(";")[0], language: this.currentLanguage }),
           });
           const data = await res.json();
-          if (res.ok && data.text) {
-            this._dispatchUserQuery(data.text);
-          } else {
-            this.setState("ERROR", data.error || "Could not transcribe audio.");
-          }
+          if (res.ok && data.text) this._dispatchUserQuery(data.text);
+          else this.setState("ERROR", data.error || "Could not transcribe audio.");
         } catch {
-          this.setState("ERROR", "Studio transcription failed. Try Tap to Speak.");
+          this.setState("ERROR", "Studio transcription failed. Try Speak or text.");
         }
       };
 
       recorder.start();
-      // Auto-stop after 9 seconds for crisp voice commands
       this.recordingStopTimer = setTimeout(() => {
         if (this.isRecordingStudio) this._stopStudioRecording(false);
       }, 9000);
@@ -947,7 +1593,7 @@ class MayaAssistantController {
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // Multimodal Photo Compression & Attachment
+  // Multimodal Photo Compression
   // ─────────────────────────────────────────────────────────────────────────
 
   _handlePhotoFile(file) {
@@ -970,8 +1616,7 @@ class MayaAssistantController {
         const canvas = document.createElement("canvas");
         canvas.width = w;
         canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, w, h);
+        canvas.getContext("2d").drawImage(img, 0, 0, w, h);
         this.pendingImageBase64 = canvas.toDataURL("image/jpeg", 0.82);
 
         const preview = document.getElementById("mayaPhotoPreview");
@@ -986,12 +1631,11 @@ class MayaAssistantController {
 
   _clearPendingPhoto() {
     this.pendingImageBase64 = null;
-    const preview = document.getElementById("mayaPhotoPreview");
-    if (preview) preview.classList.remove("is-visible");
+    document.getElementById("mayaPhotoPreview")?.classList.remove("is-visible");
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // Chat Dispatch & Rich Response Handling
+  // Chat Dispatch & Rich Interactive Cards
   // ─────────────────────────────────────────────────────────────────────────
 
   async _dispatchUserQuery(text) {
@@ -999,10 +1643,9 @@ class MayaAssistantController {
     const attachedImage = this.pendingImageBase64;
     if (!cleanText && !attachedImage) return;
 
-    // Duplicate command prevention lock (prevents identical double submissions within 1.5s)
     const now = Date.now();
     if (this.isDispatching && cleanText && cleanText === this.lastDispatchedText) {
-      this._logDiag("DEDUP", `Ignored duplicate in-flight command "${cleanText}"`);
+      this._logDiag("DEDUP", `Ignored duplicate in-flight "${cleanText}"`);
       return;
     }
     if (cleanText && cleanText === this.lastDispatchedText && now - this.lastDispatchedAt < 1500 && !attachedImage) {
@@ -1013,6 +1656,7 @@ class MayaAssistantController {
     this.lastDispatchedText = cleanText;
     this.lastDispatchedAt = now;
 
+    this.switchTab("chat");
     this._clearPendingPhoto();
     this.diag.currentTranscript = cleanText || "[Photo Attached]";
     this.diag.aiStatus = "PROCESSING";
@@ -1020,19 +1664,15 @@ class MayaAssistantController {
 
     this.setState("PROCESSING");
     const tapBtn = document.getElementById("mayaTapSpeakText");
-    if (tapBtn) tapBtn.textContent = "Thinking...";
+    if (tapBtn) tapBtn.textContent = "Thinking";
 
     this._appendTranscriptMessage(cleanText || "Analyze this kitchen photo", "user", attachedImage);
 
-    const csrfToken = window.csrfToken || document.querySelector('meta[name="csrf-token"]')?.content || "";
-
+    const csrfToken = this._getCsrf();
     try {
       const res = await fetch("/api/maya/chat", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRFToken": csrfToken,
-        },
+        headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
         body: JSON.stringify({
           text: cleanText,
           language: this.currentLanguage,
@@ -1043,17 +1683,14 @@ class MayaAssistantController {
           csrf_token: csrfToken,
         }),
       });
-
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
         throw new Error(errData.error || `HTTP ${res.status}`);
       }
-
       const data = await res.json();
       this.diag.aiStatus = data.engine || "DONE";
       this._handleApiResponse(data);
     } catch (err) {
-      console.error("[Maya] API Error:", err);
       this.diag.aiStatus = "ERROR";
       this.diag.lastError = err?.message || "API request failed";
       this._logDiag("AI_ERR", this.diag.lastError);
@@ -1062,7 +1699,7 @@ class MayaAssistantController {
           ? "மன்னிக்கவும், பிழை ஏற்பட்டது. மீண்டும் முயற்சிக்கவும்."
           : "Sorry, I ran into an issue processing that request.";
       this.setState("ERROR");
-      if (tapBtn) tapBtn.textContent = "Tap to Speak";
+      if (tapBtn) tapBtn.textContent = "Speak";
       this._appendTranscriptMessage(errMsg, "assistant");
       this.speakText(errMsg, "Sorry, an error occurred. Please try again.", false);
     } finally {
@@ -1079,26 +1716,25 @@ class MayaAssistantController {
     this.diag.detectedIntent = data.detected_intent || data.engine || "UNKNOWN";
     this.diag.selectedAction = data.selected_action || (data.actions_executed && data.actions_executed[0]) || "none";
     this.diag.actionResult = data.action_result ? `${data.action_result.status}` : "ok";
-    if (data.ai_mode) {
-      this._refreshAiModeBadge(data.ai_mode, data.ai_provider);
-    }
+
+    if (data.ai_mode) this._refreshAiModeBadge(data.ai_mode, data.ai_provider);
     const intentBadge = document.getElementById("mayaIntentBadge");
-    if (intentBadge) {
-      intentBadge.textContent = `Intent: ${this.diag.detectedIntent}`;
-    }
-    this._logDiag(
-      "EXEC",
-      `mode=${data.ai_mode || "auto"} lang=${this.diag.detectedLanguage} intent=${this.diag.detectedIntent} action=${this.diag.selectedAction}`
-    );
+    if (intentBadge) intentBadge.textContent = `Intent: ${this.diag.detectedIntent}`;
+
+    this._logDiag("EXEC", `mode=${data.ai_mode || "auto"} intent=${this.diag.detectedIntent} action=${this.diag.selectedAction}`);
 
     if (Array.isArray(data.actions_executed) && data.actions_executed.length > 0) {
       this._renderActionPills(data.actions_executed);
     }
 
-    this._appendTranscriptMessage(display, "assistant");
+    this._appendTranscriptMessage(display, "assistant", null, spokenEn);
 
     if (data.workflow) {
-      this._renderWorkflowCard(data.workflow);
+      const area = document.getElementById("mayaTranscriptArea");
+      if (area) {
+        area.appendChild(this._buildWorkflowElement(data.workflow, false));
+        area.scrollTop = area.scrollHeight;
+      }
     }
 
     if (Array.isArray(data.grounding_sources) && data.grounding_sources.length > 0) {
@@ -1157,111 +1793,38 @@ class MayaAssistantController {
     const pill = document.getElementById("mayaAiModePill");
     if (!pill) return;
     if (aiMode === "online_cloud") {
-      pill.textContent = provider ? `Cloud (${provider})` : "Cloud AI";
+      pill.textContent = provider ? `Cloud` : "Cloud AI";
       pill.classList.remove("is-local");
     } else if (aiMode === "local_ollama") {
       pill.textContent = "Local LLM";
       pill.classList.add("is-local");
     } else {
-      pill.textContent = this.privacyMode ? "Private Local" : "Offline Rules";
+      pill.textContent = this.privacyMode ? "Private" : "Local";
       pill.classList.add("is-local");
     }
-  }
-
-  _renderWorkflowCard(wf) {
-    const area = document.getElementById("mayaTranscriptArea");
-    if (!area || !wf) return;
-    const card = document.createElement("div");
-    card.className = "maya-rich-card";
-
-    const hdr = document.createElement("div");
-    hdr.className = "maya-rc-header";
-    const title = document.createElement("div");
-    title.className = "maya-rc-title";
-    title.textContent = `Workflow: ${String(wf.type || "").replace(/_/g, " ")}`;
-    const badge = document.createElement("span");
-    badge.className = "maya-rc-meta";
-    badge.textContent = wf.state || "RUNNING";
-    hdr.appendChild(title);
-    hdr.appendChild(badge);
-    card.appendChild(hdr);
-
-    const stepsList = document.createElement("div");
-    stepsList.className = "maya-rc-list";
-    (wf.steps || []).forEach((s) => {
-      const row = document.createElement("div");
-      row.className = "maya-rc-row";
-      const left = document.createElement("span");
-      left.textContent = s.name;
-      const right = document.createElement("span");
-      right.style.color = s.status === "failed" ? "#fda4af" : "#6ee7b7";
-      right.textContent = s.status.toUpperCase();
-      row.appendChild(left);
-      row.appendChild(right);
-      stepsList.appendChild(row);
-    });
-    card.appendChild(stepsList);
-
-    if (wf.state === "WAITING_FOR_CONFIRMATION" && wf.id) {
-      const cancelBtn = document.createElement("button");
-      cancelBtn.type = "button";
-      cancelBtn.className = "maya-btn-cancel";
-      cancelBtn.style.marginTop = "6px";
-      cancelBtn.textContent = "Cancel Workflow";
-      cancelBtn.addEventListener("click", async () => {
-        const csrf = window.csrfToken || document.querySelector('meta[name="csrf-token"]')?.content || "";
-        await fetch(`/api/ai/workflows/${encodeURIComponent(wf.id)}/cancel`, {
-          method: "POST",
-          headers: { "X-CSRFToken": csrf },
-        });
-        badge.textContent = "CANCELLED";
-        cancelBtn.remove();
-      });
-      card.appendChild(cancelBtn);
-    }
-
-    area.appendChild(card);
-    area.scrollTop = area.scrollHeight;
   }
 
   _renderGroundingSources(sources) {
     const area = document.getElementById("mayaTranscriptArea");
     if (!area || !Array.isArray(sources) || sources.length === 0) return;
-
     const wrap = document.createElement("div");
     wrap.className = "maya-rich-card";
-    wrap.style.padding = "10px 12px";
-
-    const label = document.createElement("div");
-    label.style.fontSize = "11px";
-    label.style.fontWeight = "700";
-    label.style.color = "#86efac";
-    label.style.marginBottom = "6px";
-    label.textContent = "Verified Google Search Sources";
-    wrap.appendChild(label);
-
+    const hdr = document.createElement("div");
+    hdr.className = "maya-rc-header";
+    hdr.innerHTML = `<span class="maya-rc-title">Verified Web Sources</span><span class="maya-rc-meta">${sources.length} refs</span>`;
+    wrap.appendChild(hdr);
     const list = document.createElement("div");
-    list.style.display = "flex";
-    list.style.flexWrap = "wrap";
-    list.style.gap = "8px";
-
+    list.className = "maya-sources-list";
     sources.slice(0, 5).forEach((src) => {
       if (!src || !src.uri) return;
       const a = document.createElement("a");
+      a.className = "maya-source-link";
       a.href = src.uri;
       a.target = "_blank";
       a.rel = "noopener noreferrer";
       a.textContent = `${src.title || src.uri} ↗`;
-      a.style.fontSize = "11px";
-      a.style.color = "#bef264";
-      a.style.textDecoration = "underline";
-      a.style.maxWidth = "220px";
-      a.style.overflow = "hidden";
-      a.style.textOverflow = "ellipsis";
-      a.style.whiteSpace = "nowrap";
       list.appendChild(a);
     });
-
     wrap.appendChild(list);
     area.appendChild(wrap);
     area.scrollTop = area.scrollHeight;
@@ -1286,20 +1849,48 @@ class MayaAssistantController {
     const area = document.getElementById("mayaTranscriptArea");
     if (!area || !card) return;
 
+    if (card.type === "workflow" && card.workflow) {
+      area.appendChild(this._buildWorkflowElement(card.workflow, false));
+      area.scrollTop = area.scrollHeight;
+      return;
+    }
+
     const el = document.createElement("div");
     el.className = "maya-rich-card";
-
     const header = document.createElement("div");
     header.className = "maya-rc-header";
     const title = document.createElement("div");
     title.className = "maya-rc-title";
 
-    if (card.type === "recipe") {
+    if (card.type === "web_intel") {
+      title.textContent = card.title || "Live Web Intelligence";
+      header.appendChild(title);
+      const meta = document.createElement("span");
+      meta.className = "maya-rc-meta";
+      meta.textContent = card.grounded ? "Grounded" : "Web";
+      header.appendChild(meta);
+      el.appendChild(header);
+      if (Array.isArray(card.sources) && card.sources.length > 0) {
+        const list = document.createElement("div");
+        list.className = "maya-sources-list";
+        card.sources.slice(0, 5).forEach((s) => {
+          if (!s?.uri) return;
+          const a = document.createElement("a");
+          a.className = "maya-source-link";
+          a.href = s.uri;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.textContent = `${s.title || s.uri} ↗`;
+          list.appendChild(a);
+        });
+        el.appendChild(list);
+      }
+    } else if (card.type === "recipe") {
       title.textContent = card.title || "Kitchen Recipe";
       header.appendChild(title);
       const meta = document.createElement("span");
       meta.className = "maya-rc-meta";
-      meta.textContent = `${card.cook_time || 15} min${card.match_pct ? ` • ${card.match_pct}% match` : ""}`;
+      meta.textContent = `${card.cook_time || 15} min${card.match_pct ? ` • ${card.match_pct}%` : ""}`;
       header.appendChild(meta);
       el.appendChild(header);
 
@@ -1309,7 +1900,6 @@ class MayaAssistantController {
         desc.textContent = card.description;
         el.appendChild(desc);
       }
-
       if (Array.isArray(card.ingredients) && card.ingredients.length > 0) {
         const ing = document.createElement("div");
         ing.style.color = "#6ee7b7";
@@ -1323,14 +1913,26 @@ class MayaAssistantController {
         el.appendChild(miss);
       }
 
+      const actionsRow = document.createElement("div");
+      actionsRow.className = "maya-rc-actions-row";
       const timerBtn = document.createElement("button");
       timerBtn.type = "button";
       timerBtn.className = "maya-rc-link-btn";
-      timerBtn.textContent = `Start ${card.cook_time || 15}m Cook Timer`;
-      timerBtn.addEventListener("click", () => {
-        this.startTimer(card.title || "Cooking", (card.cook_time || 15) * 60);
-      });
-      el.appendChild(timerBtn);
+      timerBtn.textContent = `Start ${card.cook_time || 15}m Timer`;
+      timerBtn.addEventListener("click", () => this.startTimer(card.title || "Cooking", (card.cook_time || 15) * 60));
+      actionsRow.appendChild(timerBtn);
+
+      if (Array.isArray(card.missing_items) && card.missing_items.length > 0) {
+        const cartBtn = document.createElement("button");
+        cartBtn.type = "button";
+        cartBtn.className = "maya-rc-link-btn";
+        cartBtn.textContent = "+ Missing to Cart";
+        cartBtn.addEventListener("click", () => {
+          this._dispatchUserQuery(`Add ${card.missing_items.slice(0, 4).join(", ")} to shopping list`);
+        });
+        actionsRow.appendChild(cartBtn);
+      }
+      el.appendChild(actionsRow);
     } else if (card.type === "health") {
       title.textContent = card.product_name || "Product Health Verdict";
       header.appendChild(title);
@@ -1341,34 +1943,33 @@ class MayaAssistantController {
       el.appendChild(header);
 
       const banner = document.createElement("div");
-      banner.className = `maya-rc-banner ${
-        card.user_in_avoid ? "is-danger" : card.user_in_limit ? "is-warn" : "is-safe"
-      }`;
+      banner.className = `maya-rc-banner ${card.user_in_avoid ? "is-danger" : card.user_in_limit ? "is-warn" : "is-safe"}`;
       banner.textContent = card.banner || "Safe for your active health profile";
       el.appendChild(banner);
 
       const nut = card.nutrition || {};
       const grid = document.createElement("div");
       grid.className = "maya-rc-grid";
-      [
-        ["Sugar", `${nut.sugar ?? 0}g`],
-        ["Protein", `${nut.protein ?? 0}g`],
-        ["Sodium", `${nut.sodium ?? 0}mg`],
-      ].forEach(([lbl, val]) => {
+      [["Sugar", `${nut.sugar ?? 0}g`], ["Protein", `${nut.protein ?? 0}g`], ["Sodium", `${nut.sodium ?? 0}mg`]].forEach(([lbl, val]) => {
         const stat = document.createElement("div");
         stat.className = "maya-rc-stat";
-        const vEl = document.createElement("div");
-        vEl.className = "maya-rc-stat-val";
-        vEl.textContent = val;
-        const lEl = document.createElement("div");
-        lEl.className = "maya-rc-stat-lbl";
-        lEl.textContent = lbl;
-        stat.appendChild(vEl);
-        stat.appendChild(lEl);
+        stat.innerHTML = `<div class="maya-rc-stat-val">${this._esc(val)}</div><div class="maya-rc-stat-lbl">${this._esc(lbl)}</div>`;
         grid.appendChild(stat);
       });
       el.appendChild(grid);
-    } else if (card.type === "pantry" || card.type === "cart" || card.type === "help") {
+
+      if (card.product_name) {
+        const actionsRow = document.createElement("div");
+        actionsRow.className = "maya-rc-actions-row";
+        const addCartBtn = document.createElement("button");
+        addCartBtn.type = "button";
+        addCartBtn.className = "maya-rc-link-btn";
+        addCartBtn.textContent = "+ Smart Cart";
+        addCartBtn.addEventListener("click", () => this._dispatchUserQuery(`Add 1 pack ${card.product_name} to shopping list`));
+        actionsRow.appendChild(addCartBtn);
+        el.appendChild(actionsRow);
+      }
+    } else if (card.type === "pantry" || card.type === "inventory" || card.type === "cart" || card.type === "help") {
       title.textContent = card.title || (card.type === "cart" ? "Smart Cart" : card.type === "help" ? "Maya Commands" : "Pantry Overview");
       header.appendChild(title);
       el.appendChild(header);
@@ -1385,20 +1986,32 @@ class MayaAssistantController {
       (card.items || []).forEach((it) => {
         const row = document.createElement("div");
         row.className = "maya-rc-row";
+        const qtyStr = it.qty || (it.quantity !== undefined ? `${it.quantity} ${it.unit || ""}`.trim() : "");
         const left = document.createElement("span");
-        left.textContent = `${it.name}${it.qty ? ` (${it.qty})` : ""}`;
-        const right = document.createElement("span");
-        const isUrgent =
-          it.urgency === "danger" ||
-          it.urgency === "warning" ||
-          it.status === "Expired" ||
-          it.status === "Expiring Soon";
-        right.style.color = it.urgency === "danger" ? "#fda4af" : isUrgent ? "#fcd34d" : "#93c5fd";
-        right.style.fontWeight = "700";
-        right.textContent =
-          it.badge ||
-          it.price ||
-          (it.days_left !== undefined && it.days_left !== null ? `${it.days_left}d` : it.status || "");
+        left.className = "maya-rc-row-main";
+        left.textContent = `${it.name}${qtyStr ? ` (${qtyStr})` : ""}`;
+
+        const right = document.createElement("div");
+        right.className = "maya-rc-row-right";
+
+        const meta = document.createElement("span");
+        meta.className = "maya-rc-meta";
+        const isDanger = it.urgency === "danger" || it.status === "expired";
+        const isWarn = it.urgency === "warning" || it.status === "soon" || it.status === "today";
+        meta.style.color = isDanger ? "#fda4af" : isWarn ? "#fbbf24" : "#34d399";
+        meta.textContent = it.badge || it.badge_text || it.price || (it.days_left !== undefined && it.days_left !== null ? `${it.days_left}d` : it.status || "");
+        right.appendChild(meta);
+
+        // Actionable inline button for urgent pantry items
+        if ((card.type === "pantry" || card.type === "inventory") && isWarn && it.name) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "maya-rc-mini-btn";
+          btn.textContent = "Rescue";
+          btn.addEventListener("click", () => this._dispatchUserQuery(`Rescue recipe for ${it.name}`));
+          right.appendChild(btn);
+        }
+
         row.appendChild(left);
         row.appendChild(right);
         list.appendChild(row);
@@ -1408,7 +2021,6 @@ class MayaAssistantController {
       title.textContent = card.title || "Kitchen Intelligence";
       header.appendChild(title);
       el.appendChild(header);
-
       const grid = document.createElement("div");
       grid.className = "maya-rc-grid";
       [
@@ -1418,14 +2030,7 @@ class MayaAssistantController {
       ].forEach(([lbl, val]) => {
         const stat = document.createElement("div");
         stat.className = "maya-rc-stat";
-        const vEl = document.createElement("div");
-        vEl.className = "maya-rc-stat-val";
-        vEl.textContent = val;
-        const lEl = document.createElement("div");
-        lEl.className = "maya-rc-stat-lbl";
-        lEl.textContent = lbl;
-        stat.appendChild(vEl);
-        stat.appendChild(lEl);
+        stat.innerHTML = `<div class="maya-rc-stat-val">${this._esc(val)}</div><div class="maya-rc-stat-lbl">${this._esc(lbl)}</div>`;
         grid.appendChild(stat);
       });
       el.appendChild(grid);
@@ -1442,9 +2047,7 @@ class MayaAssistantController {
     btn.type = "button";
     btn.className = "maya-rc-link-btn";
     btn.textContent = `Open ${path} →`;
-    btn.addEventListener("click", () => {
-      window.location.href = path;
-    });
+    btn.addEventListener("click", () => { window.location.href = path; });
     area.appendChild(btn);
     area.scrollTop = area.scrollHeight;
   }
@@ -1452,7 +2055,6 @@ class MayaAssistantController {
   _renderConfirmationCard(prompt) {
     const area = document.getElementById("mayaTranscriptArea");
     if (!area) return;
-
     const card = document.createElement("div");
     card.className = "maya-confirm-card";
 
@@ -1487,27 +2089,18 @@ class MayaAssistantController {
     actions.appendChild(noBtn);
     card.appendChild(txt);
     card.appendChild(actions);
-
     area.appendChild(card);
     area.scrollTop = area.scrollHeight;
   }
 
   async _sendConfirmationDecision(decision) {
     this.setState("PROCESSING");
-    const csrfToken = window.csrfToken || document.querySelector('meta[name="csrf-token"]')?.content || "";
+    const csrfToken = this._getCsrf();
     try {
       const res = await fetch("/api/maya/confirm", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRFToken": csrfToken,
-        },
-        body: JSON.stringify({
-          decision: decision,
-          language: this.currentLanguage,
-          privacy_mode: this.privacyMode,
-          csrf_token: csrfToken,
-        }),
+        headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
+        body: JSON.stringify({ decision, language: this.currentLanguage, privacy_mode: this.privacyMode, csrf_token: csrfToken }),
       });
       const data = await res.json();
       this._handleApiResponse(data);
@@ -1517,20 +2110,14 @@ class MayaAssistantController {
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // Live Cooking Timers with Web Audio Chime
+  // Live Cooking Timers
   // ─────────────────────────────────────────────────────────────────────────
 
   startTimer(label, seconds) {
     const id = this.nextTimerId++;
-    this.timers.push({
-      id,
-      label: String(label || "Kitchen Timer"),
-      remaining: Math.max(1, Math.round(seconds)),
-      paused: false,
-    });
+    this.timers.push({ id, label: String(label || "Kitchen Timer"), remaining: Math.max(1, Math.round(seconds)), paused: false });
     this._renderTimers();
     this._updateTriggerBadge();
-
     if (!this.timerInterval) {
       this.timerInterval = setInterval(() => this._tickTimers(), 1000);
     }
@@ -1539,7 +2126,6 @@ class MayaAssistantController {
   _tickTimers() {
     let changed = false;
     const finished = [];
-
     for (const t of this.timers) {
       if (!t.paused && t.remaining > 0) {
         t.remaining -= 1;
@@ -1547,25 +2133,21 @@ class MayaAssistantController {
         if (t.remaining === 0) finished.push(t);
       }
     }
-
     if (finished.length > 0) {
       this.timers = this.timers.filter((t) => t.remaining > 0);
       this._playTimerChime();
       finished.forEach((t) => {
-        const msg =
-          this.currentLanguage === "ta"
-            ? `${t.label} நேரக்கடிகாரம் முடிந்துவிட்டது!`
-            : `Time is up! Your ${t.label} timer is finished.`;
+        const msg = this.currentLanguage === "ta"
+          ? `${t.label} நேரக்கடிகாரம் முடிந்துவிட்டது!`
+          : `Time is up! Your ${t.label} timer is finished.`;
         this._appendTranscriptMessage(msg, "assistant");
         this.speakText(msg, `Time is up! Your ${t.label} timer is finished.`, false);
       });
     }
-
     if (this.timers.length === 0 && this.timerInterval) {
       clearInterval(this.timerInterval);
       this.timerInterval = null;
     }
-
     if (changed || finished.length > 0) {
       this._renderTimers();
       this._updateTriggerBadge();
@@ -1577,33 +2159,22 @@ class MayaAssistantController {
     if (!bar) return;
     bar.innerHTML = "";
     bar.classList.toggle("has-timers", this.timers.length > 0);
-
     this.timers.forEach((t) => {
       const row = document.createElement("div");
       row.className = "maya-timer-row";
-
       const lbl = document.createElement("span");
       lbl.className = "maya-timer-label";
-      lbl.textContent = `⏱ ${t.label}`;
-
+      lbl.textContent = t.label;
       const right = document.createElement("div");
       right.className = "maya-timer-right";
-
       const clock = document.createElement("span");
       clock.className = "maya-timer-clock";
-      const mins = Math.floor(t.remaining / 60);
-      const secs = String(t.remaining % 60).padStart(2, "0");
-      clock.textContent = `${mins}:${secs}`;
-
+      clock.textContent = `${Math.floor(t.remaining / 60)}:${String(t.remaining % 60).padStart(2, "0")}`;
       const pauseBtn = document.createElement("button");
       pauseBtn.type = "button";
       pauseBtn.className = "maya-timer-btn";
       pauseBtn.textContent = t.paused ? "Resume" : "Pause";
-      pauseBtn.addEventListener("click", () => {
-        t.paused = !t.paused;
-        this._renderTimers();
-      });
-
+      pauseBtn.addEventListener("click", () => { t.paused = !t.paused; this._renderTimers(); });
       const stopBtn = document.createElement("button");
       stopBtn.type = "button";
       stopBtn.className = "maya-timer-btn";
@@ -1613,7 +2184,6 @@ class MayaAssistantController {
         this._renderTimers();
         this._updateTriggerBadge();
       });
-
       right.appendChild(clock);
       right.appendChild(pauseBtn);
       right.appendChild(stopBtn);
@@ -1642,13 +2212,11 @@ class MayaAssistantController {
         osc.start(start);
         osc.stop(start + 0.35);
       });
-    } catch {
-      // Non-fatal
-    }
+    } catch {}
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // Live Kitchen Mate Page Sync
+  // Live Kitchen Mate Page Sync & UI Actions
   // ─────────────────────────────────────────────────────────────────────────
 
   async _syncKitchenUi() {
@@ -1671,16 +2239,13 @@ class MayaAssistantController {
       if (typeof window.loadInsights === "function") window.loadInsights();
       if (typeof window.loadPriceIntelligence === "function") window.loadPriceIntelligence();
       this._loadBriefing(false);
-    } catch {
-      // Non-fatal
-    }
+    } catch {}
   }
 
   _executeUiActions(actions) {
     for (const act of actions) {
       if (!act || !act.type) continue;
       const payload = act.payload || {};
-
       if (act.type === "go_back") {
         setTimeout(() => window.history.back(), 700);
       } else if (act.type === "scroll_down") {
@@ -1722,9 +2287,7 @@ class MayaAssistantController {
           }
         }
       } else if (act.type === "open_edit_modal" && payload.id) {
-        if (typeof window.openEditFoodModal === "function") {
-          window.openEditFoodModal(payload.id);
-        }
+        if (typeof window.openEditFoodModal === "function") window.openEditFoodModal(payload.id);
       } else if (act.type === "show_notifications" && Array.isArray(payload.alerts) && payload.alerts.length > 0) {
         if (typeof window.showToast === "function") {
           window.showToast(`${payload.alerts.length} kitchen alert(s): ${payload.alerts[0].item_name}`, "warning");
@@ -1745,118 +2308,13 @@ class MayaAssistantController {
     }
   }
 
-  async _toggleDrawer(mode) {
-    const panel = document.getElementById("mayaSettingsPanel");
-    if (!panel) return;
-    if (this.activeDrawer === mode) {
-      this.activeDrawer = null;
-      panel.classList.remove("is-open");
-      panel.innerHTML = "";
-      return;
-    }
-
-    this.activeDrawer = mode;
-    panel.classList.add("is-open");
-
-    if (mode === "settings") {
-      panel.innerHTML = `
-        <div class="maya-settings-row">
-          <span><strong>Speech Speed</strong> (<span id="mayaRateVal">${this.speechRate.toFixed(2)}x</span>)</span>
-          <input type="range" id="mayaRateSlider" min="0.7" max="1.5" step="0.05" value="${this.speechRate}" />
-        </div>
-        <div class="maya-settings-row">
-          <span><strong>Voice Volume</strong> (<span id="mayaVolVal">${Math.round(this.speechVolume * 100)}%</span>)</span>
-          <input type="range" id="mayaVolSlider" min="0.1" max="1.0" step="0.05" value="${this.speechVolume}" />
-        </div>
-        <div class="maya-settings-row">
-          <span><strong>Voice Privacy Mode</strong> (Local only, zero cloud audio)</span>
-          <div class="maya-switch ${this.privacyMode ? "is-on" : ""}" id="mayaPrivacySwitch" role="switch" aria-checked="${this.privacyMode}" tabindex="0">
-            <div class="maya-switch-thumb"></div>
-          </div>
-        </div>
-        <div class="maya-settings-row">
-          <span><strong>Strict Wake Word</strong> ("Hey Maya" only)</span>
-          <div class="maya-switch ${this.strictWakePhrase ? "is-on" : ""}" id="mayaStrictWwSwitch" role="switch" aria-checked="${this.strictWakePhrase}" tabindex="0">
-            <div class="maya-switch-thumb"></div>
-          </div>
-        </div>
-      `;
-
-      document.getElementById("mayaRateSlider")?.addEventListener("input", (e) => {
-        this.speechRate = Number(e.target.value);
-        localStorage.setItem("maya_speech_rate", String(this.speechRate));
-        const lbl = document.getElementById("mayaRateVal");
-        if (lbl) lbl.textContent = `${this.speechRate.toFixed(2)}x`;
-      });
-      document.getElementById("mayaVolSlider")?.addEventListener("input", (e) => {
-        this.speechVolume = Number(e.target.value);
-        localStorage.setItem("maya_speech_volume", String(this.speechVolume));
-        const lbl = document.getElementById("mayaVolVal");
-        if (lbl) lbl.textContent = `${Math.round(this.speechVolume * 100)}%`;
-      });
-      document.getElementById("mayaPrivacySwitch")?.addEventListener("click", (e) => {
-        this.privacyMode = !this.privacyMode;
-        localStorage.setItem("maya_privacy_mode", this.privacyMode ? "true" : "false");
-        e.currentTarget.classList.toggle("is-on", this.privacyMode);
-        if (this.privacyMode && this.isRecordingStudio) this._stopStudioRecording(true);
-        const studioBtn = document.getElementById("mayaStudioMicBtn");
-        if (studioBtn) {
-          studioBtn.style.display =
-            !this.privacyMode && this.aiCapabilities.transcribe_available && typeof MediaRecorder !== "undefined"
-              ? "inline-flex"
-              : "none";
-        }
-        this._updateDiagnostics("privacy_toggle");
-      });
-      document.getElementById("mayaStrictWwSwitch")?.addEventListener("click", (e) => {
-        this.strictWakePhrase = !this.strictWakePhrase;
-        e.currentTarget.classList.toggle("is-on", this.strictWakePhrase);
-        if (window.mayaWakeWord) window.mayaWakeWord.setStrictMode(this.strictWakePhrase);
-        this._updateDiagnostics("strict_toggle");
-      });
-    } else if (mode === "diag") {
-      this._renderDiagPanel(panel);
-    } else if (mode === "history") {
-      panel.innerHTML = `<div style="color:#94a3b8">Loading command history...</div>`;
-      try {
-        const res = await fetch("/api/maya/history");
-        const data = await res.json();
-        const turns = (data.history || []).slice(-8).reverse();
-        if (turns.length === 0) {
-          panel.innerHTML = `<div style="color:#94a3b8">No voice commands recorded in this session yet.</div>`;
-          return;
-        }
-        panel.innerHTML = "";
-        turns.forEach((t) => {
-          const item = document.createElement("div");
-          item.className = "maya-history-item";
-          item.title = "Click to replay command";
-          const top = document.createElement("div");
-          top.style.fontWeight = "700";
-          top.style.color = "#e0e7ff";
-          top.textContent = t.user;
-          const sub = document.createElement("div");
-          sub.style.fontSize = "10px";
-          sub.style.color = "#94a3b8";
-          sub.textContent = `${t.intent || "CMD"} -> ${String(t.maya || "").slice(0, 64)}`;
-          item.appendChild(top);
-          item.appendChild(sub);
-          item.addEventListener("click", () => {
-            this._toggleDrawer(mode);
-            this._dispatchUserQuery(t.user);
-          });
-          panel.appendChild(item);
-        });
-      } catch {
-        panel.innerHTML = `<div style="color:#fda4af">Could not load history right now.</div>`;
-      }
-    }
-  }
+  // ─────────────────────────────────────────────────────────────────────────
+  // Diagnostics & Cleanup
+  // ─────────────────────────────────────────────────────────────────────────
 
   _logDiag(stage, message) {
     const d = new Date();
-    const ts = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}.${String(d.getMilliseconds()).padStart(3, "0")}`;
-    // Sanitize anything resembling bearer/API keys just in case
+    const ts = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
     const safeMsg = String(message || "").replace(/(AIza|gsk_|sk-)[A-Za-z0-9_-]{8,}/g, "[REDACTED]");
     this.diagEvents.push({ ts, stage, message: safeMsg });
     if (this.diagEvents.length > 35) this.diagEvents.shift();
@@ -1864,8 +2322,8 @@ class MayaAssistantController {
   }
 
   _renderLiveDiagIfOpen() {
-    if (this.activeDrawer === "diag") {
-      const panel = document.getElementById("mayaSettingsPanel");
+    if (this.activeAux === "diag" && this.activeTab === "memory") {
+      const panel = document.getElementById("mayaAuxPanel");
       if (panel) this._renderDiagPanel(panel);
     }
   }
@@ -1873,85 +2331,42 @@ class MayaAssistantController {
   _renderDiagPanel(panel) {
     const audioSum = window.mayaAudio ? window.mayaAudio.getStatusSummary() : { state: "unknown", label: "unknown" };
     const wwState = window.mayaWakeWord ? window.mayaWakeWord.engineState : "NONE";
-    const esc = (s) =>
-      String(s ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
-
     const rowsHtml = this.diagEvents
-      .slice(-15)
+      .slice(-12)
       .reverse()
       .map(
         (ev) =>
-          `<div class="maya-diag-event-row"><span class="maya-diag-ts">[${esc(ev.ts)}]</span><strong>${esc(ev.stage)}</strong> ${esc(ev.message)}</div>`
+          `<div><span class="maya-diag-ts">[${this._esc(ev.ts)}]</span><strong>${this._esc(ev.stage)}</strong> ${this._esc(ev.message)}</div>`
       )
       .join("");
 
     panel.innerHTML = `
-      <div class="maya-diag-grid">
-        <div class="maya-diag-cell"><strong>State:</strong> ${esc(this.state)}</div>
-        <div class="maya-diag-cell"><strong>Lang:</strong> ${esc(this.diag.detectedLanguage || this.currentLanguage)}</div>
-        <div class="maya-diag-cell"><strong>Perm:</strong> ${esc(window.mayaAudio?.permissionState || "unknown")}</div>
-        <div class="maya-diag-cell"><strong>Mic:</strong> ${esc(audioSum.label)}</div>
-        <div class="maya-diag-cell"><strong>Wake:</strong> ${esc(wwState)}</div>
-        <div class="maya-diag-cell"><strong>STT:</strong> ${esc(this.diag.sttStatus)}</div>
-        <div class="maya-diag-cell"><strong>AI:</strong> ${esc(this.diag.aiStatus)}</div>
-        <div class="maya-diag-cell"><strong>TTS:</strong> ${esc(this.diag.ttsStatus)}</div>
-        <div class="maya-diag-cell"><strong>Intent:</strong> ${esc(this.diag.detectedIntent)}</div>
-        <div class="maya-diag-cell"><strong>Action:</strong> ${esc(this.diag.selectedAction)} (${esc(this.diag.actionResult)})</div>
+      <div class="maya-settings-card">
+        <div class="maya-diag-grid">
+          <div class="maya-diag-cell">State: ${this._esc(this.state)}</div>
+          <div class="maya-diag-cell">Lang: ${this._esc(this.diag.detectedLanguage || this.currentLanguage)}</div>
+          <div class="maya-diag-cell">Mic: ${this._esc(audioSum.label)}</div>
+          <div class="maya-diag-cell">Wake: ${this._esc(wwState)}</div>
+          <div class="maya-diag-cell">Intent: ${this._esc(this.diag.detectedIntent)}</div>
+          <div class="maya-diag-cell">Action: ${this._esc(this.diag.selectedAction)}</div>
+        </div>
+        <div class="maya-diag-events">${rowsHtml || "<div>No events recorded yet.</div>"}</div>
       </div>
-      <div class="maya-diag-cell" style="margin-top:5px;"><strong>Transcript:</strong> ${esc(this.diag.currentTranscript || "(none)")}</div>
-      ${this.diag.lastError ? `<div class="maya-diag-cell" style="margin-top:4px;color:#fda4af;"><strong>Error:</strong> ${esc(this.diag.lastError)}</div>` : ""}
-      <div class="maya-diag-events">${rowsHtml || '<div class="maya-diag-event-row">No events yet.</div>'}</div>
     `;
   }
 
   _updateDiagnostics(reason = "", customRecovery = "") {
-    const micDot = document.getElementById("mayaMicDot");
-    const micStatus = document.getElementById("mayaMicStatus");
-    const provStatus = document.getElementById("mayaVoiceProviderStatus");
     const hintBox = document.getElementById("mayaRecoveryHint");
-
     const audioSummary = window.mayaAudio
       ? window.mayaAudio.getStatusSummary()
-      : { state: "prompt", label: "Mic: Ready", recovery: "" };
-    const speechSupported = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
-
-    if (micStatus) {
-      micStatus.textContent = this.wakeWordEnabled
-        ? `Mic: Wake Active (${this.strictWakePhrase ? "Hey Maya" : "Maya"})`
-        : `Mic: ${audioSummary.label}`;
-    }
-
-    if (micDot) {
-      micDot.className = "maya-diag-dot";
-      if (this.privacyMode) micDot.classList.add("is-private");
-      else if (audioSummary.state === "denied" || audioSummary.state === "unsupported" || reason === "mic_error") {
-        micDot.classList.add("is-error");
-      } else if (this.wakeWordEnabled || audioSummary.state === "active") {
-        micDot.classList.add("is-active");
-      }
-    }
-
-    if (provStatus) {
-      if (this.privacyMode) {
-        provStatus.textContent = "Privacy: Local Only";
-      } else if (!speechSupported && !this.aiCapabilities.transcribe_available) {
-        provStatus.textContent = "Speech: Text Fallback (Browser Unsupported)";
-      } else if (this.aiCapabilities.tts_available && this.neuralVoiceEnabled) {
-        provStatus.textContent = "Voice: Studio Neural + Web Speech";
-      } else {
-        provStatus.textContent = "Voice: Browser Speech";
-      }
-    }
+      : { state: "prompt", label: "Ready", recovery: "" };
 
     if (hintBox) {
       let recovery = customRecovery || audioSummary.recovery || "";
       if (!recovery && reason === "tab_hidden" && this.wakeWordEnabled) {
-        recovery = "Wake-word listening paused because this browser tab is inactive. Return to tab to resume automatically.";
+        recovery = "Wake-word listening paused while this tab is inactive.";
       } else if (!recovery && reason === "unsupported_browser") {
-        recovery = "Continuous wake-word requires Chrome, Edge, or Safari. Use text input or Tap to Speak.";
+        recovery = "Continuous wake-word requires Chrome, Edge, or Safari. Use text or Speak button.";
       }
       hintBox.textContent = recovery;
       hintBox.classList.toggle("is-visible", Boolean(recovery));
@@ -1968,7 +2383,7 @@ class MayaAssistantController {
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // Dual-Engine TTS: Studio Neural Voice (Gemini TTS) -> Web Speech Fallback
+  // Dual-Engine Speech Synthesis (Neural Cloud TTS -> Web Speech Fallback)
   // ─────────────────────────────────────────────────────────────────────────
 
   async speakText(text, englishFallbackText = null, autoContinue = false, onComplete = null) {
@@ -1978,7 +2393,6 @@ class MayaAssistantController {
       return;
     }
 
-    // Anti-echo & feedback prevention: abort STT and pause wake-word while Maya speaks
     if (this.activeRecognition) {
       try { this.activeRecognition.abort(); } catch {}
       this.activeRecognition = null;
@@ -1991,17 +2405,15 @@ class MayaAssistantController {
     this._onSpeechComplete = typeof onComplete === "function" ? onComplete : null;
     this.setState("MAYA_SPEAKING");
     this.diag.ttsStatus = "SPEAKING";
-    this._logDiag("TTS", `Speaking (${this.currentLanguage})`);
     const tapBtn = document.getElementById("mayaTapSpeakText");
-    if (tapBtn) tapBtn.textContent = "Speaking...";
+    if (tapBtn) tapBtn.textContent = "Speaking";
 
-    // 1. Try Studio Neural Voice (Gemini 3.8 Flash Lite TTS) first when enabled & NOT in Privacy Mode
     if (!this.privacyMode && this.neuralVoiceEnabled && this.aiCapabilities.tts_available) {
       try {
         this.ttsAbortController = new AbortController();
         const res = await fetch("/api/maya/tts", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "X-CSRFToken": this._getCsrf() },
           body: JSON.stringify({ text, language: this.currentLanguage }),
           signal: this.ttsAbortController.signal,
         });
@@ -2031,7 +2443,6 @@ class MayaAssistantController {
       }
     }
 
-    // 2. Graceful Browser SpeechSynthesis Fallback
     this._speakBrowserFallback(text, englishFallbackText, autoContinue);
   }
 
@@ -2040,7 +2451,6 @@ class MayaAssistantController {
       this._finishSpeaking(autoContinue);
       return;
     }
-
     try {
       window.speechSynthesis.cancel();
       window.speechSynthesis.resume();
@@ -2054,12 +2464,7 @@ class MayaAssistantController {
     if (this.currentLanguage === "ta") {
       voice = voices.find((v) => v.lang.startsWith("ta") || v.lang.includes("Tamil"));
       if (!voice) {
-        voice =
-          voices.find(
-            (v) =>
-              v.lang.startsWith("en") &&
-              ["zira", "hazel", "female", "samantha"].some((kw) => v.name.toLowerCase().includes(kw))
-          ) || voices.find((v) => v.lang.startsWith("en"));
+        voice = voices.find((v) => v.lang.startsWith("en")) || null;
         if (voice) {
           langToUse = voice.lang;
           textToSpeak = englishFallbackText || text;
@@ -2082,10 +2487,7 @@ class MayaAssistantController {
     utterance.pitch = 1.04;
     if (voice) utterance.voice = voice;
 
-    if (this._ttsWatchdog) {
-      clearTimeout(this._ttsWatchdog);
-      this._ttsWatchdog = null;
-    }
+    if (this._ttsWatchdog) clearTimeout(this._ttsWatchdog);
     let finished = false;
     const finishOnce = (cont) => {
       if (finished) return;
@@ -2100,7 +2502,6 @@ class MayaAssistantController {
 
     utterance.onend = () => finishOnce(autoContinue);
     utterance.onerror = () => finishOnce(false);
-
     this.currentUtterance = utterance;
     this._ttsWatchdog = setTimeout(() => finishOnce(autoContinue), Math.max(1800, Math.min(9000, textToSpeak.length * 85)));
     try {
@@ -2117,7 +2518,7 @@ class MayaAssistantController {
     }
     this.diag.ttsStatus = "IDLE";
     const tapBtn = document.getElementById("mayaTapSpeakText");
-    if (tapBtn) tapBtn.textContent = "Tap to Speak";
+    if (tapBtn) tapBtn.textContent = "Speak";
 
     const cb = this._onSpeechComplete;
     this._onSpeechComplete = null;
@@ -2129,15 +2530,12 @@ class MayaAssistantController {
 
     if (autoContinue && this.isOpen && this.handsFreeEnabled) {
       setTimeout(() => {
-        if (this.isOpen && this.state === "MAYA_SPEAKING") {
-          this.startListeningUserCommand();
-        }
+        if (this.isOpen && this.state === "MAYA_SPEAKING") this.startListeningUserCommand();
       }, 480);
       return;
     }
 
     if (this.wakeWordEnabled && window.mayaWakeWord) {
-      // Wait 500ms acoustic tail buffer before resuming wake-word so speaker echo does not re-trigger Maya
       window.mayaWakeWord.resume(500);
       this.setState("WAKE_WORD_LISTENING");
     } else {
@@ -2172,20 +2570,26 @@ class MayaAssistantController {
     }
     if (wasSpeaking && !silent) {
       const tapBtn = document.getElementById("mayaTapSpeakText");
-      if (tapBtn) tapBtn.textContent = "Tap to Speak";
+      if (tapBtn) tapBtn.textContent = "Speak";
       this.setState("INTERRUPTED");
-      setTimeout(() => {
-        this.setState(this.wakeWordEnabled ? "WAKE_WORD_LISTENING" : "IDLE");
-      }, 450);
+      setTimeout(() => this.setState(this.wakeWordEnabled ? "WAKE_WORD_LISTENING" : "IDLE"), 450);
     }
   }
 
+  async globalStopBackend() {
+    try {
+      await fetch("/api/maya/stop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": this._getCsrf() },
+      });
+    } catch {}
+  }
+
   async clearHistory() {
-    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
     try {
       await fetch("/api/maya/clear", {
         method: "POST",
-        headers: { "X-CSRFToken": csrfToken },
+        headers: { "X-CSRFToken": this._getCsrf() },
       });
       const area = document.getElementById("mayaTranscriptArea");
       if (area) {
@@ -2197,12 +2601,10 @@ class MayaAssistantController {
           "assistant"
         );
       }
-    } catch {
-      // Non-fatal
-    }
+    } catch {}
   }
 
-  _appendTranscriptMessage(text, role, photoDataUri = null) {
+  _appendTranscriptMessage(text, role, photoDataUri = null, spokenEn = null) {
     const area = document.getElementById("mayaTranscriptArea");
     if (!area) return;
 
@@ -2221,47 +2623,378 @@ class MayaAssistantController {
     span.textContent = text;
     msg.appendChild(span);
 
+    if (role === "assistant" && text) {
+      const tools = document.createElement("div");
+      tools.className = "maya-msg-tools";
+
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "maya-msg-tool-btn";
+      copyBtn.textContent = "Copy";
+      copyBtn.addEventListener("click", () => {
+        navigator.clipboard?.writeText(text).catch(() => {});
+        copyBtn.textContent = "Copied";
+        setTimeout(() => { copyBtn.textContent = "Copy"; }, 1200);
+      });
+
+      const replayBtn = document.createElement("button");
+      replayBtn.type = "button";
+      replayBtn.className = "maya-msg-tool-btn";
+      replayBtn.textContent = "Speak";
+      replayBtn.addEventListener("click", () => this.speakText(text, spokenEn || text, false));
+
+      const upBtn = document.createElement("button");
+      upBtn.type = "button";
+      upBtn.className = "maya-msg-tool-btn";
+      upBtn.textContent = "Helpful";
+      upBtn.addEventListener("click", () => {
+        upBtn.classList.add("is-voted");
+        fetch("/api/ai/feedback", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": this._getCsrf() },
+          body: JSON.stringify({ rating: 1, comment: text.slice(0, 140) }),
+        }).catch(() => {});
+      });
+
+      tools.appendChild(copyBtn);
+      tools.appendChild(replayBtn);
+      tools.appendChild(upBtn);
+      msg.appendChild(tools);
+    }
+
     area.appendChild(msg);
     area.scrollTop = area.scrollHeight;
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // Real-time Canvas Audio Waveform Renderer
+  // Cohesive Obsidian Botanical Aurora Waveform Renderer (Dock + Command Stage)
   // ─────────────────────────────────────────────────────────────────────────
 
   _startWaveformRenderer() {
     const canvas = document.getElementById("mayaWaveformCanvas");
-    const stage = document.getElementById("mayaMainOrb");
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
+    const triggerCanvas = document.getElementById("mayaTriggerWaveCanvas");
+    if (!canvas && !triggerCanvas) return;
+    const ctx = canvas ? canvas.getContext("2d") : null;
+    const triggerCtx = triggerCanvas ? triggerCanvas.getContext("2d") : null;
+    const prefersReducedMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     let phase = 0;
-    const particles = Array.from({ length: 14 }, (_, idx) => ({
-      x: (idx / 14) * canvas.width,
-      y: canvas.height * (0.2 + ((idx * 37) % 60) / 100),
-      r: 1.0 + (idx % 3) * 0.45,
-      vx: 0.18 + (idx % 4) * 0.08,
-      hue: idx % 3 === 0 ? "56, 189, 248" : idx % 3 === 1 ? "168, 85, 247" : "52, 211, 153",
-    }));
+    let triggerHoverSmooth = 0;
+    let triggerEnergySmooth = 0.0;
+    let lastStaticKey = "";
+
+    const isDarkTheme = () =>
+      document.documentElement.classList.contains("dark") ||
+      document.documentElement.getAttribute("data-theme") === "dark";
+
+    const drawRestingBaseline = (targetCtx, w, h, isDock) => {
+      const midY = h * 0.5;
+      const padX = isDock ? 12 : 16;
+      const spanW = w - padX * 2;
+      const isHovered = isDock && this.isTriggerHovered;
+      const isErr = this.state === "ERROR" || this.state === "INTERRUPTED";
+      const dark = isDock ? isDarkTheme() : true;
+      targetCtx.clearRect(0, 0, w, h);
+
+      if (!isDock) {
+        const bed = targetCtx.createRadialGradient(w * 0.5, midY, 2, w * 0.5, midY, w * 0.42);
+        bed.addColorStop(
+          0,
+          isErr
+            ? "rgba(225, 29, 72, 0.16)"
+            : isHovered
+              ? "rgba(20, 184, 166, 0.22)"
+              : "rgba(13, 148, 136, 0.12)"
+        );
+        bed.addColorStop(1, "rgba(0, 0, 0, 0)");
+        targetCtx.fillStyle = bed;
+        targetCtx.fillRect(0, 0, w, h);
+      }
+
+      const lineGrad = targetCtx.createLinearGradient(padX, midY, w - padX, midY);
+      if (isErr) {
+        lineGrad.addColorStop(0, "rgba(225, 29, 72, 0)");
+        lineGrad.addColorStop(0.22, dark ? "rgba(251, 113, 133, 0.72)" : "rgba(225, 29, 72, 0.72)");
+        lineGrad.addColorStop(0.5, dark ? "rgba(254, 205, 211, 0.96)" : "rgba(190, 18, 60, 0.98)");
+        lineGrad.addColorStop(0.78, dark ? "rgba(251, 113, 133, 0.72)" : "rgba(225, 29, 72, 0.72)");
+        lineGrad.addColorStop(1, "rgba(225, 29, 72, 0)");
+      } else if (!dark) {
+        lineGrad.addColorStop(0, "rgba(13, 110, 91, 0)");
+        lineGrad.addColorStop(0.22, isHovered ? "rgba(13, 110, 91, 0.88)" : "rgba(13, 110, 91, 0.72)");
+        lineGrad.addColorStop(0.5, isHovered ? "rgba(15, 118, 110, 1)" : "rgba(13, 110, 91, 0.96)");
+        lineGrad.addColorStop(0.78, isHovered ? "rgba(2, 132, 199, 0.86)" : "rgba(15, 118, 110, 0.72)");
+        lineGrad.addColorStop(1, "rgba(13, 110, 91, 0)");
+      } else {
+        lineGrad.addColorStop(0, "rgba(20, 184, 166, 0)");
+        lineGrad.addColorStop(0.22, isHovered ? "rgba(20, 184, 166, 0.78)" : "rgba(20, 184, 166, 0.56)");
+        lineGrad.addColorStop(0.5, isHovered ? "rgba(153, 246, 228, 0.98)" : "rgba(94, 234, 212, 0.92)");
+        lineGrad.addColorStop(0.78, isHovered ? "rgba(56, 189, 248, 0.74)" : "rgba(56, 189, 248, 0.52)");
+        lineGrad.addColorStop(1, "rgba(20, 184, 166, 0)");
+      }
+
+      if (isDock) {
+        // Calm static flowing ribbon waveform silhouette at rest (matches active ribbon wave)
+        const samples = 56;
+        const energy = isErr ? 0.48 : isHovered ? 1.16 : 0.96;
+        const restRibbons = isErr
+          ? [
+              { top: dark ? "rgba(251, 113, 133, 0.62)" : "rgba(225, 29, 72, 0.52)", bot: "rgba(225, 29, 72, 0.04)", freq: 1.5, shift: 0.2, height: h * 0.2, skew: 0.16 },
+            ]
+          : [
+              { top: dark ? "rgba(20, 184, 166, 0.68)" : "rgba(13, 110, 91, 0.44)", bot: dark ? "rgba(13, 110, 91, 0.04)" : "rgba(13, 110, 91, 0.03)", freq: 1.45, shift: 0.4, height: h * 0.24, skew: 0.22 },
+              { top: dark ? "rgba(56, 189, 248, 0.52)" : "rgba(2, 132, 199, 0.34)", bot: "rgba(2, 132, 199, 0.03)", freq: 2.1, shift: 2.3, height: h * 0.18, skew: -0.18 },
+            ];
+
+        targetCtx.save();
+        targetCtx.globalCompositeOperation = dark ? "lighter" : "source-over";
+
+        restRibbons.forEach((ribbon, rIdx) => {
+          const up = [];
+          const dn = [];
+          for (let i = 0; i <= samples; i++) {
+            const p = i / samples;
+            const x = padX + p * spanW;
+            const env = Math.pow(Math.sin(p * Math.PI), 1.9);
+            const drift = Math.sin(p * Math.PI * 2 * ribbon.freq + ribbon.shift) * (h * 0.06) * env * energy;
+            const lobe = 0.55 + 0.45 * Math.sin(p * Math.PI * (1.8 + rIdx * 0.4) + ribbon.shift);
+            const thick = ribbon.height * env * energy * (0.42 + lobe * 0.62);
+            up.push([x, midY + drift - thick * (1 + ribbon.skew)]);
+            dn.push([x, midY + drift + thick * (1 - ribbon.skew)]);
+          }
+
+          targetCtx.beginPath();
+          targetCtx.moveTo(up[0][0], up[0][1]);
+          for (let i = 1; i < up.length; i++) {
+            targetCtx.quadraticCurveTo(up[i - 1][0], up[i - 1][1], (up[i - 1][0] + up[i][0]) * 0.5, (up[i - 1][1] + up[i][1]) * 0.5);
+          }
+          targetCtx.lineTo(up[up.length - 1][0], up[up.length - 1][1]);
+          for (let i = dn.length - 1; i >= 1; i--) {
+            targetCtx.quadraticCurveTo(dn[i][0], dn[i][1], (dn[i][0] + dn[i - 1][0]) * 0.5, (dn[i][1] + dn[i - 1][1]) * 0.5);
+          }
+          targetCtx.closePath();
+
+          const grad = targetCtx.createLinearGradient(0, midY - h * 0.36, 0, midY + h * 0.36);
+          grad.addColorStop(0, ribbon.bot);
+          grad.addColorStop(0.45, ribbon.top);
+          grad.addColorStop(0.55, ribbon.top);
+          grad.addColorStop(1, ribbon.bot);
+          targetCtx.fillStyle = grad;
+          targetCtx.fill();
+        });
+
+        targetCtx.beginPath();
+        for (let i = 0; i <= samples; i++) {
+          const p = i / samples;
+          const x = padX + p * spanW;
+          const env = Math.pow(Math.sin(p * Math.PI), 1.65);
+          const wave = Math.sin(p * Math.PI * 3.4 + 0.8) * 0.72 + Math.cos(p * Math.PI * 5.2 - 0.5) * 0.28;
+          const y = midY + wave * env * (h * 0.08) * energy;
+          if (i === 0) targetCtx.moveTo(x, y);
+          else targetCtx.lineTo(x, y);
+        }
+        targetCtx.strokeStyle = lineGrad;
+        targetCtx.lineWidth = 2.2;
+        targetCtx.lineCap = "round";
+        targetCtx.lineJoin = "round";
+        targetCtx.shadowColor = dark ? "rgba(45, 212, 191, 0.45)" : "rgba(13, 110, 91, 0.22)";
+        targetCtx.shadowBlur = dark ? 8 : 4;
+        targetCtx.stroke();
+        targetCtx.restore();
+      } else {
+        targetCtx.beginPath();
+        targetCtx.moveTo(padX, midY);
+        targetCtx.lineTo(w - padX, midY);
+        targetCtx.strokeStyle = lineGrad;
+        targetCtx.lineWidth = 1.8;
+        targetCtx.stroke();
+
+        targetCtx.beginPath();
+        targetCtx.arc(w * 0.5, midY, 2.8, 0, Math.PI * 2);
+        targetCtx.fillStyle = isErr
+          ? "rgba(251, 113, 133, 0.88)"
+          : isHovered
+            ? "rgba(94, 234, 212, 0.98)"
+            : "rgba(45, 212, 191, 0.78)";
+        targetCtx.fill();
+      }
+    };
+
+    const drawRibbonWave = (targetCtx, w, h, level, freqData, isDock) => {
+      if (this.state === "IDLE" || (prefersReducedMotion && this.state !== "USER_SPEAKING")) {
+        drawRestingBaseline(targetCtx, w, h, isDock);
+        return;
+      }
+
+      const midY = h * 0.52;
+      targetCtx.clearRect(0, 0, w, h);
+
+      const hoverTarget = isDock && this.isTriggerHovered ? 1 : 0;
+      if (isDock) triggerHoverSmooth += (hoverTarget - triggerHoverSmooth) * 0.12;
+
+      let targetEnergy = 0.5;
+      let speedMul = 1.0;
+      if (this.state === "USER_SPEAKING") {
+        targetEnergy = Math.max(0.84, Math.min(1.52, 0.74 + level * 2.25));
+        speedMul = 2.15;
+      } else if (this.state === "MAYA_SPEAKING") {
+        targetEnergy = 1.08 + Math.sin(phase * 2.8) * 0.18;
+        speedMul = 1.95;
+      } else if (this.state === "PROCESSING") {
+        targetEnergy = 0.9;
+        speedMul = 2.35;
+      } else if (this.state === "WAKE_WORD_LISTENING" || this.state === "ACTIVATED") {
+        targetEnergy = 0.58 + triggerHoverSmooth * 0.18;
+        speedMul = 1.3;
+      } else if (this.state === "ERROR" || this.state === "INTERRUPTED") {
+        targetEnergy = 0.36;
+        speedMul = 0.75;
+      }
+
+      if (isDock) triggerEnergySmooth += (targetEnergy - triggerEnergySmooth) * 0.16;
+      const energy = isDock ? triggerEnergySmooth : targetEnergy;
+      const t = phase * speedMul;
+
+      let palettes;
+      if (this.state === "PROCESSING") {
+        palettes = [
+          { top: "rgba(245, 158, 11, 0.80)", bot: "rgba(217, 119, 6, 0.05)", freq: 1.55, speed: 1.25, shift: 0.0, height: h * 0.28, skew: 0.22 },
+          { top: "rgba(20, 184, 166, 0.68)", bot: "rgba(13, 148, 136, 0.05)", freq: 2.15, speed: -1.15, shift: 1.7, height: h * 0.23, skew: -0.18 },
+          { top: "rgba(56, 189, 248, 0.60)", bot: "rgba(2, 132, 199, 0.04)", freq: 1.9, speed: -1.45, shift: 4.1, height: h * 0.18, skew: -0.14 },
+        ];
+      } else if (this.state === "WAKE_WORD_LISTENING" || this.state === "ACTIVATED") {
+        palettes = [
+          { top: "rgba(56, 189, 248, 0.74)", bot: "rgba(2, 132, 199, 0.05)", freq: 1.65, speed: 1.0, shift: 0.4, height: h * 0.22, skew: 0.16 },
+          { top: "rgba(45, 212, 191, 0.66)", bot: "rgba(13, 148, 136, 0.04)", freq: 2.2, speed: -0.95, shift: 2.3, height: h * 0.17, skew: -0.14 },
+        ];
+      } else if (this.state === "ERROR" || this.state === "INTERRUPTED") {
+        palettes = [
+          { top: "rgba(251, 113, 133, 0.76)", bot: "rgba(225, 29, 72, 0.05)", freq: 1.4, speed: 0.8, shift: 0.0, height: h * 0.2, skew: 0.15 },
+          { top: "rgba(251, 191, 36, 0.56)", bot: "rgba(245, 158, 11, 0.04)", freq: 2.0, speed: -0.9, shift: 2.1, height: h * 0.16, skew: -0.14 },
+        ];
+      } else {
+        palettes = [
+          { top: "rgba(20, 184, 166, 0.82)", bot: "rgba(13, 110, 91, 0.05)", freq: 1.45, speed: 0.88, shift: 0.2, height: h * 0.3, skew: 0.25 },
+          { top: "rgba(45, 212, 191, 0.74)", bot: "rgba(13, 148, 136, 0.05)", freq: 2.35, speed: 1.22, shift: 2.8, height: h * 0.24, skew: 0.15 },
+          { top: "rgba(56, 189, 248, 0.66)", bot: "rgba(2, 132, 199, 0.04)", freq: 1.85, speed: -1.28, shift: 4.4, height: h * 0.2, skew: -0.16 },
+          { top: "rgba(251, 191, 36, 0.48)", bot: "rgba(217, 119, 6, 0.04)", freq: 2.05, speed: -0.92, shift: 1.5, height: h * 0.17, skew: -0.2 },
+        ];
+      }
+
+      if (!isDock) {
+        const bed = targetCtx.createRadialGradient(w * 0.5, midY, 4, w * 0.5, midY, w * 0.44);
+        bed.addColorStop(
+          0,
+          this.state === "PROCESSING"
+            ? "rgba(245, 158, 11, 0.22)"
+            : this.state === "WAKE_WORD_LISTENING" || this.state === "ACTIVATED"
+              ? "rgba(56, 189, 248, 0.20)"
+              : this.state === "ERROR" || this.state === "INTERRUPTED"
+                ? "rgba(225, 29, 72, 0.20)"
+                : "rgba(20, 184, 166, 0.24)"
+        );
+        bed.addColorStop(1, "rgba(0, 0, 0, 0)");
+        targetCtx.fillStyle = bed;
+        targetCtx.fillRect(0, 0, w, h);
+      }
+
+      const dark = isDock ? isDarkTheme() : true;
+      targetCtx.save();
+      targetCtx.globalCompositeOperation = dark ? "lighter" : "source-over";
+
+      const padX = isDock ? 10 : 14;
+      const spanW = w - padX * 2;
+      const samples = isDock ? 48 : 64;
+
+      palettes.forEach((ribbon, rIdx) => {
+        const up = [];
+        const dn = [];
+        for (let i = 0; i <= samples; i++) {
+          const p = i / samples;
+          const x = padX + p * spanW;
+          const env = Math.pow(Math.sin(p * Math.PI), 2.05);
+          let audioLift = 1.0;
+          if (freqData && freqData.length > 0 && this.state === "USER_SPEAKING") {
+            const fIdx = Math.min(freqData.length - 1, Math.floor(p * (freqData.length * 0.38)));
+            audioLift = 1.0 + (freqData[fIdx] / 255.0) * 1.15;
+          }
+          const hA = Math.sin(p * Math.PI * 2 * ribbon.freq + t * ribbon.speed + ribbon.shift);
+          const hB = Math.cos(p * Math.PI * 3.0 - t * ribbon.speed * 0.72 + ribbon.shift * 1.2);
+          const drift = (hA * 0.65 + hB * 0.35) * (h * 0.08) * env * energy;
+          const lobe = 0.54 + 0.46 * Math.sin(p * Math.PI * (1.8 + rIdx * 0.35) + t * ribbon.speed * 0.8 + ribbon.shift);
+          const thick = ribbon.height * env * energy * audioLift * (0.42 + lobe * 0.66);
+          up.push([x, midY + drift - thick * (1 + ribbon.skew)]);
+          dn.push([x, midY + drift + thick * (1 - ribbon.skew)]);
+        }
+
+        targetCtx.beginPath();
+        targetCtx.moveTo(up[0][0], up[0][1]);
+        for (let i = 1; i < up.length; i++) {
+          targetCtx.quadraticCurveTo(up[i - 1][0], up[i - 1][1], (up[i - 1][0] + up[i][0]) * 0.5, (up[i - 1][1] + up[i][1]) * 0.5);
+        }
+        targetCtx.lineTo(up[up.length - 1][0], up[up.length - 1][1]);
+        for (let i = dn.length - 1; i >= 1; i--) {
+          targetCtx.quadraticCurveTo(dn[i][0], dn[i][1], (dn[i][0] + dn[i - 1][0]) * 0.5, (dn[i][1] + dn[i - 1][1]) * 0.5);
+        }
+        targetCtx.closePath();
+
+        const grad = targetCtx.createLinearGradient(0, midY - h * 0.42, 0, midY + h * 0.42);
+        grad.addColorStop(0, ribbon.bot);
+        grad.addColorStop(0.4, ribbon.top);
+        grad.addColorStop(0.6, ribbon.top);
+        grad.addColorStop(1, ribbon.bot);
+        targetCtx.fillStyle = grad;
+        targetCtx.fill();
+      });
+
+      // Luminous Filament Core
+      targetCtx.beginPath();
+      for (let i = 0; i <= samples; i++) {
+        const p = i / samples;
+        const x = padX + p * spanW;
+        const env = Math.pow(Math.sin(p * Math.PI), 1.85);
+        const y = midY + (Math.sin(p * Math.PI * 3.4 + t * 1.15) * (h * 0.055) + Math.cos(p * Math.PI * 5.2 - t * 0.9) * (h * 0.025)) * env * energy;
+        if (i === 0) targetCtx.moveTo(x, y);
+        else targetCtx.lineTo(x, y);
+      }
+      const spineGrad = targetCtx.createLinearGradient(padX, midY, w - padX, midY);
+      if (dark) {
+        spineGrad.addColorStop(0, "rgba(255,255,255,0)");
+        spineGrad.addColorStop(0.24, "rgba(94,234,212,0.80)");
+        spineGrad.addColorStop(0.5, "rgba(255,255,255,0.98)");
+        spineGrad.addColorStop(0.76, "rgba(125,211,252,0.78)");
+        spineGrad.addColorStop(1, "rgba(255,255,255,0)");
+      } else {
+        spineGrad.addColorStop(0, "rgba(13,110,91,0)");
+        spineGrad.addColorStop(0.24, "rgba(13,110,91,0.88)");
+        spineGrad.addColorStop(0.5, "rgba(15,118,110,1)");
+        spineGrad.addColorStop(0.76, "rgba(2,132,199,0.86)");
+        spineGrad.addColorStop(1, "rgba(13,110,91,0)");
+      }
+      targetCtx.strokeStyle = spineGrad;
+      targetCtx.lineWidth = isDock ? 2.1 : 2.1;
+      targetCtx.shadowColor = dark ? "rgba(204, 251, 241, 0.9)" : "rgba(13, 110, 91, 0.35)";
+      targetCtx.shadowBlur = dark ? 9 : 4;
+      targetCtx.stroke();
+      targetCtx.restore();
+    };
 
     const render = () => {
       this.animationFrameId = requestAnimationFrame(render);
-      phase += 0.048;
 
-      const width = canvas.width;
-      const height = canvas.height;
-      const midY = height / 2;
-      ctx.clearRect(0, 0, width, height);
+      const isStaticFrame = this.state === "IDLE" || prefersReducedMotion;
+      const staticKey = `${this.state}:${this.isOpen}:${this.activeTab}:${this.isTriggerHovered}:${isDarkTheme()}`;
+      if (isStaticFrame && staticKey === lastStaticKey) {
+        return;
+      }
 
-      // Subtle floating cyan/violet/emerald particles
-      const activeSpeed = this.state === "USER_SPEAKING" || this.state === "MAYA_SPEAKING" ? 2.2 : 1.0;
-      for (const p of particles) {
-        p.x = (p.x + p.vx * activeSpeed) % width;
-        const py = p.y + Math.sin(phase * 1.4 + p.x * 0.04) * 4;
-        ctx.fillStyle = `rgba(${p.hue}, ${this.state === "IDLE" ? 0.28 : 0.55})`;
-        ctx.beginPath();
-        ctx.arc(p.x, py, p.r, 0, Math.PI * 2);
-        ctx.fill();
+      if (isStaticFrame) {
+        lastStaticKey = staticKey;
+        phase = 1.25;
+      } else {
+        lastStaticKey = "";
+        phase += 0.048;
       }
 
       let level = 0.0;
@@ -2271,105 +3004,12 @@ class MayaAssistantController {
         freqData = window.mayaAudio.getFrequencyData();
       }
 
-      let baseEnergy = 0.14;
-      if (this.state === "USER_SPEAKING") {
-        baseEnergy = Math.max(0.38, level * 2.3);
-      } else if (this.state === "MAYA_SPEAKING") {
-        baseEnergy = 0.78;
-      } else if (this.state === "PROCESSING") {
-        baseEnergy = 0.48;
-      } else if (this.state === "WAKE_WORD_LISTENING" || this.state === "ACTIVATED") {
-        baseEnergy = 0.24;
+      if (triggerCanvas && triggerCtx) {
+        drawRibbonWave(triggerCtx, triggerCanvas.width, triggerCanvas.height, level, freqData, true);
       }
-
-      if (stage) {
-        if (this.state === "USER_SPEAKING") {
-          const scale = 1.0 + Math.min(0.08, level * 0.14);
-          stage.style.transform = `scale(${scale.toFixed(3)})`;
-        } else if (this.state === "MAYA_SPEAKING") {
-          const pulse = 1.0 + Math.sin(phase * 3.5) * 0.03;
-          stage.style.transform = `scale(${pulse.toFixed(3)})`;
-        } else {
-          stage.style.transform = "scale(1)";
-        }
+      if (canvas && ctx && this.isOpen && this.activeTab === "chat") {
+        drawRibbonWave(ctx, canvas.width, canvas.height, level, freqData, false);
       }
-
-      // Mirrored Frequency Equalizer Bars
-      const numBars = 40;
-      const barSpacing = width / (numBars + 1);
-      const barWidth = 3.5;
-
-      for (let b = 0; b < numBars; b++) {
-        const barX = (b + 1) * barSpacing;
-        const distFromCenter = Math.abs(b - numBars / 2) / (numBars / 2);
-        const centerBell = Math.cos(distFromCenter * (Math.PI / 2.25));
-
-        let barHeight = 4;
-        if (freqData.length > 0 && this.state === "USER_SPEAKING") {
-          const fIndex = Math.floor((b / numBars) * (freqData.length * 0.45));
-          const freqMag = freqData[fIndex] / 255.0;
-          barHeight = 4 + freqMag * (height * 0.72) * centerBell;
-        } else if (this.state === "MAYA_SPEAKING") {
-          barHeight = 5 + (Math.sin(phase * 4.2 + b * 0.35) * 0.5 + 0.5) * (height * 0.55) * centerBell;
-        } else if (this.state === "PROCESSING") {
-          barHeight = 4 + (Math.sin(phase * 3.2 + b * 0.45) * 0.5 + 0.5) * (height * 0.38) * centerBell;
-        } else {
-          barHeight = 3 + (Math.sin(phase * 1.6 + b * 0.22) * 0.5 + 0.5) * 11 * centerBell;
-        }
-
-        const barGradient = ctx.createLinearGradient(barX, midY - barHeight / 2, barX, midY + barHeight / 2);
-        barGradient.addColorStop(0, "rgba(56, 189, 248, 0.38)");
-        barGradient.addColorStop(0.5, "rgba(168, 85, 247, 0.74)");
-        barGradient.addColorStop(1, "rgba(52, 211, 153, 0.38)");
-
-        ctx.fillStyle = barGradient;
-        const rx = barX - barWidth / 2;
-        const ry = midY - barHeight / 2;
-        ctx.beginPath();
-        if (typeof ctx.roundRect === "function") {
-          ctx.roundRect(rx, ry, barWidth, barHeight, 2);
-        } else {
-          ctx.rect(rx, ry, barWidth, barHeight);
-        }
-        ctx.fill();
-      }
-
-      // Multi-Harmonic Glowing Fluid Sine Waves
-      const waves = [
-        { color: "rgba(56, 189, 248, 0.95)", glow: "rgba(56, 189, 248, 0.85)", lineWidth: 2.6, freq: 2.2, speed: 1.0, phaseOffset: 0 },
-        { color: "rgba(168, 85, 247, 0.9)", glow: "rgba(168, 85, 247, 0.75)", lineWidth: 2.1, freq: 3.1, speed: -1.25, phaseOffset: 1.8 },
-        { color: "rgba(52, 211, 153, 0.95)", glow: "rgba(52, 211, 153, 0.8)", lineWidth: 2.3, freq: 1.8, speed: 1.4, phaseOffset: 3.5 },
-      ];
-
-      waves.forEach((w) => {
-        ctx.save();
-        ctx.lineWidth = w.lineWidth;
-        ctx.strokeStyle = w.color;
-        ctx.shadowBlur = 12;
-        ctx.shadowColor = w.glow;
-        ctx.beginPath();
-
-        const step = 4;
-        const maxAmp = height / 2 - 7;
-
-        for (let x = 0; x <= width; x += step) {
-          const progress = x / width;
-          const envelope = Math.sin(progress * Math.PI);
-
-          let freqBoost = 1.0;
-          if (freqData.length > 0 && this.state === "USER_SPEAKING") {
-            const fIdx = Math.floor(progress * (freqData.length / 4));
-            freqBoost = 1.0 + (freqData[fIdx] / 255.0) * 1.55;
-          }
-
-          const angle = progress * Math.PI * 2 * w.freq + phase * w.speed + w.phaseOffset;
-          const y = midY + Math.sin(angle) * maxAmp * baseEnergy * envelope * freqBoost;
-          if (x === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-        ctx.restore();
-      });
     };
 
     render();
@@ -2378,6 +3018,6 @@ class MayaAssistantController {
 
 document.addEventListener("DOMContentLoaded", () => {
   if (!window.maya) {
-    window.maya = new MayaAssistantController();
+    window.maya = new MayaAssistant();
   }
 });

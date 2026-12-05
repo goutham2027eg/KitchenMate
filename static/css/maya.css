@@ -1,1316 +1,1573 @@
-/**
- * Maya AI 3.0 — Multimodal Agentic Voice Assistant Stylesheet
- * Scoped strictly to #mayaFloatingContainer.
- */
-
-/* ─────────────────────────────────────────────────────────────
-   1. FLOATING CONTAINER & TRIGGER ORB
-   ───────────────────────────────────────────────────────────── */
+/* ============================================================================
+   MAYA AI — Atelier Slate & Verdigris Command Center & Kinetic Wave Dock
+   Dual-Theme Porcelain Light & Carbon Obsidian Dark Studio Surface
+   ============================================================================ */
 
 #mayaFloatingContainer {
+  --maya-bg: #FFFFFF;
+  --maya-surface: #F6F7F5;
+  --maya-surface-2: #ECEEE9;
+  --maya-surface-hover: #E2E5DF;
+  --maya-border: rgba(17, 20, 19, 0.11);
+  --maya-border-strong: rgba(13, 110, 91, 0.34);
+  --maya-text: #111413;
+  --maya-text-muted: #525B56;
+  --maya-text-dim: #6C7570;
+  --maya-emerald: #0D6E5B;
+  --maya-emerald-bright: #0F766E;
+  --maya-lime: #0D6E5B;
+  --maya-teal: #0F766E;
+  --maya-amber: #B45309;
+  --maya-crimson: #DC2626;
+  --maya-font-display: 'Bricolage Grotesque', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --maya-font-ui: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --maya-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
   position: fixed;
   bottom: 24px;
   right: 24px;
   z-index: 9999;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  pointer-events: none;
+  font-family: var(--maya-font-ui);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  color: var(--maya-text);
+  -webkit-font-smoothing: antialiased;
 }
 
-#mayaFloatingContainer .maya-trigger-btn {
-  pointer-events: auto;
+[data-theme="dark"] #mayaFloatingContainer,
+html.dark #mayaFloatingContainer {
+  --maya-bg: #121518;
+  --maya-surface: #1A1E23;
+  --maya-surface-2: #222830;
+  --maya-surface-hover: #2A313B;
+  --maya-border: rgba(255, 255, 255, 0.10);
+  --maya-border-strong: rgba(20, 184, 166, 0.38);
+  --maya-text: #F4F5F6;
+  --maya-text-muted: #949CA4;
+  --maya-text-dim: #747D86;
+  --maya-emerald: #0D9488;
+  --maya-emerald-bright: #14B8A6;
+  --maya-lime: #2DD4BF;
+  --maya-teal: #2DD4BF;
+  --maya-amber: #F59E0B;
+  --maya-crimson: #FB7185;
+}
+
+#mayaFloatingContainer *,
+#mayaFloatingContainer *::before,
+#mayaFloatingContainer *::after {
+  box-sizing: border-box;
+}
+
+/* ============================================================================
+   1. PURE FLOATING WAVEFORM TRIGGER (#mayaTriggerBtn)
+   ============================================================================ */
+
+#mayaTriggerBtn {
   position: relative;
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 32% 30%, #2e256b 0%, #151b38 60%, #0b1120 100%);
-  border: 1.5px solid rgba(125, 211, 252, 0.38);
-  box-shadow:
-    0 10px 34px rgba(0, 0, 0, 0.55),
-    0 0 24px rgba(99, 102, 241, 0.45),
-    inset 0 1px 10px rgba(165, 180, 252, 0.25);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  width: 120px;
+  height: 48px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
   cursor: pointer;
-  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease, border-color 0.3s ease;
-  user-select: none;
-  overflow: visible;
-}
-
-#mayaFloatingContainer .maya-trigger-btn:hover {
-  transform: scale(1.08);
-  box-shadow:
-    0 14px 42px rgba(0, 0, 0, 0.65),
-    0 0 32px rgba(56, 189, 248, 0.6),
-    inset 0 1px 14px rgba(186, 230, 253, 0.35);
-  border-color: rgba(56, 189, 248, 0.68);
-}
-
-#mayaFloatingContainer .maya-trigger-btn:active {
-  transform: scale(0.95);
-}
-
-/* Urgent Alert / Active Timer Badge on Floating Button */
-#mayaFloatingContainer .maya-trigger-badge {
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #f43f5e, #f97316);
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 800;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid #0f172a;
-  box-shadow: 0 2px 10px rgba(244, 63, 94, 0.65);
-  z-index: 4;
-}
-
-#mayaFloatingContainer .maya-trigger-badge.is-visible {
-  display: inline-flex;
-}
-
-#mayaFloatingContainer .maya-trigger-badge.is-timer {
-  background: linear-gradient(135deg, #10b981, #0ea5e9);
-  box-shadow: 0 2px 10px rgba(16, 185, 129, 0.65);
-}
-
-/* Floating Button Animated Equalizer Wave Bars */
-#mayaFloatingContainer .maya-btn-waveform {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 3.5px;
-  height: 30px;
-  position: relative;
-  z-index: 2;
+  overflow: visible;
+  box-shadow: none;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-#mayaFloatingContainer .m-bar {
+[data-theme="dark"] #mayaTriggerBtn,
+html.dark #mayaTriggerBtn {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+#mayaTriggerBtn:hover {
+  transform: translateY(-2px) scale(1.04);
+  border: none;
+  box-shadow: none;
+}
+
+#mayaTriggerBtn:active {
+  transform: scale(0.96);
+}
+
+#mayaTriggerBtn:focus-visible {
+  outline: 2px solid var(--maya-emerald-bright);
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+
+#mayaTriggerWaveCanvas {
+  width: 100%;
+  height: 100%;
   display: block;
-  width: 3.5px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #38bdf8 0%, #818cf8 50%, #34d399 100%);
-  box-shadow: 0 0 9px rgba(56, 189, 248, 0.7);
-  animation: mayaBarPulse 1.4s ease-in-out infinite;
 }
 
-#mayaFloatingContainer .m-bar-1 { height: 11px; animation-delay: 0.0s; }
-#mayaFloatingContainer .m-bar-2 { height: 21px; animation-delay: 0.22s; }
-#mayaFloatingContainer .m-bar-3 {
-  height: 30px;
-  width: 4px;
-  background: linear-gradient(180deg, #67e8f9 0%, #a78bfa 50%, #34d399 100%);
-  box-shadow: 0 0 12px rgba(103, 232, 249, 0.85);
-  animation-delay: 0.44s;
-}
-#mayaFloatingContainer .m-bar-4 { height: 19px; animation-delay: 0.15s; }
-#mayaFloatingContainer .m-bar-5 { height: 12px; animation-delay: 0.32s; }
+/* ============================================================================
+   2. COMMAND CENTER WINDOW (#mayaWindow) — COMPACT & EXPANDED MODES
+   ============================================================================ */
 
-@keyframes mayaBarPulse {
-  0%, 100% { transform: scaleY(0.42); opacity: 0.7; }
-  50% { transform: scaleY(1.18); opacity: 1; }
-}
-
-/* ─────────────────────────────────────────────────────────────
-   2. EXPANDED ASSISTANT WINDOW (GLASSMORPHISM)
-   ───────────────────────────────────────────────────────────── */
-
-#mayaFloatingContainer .maya-window {
-  pointer-events: none;
-  position: absolute;
-  bottom: 76px;
-  right: 0;
-  width: 396px;
-  max-width: calc(100vw - 28px);
-  max-height: min(84vh, 690px);
-  background: rgba(12, 19, 36, 0.93);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  border-radius: 24px;
+#mayaWindow {
+  width: 446px;
+  max-width: calc(100vw - 32px);
+  height: min(670px, calc(100vh - 104px));
+  background: var(--maya-bg);
+  border: 1px solid var(--maya-border);
+  border-radius: 18px;
   box-shadow:
-    0 26px 70px rgba(0, 0, 0, 0.68),
-    0 0 46px rgba(99, 102, 241, 0.22);
+    0 24px 64px -12px rgba(17, 20, 19, 0.22),
+    0 4px 16px rgba(17, 20, 19, 0.08);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   opacity: 0;
-  transform: translateY(20px) scale(0.95);
-  transition: opacity 0.32s cubic-bezier(0.16, 1, 0.3, 1), transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+  transform: translateY(14px) scale(0.98);
+  transform-origin: bottom right;
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-#mayaFloatingContainer .maya-window.is-open {
+[data-theme="dark"] #mayaWindow,
+html.dark #mayaWindow {
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 28px 72px -12px rgba(0, 0, 0, 0.82),
+    0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+}
+
+#mayaWindow.is-open {
   opacity: 1;
-  transform: translateY(0) scale(1);
   pointer-events: auto;
+  transform: translateY(0) scale(1);
 }
 
-/* Header */
-#mayaFloatingContainer .maya-header {
-  padding: 13px 16px 10px;
+#mayaWindow.is-expanded {
+  width: min(680px, calc(100vw - 40px));
+  height: min(740px, calc(100vh - 96px));
+}
+
+/* ── Top Header Bar ── */
+.maya-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--maya-border);
+  background: var(--maya-bg);
   flex-shrink: 0;
 }
 
-#mayaFloatingContainer .maya-title-wrap {
+.maya-header-left {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 10px;
+  min-width: 0;
 }
 
-#mayaFloatingContainer .maya-title-name {
-  font-size: 14px;
-  font-weight: 800;
-  color: #f8fafc;
-  letter-spacing: 0.02em;
-}
-
-#mayaFloatingContainer .maya-badge {
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 2px 7px;
-  border-radius: 10px;
-  background: rgba(99, 102, 241, 0.24);
-  color: #c7d2fe;
-  border: 1px solid rgba(165, 180, 252, 0.32);
-}
-
-#mayaFloatingContainer .maya-engine-pill {
-  font-size: 9px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 2px 7px;
-  border-radius: 10px;
-  background: rgba(16, 185, 129, 0.16);
-  color: #6ee7b7;
-  border: 1px solid rgba(52, 211, 153, 0.32);
-}
-
-#mayaFloatingContainer .maya-engine-pill.is-local {
-  background: rgba(245, 158, 11, 0.16);
-  color: #fcd34d;
-  border-color: rgba(251, 191, 36, 0.3);
-}
-
-#mayaFloatingContainer .maya-header-controls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-#mayaFloatingContainer .maya-icon-btn {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #94a3b8;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+.maya-brand-glyph {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: rgba(13, 110, 91, 0.10);
+  border: 1px solid rgba(13, 110, 91, 0.24);
   display: flex;
   align-items: center;
   justify-content: center;
+  color: var(--maya-emerald);
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .maya-brand-glyph,
+html.dark .maya-brand-glyph {
+  background: rgba(20, 184, 166, 0.14);
+  border-color: rgba(20, 184, 166, 0.30);
+  color: var(--maya-emerald-bright);
+}
+
+.maya-brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.maya-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.maya-title {
+  font-family: var(--maya-font-display);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--maya-text);
+  white-space: nowrap;
+}
+
+.maya-mode-tag {
+  font-family: var(--maya-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--maya-emerald-bright);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.maya-mode-tag.is-local {
+  color: var(--maya-amber);
+}
+
+.maya-subtitle {
+  font-size: 11.5px;
+  color: var(--maya-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 230px;
+}
+
+#mayaWindow.is-expanded .maya-subtitle {
+  max-width: 380px;
+}
+
+.maya-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.maya-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--maya-text-muted);
   cursor: pointer;
-  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
 }
 
-#mayaFloatingContainer .maya-icon-btn:hover {
-  background: rgba(255, 255, 255, 0.15);
-  color: #f8fafc;
+.maya-icon-btn:hover {
+  background: var(--maya-surface-2);
+  border-color: var(--maya-border);
+  color: var(--maya-text);
 }
 
-/* ─────────────────────────────────────────────────────────────
-   3. ACTIVE COOKING TIMERS BAR
-   ───────────────────────────────────────────────────────────── */
+.maya-icon-btn.is-active {
+  background: rgba(13, 110, 91, 0.12);
+  border-color: var(--maya-border-strong);
+  color: var(--maya-emerald-bright);
+}
 
-#mayaFloatingContainer .maya-active-timers {
+[data-theme="dark"] .maya-icon-btn.is-active,
+html.dark .maya-icon-btn.is-active {
+  background: rgba(20, 184, 166, 0.16);
+}
+
+.maya-icon-btn:focus-visible,
+.maya-tab-btn:focus-visible,
+.maya-speak-btn:focus-visible,
+.maya-studio-btn:focus-visible,
+.maya-chip-btn:focus-visible,
+.maya-msg-tool-btn:focus-visible,
+.maya-rc-mini-btn:focus-visible,
+.maya-rc-link-btn:focus-visible {
+  outline: 2px solid var(--maya-emerald-bright);
+  outline-offset: 2px;
+}
+
+#mayaStopBtn {
+  display: none;
+  color: #DC2626;
+  border-color: rgba(220, 38, 38, 0.30);
+  background: rgba(220, 38, 38, 0.10);
+}
+
+[data-theme="dark"] #mayaStopBtn,
+html.dark #mayaStopBtn {
+  color: #FDA4AF;
+  border-color: rgba(244, 63, 94, 0.34);
+  background: rgba(244, 63, 94, 0.14);
+}
+
+#mayaFloatingContainer.state-maya_speaking #mayaStopBtn,
+#mayaFloatingContainer.state-processing #mayaStopBtn {
+  display: inline-flex;
+}
+
+/* ── 4-Tab Segmented Workspace Bar ── */
+.maya-tab-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--maya-border);
+  background: var(--maya-surface);
+  flex-shrink: 0;
+}
+
+.maya-tab-btn {
+  height: 31px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--maya-text-muted);
+  font-family: var(--maya-font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.maya-tab-btn:hover {
+  color: var(--maya-text);
+  background: var(--maya-surface-2);
+}
+
+.maya-tab-btn.is-active {
+  background: var(--maya-bg);
+  border-color: var(--maya-border);
+  color: var(--maya-text);
+  box-shadow: 0 1px 2px rgba(17, 20, 19, 0.05);
+}
+
+[data-theme="dark"] .maya-tab-btn.is-active,
+html.dark .maya-tab-btn.is-active {
+  background: var(--maya-surface-2);
+  border-color: var(--maya-border-strong);
+  color: #F4F5F6;
+}
+
+.maya-tab-count {
+  font-family: var(--maya-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--maya-amber);
+}
+
+/* ── Workspace Panels Container ── */
+.maya-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--maya-surface);
+}
+
+.maya-tab-panel {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.maya-tab-panel.is-active {
+  display: flex;
+}
+
+/* ============================================================================
+   3. TAB 1: CHAT & VOICE COMMAND STAGE
+   ============================================================================ */
+
+.maya-voice-stage {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--maya-border);
+  background: var(--maya-bg);
+  flex-shrink: 0;
+}
+
+/* Precision Carbon Acoustic Stage */
+.maya-center-orb {
+  position: relative;
+  flex: 1;
+  height: 54px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: radial-gradient(ellipse at 50% 50%, rgba(20, 184, 166, 0.14), #0B0E11 82%);
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 160ms ease;
+}
+
+.maya-center-orb:hover {
+  border-color: #14B8A6;
+}
+
+#mayaFloatingContainer.state-wake_word_listening .maya-center-orb,
+#mayaFloatingContainer.state-activated .maya-center-orb {
+  border-color: rgba(56, 189, 248, 0.65);
+  box-shadow: inset 0 0 18px rgba(56, 189, 248, 0.16);
+}
+
+#mayaFloatingContainer.state-user_speaking .maya-center-orb,
+#mayaFloatingContainer.state-maya_speaking .maya-center-orb {
+  border-color: rgba(20, 184, 166, 0.72);
+  box-shadow: inset 0 0 22px rgba(20, 184, 166, 0.22);
+}
+
+#mayaFloatingContainer.state-processing .maya-center-orb {
+  border-color: rgba(245, 158, 11, 0.65);
+  box-shadow: inset 0 0 20px rgba(245, 158, 11, 0.16);
+}
+
+#mayaFloatingContainer.state-error .maya-center-orb,
+#mayaFloatingContainer.state-interrupted .maya-center-orb {
+  border-color: rgba(225, 29, 72, 0.65);
+  box-shadow: inset 0 0 16px rgba(225, 29, 72, 0.16);
+}
+
+#mayaWaveformCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.maya-voice-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.maya-speak-btn {
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: var(--maya-emerald);
+  color: #FFFFFF;
+  font-family: var(--maya-font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: transform 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.maya-speak-btn:hover {
+  background: var(--maya-emerald-bright);
+  box-shadow: 0 4px 14px rgba(13, 110, 91, 0.26);
+}
+
+#mayaFloatingContainer.state-user_speaking .maya-speak-btn {
+  background: #0F766E;
+  box-shadow: 0 0 0 2px rgba(20, 184, 166, 0.35);
+}
+
+.maya-studio-btn {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--maya-border);
+  background: var(--maya-surface-2);
+  color: var(--maya-text);
+  font-family: var(--maya-font-ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: none;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.maya-studio-btn:hover {
+  border-color: var(--maya-border-strong);
+  background: var(--maya-surface-hover);
+}
+
+.maya-studio-btn.is-recording {
+  background: rgba(220, 38, 38, 0.14);
+  border-color: rgba(220, 38, 38, 0.48);
+  color: #DC2626;
+}
+
+[data-theme="dark"] .maya-studio-btn.is-recording,
+html.dark .maya-studio-btn.is-recording {
+  color: #FECDD3;
+}
+
+/* Recovery Hint Banner */
+.maya-recovery-hint {
+  display: none;
+  padding: 7px 14px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #92400E;
+  background: rgba(217, 119, 6, 0.10);
+  border-bottom: 1px solid rgba(217, 119, 6, 0.24);
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .maya-recovery-hint,
+html.dark .maya-recovery-hint {
+  color: #FDE68A;
+}
+
+.maya-recovery-hint.is-visible {
+  display: block;
+}
+
+/* Live Active Cooking Timers */
+.maya-timers-bar {
   display: none;
   flex-direction: column;
   gap: 6px;
   padding: 8px 14px;
-  background: rgba(16, 185, 129, 0.12);
-  border-bottom: 1px solid rgba(52, 211, 153, 0.22);
+  border-bottom: 1px solid var(--maya-border);
+  background: rgba(13, 110, 91, 0.07);
   flex-shrink: 0;
 }
 
-#mayaFloatingContainer .maya-active-timers.has-timers {
+.maya-timers-bar.has-timers {
   display: flex;
 }
 
-#mayaFloatingContainer .maya-timer-row {
+.maya-timer-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   font-size: 12px;
-  color: #ecfdf5;
 }
 
-#mayaFloatingContainer .maya-timer-label {
+.maya-timer-label {
   font-weight: 600;
+  color: var(--maya-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-#mayaFloatingContainer .maya-timer-right {
+.maya-timer-right {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
 }
 
-#mayaFloatingContainer .maya-timer-clock {
+.maya-timer-clock {
+  font-family: var(--maya-font-mono);
   font-variant-numeric: tabular-nums;
-  font-weight: 800;
-  color: #34d399;
+  font-weight: 700;
   font-size: 13px;
+  color: var(--maya-emerald-bright);
 }
 
-#mayaFloatingContainer .maya-timer-btn {
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: #e2e8f0;
+.maya-timer-btn {
+  padding: 2px 7px;
   border-radius: 6px;
-  padding: 2px 6px;
-  font-size: 10px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-#mayaFloatingContainer .maya-timer-btn:hover {
-  background: rgba(255, 255, 255, 0.22);
-}
-
-/* ─────────────────────────────────────────────────────────────
-   4. VOICE WAVEFORM ARENA & VOICE CONTROLS
-   ───────────────────────────────────────────────────────────── */
-
-#mayaFloatingContainer .maya-waveform-section {
-  padding: 12px 14px 10px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  flex-shrink: 0;
-}
-
-#mayaFloatingContainer .maya-waveform-stage {
-  position: relative;
-  width: 100%;
-  height: 86px;
-  border-radius: 18px;
-  background: rgba(8, 13, 26, 0.8);
-  border: 1px solid rgba(147, 197, 253, 0.22);
-  box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.6), 0 8px 26px rgba(0, 0, 0, 0.4);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  overflow: hidden;
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease, border-color 0.25s ease;
-}
-
-#mayaFloatingContainer .maya-waveform-stage:hover {
-  border-color: rgba(56, 189, 248, 0.55);
-  box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.6), 0 0 24px rgba(56, 189, 248, 0.3);
-}
-
-#mayaFloatingContainer .maya-wave-ambient-glow {
-  position: absolute;
-  inset: 0;
-  border-radius: 18px;
-  background: radial-gradient(circle at 50% 50%, rgba(99, 102, 241, 0.22), transparent 75%);
-  pointer-events: none;
-  transition: background 0.35s ease;
-}
-
-#mayaFloatingContainer #mayaWaveformCanvas {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  height: 82px;
-  display: block;
-}
-
-/* Central Animated Maya Orb harmonized behind/within waveform */
-#mayaFloatingContainer .maya-center-orb {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 56px;
-  height: 56px;
-  transform: translate(-50%, -50%);
-  z-index: 1;
-  pointer-events: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-#mayaFloatingContainer .maya-orb-ring-outer,
-#mayaFloatingContainer .maya-orb-ring-inner,
-#mayaFloatingContainer .maya-orb-core {
-  position: absolute;
-  border-radius: 50%;
-  transition: all 0.3s ease;
-}
-
-#mayaFloatingContainer .maya-orb-ring-outer {
-  width: 56px;
-  height: 56px;
-  border: 1.5px solid rgba(99, 102, 241, 0.45);
-  box-shadow: 0 0 18px rgba(99, 102, 241, 0.25);
-  animation: mayaOrbRotate 8s linear infinite;
-}
-
-#mayaFloatingContainer .maya-orb-ring-inner {
-  width: 40px;
-  height: 40px;
-  border: 1.5px dashed rgba(56, 189, 248, 0.55);
-  animation: mayaOrbPulse 2.4s ease-in-out infinite;
-}
-
-#mayaFloatingContainer .maya-orb-core {
-  width: 24px;
-  height: 24px;
-  background: radial-gradient(circle at 35% 35%, #a5b4fc, #6366f1 58%, #312e81);
-  box-shadow: 0 0 18px rgba(129, 140, 248, 0.65);
-  opacity: 0.72;
-}
-
-#mayaFloatingContainer.state-wake_word_listening .maya-orb-core {
-  background: radial-gradient(circle at 35% 35%, #6ee7b7, #10b981 60%, #065f46);
-  box-shadow: 0 0 20px rgba(52, 211, 153, 0.7);
-}
-
-#mayaFloatingContainer.state-activated .maya-orb-core,
-#mayaFloatingContainer.state-user_speaking .maya-orb-core {
-  background: radial-gradient(circle at 35% 35%, #7dd3fc, #0ea5e9 58%, #0369a1);
-  box-shadow: 0 0 28px rgba(56, 189, 248, 0.9);
-  transform: scale(1.22);
-}
-
-#mayaFloatingContainer.state-processing .maya-orb-ring-outer {
-  border-color: rgba(251, 191, 36, 0.8);
-  border-top-color: #38bdf8;
-  animation: mayaOrbRotate 1s linear infinite;
-}
-
-#mayaFloatingContainer.state-maya_speaking .maya-orb-core {
-  background: radial-gradient(circle at 35% 35%, #f0abfc, #8b5cf6 60%, #4c1d95);
-  box-shadow: 0 0 30px rgba(192, 132, 252, 0.95);
-  animation: mayaOrbPulse 0.9s ease-in-out infinite;
-}
-
-#mayaFloatingContainer.state-error .maya-orb-core {
-  background: radial-gradient(circle at 35% 35%, #fda4af, #e11d48 65%, #881337);
-  box-shadow: 0 0 24px rgba(244, 63, 94, 0.85);
-}
-
-@keyframes mayaOrbRotate {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-@keyframes mayaOrbPulse {
-  0%, 100% { transform: scale(0.94); opacity: 0.68; }
-  50% { transform: scale(1.14); opacity: 0.95; }
-}
-
-#mayaFloatingContainer .maya-intent-badge {
-  margin-top: 4px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: #a5b4fc;
-  background: rgba(99, 102, 241, 0.14);
-  border: 1px solid rgba(129, 140, 248, 0.25);
-  max-width: 92%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-#mayaFloatingContainer .maya-waveform-hint {
-  position: absolute;
-  top: 7px;
-  right: 11px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  z-index: 3;
-  pointer-events: none;
-  opacity: 0.72;
-}
-
-#mayaFloatingContainer .mwh-pulse {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #34d399;
-  box-shadow: 0 0 6px #34d399;
-  animation: mayaDotPulse 1.8s ease-in-out infinite;
-}
-
-@keyframes mayaDotPulse {
-  0%, 100% { opacity: 0.4; transform: scale(0.9); }
-  50% { opacity: 1; transform: scale(1.2); }
-}
-
-#mayaFloatingContainer .mwh-label {
-  font-size: 9px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #94a3b8;
-}
-
-#mayaFloatingContainer .maya-status-text {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: #cbd5e1;
-  text-align: center;
-  margin-top: 7px;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-#mayaFloatingContainer .maya-voice-action-row {
-  margin-top: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-}
-
-#mayaFloatingContainer .maya-tap-speak-btn {
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: rgba(99, 102, 241, 0.28);
-  border: 1px solid rgba(165, 180, 252, 0.4);
-  color: #e0e7ff;
-  font-size: 11.5px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  user-select: none;
-}
-
-#mayaFloatingContainer .maya-tap-speak-btn:hover {
-  background: rgba(99, 102, 241, 0.45);
-  border-color: rgba(165, 180, 252, 0.7);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.4);
-}
-
-#mayaFloatingContainer .maya-studio-mic-btn {
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(14, 165, 233, 0.16);
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  color: #bae6fd;
-  font-size: 11px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  user-select: none;
-}
-
-#mayaFloatingContainer .maya-studio-mic-btn:hover {
-  background: rgba(14, 165, 233, 0.32);
-  border-color: rgba(56, 189, 248, 0.65);
-}
-
-#mayaFloatingContainer .maya-studio-mic-btn.is-recording {
-  background: rgba(244, 63, 94, 0.35);
-  border-color: #fb7185;
-  color: #fff1f2;
-  animation: mayaMicPulse 1s infinite;
-}
-
-#mayaFloatingContainer .maya-btn-mini-wave {
-  display: inline-flex;
-  align-items: center;
-  gap: 2.5px;
-  height: 13px;
-}
-
-#mayaFloatingContainer .mbw-bar {
-  display: block;
-  width: 2.5px;
-  border-radius: 999px;
-  background: #a5b4fc;
-  animation: mayaMiniWave 1.2s ease-in-out infinite;
-}
-
-#mayaFloatingContainer .mbw-bar:nth-child(1) { height: 6px; animation-delay: 0.0s; }
-#mayaFloatingContainer .mbw-bar:nth-child(2) { height: 12px; animation-delay: 0.2s; }
-#mayaFloatingContainer .mbw-bar:nth-child(3) { height: 8px; animation-delay: 0.4s; }
-
-@keyframes mayaMiniWave {
-  0%, 100% { transform: scaleY(0.4); opacity: 0.6; }
-  50% { transform: scaleY(1.15); opacity: 1; }
-}
-
-@keyframes mayaMicPulse {
-  0%, 100% { box-shadow: 0 0 6px rgba(56, 189, 248, 0.45); }
-  50% { box-shadow: 0 0 18px rgba(56, 189, 248, 0.85); }
-}
-
-/* ─────────────────────────────────────────────────────────────
-   5. NINE ASSISTANT STATE MODIFIERS
-   ───────────────────────────────────────────────────────────── */
-
-#mayaFloatingContainer.state-idle .maya-waveform-stage {
-  border-color: rgba(99, 102, 241, 0.28);
-  box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.6), 0 0 15px rgba(99, 102, 241, 0.16);
-}
-
-#mayaFloatingContainer.state-wake_word_listening .maya-waveform-stage {
-  border-color: rgba(56, 189, 248, 0.55);
-  box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.6), 0 0 25px rgba(56, 189, 248, 0.35);
-}
-#mayaFloatingContainer.state-wake_word_listening .maya-wave-ambient-glow {
-  background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.35), transparent 70%);
-}
-#mayaFloatingContainer.state-wake_word_listening .m-bar {
-  animation-duration: 1.05s;
-  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
-}
-
-#mayaFloatingContainer.state-activated .maya-waveform-stage {
-  transform: scale(1.03);
-  border-color: #a78bfa;
-  box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.6), 0 0 32px rgba(167, 139, 250, 0.5);
-}
-#mayaFloatingContainer.state-activated .maya-wave-ambient-glow {
-  background: radial-gradient(circle at 50% 50%, rgba(167, 139, 250, 0.45), transparent 65%);
-}
-
-#mayaFloatingContainer.state-user_speaking .maya-waveform-stage {
-  border-color: rgba(52, 211, 153, 0.7);
-  box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.6), 0 0 32px rgba(52, 211, 153, 0.42);
-}
-#mayaFloatingContainer.state-user_speaking .maya-wave-ambient-glow {
-  background: radial-gradient(circle at 50% 50%, rgba(52, 211, 153, 0.4), transparent 65%);
-}
-#mayaFloatingContainer.state-user_speaking .m-bar {
-  animation-duration: 0.58s;
-  background: linear-gradient(180deg, #34d399 0%, #38bdf8 100%);
-  box-shadow: 0 0 12px rgba(52, 211, 153, 0.9);
-}
-#mayaFloatingContainer.state-user_speaking .maya-tap-speak-btn {
-  background: rgba(56, 189, 248, 0.42);
-  border-color: #38bdf8;
-  color: #ffffff;
-  animation: mayaMicPulse 1.2s infinite;
-}
-
-#mayaFloatingContainer.state-processing .maya-waveform-stage {
-  border-color: rgba(192, 132, 252, 0.65);
-  box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.6), 0 0 30px rgba(192, 132, 252, 0.38);
-}
-#mayaFloatingContainer.state-processing .maya-wave-ambient-glow {
-  background: radial-gradient(circle at 50% 50%, rgba(192, 132, 252, 0.38), transparent 70%);
-}
-#mayaFloatingContainer.state-processing .m-bar {
-  animation-duration: 0.72s;
-  background: linear-gradient(180deg, #c084fc 0%, #7c3aed 100%);
-}
-
-#mayaFloatingContainer.state-maya_speaking .maya-waveform-stage {
-  border-color: rgba(52, 211, 153, 0.72);
-  box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.6), 0 0 34px rgba(52, 211, 153, 0.45);
-}
-#mayaFloatingContainer.state-maya_speaking .maya-wave-ambient-glow {
-  background: radial-gradient(circle at 50% 50%, rgba(52, 211, 153, 0.45), transparent 65%);
-}
-#mayaFloatingContainer.state-maya_speaking .m-bar {
-  animation-duration: 0.65s;
-  background: linear-gradient(180deg, #34d399 0%, #059669 100%);
-}
-
-#mayaFloatingContainer.state-interrupted .maya-waveform-stage {
-  border-color: rgba(244, 63, 94, 0.7);
-}
-#mayaFloatingContainer.state-error .maya-waveform-stage {
-  border-color: rgba(245, 158, 11, 0.65);
-}
-#mayaFloatingContainer.state-offline .maya-waveform-stage {
-  border-color: rgba(100, 116, 139, 0.3);
-  filter: grayscale(0.7);
-}
-
-/* ─────────────────────────────────────────────────────────────
-   6. QUICK COMMAND CHIPS
-   ───────────────────────────────────────────────────────────── */
-
-#mayaFloatingContainer .maya-quick-chips {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 14px 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  flex-shrink: 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-#mayaFloatingContainer .maya-quick-chips::-webkit-scrollbar {
-  display: none;
-}
-
-#mayaFloatingContainer .maya-chip-btn {
-  flex-shrink: 0;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(99, 102, 241, 0.14);
-  border: 1px solid rgba(165, 180, 252, 0.24);
-  color: #cbd5e1;
-  font-size: 11px;
+  border: 1px solid var(--maya-border);
+  background: var(--maya-bg);
+  color: var(--maya-text);
+  font-size: 10.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.18s ease;
-  white-space: nowrap;
 }
 
-#mayaFloatingContainer .maya-chip-btn:hover {
-  background: rgba(99, 102, 241, 0.34);
-  border-color: rgba(165, 180, 252, 0.55);
-  color: #ffffff;
+.maya-timer-btn:hover {
+  border-color: var(--maya-border-strong);
 }
 
-/* ─────────────────────────────────────────────────────────────
-   7. TRANSCRIPT, ACTION BADGES & INLINE RICH CARDS
-   ───────────────────────────────────────────────────────────── */
-
-#mayaFloatingContainer .maya-transcript-area {
-  padding: 10px 14px;
-  flex: 1 1 auto;
-  min-height: 120px;
-  max-height: 235px;
+/* ── Conversation Stream ── */
+#mayaTranscriptArea {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  padding: 14px 14px 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-  background: rgba(2, 6, 23, 0.35);
+  gap: 10px;
+  scroll-behavior: smooth;
 }
 
-#mayaFloatingContainer .maya-msg {
-  padding: 8px 11px;
+#mayaTranscriptArea::-webkit-scrollbar,
+.maya-scroll-pane::-webkit-scrollbar {
+  width: 5px;
+}
+
+#mayaTranscriptArea::-webkit-scrollbar-thumb,
+.maya-scroll-pane::-webkit-scrollbar-thumb {
+  background: rgba(13, 110, 91, 0.24);
+  border-radius: 999px;
+}
+
+@keyframes mayaMsgEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.maya-msg {
+  max-width: 88%;
+  padding: 10px 13px;
   border-radius: 14px;
-  font-size: 12.5px;
-  line-height: 1.45;
-  word-break: break-word;
+  font-size: 13px;
+  line-height: 1.5;
+  word-wrap: break-word;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: mayaMsgEnter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-#mayaFloatingContainer .maya-msg-user {
+.maya-msg-user {
   align-self: flex-end;
-  background: rgba(99, 102, 241, 0.32);
-  color: #e0e7ff;
-  border: 1px solid rgba(129, 140, 248, 0.35);
-  max-width: 86%;
+  background: var(--maya-emerald);
+  border: 1px solid transparent;
+  color: #FFFFFF;
+  border-bottom-right-radius: 4px;
 }
 
-#mayaFloatingContainer .maya-msg-assistant {
+.maya-msg-assistant {
   align-self: flex-start;
-  background: rgba(255, 255, 255, 0.08);
-  color: #f1f5f9;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--maya-bg);
+  border: 1px solid var(--maya-border);
+  color: var(--maya-text);
+  border-bottom-left-radius: 4px;
+}
+
+.maya-msg-photo-thumb {
+  width: 100%;
+  max-width: 220px;
+  max-height: 140px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--maya-border);
+}
+
+.maya-msg-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  opacity: 0.72;
+  transition: opacity 150ms ease;
+}
+
+.maya-msg-assistant:hover .maya-msg-tools {
+  opacity: 1;
+}
+
+.maya-msg-tool-btn {
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--maya-text-dim);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.maya-msg-tool-btn:hover {
+  background: var(--maya-surface-2);
+  border-color: var(--maya-border);
+  color: var(--maya-text);
+}
+
+.maya-msg-tool-btn.is-voted {
+  color: var(--maya-emerald-bright);
+}
+
+/* Tool execution trace */
+.maya-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-self: flex-start;
   max-width: 94%;
 }
 
-#mayaFloatingContainer .maya-msg-photo-thumb {
-  display: block;
-  width: 112px;
-  height: 76px;
-  object-fit: cover;
-  border-radius: 8px;
-  margin-bottom: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-}
-
-/* Tool Execution Pills */
-#mayaFloatingContainer .maya-actions-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  align-self: flex-start;
-}
-
-#mayaFloatingContainer .maya-action-pill {
-  font-size: 10px;
-  font-weight: 700;
-  color: #6ee7b7;
-  background: rgba(16, 185, 129, 0.14);
-  border: 1px solid rgba(52, 211, 153, 0.28);
-  border-radius: 8px;
+.maya-action-pill {
+  font-family: var(--maya-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--maya-emerald-bright);
+  background: rgba(13, 110, 91, 0.08);
+  border: 1px solid rgba(13, 110, 91, 0.22);
+  border-radius: 6px;
   padding: 2px 7px;
 }
 
-/* Inline Rich Card */
-#mayaFloatingContainer .maya-rich-card {
-  align-self: flex-start;
-  width: 96%;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: rgba(30, 41, 59, 0.78);
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  color: #e2e8f0;
-  font-size: 11.5px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+[data-theme="dark"] .maya-action-pill,
+html.dark .maya-action-pill {
+  background: rgba(20, 184, 166, 0.12);
+  border-color: rgba(20, 184, 166, 0.26);
 }
 
-#mayaFloatingContainer .maya-rc-header {
+.maya-actions-row,
+.maya-confirm-card {
+  animation: mayaMsgEnter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ── Interactive Rich Cards ── */
+.maya-rich-card {
+  align-self: stretch;
+  background: var(--maya-bg);
+  border: 1px solid var(--maya-border);
+  border-radius: 12px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.5px;
+  animation: mayaMsgEnter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.maya-rc-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-#mayaFloatingContainer .maya-rc-title {
-  font-size: 12.5px;
-  font-weight: 800;
-  color: #f8fafc;
+.maya-rc-title {
+  font-family: var(--maya-font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--maya-text);
 }
 
-#mayaFloatingContainer .maya-rc-meta {
-  font-size: 10px;
-  font-weight: 700;
-  color: #93c5fd;
-  background: rgba(59, 130, 246, 0.16);
-  padding: 2px 7px;
-  border-radius: 999px;
+.maya-rc-meta {
+  font-family: var(--maya-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--maya-teal);
   white-space: nowrap;
 }
 
-#mayaFloatingContainer .maya-rc-grid {
+.maya-rc-banner {
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.maya-rc-banner.is-safe {
+  background: rgba(13, 110, 91, 0.10);
+  border: 1px solid rgba(13, 110, 91, 0.24);
+  color: #0D6E5B;
+}
+
+[data-theme="dark"] .maya-rc-banner.is-safe,
+html.dark .maya-rc-banner.is-safe {
+  color: #5EEAD4;
+}
+
+.maya-rc-banner.is-warn {
+  background: rgba(217, 119, 6, 0.10);
+  border: 1px solid rgba(217, 119, 6, 0.28);
+  color: #92400E;
+}
+
+[data-theme="dark"] .maya-rc-banner.is-warn,
+html.dark .maya-rc-banner.is-warn {
+  color: #FDE68A;
+}
+
+.maya-rc-banner.is-danger {
+  background: rgba(220, 38, 38, 0.10);
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  color: #B91C1C;
+}
+
+[data-theme="dark"] .maya-rc-banner.is-danger,
+html.dark .maya-rc-banner.is-danger {
+  color: #FECDD3;
+}
+
+.maya-rc-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
 }
 
-#mayaFloatingContainer .maya-rc-stat {
-  background: rgba(15, 23, 42, 0.65);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+.maya-rc-stat {
+  background: var(--maya-surface);
+  border: 1px solid var(--maya-border);
   border-radius: 8px;
-  padding: 5px 6px;
+  padding: 7px 8px;
   text-align: center;
 }
 
-#mayaFloatingContainer .maya-rc-stat-val {
-  font-size: 12px;
-  font-weight: 800;
-  color: #f8fafc;
-}
-
-#mayaFloatingContainer .maya-rc-stat-lbl {
-  font-size: 9.5px;
-  color: #94a3b8;
-}
-
-#mayaFloatingContainer .maya-rc-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-#mayaFloatingContainer .maya-rc-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 7px;
-  border-radius: 7px;
-  background: rgba(15, 23, 42, 0.55);
-  font-size: 11px;
-}
-
-#mayaFloatingContainer .maya-rc-banner {
-  padding: 5px 8px;
-  border-radius: 8px;
-  font-size: 11px;
+.maya-rc-stat-val {
+  font-family: var(--maya-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13.5px;
   font-weight: 700;
+  color: var(--maya-text);
 }
 
-#mayaFloatingContainer .maya-rc-banner.is-danger {
-  background: rgba(244, 63, 94, 0.2);
-  color: #fda4af;
-  border: 1px solid rgba(244, 63, 94, 0.35);
-}
-
-#mayaFloatingContainer .maya-rc-banner.is-warn {
-  background: rgba(245, 158, 11, 0.18);
-  color: #fde68a;
-  border: 1px solid rgba(245, 158, 11, 0.32);
-}
-
-#mayaFloatingContainer .maya-rc-banner.is-safe {
-  background: rgba(16, 185, 129, 0.18);
-  color: #6ee7b7;
-  border: 1px solid rgba(16, 185, 129, 0.32);
-}
-
-#mayaFloatingContainer .maya-rc-link-btn {
-  margin-top: 2px;
-  align-self: flex-start;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: rgba(99, 102, 241, 0.3);
-  border: 1px solid rgba(165, 180, 252, 0.4);
-  color: #e0e7ff;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-#mayaFloatingContainer .maya-rc-link-btn:hover {
-  background: rgba(99, 102, 241, 0.5);
-}
-
-/* Confirmation Card */
-#mayaFloatingContainer .maya-confirm-card {
-  margin-top: 4px;
-  padding: 10px;
-  border-radius: 12px;
-  background: rgba(245, 158, 11, 0.15);
-  border: 1px solid rgba(245, 158, 11, 0.35);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-#mayaFloatingContainer .maya-confirm-actions {
-  display: flex;
-  gap: 8px;
-}
-
-#mayaFloatingContainer .maya-btn-confirm {
-  flex: 1;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: #10b981;
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 700;
-  border: none;
-  cursor: pointer;
-}
-
-#mayaFloatingContainer .maya-btn-confirm:hover {
-  background: #059669;
-}
-
-#mayaFloatingContainer .maya-btn-cancel {
-  flex: 1;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #cbd5e1;
-  font-size: 12px;
-  font-weight: 600;
-  border: none;
-  cursor: pointer;
-}
-
-#mayaFloatingContainer .maya-btn-cancel:hover {
-  background: rgba(255, 255, 255, 0.22);
-}
-
-/* ─────────────────────────────────────────────────────────────
-   8. INPUT BAR, MULTIMODAL PHOTO ATTACHMENT & FOOTER CONTROLS
-   ───────────────────────────────────────────────────────────── */
-
-#mayaFloatingContainer .maya-photo-preview {
-  display: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 12px;
-  background: rgba(99, 102, 241, 0.14);
-  border-top: 1px solid rgba(165, 180, 252, 0.2);
-  font-size: 11px;
-  color: #e0e7ff;
-  flex-shrink: 0;
-}
-
-#mayaFloatingContainer .maya-photo-preview.is-visible {
-  display: flex;
-}
-
-#mayaFloatingContainer .maya-photo-preview-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-#mayaFloatingContainer .maya-photo-preview img {
-  width: 30px;
-  height: 30px;
-  border-radius: 6px;
-  object-fit: cover;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-}
-
-#mayaFloatingContainer .maya-text-form {
-  padding: 8px 12px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  background: rgba(0, 0, 0, 0.38);
-  flex-shrink: 0;
-}
-
-#mayaFloatingContainer .maya-photo-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #cbd5e1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: all 0.18s ease;
-}
-
-#mayaFloatingContainer .maya-photo-btn:hover {
-  background: rgba(56, 189, 248, 0.25);
-  border-color: rgba(56, 189, 248, 0.5);
-  color: #ffffff;
-}
-
-#mayaFloatingContainer .maya-text-input {
-  flex: 1;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  border-radius: 12px;
-  padding: 7px 12px;
-  font-size: 12px;
-  color: #f8fafc;
-  outline: none;
-  transition: border-color 0.2s, background 0.2s;
-}
-
-#mayaFloatingContainer .maya-text-input::placeholder {
-  color: #94a3b8;
-}
-
-#mayaFloatingContainer .maya-text-input:focus {
-  border-color: #818cf8;
-  background: rgba(255, 255, 255, 0.11);
-}
-
-#mayaFloatingContainer .maya-send-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: #6366f1;
-  color: #ffffff;
-  border: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background 0.2s, transform 0.1s;
-}
-
-#mayaFloatingContainer .maya-send-btn:hover {
-  background: #4f46e5;
-  transform: scale(1.05);
-}
-
-/* Footer Controls */
-#mayaFloatingContainer .maya-footer {
-  padding: 9px 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  background: rgba(15, 23, 42, 0.78);
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  flex-shrink: 0;
-}
-
-#mayaFloatingContainer .maya-lang-toggle {
-  display: flex;
-  background: rgba(255, 255, 255, 0.08);
-  border-radius: 18px;
-  padding: 2px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-}
-
-#mayaFloatingContainer .maya-lang-opt {
-  padding: 3px 9px;
-  border-radius: 14px;
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #94a3b8;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  user-select: none;
-}
-
-#mayaFloatingContainer .maya-lang-opt.is-active {
-  background: #6366f1;
-  color: #ffffff;
-  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.4);
-}
-
-#mayaFloatingContainer .maya-toggles-group {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-#mayaFloatingContainer .maya-ww-wrap {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: #cbd5e1;
-  cursor: pointer;
-  user-select: none;
-}
-
-#mayaFloatingContainer .maya-switch {
-  position: relative;
-  width: 28px;
-  height: 16px;
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 10px;
-  transition: background 0.2s;
-  flex-shrink: 0;
-}
-
-#mayaFloatingContainer .maya-switch.is-on {
-  background: #10b981;
-}
-
-#mayaFloatingContainer .maya-switch-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #ffffff;
-  transition: transform 0.2s;
-}
-
-#mayaFloatingContainer .maya-switch.is-on .maya-switch-thumb {
-  transform: translateX(12px);
-}
-
-/* ─────────────────────────────────────────────────────────────
-   9. VOICE DIAGNOSTICS, PRIVACY & SETTINGS DRAWER
-   ───────────────────────────────────────────────────────────── */
-
-#mayaFloatingContainer .maya-diag-strip {
-  padding: 4px 14px 6px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+.maya-rc-stat-lbl {
   font-size: 10px;
-  color: #94a3b8;
-  border-top: 1px solid rgba(255, 255, 255, 0.05);
-  background: rgba(15, 23, 42, 0.45);
-  flex-shrink: 0;
+  color: var(--maya-text-muted);
+  margin-top: 2px;
 }
 
-#mayaFloatingContainer .maya-diag-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-weight: 700;
-  color: #cbd5e1;
-}
-
-#mayaFloatingContainer .maya-diag-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #38bdf8;
-}
-
-#mayaFloatingContainer .maya-diag-dot.is-active {
-  background: #10b981;
-  box-shadow: 0 0 6px #10b981;
-}
-
-#mayaFloatingContainer .maya-diag-dot.is-error {
-  background: #f43f5e;
-  box-shadow: 0 0 6px #f43f5e;
-}
-
-#mayaFloatingContainer .maya-diag-dot.is-private {
-  background: #a78bfa;
-  box-shadow: 0 0 6px #a78bfa;
-}
-
-#mayaFloatingContainer .maya-recovery-hint {
-  display: none;
-  padding: 6px 12px;
-  background: rgba(245, 158, 11, 0.16);
-  border-top: 1px solid rgba(245, 158, 11, 0.3);
-  color: #fde68a;
-  font-size: 10.5px;
-  line-height: 1.35;
-  flex-shrink: 0;
-}
-
-#mayaFloatingContainer .maya-recovery-hint.is-visible {
-  display: block;
-}
-
-#mayaFloatingContainer .maya-settings-panel {
-  display: none;
-  padding: 10px 14px;
-  background: rgba(15, 23, 42, 0.94);
-  border-top: 1px solid rgba(148, 163, 184, 0.16);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
-  flex-direction: column;
-  gap: 9px;
-  font-size: 11px;
-  color: #e2e8f0;
-  max-height: 205px;
-  overflow-y: auto;
-  flex-shrink: 0;
-}
-
-#mayaFloatingContainer .maya-settings-panel.is-open {
+.maya-rc-list {
   display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
 
-#mayaFloatingContainer .maya-settings-row {
+.maya-rc-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-}
-
-#mayaFloatingContainer .maya-settings-row input[type="range"] {
-  width: 120px;
-  accent-color: #6366f1;
-}
-
-#mayaFloatingContainer .maya-history-item {
+  gap: 8px;
   padding: 6px 8px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  cursor: pointer;
-  transition: background 0.15s ease;
+  background: var(--maya-surface);
+  border: 1px solid var(--maya-border);
+  font-size: 12px;
 }
 
-#mayaFloatingContainer .maya-history-item:hover {
-  background: rgba(99, 102, 241, 0.2);
-}
-
-@media (max-width: 480px) {
-  #mayaFloatingContainer {
-    bottom: 66px;
-    right: 12px;
-  }
-  #mayaFloatingContainer .maya-window {
-    width: calc(100vw - 24px);
-    bottom: 70px;
-  }
-}
-
-/* ─────────────────────────────────────────────────────────────
-   10. DEVELOPER MAYA DIAGNOSTICS DASHBOARD
-   ───────────────────────────────────────────────────────────── */
-
-#mayaFloatingContainer .maya-diag-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
-  font-size: 10px;
-}
-
-#mayaFloatingContainer .maya-diag-cell {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 7px;
-  padding: 4px 7px;
+.maya-rc-row-main {
+  min-width: 0;
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-#mayaFloatingContainer .maya-diag-cell strong {
-  color: #93c5fd;
-  font-weight: 700;
+.maya-rc-row-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
-#mayaFloatingContainer .maya-diag-events {
-  margin-top: 6px;
-  max-height: 92px;
+.maya-rc-mini-btn {
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--maya-border-strong);
+  background: rgba(13, 110, 91, 0.09);
+  color: var(--maya-emerald-bright);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.maya-rc-mini-btn:hover {
+  background: var(--maya-emerald);
+  color: #ffffff;
+}
+
+.maya-rc-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.maya-rc-link-btn {
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--maya-border-strong);
+  background: rgba(13, 110, 91, 0.09);
+  color: var(--maya-emerald-bright);
+  font-family: var(--maya-font-ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.maya-rc-link-btn:hover {
+  background: var(--maya-emerald);
+  border-color: var(--maya-emerald);
+  color: #ffffff;
+}
+
+.maya-confirm-card {
+  align-self: stretch;
+  background: rgba(217, 119, 6, 0.08);
+  border: 1px solid rgba(217, 119, 6, 0.30);
+  border-radius: 12px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.maya-confirm-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.maya-btn-confirm {
+  padding: 6px 13px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--maya-emerald);
+  color: #FFFFFF;
+  font-family: var(--maya-font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.maya-btn-confirm:hover {
+  background: var(--maya-emerald-bright);
+}
+
+.maya-btn-cancel {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(220, 38, 38, 0.30);
+  background: rgba(220, 38, 38, 0.09);
+  color: #B91C1C;
+  font-family: var(--maya-font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+[data-theme="dark"] .maya-btn-cancel,
+html.dark .maya-btn-cancel {
+  color: #FECDD3;
+}
+
+.maya-btn-cancel:hover {
+  background: rgba(220, 38, 38, 0.18);
+}
+
+.maya-sources-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.maya-source-link {
+  font-size: 11px;
+  color: var(--maya-emerald-bright);
+  background: rgba(13, 110, 91, 0.08);
+  border: 1px solid var(--maya-border-strong);
+  border-radius: 6px;
+  padding: 3px 8px;
+  text-decoration: none;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.maya-source-link:hover {
+  background: rgba(13, 110, 91, 0.16);
+}
+
+/* ── Quick Suggestion Prompts ── */
+.maya-quick-chips {
+  display: flex;
+  gap: 6px;
+  padding: 7px 14px;
+  overflow-x: auto;
+  border-top: 1px solid var(--maya-border);
+  background: var(--maya-bg);
+  flex-shrink: 0;
+  scrollbar-width: none;
+}
+
+.maya-quick-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.maya-chip-btn {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--maya-border);
+  background: var(--maya-surface);
+  color: var(--maya-text-muted);
+  font-family: var(--maya-font-ui);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.maya-chip-btn:hover {
+  border-color: var(--maya-border-strong);
+  background: var(--maya-surface-2);
+  color: var(--maya-text);
+}
+
+/* ── Composer + Slash Command Menu + Photo Preview ── */
+.maya-composer-wrap {
+  position: relative;
+  padding: 8px 12px 11px;
+  border-top: 1px solid var(--maya-border);
+  background: var(--maya-bg);
+  flex-shrink: 0;
+}
+
+.maya-slash-menu {
+  display: none;
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(100% + 6px);
+  max-height: 220px;
   overflow-y: auto;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 9.5px;
-  background: rgba(2, 6, 23, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 7px;
-  padding: 5px 7px;
+  background: var(--maya-bg);
+  border: 1px solid var(--maya-border-strong);
+  border-radius: 12px;
+  padding: 5px;
+  box-shadow: 0 18px 40px rgba(17, 20, 19, 0.22);
+  z-index: 20;
+}
+
+[data-theme="dark"] .maya-slash-menu,
+html.dark .maya-slash-menu {
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.72);
+}
+
+.maya-slash-menu.is-open {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.maya-slash-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--maya-text);
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--maya-font-ui);
+  font-size: 12px;
+}
+
+.maya-slash-item:hover,
+.maya-slash-item.is-selected {
+  background: var(--maya-surface-2);
+}
+
+.maya-slash-cmd {
+  font-family: var(--maya-font-mono);
+  font-weight: 700;
+  color: var(--maya-emerald-bright);
+  white-space: nowrap;
+}
+
+.maya-slash-desc {
+  color: var(--maya-text-muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.maya-photo-preview {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--maya-surface-2);
+  border: 1px solid var(--maya-border);
+}
+
+.maya-photo-preview.is-visible {
+  display: flex;
+}
+
+.maya-photo-preview img {
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.maya-photo-preview span {
+  flex: 1;
+  font-size: 11.5px;
+  color: var(--maya-text);
+}
+
+.maya-photo-remove {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid var(--maya-border);
+  background: transparent;
+  color: var(--maya-crimson);
+  cursor: pointer;
+}
+
+#mayaTextForm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--maya-surface);
+  border: 1px solid var(--maya-border);
+  border-radius: 12px;
+  padding: 4px 5px 4px 6px;
+  transition: border-color 150ms ease;
+}
+
+#mayaTextForm:focus-within {
+  border-color: var(--maya-emerald-bright);
+}
+
+.maya-composer-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--maya-text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.maya-composer-icon:hover {
+  background: var(--maya-surface-2);
+  color: var(--maya-text);
+}
+
+#mayaTextInput {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: var(--maya-text);
+  font-family: var(--maya-font-ui);
+  font-size: 13px;
+  outline: none;
+}
+
+#mayaTextInput::placeholder {
+  color: var(--maya-text-dim);
+}
+
+.maya-send-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: none;
+  background: var(--maya-emerald);
+  color: #FFFFFF;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 140ms ease;
+}
+
+.maya-send-btn:hover {
+  background: var(--maya-emerald-bright);
+}
+
+/* ============================================================================
+   4. TAB 2, 3, 4: WORKFLOWS, BRIEFING & MEMORY PANELS
+   ============================================================================ */
+
+.maya-scroll-pane {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.maya-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.maya-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--maya-text-muted);
+}
+
+.maya-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+#mayaWindow.is-expanded .maya-kpi-grid {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.maya-kpi-box {
+  background: var(--maya-bg);
+  border: 1px solid var(--maya-border);
+  border-radius: 12px;
+  padding: 10px 11px;
   display: flex;
   flex-direction: column;
   gap: 3px;
 }
 
-#mayaFloatingContainer .maya-diag-event-row {
-  color: #cbd5e1;
-  line-height: 1.3;
-  word-break: break-word;
+.maya-kpi-label {
+  font-size: 11px;
+  color: var(--maya-text-muted);
 }
 
-#mayaFloatingContainer .maya-diag-ts {
-  color: #6ee7b7;
-  margin-right: 4px;
+.maya-kpi-val {
+  font-family: var(--maya-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--maya-text);
+}
+
+.maya-kpi-val.is-warn {
+  color: var(--maya-amber);
+}
+
+.maya-kpi-val.is-good {
+  color: var(--maya-emerald-bright);
+}
+
+/* Workflow Launch Cards */
+.maya-wf-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+#mayaWindow.is-expanded .maya-wf-grid {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.maya-wf-launch-card {
+  background: var(--maya-bg);
+  border: 1px solid var(--maya-border);
+  border-radius: 12px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.maya-wf-launch-card:hover {
+  border-color: var(--maya-border-strong);
+  background: var(--maya-surface-2);
+}
+
+.maya-wf-launch-title {
+  font-family: var(--maya-font-display);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--maya-text);
+}
+
+.maya-wf-launch-desc {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--maya-text-muted);
+}
+
+/* Memory Manager & Voice Settings */
+.maya-memory-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: var(--maya-bg);
+  border: 1px solid var(--maya-border);
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.maya-input-sm {
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--maya-border);
+  background: var(--maya-surface);
+  color: var(--maya-text);
+  font-family: var(--maya-font-ui);
+  font-size: 12px;
+  outline: none;
+}
+
+.maya-input-sm:focus {
+  border-color: var(--maya-emerald-bright);
+}
+
+.maya-memory-form-full {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+}
+
+.maya-memory-form-full .maya-input-sm {
+  flex: 1;
+}
+
+.maya-settings-card {
+  background: var(--maya-bg);
+  border: 1px solid var(--maya-border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.maya-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--maya-text);
+}
+
+.maya-settings-row small {
+  display: block;
+  font-size: 10.5px;
+  color: var(--maya-text-muted);
+  margin-top: 1px;
+}
+
+.maya-settings-row input[type='range'] {
+  width: 118px;
+  accent-color: var(--maya-emerald);
+}
+
+.maya-lang-seg {
+  display: inline-flex;
+  background: var(--maya-surface);
+  border: 1px solid var(--maya-border);
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.maya-lang-opt {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--maya-text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.maya-lang-opt.is-active {
+  background: var(--maya-emerald);
+  color: #FFFFFF;
+}
+
+.maya-switch {
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.30);
+  border: 1px solid var(--maya-border);
+  position: relative;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.maya-switch.is-on {
+  background: var(--maya-emerald);
+  border-color: var(--maya-emerald-bright);
+}
+
+.maya-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  transition: transform 150ms ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.maya-switch.is-on .maya-switch-thumb {
+  transform: translateX(16px);
+}
+
+/* Diagnostics & History Accordion inside Memory/Voice Tab */
+.maya-diag-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+  font-family: var(--maya-font-mono);
+  font-size: 10.5px;
+}
+
+.maya-diag-cell {
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: var(--maya-bg);
+  border: 1px solid var(--maya-border);
+  color: var(--maya-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.maya-diag-events {
+  margin-top: 6px;
+  max-height: 120px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-family: var(--maya-font-mono);
+  font-size: 10px;
+  color: var(--maya-text-muted);
+}
+
+.maya-diag-ts {
+  color: var(--maya-teal);
+  margin-right: 5px;
+}
+
+.maya-history-item {
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--maya-bg);
+  border: 1px solid var(--maya-border);
+  cursor: pointer;
+}
+
+.maya-history-item:hover {
+  border-color: var(--maya-border-strong);
+}
+
+.maya-empty-note {
+  padding: 16px 12px;
+  text-align: center;
+  border-radius: 10px;
+  border: 1px dashed var(--maya-border);
+  color: var(--maya-text-muted);
+  font-size: 12px;
+}
+
+/* Screen-reader / internal hook compatibility */
+.maya-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ============================================================================
+   5. RESPONSIVE & REDUCED MOTION
+   ============================================================================ */
+
+@media (max-width: 767px) {
+  #mayaFloatingContainer {
+    right: 12px;
+    bottom: 74px;
+    left: 12px;
+    align-items: flex-end;
+  }
+
+  #mayaWindow,
+  #mayaWindow.is-expanded {
+    width: 100%;
+    max-width: 100%;
+    height: min(72vh, 600px);
+    max-height: calc(100vh - 144px);
+    border-radius: 16px;
+  }
+
+  #mayaTriggerBtn {
+    width: 100px;
+    height: 40px;
+    padding: 0;
+  }
+
+  .maya-voice-stage {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .maya-center-orb {
+    height: 46px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #mayaFloatingContainer .maya-orb-ring-outer,
-  #mayaFloatingContainer .maya-orb-ring-inner,
-  #mayaFloatingContainer .maya-orb-core,
-  #mayaFloatingContainer .mwh-pulse,
-  #mayaFloatingContainer .maya-btn-waveform .m-bar {
-    animation: none !important;
-    transition: none !important;
+  #mayaFloatingContainer *,
+  #mayaTriggerBtn,
+  #mayaWindow,
+  .maya-msg,
+  .maya-rich-card,
+  .maya-confirm-card,
+  .maya-actions-row {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }

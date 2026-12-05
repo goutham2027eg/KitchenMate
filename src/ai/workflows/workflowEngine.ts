@@ -6,10 +6,15 @@ import { priceService } from '../../services/priceService.js';
 import { recipeService } from '../../services/recipeService.js';
 import { addCartItem, getCartItems } from '../../services/replenishmentService.js';
 import { store } from '../../store.js';
+import { smartScannerService } from '../../services/smartScannerService.js';
 import { WorkflowExecutionState } from '../types.js';
 import { aiAuditLogger } from '../orchestrator/auditLogger.js';
 
-export type WorkflowType = 'fridge_expiry_rescue' | 'weekly_shopping_prep' | 'grocery_budget_analysis';
+export type WorkflowType =
+  | 'fridge_expiry_rescue'
+  | 'weekly_shopping_prep'
+  | 'grocery_budget_analysis'
+  | 'smart_pantry_audit';
 
 export interface WorkflowStepRecord {
   name: string;
@@ -85,7 +90,7 @@ class WorkflowEngine {
     try {
       const db = sqliteClient.getDb();
       const rows = db
-        .prepare('SELECT * FROM km_workflows WHERE session_id = ? ORDER BY created_at DESC LIMIT 15')
+        .prepare("SELECT * FROM km_workflows WHERE session_id = ? AND type != 'autonomous_plan' ORDER BY created_at DESC LIMIT 15")
         .all(sessionId);
       const list = rows.map((r) => this.hydrateWorkflow(r));
       for (const wf of list) this.workflows.set(wf.id, wf);
@@ -143,6 +148,8 @@ class WorkflowEngine {
         await this.runFridgeExpiryRescue(sessionId, wf);
       } else if (type === 'weekly_shopping_prep') {
         await this.runWeeklyShoppingPrep(sessionId, wf);
+      } else if (type === 'smart_pantry_audit') {
+        await this.runSmartPantryAudit(sessionId, wf);
       } else {
         await this.runBudgetAnalysis(sessionId, wf);
       }
@@ -288,6 +295,59 @@ class WorkflowEngine {
     wf.updated_at = new Date().toISOString();
   }
 
+  private async runSmartPantryAudit(sessionId: string, wf: WorkflowInstance) {
+    const useFirst = inventoryService.getUseFirstItems(sessionId);
+    const scannerInsights = smartScannerService.getScannedInventoryInsights(sessionId);
+    const depletion = inventoryService.getDepletionPredictions(sessionId);
+    const lowStock = (depletion.predictions || []).filter(
+      (p) => Number(p.estimated_depletion_days ?? 99) <= 3 || Number(p.quantity ?? 0) <= 1
+    );
+    const cartNames = new Set(getCartItems(sessionId).map((c) => c.name.toLowerCase()));
+
+    wf.steps.push({
+      name: 'Audit Expiry & Freshness Risk',
+      status: 'completed',
+      summary: `${useFirst.urgent.length} expiring soon, ${useFirst.expired.length} expired, ${scannerInsights.needs_expiry_count} missing expiry dates.`,
+    });
+
+    wf.steps.push({
+      name: 'Detect Duplicates & Depletion',
+      status: 'completed',
+      summary: `${scannerInsights.possible_duplicates_count} duplicate group(s) detected; ${lowStock.length} staple(s) running low.`,
+    });
+
+    const restockCandidates = lowStock
+      .map((p: any) => String(p.name || '').trim())
+      .filter((n: string) => n && !cartNames.has(n.toLowerCase()))
+      .slice(0, 8);
+
+    wf.steps.push({
+      name: 'Build Actionable Restock Plan',
+      status: 'completed',
+      summary: restockCandidates.length
+        ? `Prepared ${restockCandidates.length} low-stock replenishment item(s): ${restockCandidates.slice(0, 4).join(', ')}.`
+        : 'All essential staples are stocked or already in Smart Cart.',
+    });
+
+    if (restockCandidates.length > 0) {
+      wf.state = 'WAITING_FOR_CONFIRMATION';
+      wf.expires_at = new Date(Date.now() + WORKFLOW_CONFIRM_TTL_MS).toISOString();
+      wf.pending_confirmation_prompt = `Audit found ${useFirst.urgent.length} expiring item(s), ${scannerInsights.needs_expiry_count} missing expiry dates, and ${restockCandidates.length} running-low staple(s) (${restockCandidates.slice(0, 4).join(', ')}). Add those low-stock staples to your Smart Cart?`;
+      wf.proposed_payload = {
+        items: restockCandidates,
+        urgent_count: useFirst.urgent.length,
+        expired_count: useFirst.expired.length,
+        needs_expiry_count: scannerInsights.needs_expiry_count,
+        duplicates_count: scannerInsights.possible_duplicates_count,
+      };
+      wf.result_summary = wf.pending_confirmation_prompt;
+    } else {
+      wf.state = 'COMPLETED';
+      wf.result_summary = `Pantry audit complete: ${useFirst.urgent.length} expiring soon, ${useFirst.expired.length} expired, ${scannerInsights.needs_expiry_count} missing expiry dates, and ${scannerInsights.possible_duplicates_count} duplicate group(s).`;
+    }
+    wf.updated_at = new Date().toISOString();
+  }
+
   confirmWorkflow(
     sessionId: string,
     workflowId: string,
@@ -336,7 +396,10 @@ class WorkflowEngine {
         });
         wf.state = 'COMPLETED';
         wf.result_summary = `Scheduled "${wf.proposed_payload.recipe_title}" on Monday Dinner.`;
-      } else if (wf.type === 'weekly_shopping_prep' && Array.isArray(wf.proposed_payload?.items)) {
+      } else if (
+        (wf.type === 'weekly_shopping_prep' || wf.type === 'smart_pantry_audit') &&
+        Array.isArray(wf.proposed_payload?.items)
+      ) {
         const added: string[] = [];
         for (const name of wf.proposed_payload.items) {
           addCartItem({
@@ -344,8 +407,8 @@ class WorkflowEngine {
             name: String(name),
             quantity: 1,
             unit: 'pack',
-            origin: 'workflow_weekly_prep',
-            reason: 'Weekly shopping prep workflow',
+            origin: wf.type === 'smart_pantry_audit' ? 'workflow_pantry_audit' : 'workflow_weekly_prep',
+            reason: wf.type === 'smart_pantry_audit' ? 'Smart Pantry Audit workflow' : 'Weekly shopping prep workflow',
           });
           added.push(String(name));
         }

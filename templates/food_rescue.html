@@ -3,39 +3,25 @@
 {% block title %}Food Rescue Recipes — Kitchen Mate{% endblock %}
 
 {% block content %}
-<div class="space-y-8 animate-fade-in ambient-watermark-bg watermark-rescue">
+<div class="space-y-6 page-transition ambient-watermark-bg watermark-rescue">
   
-  <!-- Page Header Hero Banner -->
-  <div class="relative overflow-hidden rounded-3xl border border-[var(--lak-border)] p-6 md:p-8 shadow-2xl lak-card">
-    <div class="absolute inset-0 z-0">
-      <img src="/static/img/canva_food_rescue.webp" alt="Food Rescue Sizzling Skillet" class="w-full h-full object-cover filter brightness-[0.45] saturate-[1.1]">
-      <div class="absolute inset-0 bg-gradient-to-r from-[var(--lak-bg-surface)] via-[var(--lak-bg-surface)]/90 to-transparent"></div>
-    </div>
-
-    <div class="relative z-10 space-y-2 max-w-2xl">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] text-xs font-bold uppercase tracking-wider border border-[var(--lak-accent-emerald)]/30 backdrop-blur-md">
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+  <!-- Typographic Atelier Page Header -->
+  <header class="km-page-header">
+    <div class="space-y-1.5">
+      <div class="km-page-kicker">
+        <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
           <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
         </svg>
-        <span>Zero Waste Intelligence & Pantry Matcher</span>
+        <span>Zero Waste Intelligence &amp; Pantry Matcher</span>
       </div>
-      <h2 class="text-3xl md:text-4xl font-extrabold text-[var(--lak-text-primary)] tracking-tight font-heading">Food Rescue Recipes</h2>
-      <p class="text-sm text-[var(--lak-text-secondary)] font-medium leading-relaxed">
+      <h1 class="km-page-title">Food Rescue Recipes</h1>
+      <p class="km-page-subtitle">
         Personalized culinary recipes ranked by ingredients available in your pantry to eliminate food waste completely.
       </p>
     </div>
-  </div>
 
-  <!-- Available Ingredients Chips Bar & Quick Generator -->
-  <div class="lak-card rounded-2xl p-5 shadow-sm space-y-3 border border-[var(--lak-border)]">
-    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-      <div class="text-xs font-bold text-[var(--lak-text-muted)] uppercase tracking-wider flex items-center gap-2">
-        <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
-        </svg>
-        <span>Available in Your Pantry</span>
-      </div>
-      <button id="btnTopAiRescue" onclick="generateAiRescueRecipe()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold lak-btn-primary shadow-sm transition-transform hover:scale-[1.02] active:scale-95">
+    <div class="km-page-actions">
+      <button id="btnTopAiRescue" onclick="generateAiRescueRecipe()" class="lak-btn-primary whitespace-nowrap">
         <span id="btnTopRescueSpinner" class="hidden animate-spin">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"/>
@@ -44,82 +30,81 @@
         <span>Find Matching Recipes</span>
       </button>
     </div>
-    <div id="pantryChips" class="flex flex-wrap gap-2 pt-1">
-      <span class="text-xs text-[var(--lak-text-muted)] italic">Scanning pantry inventory...</span>
-    </div>
-  </div>
+  </header>
 
-
-  <!-- Food Rescue Callout / Zero-Waste Engine Banner -->
-  <div id="aiRescueHeroBanner" class="relative overflow-hidden rounded-3xl p-6 md:p-8 border border-[var(--lak-accent-emerald)]/30 shadow-xl bg-gradient-to-r from-[var(--lak-bg-surface-elevated)] via-[var(--lak-bg-surface)] to-[var(--lak-bg-surface-elevated)]">
-    <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative z-10">
-      <div class="space-y-2 max-w-xl">
-        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] text-xs font-bold border border-[var(--lak-accent-emerald)]/30">
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-          </svg>
-          <span>Pantry Recipe Matcher</span>
-        </div>
-        <h3 class="text-xl md:text-2xl font-extrabold text-[var(--lak-text-primary)] font-heading">Expiring pantry ingredients to rescue?</h3>
-        <p class="text-xs md:text-sm text-[var(--lak-text-secondary)] leading-relaxed">
-          Match and generate custom recipes tailored to your current on-hand pantry stock, preventing spoilage and maximizing kitchen efficiency.
-        </p>
+  <!-- Available Ingredients Bar -->
+  <section class="lak-card p-5 space-y-3">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div class="text-xs font-bold text-[var(--km-text-muted)] uppercase tracking-wider flex items-center gap-2">
+        <svg class="w-4 h-4 text-[var(--km-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+        </svg>
+        <span>Available in Your Pantry</span>
       </div>
-      <button id="btnGenerateAiRescue" onclick="generateAiRescueRecipe()" class="px-6 py-3.5 rounded-2xl lak-btn-primary font-bold text-sm shadow-xl flex items-center gap-2.5 transition-transform hover:scale-[1.02] active:scale-95 whitespace-nowrap">
+      <button id="btnGenerateAiRescue" onclick="generateAiRescueRecipe()" class="lak-btn-secondary text-xs whitespace-nowrap">
         <span id="btnRescueSpinner" class="hidden animate-spin">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/>
           </svg>
         </span>
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
-        </svg>
         <span>Match Pantry Ingredients</span>
       </button>
     </div>
-  </div>
-
-  <!-- Hero Recommendation Card (Top Match) -->
-  <div id="heroRecipeSection" class="hidden relative overflow-hidden rounded-3xl lak-panel border border-[var(--lak-accent-emerald)]/40 p-6 md:p-8 shadow-2xl">
-    <div class="max-w-xl space-y-4">
-      <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[var(--lak-accent-emerald)]/20 text-[var(--lak-accent-emerald)] text-xs font-bold tracking-wide border border-[var(--lak-accent-emerald)]/30">
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/>
-        </svg>
-        <span>Top Pantry Match (<span id="heroMatchPercent">100%</span> Ingredients Ready)</span>
-      </div>
-      <h3 id="heroRecipeTitle" class="text-2xl md:text-3xl font-extrabold text-[var(--lak-text-primary)] font-heading">Comfort Dal Rice</h3>
-      <p id="heroRecipeDesc" class="text-sm text-[var(--lak-text-secondary)] leading-relaxed">
-        Warm yellow lentil curry served over fluffy steamed rice tempered with cumin and mustard seeds.
-      </p>
-      <div class="flex items-center gap-4 text-xs text-[var(--lak-text-muted)]">
-        <span id="heroCookTime" class="flex items-center gap-1">
-          <svg class="w-3.5 h-3.5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-          20 mins
-        </span>
-        <span id="heroDifficulty" class="flex items-center gap-1">
-          <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-          Easy
-        </span>
-        <span id="heroSourceTag" class="text-[var(--lak-accent-emerald)] font-semibold">Indian Classic</span>
-      </div>
-      <button id="heroViewRecipeBtn" class="px-6 py-3 rounded-xl lak-btn-primary font-bold text-sm shadow-md transition-transform hover:scale-[1.02] active:scale-95 flex items-center gap-2">
-        <span>View Steps & Cook</span>
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-      </button>
+    <div id="pantryChips" class="flex flex-wrap gap-2 pt-1">
+      <span class="text-xs text-[var(--km-text-muted)] italic">Scanning pantry inventory...</span>
     </div>
-  </div>
+  </section>
+
+  <!-- Split Spotlight: Top Pantry Match Recommendation -->
+  <section id="heroRecipeSection" class="hidden bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl overflow-hidden shadow-xs grid grid-cols-1 lg:grid-cols-12 items-stretch">
+    <div class="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-5">
+      <div class="space-y-2.5">
+        <div class="km-page-kicker">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/>
+          </svg>
+          <span>Top Pantry Match (<span id="heroMatchPercent" class="font-mono tabular-nums">100%</span> Ready)</span>
+        </div>
+        <h3 id="heroRecipeTitle" class="text-2xl sm:text-3xl font-bold text-[var(--km-text)] font-display">Comfort Dal Rice</h3>
+        <p id="heroRecipeDesc" class="text-sm text-[var(--km-text-muted)] leading-relaxed">
+          Warm yellow lentil curry served over fluffy steamed rice tempered with cumin and mustard seeds.
+        </p>
+        <div class="flex flex-wrap items-center gap-4 text-xs text-[var(--km-text-muted)] pt-1">
+          <span id="heroCookTime" class="flex items-center gap-1.5 font-mono tabular-nums">
+            <svg class="w-3.5 h-3.5 text-[var(--km-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            20 mins
+          </span>
+          <span id="heroDifficulty" class="flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            Easy
+          </span>
+          <span id="heroSourceTag" class="text-[var(--km-primary)] font-semibold">Indian Classic</span>
+        </div>
+      </div>
+
+      <div>
+        <button id="heroViewRecipeBtn" class="lak-btn-primary text-sm">
+          <span>View Steps &amp; Cook</span>
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="lg:col-span-5 min-h-[200px] lg:min-h-[240px] border-t lg:border-t-0 lg:border-l border-[var(--km-border)] bg-[var(--km-surface-2)]">
+      <img src="/static/img/atelier_rescue_dish.jpg" alt="Zero waste signature spiced vegetable rice skillet" loading="lazy" class="w-full h-full object-cover block">
+    </div>
+  </section>
 
   <!-- All Matched Recipes Grid -->
   <div class="space-y-4">
     <div class="flex items-center justify-between">
       <div class="flex items-center gap-2">
-        <svg class="w-5 h-5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg class="w-4 h-4 text-[var(--km-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
         </svg>
-        <h3 class="font-extrabold text-lg text-[var(--lak-text-primary)] font-heading">Tested Indian Culinary Recipes</h3>
+        <h3 class="font-bold text-lg text-[var(--km-text)] font-display">Tested Indian Culinary Recipes</h3>
       </div>
-      <span id="recipesCountBadge" class="text-xs text-[var(--lak-text-muted)] font-medium"></span>
+      <span id="recipesCountBadge" class="font-mono tabular-nums text-xs text-[var(--km-text-muted)] font-medium"></span>
     </div>
     <div id="allRecipesGrid" class="grid grid-cols-1 md:grid-cols-2 gap-5">
       <!-- Populated via JS -->
@@ -129,61 +114,61 @@
 </div>
 
 <!-- Recipe Details Modal -->
-<div id="recipeDetailModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
-  <div class="lak-card border border-[var(--lak-border)] rounded-3xl max-w-lg w-full p-6 md:p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
+<div id="recipeDetailModal" role="dialog" aria-modal="true" aria-label="Recipe Details" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+  <div class="bg-[var(--km-surface)] border border-[var(--km-border)] rounded-3xl max-w-lg w-full p-6 md:p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
     <div class="flex items-start justify-between">
       <div>
-        <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] text-xs font-bold mb-1 border border-[var(--lak-accent-emerald)]/20">
+        <div class="text-[var(--km-primary)] text-xs font-extrabold uppercase tracking-wider mb-1">
           <span id="modalRecipeCategory">Quick Bites</span>
         </div>
-        <h3 id="modalRecipeTitle" class="text-2xl font-extrabold text-[var(--lak-text-primary)] font-heading">Recipe</h3>
+        <h3 id="modalRecipeTitle" class="text-2xl font-bold text-[var(--km-text)] font-display">Recipe</h3>
       </div>
-      <button onclick="closeModal('recipeDetailModal')" class="text-[var(--lak-text-muted)] hover:text-[var(--lak-text-primary)] text-2xl font-bold transition-colors">&times;</button>
+      <button onclick="closeModal('recipeDetailModal')" class="text-[var(--km-text-muted)] hover:text-[var(--km-text)] text-2xl font-bold transition-colors p-1" aria-label="Close">&times;</button>
     </div>
 
-    <p id="modalRecipeDesc" class="text-sm text-[var(--lak-text-secondary)] leading-relaxed"></p>
+    <p id="modalRecipeDesc" class="text-sm text-[var(--km-text-muted)] leading-relaxed"></p>
 
     <!-- Ingredients Checklist -->
     <div class="space-y-2">
-      <h4 class="font-bold text-xs uppercase tracking-wider text-[var(--lak-text-muted)] flex items-center gap-1.5">
-        <svg class="w-3.5 h-3.5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+      <h4 class="font-bold text-xs uppercase tracking-wider text-[var(--km-text-muted)] flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 text-[var(--km-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
         Ingredients Needed:
       </h4>
-      <div id="modalRecipeIngredients" class="space-y-1.5 text-sm text-[var(--lak-text-primary)]"></div>
+      <div id="modalRecipeIngredients" class="space-y-1.5 text-sm text-[var(--km-text)]"></div>
     </div>
 
     <!-- Step-by-Step Guide -->
     <div class="space-y-2">
-      <h4 class="font-bold text-xs uppercase tracking-wider text-[var(--lak-text-muted)] flex items-center gap-1.5">
-        <svg class="w-3.5 h-3.5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+      <h4 class="font-bold text-xs uppercase tracking-wider text-[var(--km-text-muted)] flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 text-[var(--km-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
         Cooking Steps:
       </h4>
-      <ol id="modalRecipeSteps" class="space-y-3 text-sm text-[var(--lak-text-secondary)] list-decimal list-inside"></ol>
+      <ol id="modalRecipeSteps" class="space-y-3 text-sm text-[var(--km-text-muted)] list-decimal list-inside"></ol>
     </div>
 
     <!-- Chef / Zero-Waste Tips -->
     <div id="modalRecipeTipsSection" class="hidden space-y-2">
-      <h4 class="font-bold text-xs uppercase tracking-wider text-[var(--lak-text-muted)]">Zero-Waste Culinary Tips:</h4>
-      <div id="modalRecipeTips" class="text-xs text-[var(--lak-accent-emerald)] bg-[var(--lak-accent-emerald)]/10 p-3 rounded-2xl border border-[var(--lak-accent-emerald)]/20 space-y-1"></div>
+      <h4 class="font-bold text-xs uppercase tracking-wider text-[var(--km-text-muted)]">Zero-Waste Culinary Tips:</h4>
+      <div id="modalRecipeTips" class="text-xs text-[var(--km-primary)] bg-teal-500/10 p-3 rounded-xl border border-teal-500/25 space-y-1"></div>
     </div>
 
     <!-- Cooking CTA -->
-    <div class="pt-3 border-t border-[var(--lak-border)] space-y-2.5">
+    <div class="pt-3 border-t border-[var(--km-border-light)] space-y-2.5">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <button type="button" id="btnStartCookingMode" onclick="window.startCookingMode()" class="py-3 px-4 rounded-2xl lak-btn-primary font-bold text-xs shadow-md flex items-center justify-center gap-2">
+        <button type="button" id="btnStartCookingMode" onclick="window.startCookingMode()" class="lak-btn-primary justify-center py-3 text-xs">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
           <span>Start Cooking Mode</span>
         </button>
-        <button type="button" id="btnAddMissingToCart" onclick="window.addRecipeMissingToCart()" class="py-3 px-4 rounded-2xl bg-[var(--lak-bg-surface-elevated)] hover:bg-[var(--lak-bg-surface)] border border-[var(--lak-border)] text-[var(--lak-text-primary)] font-bold text-xs flex items-center justify-center gap-2">
-          <svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+        <button type="button" id="btnAddMissingToCart" onclick="window.addRecipeMissingToCart()" class="lak-btn-secondary justify-center py-3 text-xs">
+          <svg class="w-4 h-4 text-[var(--km-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
           <span>Add Missing to Cart</span>
         </button>
       </div>
       <div class="flex items-center justify-between gap-2">
-        <button type="button" onclick="window.markActiveRecipeCooked()" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-xs">
+        <button type="button" onclick="window.markActiveRecipeCooked()" class="flex-1 py-2.5 px-3 rounded-xl bg-teal-500/12 hover:bg-teal-500/20 border border-teal-500/30 text-[var(--km-primary)] font-bold text-xs transition-colors">
           Mark Cooked (Update Pantry)
         </button>
-        <button type="button" onclick="closeModal('recipeDetailModal')" class="px-5 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-muted)] hover:text-[var(--lak-text-primary)] font-semibold text-xs border border-[var(--lak-border)]">
+        <button type="button" onclick="closeModal('recipeDetailModal')" class="lak-btn-secondary text-xs">
           Close
         </button>
       </div>
@@ -192,23 +177,23 @@
 </div>
 
 <!-- Interactive Step-by-Step Cooking Mode Modal -->
-<div id="cookingModeModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-  <div class="w-full max-w-3xl bg-[var(--surface)] border border-[var(--border)] rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+<div id="cookingModeModal" role="dialog" aria-modal="true" aria-label="Guided Cooking Mode" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+  <div class="w-full max-w-3xl bg-[var(--km-surface)] border border-[var(--km-border)] rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
     <!-- Top Header -->
-    <div class="px-6 py-4 border-b border-[var(--border)] flex items-center justify-between gap-3">
+    <div class="px-6 py-4 border-b border-[var(--km-border-light)] flex items-center justify-between gap-3">
       <div>
-        <div class="text-[11px] font-bold uppercase tracking-widest text-emerald-600 dark:text-lime-300">Guided Cooking Mode</div>
-        <h3 id="cookModeTitle" class="font-display font-extrabold text-xl text-[var(--km-text)]">Recipe</h3>
+        <div class="text-[11px] font-bold uppercase tracking-widest text-[var(--km-primary)]">Guided Cooking Mode</div>
+        <h3 id="cookModeTitle" class="font-display font-bold text-xl text-[var(--km-text)]">Recipe</h3>
       </div>
       <div class="flex items-center gap-2">
-        <span id="cookModeStepBadge" class="font-mono tabular-nums text-xs font-bold px-3 py-1 rounded-full bg-[var(--km-surface-2)] border border-[var(--border)] text-[var(--km-text)]">Step 1 / 1</span>
+        <span id="cookModeStepBadge" class="font-mono tabular-nums text-xs font-bold px-3 py-1 rounded-full bg-[var(--km-surface-2)] border border-[var(--km-border)] text-[var(--km-text)]">Step 1 / 1</span>
         <button type="button" onclick="window.exitCookingMode()" class="p-2 rounded-xl text-[var(--km-text-muted)] hover:text-[var(--km-text)] text-xl font-bold leading-none" aria-label="Exit Cooking Mode">&times;</button>
       </div>
     </div>
 
     <!-- Progress Bar -->
     <div class="h-1.5 w-full bg-[var(--km-surface-2)]">
-      <div id="cookModeProgressBar" class="h-full bg-emerald-600 dark:bg-lime-400 transition-all duration-300" style="width: 20%;"></div>
+      <div id="cookModeProgressBar" class="h-full bg-[var(--km-primary)] transition-all duration-300" style="width: 20%;"></div>
     </div>
 
     <!-- Main Body -->
@@ -216,44 +201,44 @@
       <!-- Active Step Focus -->
       <div class="md:col-span-8 p-6 sm:p-8 flex flex-col justify-between gap-6">
         <div class="space-y-4">
-          <div id="cookModeStepNumber" class="text-xs font-bold uppercase tracking-widest text-[var(--km-text-muted)]">Step 1</div>
+          <div id="cookModeStepNumber" class="font-mono tabular-nums text-xs font-bold uppercase tracking-widest text-[var(--km-text-muted)]">Step 1</div>
           <p id="cookModeInstruction" class="font-display text-xl sm:text-2xl font-semibold text-[var(--km-text)] leading-relaxed"></p>
-          <div id="cookModeTip" class="hidden p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-800 dark:text-emerald-300"></div>
+          <div id="cookModeTip" class="hidden p-3.5 rounded-xl bg-teal-500/10 border border-teal-500/25 text-xs text-[var(--km-primary)]"></div>
         </div>
 
         <!-- Step Controls: Read Aloud & Step Timer -->
-        <div class="flex flex-wrap items-center gap-2.5 pt-4 border-t border-[var(--border)]">
-          <button type="button" onclick="window.readCurrentCookStep()" class="px-3.5 py-2 rounded-xl bg-[var(--km-surface-2)] hover:bg-emerald-500/10 border border-[var(--border)] text-xs font-bold text-[var(--km-text)] flex items-center gap-2">
-            <svg class="w-4 h-4 text-emerald-600 dark:text-lime-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        <div class="flex flex-wrap items-center gap-2.5 pt-4 border-t border-[var(--km-border-light)]">
+          <button type="button" onclick="window.readCurrentCookStep()" class="lak-btn-secondary text-xs">
+            <svg class="w-4 h-4 text-[var(--km-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
             <span>Read Step Aloud</span>
           </button>
 
-          <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)]">
+          <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)]">
             <span id="cookModeTimerDisplay" class="font-mono tabular-nums text-sm font-bold text-[var(--km-text)]">05:00</span>
-            <button type="button" id="cookModeTimerBtn" onclick="window.toggleCookModeTimer()" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold">Start</button>
+            <button type="button" id="cookModeTimerBtn" onclick="window.toggleCookModeTimer()" class="px-2.5 py-1 rounded-lg bg-[var(--km-primary)] text-white text-[11px] font-bold">Start</button>
             <button type="button" onclick="window.resetCookModeTimer()" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-[var(--km-text-muted)] hover:text-[var(--km-text)]">Reset</button>
           </div>
         </div>
       </div>
 
       <!-- Ingredients Checklist Sidebar -->
-      <div class="md:col-span-4 border-t md:border-t-0 md:border-l border-[var(--border)] bg-[var(--km-surface-2)]/50 p-5 space-y-3">
+      <div class="md:col-span-4 border-t md:border-t-0 md:border-l border-[var(--km-border-light)] bg-[var(--km-surface-2)]/50 p-5 space-y-3">
         <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--km-text-muted)]">Ingredients Checklist</div>
         <div id="cookModeIngredients" class="space-y-2 text-xs"></div>
       </div>
     </div>
 
     <!-- Bottom Step Navigation -->
-    <div class="px-6 py-4 border-t border-[var(--border)] flex items-center justify-between gap-3 bg-[var(--surface)]">
-      <button type="button" id="cookModePrevBtn" onclick="window.prevCookStep()" class="px-4 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] text-xs font-bold text-[var(--km-text)] disabled:opacity-40">
-        ← Previous Step
+    <div class="px-6 py-4 border-t border-[var(--km-border-light)] flex items-center justify-between gap-3 bg-[var(--km-surface)]">
+      <button type="button" id="cookModePrevBtn" onclick="window.prevCookStep()" class="lak-btn-secondary text-xs disabled:opacity-40">
+        &larr; Previous Step
       </button>
       <div class="flex items-center gap-2">
-        <button type="button" id="cookModeNextBtn" onclick="window.nextCookStep()" class="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm">
-          Next Step →
+        <button type="button" id="cookModeNextBtn" onclick="window.nextCookStep()" class="lak-btn-primary text-xs">
+          Next Step &rarr;
         </button>
-        <button type="button" id="cookModeFinishBtn" onclick="window.finishCookingMode()" class="hidden px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm">
-          Finish & Update Pantry ✓
+        <button type="button" id="cookModeFinishBtn" onclick="window.finishCookingMode()" class="hidden lak-btn-primary text-xs">
+          Finish &amp; Update Pantry
         </button>
       </div>
     </div>
@@ -334,26 +319,28 @@
         const container = document.getElementById('pantryChips');
         if (!container) return;
         if (!items || items.length === 0) {
-          container.innerHTML = '<span class="text-xs text-[var(--lak-text-muted)] italic">No pantry items registered yet. Add items in My Kitchen to calculate matches.</span>';
+          container.innerHTML = '<span class="text-xs text-[var(--km-text-muted)] italic">No pantry items registered yet. Add items in My Kitchen to calculate matches.</span>';
           return;
         }
         container.innerHTML = items.map(it => {
           const isExp = it.status === 'expired' || it.status === 'today';
           const badgeClass = isExp 
-            ? 'bg-rose-500/15 text-rose-300 border border-rose-500/40' 
-            : 'bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-secondary)] border border-[var(--lak-border)]';
+            ? 'bg-rose-500/12 text-rose-800 dark:text-rose-300 border border-rose-500/35' 
+            : 'bg-[var(--km-surface-2)] text-[var(--km-text)] border border-[var(--km-border)]';
           const alertBadge = it.status === 'expired' 
-            ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-rose-500 text-white uppercase ml-1">Expired</span>' 
-            : (it.status === 'today' ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500 text-white uppercase ml-1">Today</span>' : '');
+            ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-rose-600 text-white uppercase ml-1">Expired</span>' 
+            : (it.status === 'today' ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-600 text-white uppercase ml-1">Today</span>' : '');
+          const safeName = window.escapeHtml ? window.escapeHtml(it.name) : it.name;
+          const safeUnit = window.escapeHtml ? window.escapeHtml(it.unit || '') : (it.unit || '');
 
           return `
-            <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold ${badgeClass}">
-              <span>${window.escapeHtml ? window.escapeHtml(it.name) : it.name} (${it.quantity} ${window.escapeHtml ? window.escapeHtml(it.unit || '') : it.unit})</span>
+            <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold ${badgeClass}">
+              <span>${safeName} <span class="font-mono tabular-nums text-[11px] opacity-85">(${it.quantity} ${safeUnit})</span></span>
               ${alertBadge}
               ${it.status === 'expired'
-                ? '<span class="ml-1 text-[10px] font-semibold text-rose-400">Unsafe</span>'
-                : `<button onclick="generateAiRescueRecipe(${it.id})" title="Find Matching Recipe for ${window.escapeHtml ? window.escapeHtml(it.name) : it.name}" class="ml-1 text-[11px] font-bold text-[var(--lak-accent-emerald)] hover:underline">Recipe</button>
-                   <button onclick="markSurplusItemRescued(${it.id})" title="Mark safe surplus item as rescued/shared" class="ml-1 text-[11px] font-bold text-amber-400 hover:underline">Mark Rescued</button>`}
+                ? '<span class="ml-1 text-[10px] font-semibold text-rose-700 dark:text-rose-300">Unsafe</span>'
+                : `<button onclick="generateAiRescueRecipe(${it.id})" title="Find Matching Recipe for ${safeName}" class="ml-1 text-[11px] font-bold text-[var(--km-primary)] hover:underline">Recipe</button>
+                   <button onclick="markSurplusItemRescued(${it.id})" title="Mark safe surplus item as rescued/shared" class="ml-1 text-[11px] font-bold text-amber-700 dark:text-amber-300 hover:underline">Mark Rescued</button>`}
             </div>
           `;
         }).join('');
@@ -442,7 +429,7 @@
     if (t.includes('dosa') || t.includes('idli') || t.includes('breakfast')) return '/static/img/masala_dosa.jpg';
     if (t.includes('paneer') || t.includes('curry') || t.includes('dal') || t.includes('sambar') || t.includes('rasam')) return '/static/img/paneer_curry.jpg';
     if (t.includes('chai') || t.includes('tea') || t.includes('milk') || t.includes('latte')) return '/static/img/food_dairy.jpg';
-    return '/static/img/canva_food_rescue.webp';
+    return '/static/img/atelier_rescue_dish.jpg';
   }
 
   function renderFoodRescue() {
@@ -455,7 +442,7 @@
     if (loadedRecipes.length === 0) {
       const grid = document.getElementById('allRecipesGrid');
       if (grid) {
-        grid.innerHTML = '<div class="col-span-full p-8 text-center text-sm text-[var(--lak-text-muted)]">No recipes found. Click "Match Pantry Ingredients" above to find one.</div>';
+        grid.innerHTML = '<div class="col-span-full p-8 text-center text-sm text-[var(--km-text-muted)]">No recipes found. Click "Find Matching Recipes" above to craft one.</div>';
       }
       return;
     }
@@ -468,8 +455,8 @@
       document.getElementById('heroRecipeTitle').textContent = top.title || top.name || top.recipe_name;
       document.getElementById('heroRecipeDesc').textContent = top.description || 'Delicious home-cooked recipe ready to make.';
       document.getElementById('heroMatchPercent').textContent = `${top.match_percentage}%`;
-      document.getElementById('heroCookTime').innerHTML = `<svg class="w-3.5 h-3.5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> ${top.cook_time || top.cooking_time_minutes || 20} mins`;
-      document.getElementById('heroDifficulty').innerHTML = `<svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> ${top.difficulty || 'Easy'}`;
+      document.getElementById('heroCookTime').innerHTML = `<svg class="w-3.5 h-3.5 text-[var(--km-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> ${top.cook_time || top.cooking_time_minutes || 20} mins`;
+      document.getElementById('heroDifficulty').innerHTML = `<svg class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> ${window.escapeHtml(top.difficulty || 'Easy')}`;
       
       const sourceTag = document.getElementById('heroSourceTag');
       if (sourceTag) {
@@ -487,58 +474,54 @@
 
     loadedRecipes.forEach((rec, idx) => {
       const card = document.createElement('div');
-      card.className = 'lak-card rounded-3xl overflow-hidden flex flex-col justify-between group border border-[var(--lak-border)] shadow-sm hover:border-[var(--lak-accent-emerald)]/40 transition-all duration-300';
-      card.style.animationDelay = `${Math.min(idx * 50, 350)}ms`;
+      card.className = 'lak-card overflow-hidden flex flex-col justify-between group km-fade-in-up';
+      card.style.animationDelay = `${Math.min(idx * 45, 320)}ms`;
       
       const recipeTitle = rec.title || rec.name || rec.recipe_name || 'Recipe';
+      const safeTitle = window.escapeHtml(recipeTitle);
       const thumb = getRecipeThumb(recipeTitle);
-      
-      let matchBadge;
-      if (rec.match_percentage === 100) {
-        matchBadge = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-[var(--lak-accent-emerald)] text-[var(--lak-bg-base)] shadow-sm">100% Match</span>`;
-      } else if (rec.match_percentage >= 50) {
-        matchBadge = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] border border-[var(--lak-accent-emerald)]/30">${rec.match_percentage}% Match</span>`;
-      } else {
-        matchBadge = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-muted)] border border-[var(--lak-border)]">${rec.match_percentage}% Match</span>`;
-      }
+      const hairline = rec.match_percentage >= 80 ? 'bg-[var(--km-primary)]' : (rec.match_percentage >= 40 ? 'bg-amber-500' : 'bg-stone-400');
+
+      const matchBadge = rec.match_percentage === 100
+        ? `<span class="font-mono tabular-nums px-2.5 py-1 rounded-full text-xs font-bold bg-[var(--km-primary)] text-white shadow-sm">100% Match</span>`
+        : `<span class="font-mono tabular-nums px-2.5 py-1 rounded-full text-xs font-bold bg-[var(--km-surface)]/95 text-[var(--km-text)] border border-[var(--km-border)] shadow-sm">${rec.match_percentage}% Match</span>`;
 
       const availableSnippet = (rec.available_items && rec.available_items.length > 0)
-        ? `<div class="text-[11px] text-[var(--lak-accent-emerald)] font-medium">Ready: ${rec.available_items.slice(0, 3).join(', ')}${rec.available_items.length > 3 ? ' +' + (rec.available_items.length - 3) + ' more' : ''}</div>`
+        ? `<div class="text-[11px] text-[var(--km-primary)] font-semibold">Ready: ${rec.available_items.slice(0, 3).map(v => window.escapeHtml(v)).join(', ')}${rec.available_items.length > 3 ? ' +' + (rec.available_items.length - 3) + ' more' : ''}</div>`
         : '';
 
       const isAiRecipe = rec.source_person === 'AI Rescue' || rec.source_person === 'AI Food Rescue';
 
       card.innerHTML = `
         <div>
-          <!-- Dish Photo Banner -->
-          <div class="relative h-44 overflow-hidden">
-            <img src="${thumb}" alt="${recipeTitle}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 filter brightness-[0.75]">
-            <div class="absolute inset-0 bg-gradient-to-t from-[var(--lak-bg-surface)] via-transparent to-black/40"></div>
-            <div class="absolute top-3 left-3 flex items-center gap-1.5">
-              <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md text-[var(--lak-text-primary)] border border-white/10">
-                ${rec.category || 'Food Rescue'}
+          <div class="h-1 w-full ${hairline}"></div>
+          <div class="relative h-44 overflow-hidden bg-[var(--km-surface-2)] border-b border-[var(--km-border-light)]">
+            <img src="${thumb}" alt="${safeTitle}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+            <div class="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap">
+              <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[var(--km-surface)]/95 text-[var(--km-text)] border border-[var(--km-border)] shadow-sm">
+                ${window.escapeHtml(rec.category || 'Food Rescue')}
               </span>
-              ${isAiRecipe ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--lak-accent-emerald)] text-[var(--lak-bg-base)] shadow">PANTRY RESCUE</span>' : ''}
+              ${isAiRecipe ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--km-primary)] text-white shadow-sm">RESCUE</span>' : ''}
             </div>
             <div class="absolute top-3 right-3">
               ${matchBadge}
             </div>
           </div>
 
-          <div class="p-5 pt-3 space-y-2">
-            <h4 class="font-extrabold text-lg text-[var(--lak-text-primary)] font-heading">${recipeTitle}</h4>
-            <p class="text-xs text-[var(--lak-text-muted)] line-clamp-2 leading-relaxed">${rec.description || ''}</p>
+          <div class="p-5 space-y-2">
+            <h4 class="font-bold text-lg text-[var(--km-text)] font-display">${safeTitle}</h4>
+            <p class="text-xs text-[var(--km-text-muted)] line-clamp-2 leading-relaxed">${window.escapeHtml(rec.description || '')}</p>
             ${availableSnippet}
           </div>
         </div>
 
         <div class="p-5 pt-0">
-          <div class="flex items-center justify-between pt-3 border-t border-[var(--lak-border)] text-xs">
-            <span class="text-[var(--lak-text-muted)] font-medium flex items-center gap-1">
-              <svg class="w-3.5 h-3.5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-              ${rec.cook_time || rec.cooking_time_minutes || 20} mins &bull; ${rec.difficulty || 'Easy'}
+          <div class="flex items-center justify-between pt-3 border-t border-[var(--km-border-light)] text-xs gap-2">
+            <span class="text-[var(--km-text-muted)] font-medium font-mono tabular-nums flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-[var(--km-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              ${rec.cook_time || rec.cooking_time_minutes || 20} mins &bull; ${window.escapeHtml(rec.difficulty || 'Easy')}
             </span>
-            <button onclick="showRecipeModalById(${rec.id})" class="px-4 py-2 rounded-xl lak-btn-primary font-bold transition-all shadow-sm">
+            <button onclick="showRecipeModalById(${rec.id})" class="lak-btn-primary text-xs px-4 py-2 whitespace-nowrap">
               View Recipe
             </button>
           </div>
@@ -567,22 +550,22 @@
     ingContainer.innerHTML = '';
     const ingredients = recipe.ingredients || [];
     if (ingredients.length === 0) {
-      ingContainer.innerHTML = '<div class="text-xs text-[var(--lak-text-muted)] italic">Standard homestyle ingredients.</div>';
+      ingContainer.innerHTML = '<div class="text-xs text-[var(--km-text-muted)] italic">Standard homestyle ingredients.</div>';
     } else {
       ingredients.forEach(ing => {
         const isObj = typeof ing === 'object' && ing !== null;
         const name = isObj ? (ing.name || ing.ingredient || '') : String(ing);
         const qty = isObj ? (ing.qty || ing.quantity || (ing.unit ? (ing.amount || '') + ' ' + ing.unit : '') || '') : '';
-        const notes = isObj && ing.notes ? `<span class="text-[11px] text-[var(--lak-accent-emerald)] block">${ing.notes}</span>` : '';
+        const notes = isObj && ing.notes ? `<span class="text-[11px] text-emerald-700 dark:text-emerald-300 block">${window.escapeHtml(ing.notes)}</span>` : '';
 
         const row = document.createElement('div');
-        row.className = 'flex items-center justify-between py-1.5 border-b border-[var(--lak-border)] text-xs';
+        row.className = 'flex items-center justify-between py-1.5 border-b border-[var(--km-border-light)] text-xs';
         row.innerHTML = `
           <div>
-            <span class="font-medium text-[var(--lak-text-primary)]">&bull; ${name}</span>
+            <span class="font-medium text-[var(--km-text)]">&bull; ${window.escapeHtml(name)}</span>
             ${notes}
           </div>
-          <span class="text-[var(--lak-text-muted)] font-semibold text-right">${qty}</span>
+          <span class="font-mono tabular-nums text-[var(--km-text-muted)] font-semibold text-right">${window.escapeHtml(String(qty))}</span>
         `;
         ingContainer.appendChild(row);
       });
@@ -593,22 +576,22 @@
     stepsContainer.innerHTML = '';
     const steps = recipe.steps || [];
     if (steps.length === 0) {
-      stepsContainer.innerHTML = '<li class="text-xs text-[var(--lak-text-muted)] italic">Cook over medium flame until fragrant.</li>';
+      stepsContainer.innerHTML = '<li class="text-xs text-[var(--km-text-muted)] italic">Cook over medium flame until fragrant.</li>';
     } else {
-      steps.forEach((step, idx) => {
+      steps.forEach((step) => {
         const isObj = typeof step === 'object' && step !== null;
         const instruction = isObj ? (step.instruction || step.step || step.text || '') : String(step);
         const duration = (isObj && step.duration_minutes) 
-          ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--lak-bg-surface-elevated)] text-[var(--lak-text-muted)] ml-1.5">${step.duration_minutes}m</span>` 
+          ? `<span class="font-mono tabular-nums text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--km-surface-2)] text-[var(--km-text-muted)] ml-1.5">${step.duration_minutes}m</span>` 
           : '';
         const tip = (isObj && step.tips)
-          ? `<div class="mt-1 text-[11px] p-2 rounded-xl bg-[var(--lak-accent-emerald)]/10 text-[var(--lak-accent-emerald)] border border-[var(--lak-accent-emerald)]/20"><strong>Chef Tip:</strong> ${step.tips}</div>`
+          ? `<div class="mt-1 text-[11px] p-2 rounded-xl bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border border-emerald-500/25"><strong>Chef Tip:</strong> ${window.escapeHtml(step.tips)}</div>`
           : '';
 
         const li = document.createElement('li');
-        li.className = 'leading-relaxed text-xs py-1.5';
+        li.className = 'leading-relaxed text-xs py-1.5 text-[var(--km-text)]';
         li.innerHTML = `
-          <span>${instruction}</span>
+          <span>${window.escapeHtml(instruction)}</span>
           ${duration}
           ${tip}
         `;
@@ -624,7 +607,7 @@
       const tipsArray = Array.isArray(tips) ? tips : [tips];
       if (tipsArray.length > 0 && tipsArray[0]) {
         tipsSection.classList.remove('hidden');
-        tipsContainer.innerHTML = tipsArray.map(t => `<div>&bull; ${t}</div>`).join('');
+        tipsContainer.innerHTML = tipsArray.map(t => `<div>&bull; ${window.escapeHtml(String(t))}</div>`).join('');
       } else {
         tipsSection.classList.add('hidden');
       }
@@ -634,12 +617,16 @@
     const missingBtn = document.getElementById('btnAddMissingToCart');
     if (missingBtn) {
       const missingCnt = Array.isArray(recipe.missing_ingredients) ? recipe.missing_ingredients.length : 0;
-      missingBtn.innerHTML = `<svg class="w-4 h-4 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg><span>${missingCnt > 0 ? `Add ${missingCnt} Missing to Cart` : 'All Ingredients Ready'}</span>`;
+      missingBtn.innerHTML = `<svg class="w-4 h-4 text-[var(--km-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg><span>${missingCnt > 0 ? `Add ${missingCnt} Missing to Cart` : 'All Ingredients Ready'}</span>`;
       missingBtn.disabled = missingCnt === 0;
       missingBtn.classList.toggle('opacity-50', missingCnt === 0);
     }
 
-    modal.classList.remove('hidden');
+    if (window.openModal) {
+      window.openModal('recipeDetailModal');
+    } else {
+      modal.classList.remove('hidden');
+    }
   }
 
   // Add Missing Recipe Ingredients to Smart Cart

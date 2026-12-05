@@ -1,5 +1,6 @@
 import { estimateProductPrice } from '../catalog.js';
 import { eventManager } from '../eventManager.js';
+import { notificationEventService } from '../notifications/NotificationEventService.js';
 import { CartItem, nowTimestamp, store } from '../store.js';
 import { round2 } from '../utils/common.js';
 import { priceService } from './priceService.js';
@@ -458,6 +459,20 @@ class ReplenishmentService {
         reason,
         toast: `Added replacement for ${item.name} (${reason})`,
       });
+      void notificationEventService.emitEvent({
+        sessionId,
+        category: 'shopping',
+        eventType: 'shopping.auto_replenished',
+        priority: 'normal',
+        title: `Smart Cart: ${item.name} added`,
+        message: `Added replacement for ${item.name} (${reason}).`,
+        actionLabel: 'View Cart',
+        actionUrl: '/cart',
+        dedupeKey: `cart_auto:${item.id}:${new Date().toISOString().slice(0, 10)}`,
+        dedupeWindowMinutes: 24 * 60,
+        sourceEntityType: 'cart',
+        sourceEntityId: newCartRow.id,
+      });
     }
 
     // Also auto-suggest low-stock essentials that are not yet in active cart
@@ -527,6 +542,20 @@ class ReplenishmentService {
         cart_item: target,
         new_item: newInventoryItem,
         message: msg,
+      });
+      void notificationEventService.emitEvent({
+        sessionId,
+        category: 'shopping',
+        eventType: 'shopping.restock_ambiguity',
+        priority: 'normal',
+        title: `Confirm restock for ${target.name}`,
+        message: msg,
+        actionLabel: 'Review Cart',
+        actionUrl: '/cart',
+        dedupeKey: `cart_ambig:${target.id}:${new Date().toISOString().slice(0, 10)}`,
+        dedupeWindowMinutes: 12 * 60,
+        sourceEntityType: 'cart',
+        sourceEntityId: target.id,
       });
       return { matched: true, ambiguous: true, target_cart_item: target, message: msg };
     }

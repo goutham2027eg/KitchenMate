@@ -3,147 +3,163 @@
 {% block title %}Settings — Kitchen Mate{% endblock %}
 
 {% block content %}
-<div class="space-y-8 animate-fade-in max-w-3xl ambient-watermark-bg watermark-wellness">
+<div class="space-y-8 page-transition max-w-3xl ambient-watermark-bg watermark-wellness">
   
-  <div class="relative overflow-hidden rounded-3xl border border-[var(--lak-border)] p-6 md:p-8 shadow-2xl lak-card">
-    <div class="absolute inset-0 z-0">
-      <img src="/static/img/settings_wellness.jpg" alt="Health & Wellness Kitchen" class="w-full h-full object-cover filter brightness-[0.45] saturate-[1.1]">
-      <div class="absolute inset-0 bg-gradient-to-r from-[var(--lak-bg-surface)] via-[var(--lak-bg-surface)]/90 to-transparent"></div>
-    </div>
-
-    <div class="relative z-10 space-y-2">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] text-xs font-bold uppercase tracking-wider mb-1 backdrop-blur-md border border-[var(--lak-accent-emerald)]/30">
-        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+  <!-- Typographic Atelier Page Header -->
+  <header class="km-page-header">
+    <div class="space-y-1.5">
+      <div class="km-page-kicker">
+        <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
           <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
         </svg>
-        <span>Personalization & Wellness</span>
+        <span>Personalization &amp; Wellness</span>
       </div>
-      <h2 class="text-3xl md:text-4xl font-extrabold text-[var(--lak-text-primary)] tracking-tight font-heading">Settings & Health Profile</h2>
-      <p class="text-sm text-[var(--lak-text-secondary)] font-medium leading-relaxed">
+      <h1 class="km-page-title">Settings &amp; Health Profile</h1>
+      <p class="km-page-subtitle">
         Configure your pantry preferences, dietary rules, allergens, and kitchen data storage.
       </p>
     </div>
-  </div>
+  </header>
 
   <!-- Google Account & Firestore Cloud Persistence -->
-  <div class="lak-panel p-5 md:p-6 shadow-sm border border-[var(--lak-border)] rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-    <div class="space-y-1">
-      <div class="text-[11px] font-bold uppercase tracking-widest text-emerald-700 dark:text-lime-300">Firebase Auth & Cloud Firestore</div>
-      <h3 class="font-extrabold text-base text-[var(--lak-text-primary)] font-heading">Google Account & Cloud Sync</h3>
-      <p id="settingsCloudStatus" class="text-xs text-[var(--lak-text-muted)] leading-relaxed">
+  <div class="lak-panel p-5 md:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="space-y-1.5">
+      <div class="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--km-primary)]">Firebase Auth &amp; Cloud Firestore</div>
+      <h3 class="font-extrabold text-base text-[var(--km-text)] font-display">Google Account &amp; Cloud Sync</h3>
+      <p id="settingsCloudStatus" class="text-xs text-[var(--km-text-muted)] leading-relaxed">
         Not signed in. Sign in with Google to save your pantry, cart, meal plan, and price history to Firestore across devices.
       </p>
+      <div id="settingsCloudHint" class="hidden pt-1">
+        <a href="/settings" target="_blank" rel="noopener noreferrer" data-no-pjax="true" class="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--km-primary)] hover:underline">
+          <span>Open Kitchen Mate in New Tab to Sign In →</span>
+        </a>
+      </div>
     </div>
     <div class="flex flex-wrap items-center gap-2 flex-shrink-0">
-      <button id="settingsGoogleSignInBtn" type="button" onclick="window.kmFirebase?.signInWithGoogle()" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold whitespace-nowrap transition-colors">
+      <button id="settingsGoogleSignInBtn" type="button" onclick="if(window.kmFirebase){window.kmFirebase.signInWithGoogle();}else{window.__kmPendingGoogleSignIn=true;}" class="lak-btn-primary whitespace-nowrap disabled:opacity-60">
         Sign in with Google
       </button>
-      <button id="settingsSyncNowBtn" type="button" onclick="window.kmFirebase?.syncNow()" class="hidden px-4 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] hover:bg-emerald-500/10 border border-[var(--lak-border)] text-xs font-bold text-[var(--lak-text-primary)] whitespace-nowrap transition-colors">
+      <button id="settingsSyncNowBtn" type="button" onclick="window.kmFirebase?.syncNow()" class="hidden lak-btn-secondary whitespace-nowrap">
         Sync Cloud Now
       </button>
-      <button id="settingsGoogleSignOutBtn" type="button" onclick="window.kmFirebase?.signOut()" class="hidden px-4 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-bold text-rose-500 whitespace-nowrap transition-colors">
+      <button id="settingsGoogleSignOutBtn" type="button" onclick="window.kmFirebase?.signOut()" class="hidden px-4 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-bold text-rose-700 dark:text-rose-300 whitespace-nowrap transition-colors">
         Sign Out
       </button>
     </div>
   </div>
 
+  <!-- Smart Multi-Channel Notification Preferences -->
+  <div class="lak-panel p-5 md:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="space-y-1">
+      <div class="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--km-primary)]">In-App · Web Push · Email</div>
+      <h3 class="font-extrabold text-base text-[var(--km-text)] font-display">Smart Notification Channels &amp; Quiet Hours</h3>
+      <p class="text-xs text-[var(--km-text-muted)] leading-relaxed">
+        Manage expiry alerts, Browser Push devices, Daily Email Digests, quiet hours, and per-category delivery rules.
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 shrink-0">
+      <a href="/notifications" class="lak-btn-secondary whitespace-nowrap">Notification Center</a>
+      <a href="/notifications/settings" class="lak-btn-primary whitespace-nowrap">Configure Alerts</a>
+    </div>
+  </div>
+
   <!-- Profile Readiness & Dietary Safety Indicator -->
-  <div class="lak-panel animate-fade-in p-5 md:p-6 shadow-sm border border-[var(--lak-border)] rounded-3xl space-y-4">
-    <div class="flex items-center justify-between mb-2 flex-wrap gap-2">
-      <div class="flex items-center gap-2">
-        <svg class="w-5 h-5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+  <section class="lak-panel overflow-hidden">
+    <div class="px-5 py-4 border-b border-[var(--km-border)] flex items-center justify-between flex-wrap gap-2">
+      <div class="flex items-center gap-2.5">
+        <svg class="w-5 h-5 text-[var(--km-primary)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
         </svg>
         <div>
-          <h3 class="font-extrabold text-base text-[var(--lak-text-primary)] font-heading">Profile Readiness & Safety Guard</h3>
-          <p class="text-xs text-[var(--lak-text-muted)]">Live monitoring of your personalization and diet screening safety</p>
+          <h3 class="font-extrabold text-base text-[var(--km-text)] font-display">Profile Readiness &amp; Safety Guard</h3>
+          <p class="text-xs text-[var(--km-text-muted)]">Live monitoring of your personalization and diet screening safety</p>
         </div>
       </div>
-      <span id="settingsSetupBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] border border-[var(--lak-accent-emerald)]/30">Profile Configured</span>
+      <span id="settingsSetupBadge" class="text-xs font-bold text-[var(--km-primary)]">Profile Configured</span>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div class="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--km-border)]">
       <!-- 1. Profile Completion Progress -->
-      <div class="p-4 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] flex flex-col justify-between">
+      <div class="p-4 sm:p-5 flex flex-col justify-between gap-2">
         <div>
-          <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--lak-text-muted)] mb-1">Setup Completeness</div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--km-text-muted)] mb-1">Setup Completeness</div>
           <div class="flex items-baseline gap-2">
-            <span id="setupScoreVal" class="text-2xl font-black text-[var(--lak-accent-emerald)] font-mono">100%</span>
-            <span class="text-xs text-[var(--lak-text-muted)] font-medium">Readiness Index</span>
+            <span id="setupScoreVal" class="text-2xl font-black text-[var(--km-primary)] font-display tabular-nums">100%</span>
+            <span class="text-xs text-[var(--km-text-muted)] font-medium">Readiness Index</span>
           </div>
         </div>
-        <div class="mt-3">
-          <div class="w-full h-2 rounded-full bg-[var(--lak-bg-surface)] overflow-hidden border border-[var(--lak-border)]">
-            <div id="setupProgressBar" class="h-full bg-[var(--lak-accent-emerald)] rounded-full transition-all duration-500" style="width: 100%;"></div>
+        <div class="mt-2">
+          <div class="w-full h-1.5 rounded-full bg-[var(--km-surface-2)] overflow-hidden">
+            <div id="setupProgressBar" class="h-full bg-[var(--km-primary)] rounded-full transition-all duration-500" style="width: 100%;"></div>
           </div>
-          <div id="setupMissingNotice" class="text-[11px] text-[var(--lak-text-muted)] mt-1.5 font-medium">All essential preferences configured</div>
+          <div id="setupMissingNotice" class="text-[11px] text-[var(--km-text-muted)] mt-1.5 font-medium">All essential preferences configured</div>
         </div>
       </div>
 
       <!-- 2. Active Dietary Shield -->
-      <div class="p-4 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] flex flex-col justify-between">
+      <div class="p-4 sm:p-5 flex flex-col justify-between gap-2">
         <div>
-          <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--lak-text-muted)] mb-1">Dietary Safety Shield</div>
-          <div id="activeDietDisplay" class="text-base font-extrabold text-[var(--lak-text-primary)] capitalize flex items-center gap-1.5">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--km-text-muted)] mb-1">Dietary Safety Shield</div>
+          <div id="activeDietDisplay" class="text-base font-extrabold text-[var(--km-text)] capitalize flex items-center gap-1.5">
             <span id="activeDietText">Vegetarian</span>
           </div>
         </div>
-        <div class="mt-2 text-xs text-[var(--lak-text-muted)] flex items-center justify-between">
+        <div class="mt-2 text-xs text-[var(--km-text-muted)] flex items-center justify-between">
           <span>Registered allergens:</span>
-          <span id="activeAllergensCount" class="font-extrabold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300">0 Screened</span>
+          <span id="activeAllergensCount" class="font-extrabold font-mono tabular-nums text-amber-700 dark:text-amber-300">0 Screened</span>
         </div>
       </div>
 
       <!-- 3. Kitchen Pantry Status -->
-      <div class="p-4 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] flex flex-col justify-between">
+      <div class="p-4 sm:p-5 flex flex-col justify-between gap-2">
         <div>
-          <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--lak-text-muted)] mb-1">Kitchen Storage Status</div>
-          <div class="text-base font-extrabold text-[var(--lak-text-primary)] flex items-center gap-1.5">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--km-text-muted)] mb-1">Kitchen Storage Status</div>
+          <div class="text-base font-extrabold text-[var(--km-text)] flex items-center gap-1.5">
             <span>Pantry Active</span>
           </div>
         </div>
-        <div class="mt-2 text-xs text-[var(--lak-text-muted)] flex items-center justify-between">
+        <div class="mt-2 text-xs text-[var(--km-text-muted)] flex items-center justify-between">
           <span>System Engine:</span>
-          <span class="font-extrabold px-2 py-0.5 rounded-full bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)]">Online</span>
+          <span class="font-extrabold text-[var(--km-primary)]">Online</span>
         </div>
       </div>
     </div>
-  </div>
+  </section>
 
   <!-- 4. Health Profile & Dietary Safety -->
-  <div class="lak-card border border-[var(--lak-border)] rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
-    <div class="flex items-center justify-between">
+  <div class="lak-panel p-6 md:p-8 space-y-6">
+    <div class="flex items-center justify-between flex-wrap gap-2">
       <div class="flex items-center gap-2">
-        <svg class="w-5 h-5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg class="w-5 h-5 text-[var(--km-primary)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
         </svg>
-        <h3 class="font-extrabold text-lg text-[var(--lak-text-primary)] font-heading">Personal Health & Allergy Profile</h3>
+        <h3 class="font-extrabold text-lg text-[var(--km-text)] font-display">Personal Health &amp; Allergy Profile</h3>
       </div>
-      <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)]">
+      <span class="text-[11px] font-bold uppercase tracking-wider text-[var(--km-primary)]">
         Dietary Safety Shield
       </span>
     </div>
-    <p class="text-xs text-[var(--lak-text-muted)]">Every looked-up food product and recipe is automatically screened against your personal allergens, conditions, and dietary choices.</p>
+    <p class="text-xs text-[var(--km-text-muted)]">Every looked-up food product and recipe is automatically screened against your personal allergens, conditions, and dietary choices.</p>
 
     <!-- Diet Radio Group -->
     <div class="space-y-2">
-      <label class="block text-xs font-bold text-[var(--lak-text-muted)] uppercase">Dietary Preference:</label>
+      <label class="block text-xs font-bold text-[var(--km-text-muted)] uppercase tracking-wider">Dietary Preference:</label>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5" id="dietRadioGroup">
         {% set user_diet = (user.diet_mode or 'non-veg') | lower %}
-        <label class="flex items-center gap-2.5 p-3 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] cursor-pointer text-xs font-semibold text-[var(--lak-text-secondary)] hover:border-[var(--lak-accent-emerald)]/40">
-          <input type="radio" name="healthDietRadio" value="vegetarian" class="w-4 h-4 accent-[var(--lak-accent-emerald)]" {% if user_diet in ['veg', 'vegetarian'] %}checked{% endif %}>
+        <label class="flex items-center gap-2.5 p-3 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] cursor-pointer text-xs font-semibold text-[var(--km-text)] hover:border-[var(--primary-border)] transition-colors has-[:checked]:border-[var(--km-primary)] has-[:checked]:bg-[var(--km-safe-bg)]">
+          <input type="radio" name="healthDietRadio" value="vegetarian" class="w-4 h-4 accent-[var(--km-primary)]" {% if user_diet in ['veg', 'vegetarian'] %}checked{% endif %}>
           <span>Vegetarian</span>
         </label>
-        <label class="flex items-center gap-2.5 p-3 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] cursor-pointer text-xs font-semibold text-[var(--lak-text-secondary)] hover:border-[var(--lak-accent-emerald)]/40">
-          <input type="radio" name="healthDietRadio" value="vegan" class="w-4 h-4 accent-[var(--lak-accent-emerald)]" {% if user_diet == 'vegan' %}checked{% endif %}>
+        <label class="flex items-center gap-2.5 p-3 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] cursor-pointer text-xs font-semibold text-[var(--km-text)] hover:border-[var(--primary-border)] transition-colors has-[:checked]:border-[var(--km-primary)] has-[:checked]:bg-[var(--km-safe-bg)]">
+          <input type="radio" name="healthDietRadio" value="vegan" class="w-4 h-4 accent-[var(--km-primary)]" {% if user_diet == 'vegan' %}checked{% endif %}>
           <span>Vegan</span>
         </label>
-        <label class="flex items-center gap-2.5 p-3 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] cursor-pointer text-xs font-semibold text-[var(--lak-text-secondary)] hover:border-[var(--lak-accent-emerald)]/40">
-          <input type="radio" name="healthDietRadio" value="jain" class="w-4 h-4 accent-[var(--lak-accent-emerald)]" {% if user_diet == 'jain' %}checked{% endif %}>
+        <label class="flex items-center gap-2.5 p-3 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] cursor-pointer text-xs font-semibold text-[var(--km-text)] hover:border-[var(--primary-border)] transition-colors has-[:checked]:border-[var(--km-primary)] has-[:checked]:bg-[var(--km-safe-bg)]">
+          <input type="radio" name="healthDietRadio" value="jain" class="w-4 h-4 accent-[var(--km-primary)]" {% if user_diet == 'jain' %}checked{% endif %}>
           <span>Jain</span>
         </label>
-        <label class="flex items-center gap-2.5 p-3 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] cursor-pointer text-xs font-semibold text-[var(--lak-text-secondary)] hover:border-[var(--lak-accent-emerald)]/40">
-          <input type="radio" name="healthDietRadio" value="non-veg" class="w-4 h-4 accent-[var(--lak-accent-emerald)]" {% if user_diet in ['all', 'non-veg'] %}checked{% endif %}>
+        <label class="flex items-center gap-2.5 p-3 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] cursor-pointer text-xs font-semibold text-[var(--km-text)] hover:border-[var(--primary-border)] transition-colors has-[:checked]:border-[var(--km-primary)] has-[:checked]:bg-[var(--km-safe-bg)]">
+          <input type="radio" name="healthDietRadio" value="non-veg" class="w-4 h-4 accent-[var(--km-primary)]" {% if user_diet in ['all', 'non-veg'] %}checked{% endif %}>
           <span>Non-Veg</span>
         </label>
       </div>
@@ -151,8 +167,8 @@
 
     <!-- Health Conditions Checkboxes -->
     <div class="space-y-2">
-      <label class="block text-xs font-bold text-[var(--lak-text-muted)] uppercase">Health Conditions (For Sugar / Sodium / Fat Warnings):</label>
-      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5" id="conditionsCheckboxGroup">
+      <label class="block text-xs font-bold text-[var(--km-text-muted)] uppercase tracking-wider">Health Conditions (Sugar / Sodium / Fat Warnings):</label>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5" id="conditionsCheckboxGroup">
         {% for cond in [
           {'id': 'diabetes', 'label': 'Diabetes / Prediabetes'},
           {'id': 'hypertension', 'label': 'Hypertension (High BP)'},
@@ -160,8 +176,8 @@
           {'id': 'heart disease', 'label': 'Heart Disease'},
           {'id': 'kidney', 'label': 'Kidney Condition'}
         ] %}
-        <label class="flex items-center gap-2 p-3 rounded-2xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] cursor-pointer text-xs font-semibold text-[var(--lak-text-secondary)] hover:border-[var(--lak-accent-emerald)]/40">
-          <input type="checkbox" value="{{ cond.id }}" class="condition-cb w-4 h-4 accent-[var(--lak-accent-emerald)] rounded">
+        <label class="flex items-center gap-2 p-3 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] cursor-pointer text-xs font-semibold text-[var(--km-text)] hover:border-[var(--primary-border)] transition-colors has-[:checked]:border-[var(--km-primary)] has-[:checked]:bg-[var(--km-safe-bg)]">
+          <input type="checkbox" value="{{ cond.id }}" class="condition-cb w-4 h-4 accent-[var(--km-primary)] rounded">
           <span>{{ cond.label }}</span>
         </label>
         {% endfor %}
@@ -170,12 +186,12 @@
 
     <!-- Registered Allergies Multi-Select Chips -->
     <div class="space-y-2">
-      <label class="block text-xs font-bold text-[var(--lak-text-muted)] uppercase">Registered Food Allergens:</label>
+      <label class="block text-xs font-bold text-[var(--km-text-muted)] uppercase tracking-wider">Registered Food Allergens:</label>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="allergensCheckboxGroup">
         {% set registered_allergies = user.allergies or [] %}
         {% for allergen in ['Milk', 'Peanuts', 'Soy', 'Gluten', 'Nuts', 'Egg', 'Fish', 'Shellfish'] %}
-        <label class="flex items-center gap-2 p-3 rounded-xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] cursor-pointer text-xs font-semibold text-[var(--lak-text-secondary)] hover:border-[var(--lak-accent-emerald)]/40">
-          <input type="checkbox" value="{{ allergen | lower }}" class="allergen-cb w-4 h-4 accent-[var(--lak-accent-emerald)] rounded" {% if allergen | lower in registered_allergies or allergen in registered_allergies or (allergen == 'Milk' and 'dairy' in registered_allergies) %}checked{% endif %}>
+        <label class="flex items-center gap-2 p-3 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] cursor-pointer text-xs font-semibold text-[var(--km-text)] hover:border-[var(--primary-border)] transition-colors has-[:checked]:border-[var(--km-primary)] has-[:checked]:bg-[var(--km-safe-bg)]">
+          <input type="checkbox" value="{{ allergen | lower }}" class="allergen-cb w-4 h-4 accent-[var(--km-primary)] rounded" {% if allergen | lower in registered_allergies or allergen in registered_allergies or (allergen == 'Milk' and 'dairy' in registered_allergies) %}checked{% endif %}>
           <span>{{ allergen }}</span>
         </label>
         {% endfor %}
@@ -183,88 +199,88 @@
     </div>
 
     <!-- General Cooking & Nutrition Targets -->
-    <div class="pt-4 border-t border-[var(--lak-border)] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+    <div class="pt-4 border-t border-[var(--km-border)] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
       <div>
-        <label for="prefLanguage" class="block text-xs font-bold text-[var(--lak-text-muted)] uppercase mb-1">Voice & UI Language</label>
-        <select id="prefLanguage" class="w-full px-3 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-xs font-semibold text-[var(--lak-text-primary)] outline-none focus:border-[var(--lak-accent-emerald)]">
+        <label for="prefLanguage" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Voice & UI Language</label>
+        <select id="prefLanguage" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-semibold text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
           <option value="en" {% if (user.language or 'en') == 'en' %}selected{% endif %}>English</option>
           <option value="ta" {% if user.language == 'ta' %}selected{% endif %}>தமிழ் (Tamil)</option>
         </select>
       </div>
       <div>
-        <label for="prefSkillLevel" class="block text-xs font-bold text-[var(--lak-text-muted)] uppercase mb-1">Cooking Skill</label>
-        <select id="prefSkillLevel" class="w-full px-3 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-xs font-semibold text-[var(--lak-text-primary)] outline-none focus:border-[var(--lak-accent-emerald)]">
+        <label for="prefSkillLevel" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Cooking Skill</label>
+        <select id="prefSkillLevel" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-semibold text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
           <option value="beginner" {% if (user.skill_level or 'beginner') == 'beginner' %}selected{% endif %}>Beginner</option>
           <option value="intermediate" {% if user.skill_level == 'intermediate' %}selected{% endif %}>Home Cook</option>
           <option value="advanced" {% if user.skill_level == 'advanced' %}selected{% endif %}>Confident Chef</option>
         </select>
       </div>
       <div>
-        <label for="prefCalorieTarget" class="block text-xs font-bold text-[var(--lak-text-muted)] uppercase mb-1">Daily Calories (kcal)</label>
-        <input id="prefCalorieTarget" type="number" min="1000" max="5000" step="50" value="{{ user.daily_calorie_target or 2000 }}" class="w-full px-3 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-xs font-mono font-bold text-[var(--lak-text-primary)] outline-none focus:border-[var(--lak-accent-emerald)]">
+        <label for="prefCalorieTarget" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Daily Calories (kcal)</label>
+        <input id="prefCalorieTarget" type="number" min="1000" max="5000" step="50" value="{{ user.daily_calorie_target or 2000 }}" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-mono tabular-nums font-bold text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
       </div>
       <div>
-        <label for="prefProteinTarget" class="block text-xs font-bold text-[var(--lak-text-muted)] uppercase mb-1">Daily Protein (g)</label>
-        <input id="prefProteinTarget" type="number" min="20" max="300" step="5" value="{{ user.daily_protein_target or 65 }}" class="w-full px-3 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] border border-[var(--lak-border)] text-xs font-mono font-bold text-[var(--lak-text-primary)] outline-none focus:border-[var(--lak-accent-emerald)]">
+        <label for="prefProteinTarget" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Daily Protein (g)</label>
+        <input id="prefProteinTarget" type="number" min="20" max="300" step="5" value="{{ user.daily_protein_target or 65 }}" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-mono tabular-nums font-bold text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
       </div>
     </div>
 
-    <button onclick="saveAllPreferences()" class="w-full py-3.5 rounded-2xl lak-btn-primary font-bold text-sm shadow-md transition-all">
+    <button onclick="saveAllPreferences()" class="w-full py-3 rounded-xl lak-btn-primary justify-center font-bold text-sm shadow-sm transition-all">
       Save Health Profile & Preferences
     </button>
   </div>
 
   <!-- 4. Personal AI Memory & Hybrid AI Status -->
-  <div class="lak-card border border-[var(--lak-border)] rounded-3xl p-6 md:p-8 shadow-sm space-y-4">
+  <div class="lak-panel p-6 md:p-8 space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div>
-        <h3 class="font-extrabold text-lg text-[var(--lak-text-primary)] font-heading">Maya Personal AI Memory & Engine Mode</h3>
-        <p class="text-xs text-[var(--lak-text-muted)]">Review, edit, or delete what Maya remembers for your session. Stored strictly isolated from other users.</p>
+        <h3 class="font-extrabold text-lg text-[var(--km-text)] font-display">Maya Personal AI Memory & Engine Mode</h3>
+        <p class="text-xs text-[var(--km-text-muted)]">Review, edit, or delete what Maya remembers for your session. Stored strictly isolated from other users.</p>
       </div>
-      <span id="settingsAiHealthBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">Checking AI engine...</span>
+      <span id="settingsAiHealthBadge" class="px-3 py-1 rounded-md text-xs font-bold bg-[var(--km-info-bg)] text-[var(--km-info)] border border-[var(--km-border)]">Checking AI engine...</span>
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-4 gap-3 pt-1">
-      <select id="memCatInput" class="px-3 py-2.5 rounded-xl bg-[var(--lak-bg-surface)] border border-[var(--lak-border)] text-xs font-bold text-[var(--lak-text-primary)]">
+      <select id="memCatInput" class="px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-bold text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
         <option value="food_preference">Food Preference</option>
         <option value="favorite_recipe">Favorite Recipe</option>
         <option value="shopping_preference">Shopping Preference</option>
         <option value="budget">Budget Target</option>
         <option value="unit_preference">Unit Preference</option>
       </select>
-      <input type="text" id="memKeyInput" placeholder="Preference key (e.g. milk_type)" class="px-3 py-2.5 rounded-xl bg-[var(--lak-bg-surface)] border border-[var(--lak-border)] text-xs text-[var(--lak-text-primary)]">
-      <input type="text" id="memValInput" placeholder="Preference value (e.g. Oat milk)" class="px-3 py-2.5 rounded-xl bg-[var(--lak-bg-surface)] border border-[var(--lak-border)] text-xs text-[var(--lak-text-primary)]">
-      <button type="button" onclick="addPersonalMemoryRecord()" class="px-4 py-2.5 rounded-xl lak-btn-primary font-bold text-xs shadow-sm">Save Memory</button>
+      <input type="text" id="memKeyInput" placeholder="Preference key (e.g. milk_type)" class="px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
+      <input type="text" id="memValInput" placeholder="Preference value (e.g. Oat milk)" class="px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
+      <button type="button" onclick="addPersonalMemoryRecord()" class="lak-btn-primary justify-center text-xs shadow-sm">Save Memory</button>
     </div>
 
-    <div id="settingsMemoryList" class="space-y-2 text-xs text-[var(--lak-text-muted)]">Loading memories...</div>
+    <div id="settingsMemoryList" class="space-y-2 text-xs text-[var(--km-text-muted)]">Loading memories...</div>
 
     <div class="pt-1 flex justify-end">
-      <button type="button" onclick="clearPersonalMemories()" class="px-4 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/25 font-bold text-xs">
+      <button type="button" onclick="clearPersonalMemories()" class="px-4 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/25 font-bold text-xs transition-colors">
         Clear All AI Memories
       </button>
     </div>
   </div>
 
   <!-- 5. Data Management -->
-  <div class="lak-card border border-[var(--lak-border)] rounded-3xl p-6 md:p-8 shadow-sm space-y-4">
+  <div class="lak-panel p-6 md:p-8 space-y-4">
     <div class="flex items-center gap-2">
-      <svg class="w-5 h-5 text-[var(--lak-accent-emerald)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <svg class="w-5 h-5 text-[var(--km-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
       </svg>
-      <h3 class="font-extrabold text-lg text-[var(--lak-text-primary)] font-heading">Data Management & Backup</h3>
+      <h3 class="font-extrabold text-lg text-[var(--km-text)] font-display">Data Management & Backup</h3>
     </div>
-    <p class="text-xs text-[var(--lak-text-muted)]">Export your pantry, Smart Cart, health profile, and 7-day meal plan as JSON — or restore an existing backup anytime.</p>
+    <p class="text-xs text-[var(--km-text-muted)]">Export your pantry, Smart Cart, health profile, and 7-day meal plan as JSON — or restore an existing backup anytime.</p>
 
     <div class="flex flex-wrap items-center gap-3 pt-2">
-      <button type="button" onclick="exportUserData()" class="px-5 py-2.5 rounded-xl bg-[var(--lak-bg-surface-elevated)] hover:bg-[var(--lak-bg-surface)] text-[var(--lak-text-primary)] border border-[var(--lak-border)] font-bold text-xs shadow-sm">
+      <button type="button" onclick="exportUserData()" class="lak-btn-secondary">
         Export My Data (JSON)
       </button>
-      <button type="button" onclick="document.getElementById('importBackupFileInput').click()" class="px-5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-bold text-xs shadow-sm">
+      <button type="button" onclick="document.getElementById('importBackupFileInput').click()" class="px-5 py-2.5 rounded-xl bg-[var(--km-safe-bg)] hover:opacity-90 text-[var(--km-primary)] border border-[var(--primary-border)] font-bold text-xs shadow-xs transition-opacity">
         Import Backup (JSON)
       </button>
       <input type="file" id="importBackupFileInput" accept="application/json,.json" class="hidden" onchange="importUserDataFile(event)">
-      <button type="button" onclick="resetAllData()" class="px-5 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-500/30 font-bold text-xs shadow-sm">
+      <button type="button" onclick="resetAllData()" class="px-5 py-2.5 rounded-xl bg-rose-500/12 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30 font-bold text-xs transition-colors">
         Reset Everything to Defaults
       </button>
     </div>
@@ -377,13 +393,13 @@
     if (percent === 100) {
       if (setupBadge) {
         setupBadge.textContent = 'Profile Complete & Guarded';
-        setupBadge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-[var(--lak-accent-emerald)]/15 text-[var(--lak-accent-emerald)] border border-[var(--lak-accent-emerald)]/30';
+        setupBadge.className = 'text-xs font-bold text-[var(--km-primary)]';
       }
       if (missingNotice) missingNotice.textContent = 'All personalization & dietary safety guards active';
     } else {
       if (setupBadge) {
         setupBadge.textContent = 'Setup In Progress';
-        setupBadge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+        setupBadge.className = 'text-xs font-bold text-amber-700 dark:text-amber-300';
       }
       if (missingNotice) missingNotice.textContent = 'Complete recommended settings below';
     }
@@ -414,6 +430,7 @@
   document.addEventListener('km:pageloaded', () => {
     if (document.querySelector('input[name="healthDietRadio"]')) {
       loadHealthProfile();
+      loadPersonalMemoryAndAiHealth();
     }
   });
 
@@ -507,15 +524,15 @@
       const data = await res.json();
       const items = data.memories || [];
       if (items.length === 0) {
-        listEl.innerHTML = '<div class="p-3 rounded-xl border border-[var(--lak-border)]">No saved personal AI memories yet.</div>';
+        listEl.innerHTML = '<div class="p-3 rounded-xl border border-[var(--km-border)] bg-[var(--km-surface-2)]">No saved personal AI memories yet.</div>';
         return;
       }
       listEl.innerHTML = '';
       items.forEach((m) => {
         const row = document.createElement('div');
-        row.className = 'flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--lak-bg-surface)] border border-[var(--lak-border)]';
+        row.className = 'flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)]';
         const info = document.createElement('div');
-        info.innerHTML = `<span class="font-bold text-[var(--lak-text-primary)]"></span> <span class="opacity-70"></span>`;
+        info.innerHTML = `<span class="font-bold text-[var(--km-text)]"></span> <span class="opacity-70"></span>`;
         info.querySelector('span:first-child').textContent = `${m.mem_key}: ${m.mem_value}`;
         info.querySelector('span:last-child').textContent = `(${m.category})`;
         const delBtn = document.createElement('button');

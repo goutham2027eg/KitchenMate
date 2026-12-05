@@ -1,8 +1,19 @@
 import { createSeedRecipes, LOCAL_PRODUCTS, RecipeRecord } from './catalog.js';
 import { sqliteClient } from './db/sqliteClient.js';
 
+export interface UserAutonomyPermissions {
+  allowAutoReadAnalysis: boolean;
+  allowProactiveAlerts: boolean;
+  allowAutoCartSuggestions: boolean;
+  allowMemoryLearning: boolean;
+  quietHoursEnabled: boolean;
+}
+
 export interface UserProfile {
   session_id: string;
+  email?: string;
+  email_verified?: boolean;
+  display_name?: string;
   theme: string;
   language: string;
   allergies: string[];
@@ -12,6 +23,7 @@ export interface UserProfile {
   daily_protein_target?: number;
   expiry_warning_days?: number;
   low_stock_threshold?: number;
+  ai_permissions?: UserAutonomyPermissions;
   created_at: string;
 }
 
@@ -55,6 +67,12 @@ export interface InventoryItem {
   id: number;
   session_id: string;
   name: string;
+  brand?: string | null;
+  variant?: string | null;
+  package_size?: string | null;
+  manufacturer?: string | null;
+  mfg_date?: string | null;
+  batch_no?: string | null;
   category: string;
   quantity: number;
   initial_quantity: number;
@@ -63,6 +81,9 @@ export interface InventoryItem {
   date_type: string;
   expiry_confidence: string;
   expiry_source: string;
+  scan_mode?: 'single_image' | 'bulk_image' | null;
+  scan_confidence?: number | null;
+  scan_id?: string | null;
   status: 'active' | 'consumed' | 'discarded';
   cost: number;
   purchase_date: string | null;

@@ -111,7 +111,8 @@ void testConnection();
 const ID_PATTERN = /^[a-zA-Z0-9_\-]+$/;
 
 function clampStr(val: unknown, maxLen: number, fallback = ''): string {
-  const s = String(val ?? fallback).trim();
+  const raw = String(val ?? '').trim();
+  const s = raw || fallback;
   return s.length > maxLen ? s.slice(0, maxLen) : s;
 }
 
@@ -136,9 +137,13 @@ function safeDocId(prefix: string, rawId: string | number): string {
 
 interface CloudSyncState {
   authReady: boolean;
+  signingIn: boolean;
   user: User | null;
+  idToken: string | null;
   syncing: boolean;
   lastSyncedAt: string | null;
+  authError: string | null;
+  syncError: string | null;
   pantryCount: number;
   cartCount: number;
   searchHistory: Array<{
@@ -150,6 +155,7 @@ interface CloudSyncState {
   }>;
   unsubscribers: Unsubscribe[];
   syncTimer: ReturnType<typeof setTimeout> | null;
+  remoteHydrateTimer: ReturnType<typeof setTimeout> | null;
   isHydrating: boolean;
   knownPantryIds: Set<string>;
   knownCartIds: Set<string>;
@@ -160,14 +166,19 @@ interface CloudSyncState {
 
 const state: CloudSyncState = {
   authReady: false,
+  signingIn: false,
   user: null,
+  idToken: null,
   syncing: false,
   lastSyncedAt: null,
+  authError: null,
+  syncError: null,
   pantryCount: 0,
   cartCount: 0,
   searchHistory: [],
   unsubscribers: [],
   syncTimer: null,
+  remoteHydrateTimer: null,
   isHydrating: false,
   knownPantryIds: new Set(),
   knownCartIds: new Set(),
@@ -185,9 +196,31 @@ function notifyToast(message: string, type: 'success' | 'info' | 'warning' | 'er
 
 function getCsrfToken(): string {
   const w = window as any;
-  if (w.csrfToken) return w.csrfToken;
+  if (w.csrfToken) return String(w.csrfToken);
   const meta = document.querySelector('meta[name="csrf-token"]');
   return meta?.getAttribute('content') || '';
+}
+
+function setCsrfToken(token: unknown) {
+  const clean = typeof token === 'string' ? token.trim() : '';
+  if (!clean) return;
+  (window as any).csrfToken = clean;
+  const meta = document.querySelector('meta[name="csrf-token"]');
+  if (meta) meta.setAttribute('content', clean);
+}
+
+async function getFreshIdToken(forceRefresh = false): Promise<string | null> {
+  if (!state.user) {
+    state.idToken = null;
+    return null;
+  }
+  try {
+    const token = await state.user.getIdToken(forceRefresh);
+    state.idToken = token;
+    return token;
+  } catch {
+    return state.idToken;
+  }
 }
 
 function updateAuthUI() {
@@ -197,6 +230,8 @@ function updateAuthUI() {
   // Sidebar account block
   const signedOutBox = document.getElementById('kmAuthSignedOut');
   const signedInBox = document.getElementById('kmAuthSignedIn');
+  const sidebarSignInBtn = document.getElementById('kmSidebarSignInBtn') as HTMLButtonElement | null;
+  const sidebarSignInText = document.getElementById('kmSidebarSignInText');
   const avatarEl = document.getElementById('kmAuthAvatar') as HTMLImageElement | null;
   const nameEl = document.getElementById('kmAuthName');
   const emailEl = document.getElementById('kmAuthEmail');
@@ -204,6 +239,10 @@ function updateAuthUI() {
 
   if (signedOutBox) signedOutBox.classList.toggle('hidden', signedIn);
   if (signedInBox) signedInBox.classList.toggle('hidden', !signedIn);
+  if (sidebarSignInBtn) sidebarSignInBtn.disabled = state.signingIn;
+  if (sidebarSignInText) {
+    sidebarSignInText.textContent = state.signingIn ? 'Opening Google Sign-In...' : 'Sign in with Google';
+  }
 
   if (signedIn && user) {
     if (nameEl) nameEl.textContent = user.displayName || 'Kitchen Member';
@@ -220,9 +259,15 @@ function updateAuthUI() {
 
   if (statusEl) {
     if (!signedIn) {
-      statusEl.textContent = 'Local Session';
-    } else if (state.syncing) {
+      statusEl.textContent = state.signingIn
+        ? 'Signing in...'
+        : state.authError
+        ? 'Sign-in issue'
+        : 'Local Session';
+    } else if (state.syncing || state.isHydrating) {
       statusEl.textContent = 'Syncing to Cloud...';
+    } else if (state.syncError) {
+      statusEl.textContent = 'Cloud Sync Error';
     } else if (state.lastSyncedAt) {
       statusEl.textContent = `Cloud Synced · ${state.lastSyncedAt}`;
     } else {
@@ -231,9 +276,12 @@ function updateAuthUI() {
   }
 
   // Mobile header auth button
-  const mobileAuthBtn = document.getElementById('kmMobileAuthBtn');
+  const mobileAuthBtn = document.getElementById('kmMobileAuthBtn') as HTMLButtonElement | null;
   if (mobileAuthBtn) {
-    mobileAuthBtn.textContent = signedIn
+    mobileAuthBtn.disabled = state.signingIn;
+    mobileAuthBtn.textContent = state.signingIn
+      ? 'Signing in...'
+      : signedIn
       ? (user?.displayName?.split(' ')[0] || 'Account')
       : 'Sign In';
     mobileAuthBtn.setAttribute(
@@ -244,15 +292,36 @@ function updateAuthUI() {
 
   // Settings page account card (if currently mounted)
   const settingsStatus = document.getElementById('settingsCloudStatus');
-  const settingsSignInBtn = document.getElementById('settingsGoogleSignInBtn');
+  const settingsHint = document.getElementById('settingsCloudHint');
+  const settingsSignInBtn = document.getElementById('settingsGoogleSignInBtn') as HTMLButtonElement | null;
   const settingsSignOutBtn = document.getElementById('settingsGoogleSignOutBtn');
   const settingsSyncNowBtn = document.getElementById('settingsSyncNowBtn');
   if (settingsStatus) {
-    settingsStatus.textContent = signedIn
-      ? `Signed in as ${user?.displayName || 'User'} (${user?.email || ''}) — Firestore Cloud Sync active.`
-      : 'Not signed in. Sign in with Google to save your pantry, cart, meal plan, and price history to Firestore across devices.';
+    if (signedIn) {
+      const syncDetail = state.syncError
+        ? `Sync warning: ${state.syncError}`
+        : state.syncing || state.isHydrating
+        ? 'Syncing with Firestore Cloud...'
+        : state.lastSyncedAt
+        ? `Last synced at ${state.lastSyncedAt}.`
+        : 'Firestore Cloud Sync active.';
+      settingsStatus.textContent = `Signed in as ${user?.displayName || 'User'} (${user?.email || ''}) — ${syncDetail}`;
+    } else if (state.signingIn) {
+      settingsStatus.textContent = 'Opening Google Sign-In popup... Complete sign-in in the popup window.';
+    } else {
+      settingsStatus.textContent =
+        state.authError ||
+        'Not signed in. Sign in with Google to save your pantry, cart, meal plan, and price history to Firestore across devices.';
+    }
   }
-  if (settingsSignInBtn) settingsSignInBtn.classList.toggle('hidden', signedIn);
+  if (settingsHint) {
+    settingsHint.classList.toggle('hidden', !state.authError || signedIn);
+  }
+  if (settingsSignInBtn) {
+    settingsSignInBtn.classList.toggle('hidden', signedIn);
+    settingsSignInBtn.disabled = state.signingIn;
+    settingsSignInBtn.textContent = state.signingIn ? 'Opening Google...' : 'Sign in with Google';
+  }
   if (settingsSignOutBtn) settingsSignOutBtn.classList.toggle('hidden', !signedIn);
   if (settingsSyncNowBtn) settingsSyncNowBtn.classList.toggle('hidden', !signedIn);
 
@@ -268,6 +337,8 @@ function updateAuthUI() {
               photoURL: user.photoURL,
             }
           : null,
+        lastSyncedAt: state.lastSyncedAt,
+        syncError: state.syncError,
         searchHistory: state.searchHistory,
       },
     })
@@ -283,6 +354,10 @@ function clearRealtimeListeners() {
     }
   }
   state.unsubscribers = [];
+  if (state.remoteHydrateTimer) {
+    clearTimeout(state.remoteHydrateTimer);
+    state.remoteHydrateTimer = null;
+  }
   state.knownPantryIds.clear();
   state.knownCartIds.clear();
   state.knownPurchaseIds.clear();
@@ -292,7 +367,7 @@ function clearRealtimeListeners() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Hydrate Express Session from Firestore (On Sign-In)
+// Hydrate Express Session from Firestore (On Sign-In & Remote Cloud Changes)
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function loadCloudSnapshot(uid: string) {
@@ -354,19 +429,91 @@ async function loadCloudSnapshot(uid: string) {
   };
 }
 
+// Idempotent create-or-update helper that respects immutable createdAt & ownerId rules
+async function upsertDocSafely(params: {
+  docRef: any;
+  isKnown: boolean;
+  knownSet?: Set<string>;
+  docId?: string;
+  createData: Record<string, any>;
+  updateData: Record<string, any>;
+  path: string;
+  skipUpdateWhenDiscarded?: boolean;
+}) {
+  const { docRef, isKnown, knownSet, docId, createData, updateData, path, skipUpdateWhenDiscarded } = params;
+  if (isKnown) {
+    try {
+      await updateDoc(docRef, updateData);
+      return;
+    } catch (err: any) {
+      const code = err?.code || '';
+      const msg = err instanceof Error ? err.message : String(err);
+      if (skipUpdateWhenDiscarded && msg.includes('Missing or insufficient permissions')) {
+        return;
+      }
+      if (code === 'not-found') {
+        await setDoc(docRef, createData).catch((e) =>
+          handleFirestoreError(e, OperationType.CREATE, path)
+        );
+        if (knownSet && docId) knownSet.add(docId);
+        return;
+      }
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    }
+  }
+
+  try {
+    await setDoc(docRef, createData);
+    if (knownSet && docId) knownSet.add(docId);
+  } catch (err) {
+    // If document already existed remotely (e.g. local cache stale), createdAt rule rejects setDoc -> updateDoc cleanly
+    try {
+      const snap = await getDoc(docRef);
+      if (snap.exists()) {
+        if (knownSet && docId) knownSet.add(docId);
+        const existingData = snap.data() as Record<string, any> | undefined;
+        if (skipUpdateWhenDiscarded && existingData?.status === 'discarded') {
+          return;
+        }
+        await updateDoc(docRef, updateData).catch((e) =>
+          handleFirestoreError(e, OperationType.UPDATE, path)
+        );
+        return;
+      }
+    } catch {
+      // fall through to structured error
+    }
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Persist Current Express Session Snapshot -> Firestore (Strict Schema Safe)
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function syncServerToFirestore(silent = true): Promise<void> {
   const user = state.user;
-  if (!user || !user.emailVerified || state.isHydrating) return;
+  if (!user || state.isHydrating) return;
+  if (!user.emailVerified) {
+    state.syncError = 'Google email verification is required for cloud sync.';
+    updateAuthUI();
+    if (!silent) notifyToast(state.syncError, 'warning');
+    return;
+  }
 
   state.syncing = true;
+  state.syncError = null;
   updateAuthUI();
 
   try {
-    const resp = await fetch('/api/settings/export', { credentials: 'same-origin' });
+    const token = await getFreshIdToken();
+    const exportHeaders: Record<string, string> = {};
+    if (token) exportHeaders['Authorization'] = `Bearer ${token}`;
+
+    const resp = await nativeFetch('/api/settings/export', {
+      credentials: 'same-origin',
+      headers: exportHeaders,
+    });
     if (!resp.ok) throw new Error(`Export failed with HTTP ${resp.status}`);
     const data = await resp.json();
 
@@ -377,8 +524,7 @@ async function syncServerToFirestore(silent = true): Promise<void> {
 
     // 1. Upsert Parent /users/{uid} FIRST (Master Gate requirement)
     const userDocRef = doc(db, 'users', uid);
-    const userPayloadBase = {
-      ownerId: uid,
+    const userUpdateFields = {
       displayName: clampStr(user.displayName || 'Kitchen Member', 120, 'Kitchen Member'),
       email: clampStr(user.email || '', 254),
       photoURL: clampStr(user.photoURL || '', 500),
@@ -397,30 +543,18 @@ async function syncServerToFirestore(silent = true): Promise<void> {
       updatedAt: serverTimestamp(),
     };
 
-    try {
-      if (state.hasUserDoc) {
-        const { ownerId: _omitOwner, ...updateFields } = userPayloadBase;
-        await updateDoc(userDocRef, updateFields);
-      } else {
-        await setDoc(userDocRef, {
-          ...userPayloadBase,
-          createdAt: serverTimestamp(),
-        });
-        state.hasUserDoc = true;
-      }
-    } catch (err) {
-      // If local flag was stale, check existence once and retry properly
-      const existsSnap = await getDoc(userDocRef);
-      if (existsSnap.exists()) {
-        state.hasUserDoc = true;
-        const { ownerId: _omitOwner, ...updateFields } = userPayloadBase;
-        await updateDoc(userDocRef, updateFields).catch((e) =>
-          handleFirestoreError(e, OperationType.UPDATE, `users/${uid}`)
-        );
-      } else {
-        handleFirestoreError(err, OperationType.CREATE, `users/${uid}`);
-      }
-    }
+    await upsertDocSafely({
+      docRef: userDocRef,
+      isKnown: state.hasUserDoc,
+      createData: {
+        ownerId: uid,
+        ...userUpdateFields,
+        createdAt: serverTimestamp(),
+      },
+      updateData: userUpdateFields,
+      path: `users/${uid}`,
+    });
+    state.hasUserDoc = true;
 
     // 2. Sync Pantry Items -> /users/{uid}/pantryItems/{itemId}
     const serverPantry: any[] = Array.isArray(data.kitchen_inventory) ? data.kitchen_inventory : [];
@@ -433,46 +567,38 @@ async function syncServerToFirestore(silent = true): Promise<void> {
         item.status === 'consumed' || item.status === 'discarded' ? item.status : 'active';
       const baseFields = {
         legacyId: clampNum(item.id, 0, 10000000, 0),
-        name: clampStr(item.name || 'Pantry Item', 140, 'Pantry Item'),
-        category: clampStr(item.category || 'General', 60, 'General'),
+        name: clampStr(item.name, 140, 'Pantry Item'),
+        category: clampStr(item.category, 60, 'General'),
         quantity: clampNum(item.quantity, 0, 100000, 1),
         initialQuantity: clampNum(item.initial_quantity ?? item.quantity, 0, 100000, 1),
-        unit: clampStr(item.unit || 'pcs', 32, 'pcs'),
-        expiryDate: clampStr(item.expiry_date || '', 32),
-        dateType: clampStr(item.date_type || 'best_before', 32, 'best_before'),
+        unit: clampStr(item.unit, 32, 'pcs'),
+        expiryDate: clampStr(item.expiry_date, 32),
+        dateType: clampStr(item.date_type, 32, 'best_before'),
         status,
         cost: clampNum(item.cost, 0, 1000000, 0),
-        purchaseDate: clampStr(item.purchase_date || '', 32),
-        storeName: clampStr(item.store_name || '', 100),
+        purchaseDate: clampStr(item.purchase_date, 32),
+        storeName: clampStr(item.store_name, 100),
         updatedAt: serverTimestamp(),
       };
 
-      const itemPath = `users/${uid}/pantryItems/${docId}`;
-      try {
-        if (state.knownPantryIds.has(docId)) {
-          // Terminal state guard: skip updating if already discarded on server
-          if (status !== 'discarded') {
-            await updateDoc(itemRef, baseFields);
-          }
-        } else {
-          await setDoc(itemRef, {
-            ownerId: uid,
-            ...baseFields,
-            createdAt: serverTimestamp(),
-          });
-          state.knownPantryIds.add(docId);
-        }
-      } catch (err) {
-        // Ignore terminal-state lock if item was already discarded in Firestore
-        const msg = err instanceof Error ? err.message : String(err);
-        if (!msg.includes('Missing or insufficient permissions') || status !== 'discarded') {
-          handleFirestoreError(
-            err,
-            state.knownPantryIds.has(docId) ? OperationType.UPDATE : OperationType.CREATE,
-            itemPath
-          );
-        }
+      if (state.knownPantryIds.has(docId) && status === 'discarded') {
+        continue;
       }
+
+      await upsertDocSafely({
+        docRef: itemRef,
+        isKnown: state.knownPantryIds.has(docId),
+        knownSet: state.knownPantryIds,
+        docId,
+        createData: {
+          ownerId: uid,
+          ...baseFields,
+          createdAt: serverTimestamp(),
+        },
+        updateData: baseFields,
+        path: `users/${uid}/pantryItems/${docId}`,
+        skipUpdateWhenDiscarded: status === 'discarded',
+      });
     }
 
     // Delete removed pantry docs
@@ -497,36 +623,30 @@ async function syncServerToFirestore(silent = true): Promise<void> {
       const cartRef = doc(db, 'users', uid, 'cartItems', docId);
       const baseFields = {
         legacyId: clampNum(c.id, 0, 10000000, 0),
-        name: clampStr(c.name || 'Grocery Item', 140, 'Grocery Item'),
+        name: clampStr(c.name, 140, 'Grocery Item'),
         quantity: clampNum(c.quantity, 0, 100000, 1),
-        unit: clampStr(c.unit || 'pcs', 32, 'pcs'),
+        unit: clampStr(c.unit, 32, 'pcs'),
         isChecked: Boolean(c.is_checked),
-        origin: clampStr(c.origin || 'manual', 40, 'manual'),
-        reason: clampStr(c.reason || '', 240),
+        origin: clampStr(c.origin, 40, 'manual'),
+        reason: clampStr(c.reason, 240),
         estimatedPrice: clampNum(c.estimated_price, 0, 1000000, 0),
-        category: clampStr(c.category || 'General', 60, 'General'),
+        category: clampStr(c.category, 60, 'General'),
         updatedAt: serverTimestamp(),
       };
 
-      const cartPath = `users/${uid}/cartItems/${docId}`;
-      try {
-        if (state.knownCartIds.has(docId)) {
-          await updateDoc(cartRef, baseFields);
-        } else {
-          await setDoc(cartRef, {
-            ownerId: uid,
-            ...baseFields,
-            createdAt: serverTimestamp(),
-          });
-          state.knownCartIds.add(docId);
-        }
-      } catch (err) {
-        handleFirestoreError(
-          err,
-          state.knownCartIds.has(docId) ? OperationType.UPDATE : OperationType.CREATE,
-          cartPath
-        );
-      }
+      await upsertDocSafely({
+        docRef: cartRef,
+        isKnown: state.knownCartIds.has(docId),
+        knownSet: state.knownCartIds,
+        docId,
+        createData: {
+          ownerId: uid,
+          ...baseFields,
+          createdAt: serverTimestamp(),
+        },
+        updateData: baseFields,
+        path: `users/${uid}/cartItems/${docId}`,
+      });
     }
 
     for (const oldCartId of Array.from(state.knownCartIds)) {
@@ -546,32 +666,26 @@ async function syncServerToFirestore(silent = true): Promise<void> {
       const mp = data.meal_plan;
       const mpRef = doc(db, 'users', uid, 'mealPlans', 'active');
       const mpFields = {
-        focus: clampStr(mp.focus || 'balanced', 40, 'balanced'),
-        diet: clampStr(mp.diet || 'non-veg', 40, 'non-veg'),
-        engine: clampStr(mp.engine || 'pantry-smart-planner', 60, 'pantry-smart-planner'),
+        focus: clampStr(mp.focus, 40, 'balanced'),
+        diet: clampStr(mp.diet, 40, 'non-veg'),
+        engine: clampStr(mp.engine, 60, 'pantry-smart-planner'),
         pantryItemsRescued: clampStringList(mp.pantry_items_rescued || [], 30),
         days: mp.days.slice(0, 7),
         updatedAt: serverTimestamp(),
       };
-      const mpPath = `users/${uid}/mealPlans/active`;
-      try {
-        if (state.hasMealPlanDoc) {
-          await updateDoc(mpRef, mpFields);
-        } else {
-          await setDoc(mpRef, {
-            ownerId: uid,
-            ...mpFields,
-            createdAt: serverTimestamp(),
-          });
-          state.hasMealPlanDoc = true;
-        }
-      } catch (err) {
-        handleFirestoreError(
-          err,
-          state.hasMealPlanDoc ? OperationType.UPDATE : OperationType.CREATE,
-          mpPath
-        );
-      }
+
+      await upsertDocSafely({
+        docRef: mpRef,
+        isKnown: state.hasMealPlanDoc,
+        createData: {
+          ownerId: uid,
+          ...mpFields,
+          createdAt: serverTimestamp(),
+        },
+        updateData: mpFields,
+        path: `users/${uid}/mealPlans/active`,
+      });
+      state.hasMealPlanDoc = true;
     }
 
     // 5. Sync Purchases -> /users/{uid}/purchases/{purchaseId}
@@ -585,36 +699,31 @@ async function syncServerToFirestore(silent = true): Promise<void> {
       const pRef = doc(db, 'users', uid, 'purchases', docId);
       const pFields = {
         legacyId: clampNum(p.id, 0, 10000000, 0),
-        productName: clampStr(p.product_name || 'Grocery', 140, 'Grocery'),
-        category: clampStr(p.category || 'General', 60, 'General'),
+        productName: clampStr(p.product_name, 140, 'Grocery'),
+        category: clampStr(p.category, 60, 'General'),
         quantity: clampNum(p.quantity, 0.01, 100000, 1),
-        unit: clampStr(p.unit || 'pcs', 32, 'pcs'),
+        unit: clampStr(p.unit, 32, 'pcs'),
         purchasePrice: clampNum(p.purchase_price, 0, 1000000, 0),
         unitPrice: clampNum(p.unit_price, 0, 1000000, 0),
-        purchaseDate: clampStr(p.purchase_date || '', 32),
-        storeName: clampStr(p.store_name || '', 100),
-        currency: clampStr(p.currency || '₹', 8, '₹'),
+        purchaseDate: clampStr(p.purchase_date, 32),
+        storeName: clampStr(p.store_name, 100),
+        currency: clampStr(p.currency, 8, '₹'),
         updatedAt: serverTimestamp(),
       };
-      const pPath = `users/${uid}/purchases/${docId}`;
-      try {
-        if (state.knownPurchaseIds.has(docId)) {
-          await updateDoc(pRef, pFields);
-        } else {
-          await setDoc(pRef, {
-            ownerId: uid,
-            ...pFields,
-            createdAt: serverTimestamp(),
-          });
-          state.knownPurchaseIds.add(docId);
-        }
-      } catch (err) {
-        handleFirestoreError(
-          err,
-          state.knownPurchaseIds.has(docId) ? OperationType.UPDATE : OperationType.CREATE,
-          pPath
-        );
-      }
+
+      await upsertDocSafely({
+        docRef: pRef,
+        isKnown: state.knownPurchaseIds.has(docId),
+        knownSet: state.knownPurchaseIds,
+        docId,
+        createData: {
+          ownerId: uid,
+          ...pFields,
+          createdAt: serverTimestamp(),
+        },
+        updateData: pFields,
+        path: `users/${uid}/purchases/${docId}`,
+      });
     }
 
     for (const oldPId of Array.from(state.knownPurchaseIds)) {
@@ -630,13 +739,15 @@ async function syncServerToFirestore(silent = true): Promise<void> {
     }
 
     state.lastSyncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    state.syncError = null;
     if (!silent) {
       notifyToast('Synced kitchen data to Firestore Cloud.', 'success');
     }
-  } catch (err) {
+  } catch (err: any) {
     console.error('[Kitchen Mate Cloud Sync]', err);
+    state.syncError = err?.message || 'Cloud sync failed';
     if (!silent) {
-      notifyToast('Cloud sync failed. Check console for details.', 'error');
+      notifyToast(`Cloud sync failed: ${state.syncError}`, 'error');
     }
   } finally {
     state.syncing = false;
@@ -694,12 +805,57 @@ async function saveSearchHistory(entry: {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Attach Authenticated Real-Time onSnapshot Listeners
+// Attach Authenticated Real-Time onSnapshot Listeners (Two-Way Cloud Sync)
 // ─────────────────────────────────────────────────────────────────────────────
+
+async function hydrateFromRemoteSnapshot(uid: string) {
+  if (!state.user || state.user.uid !== uid || state.syncing || state.isHydrating) return;
+  state.isHydrating = true;
+  try {
+    const cloudData = await loadCloudSnapshot(uid);
+    if (!cloudData) return;
+    const token = await getFreshIdToken();
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': getCsrfToken(),
+    };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    const resp = await nativeFetch('/api/cloud/hydrate', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers,
+      body: JSON.stringify(cloudData),
+    });
+    if (resp.ok) {
+      state.lastSyncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      state.syncError = null;
+      window.dispatchEvent(new CustomEvent('kitchen:inventory_updated', { detail: { source: 'cloud' } }));
+      window.dispatchEvent(new CustomEvent('cart:updated', { detail: { source: 'cloud' } }));
+      const w = window as any;
+      if (typeof w.updateNavCartBadge === 'function') w.updateNavCartBadge();
+      if (typeof w.loadInventory === 'function') w.loadInventory();
+    }
+  } catch (err) {
+    console.warn('[Kitchen Mate Remote Hydrate]', err);
+  } finally {
+    state.isHydrating = false;
+    updateAuthUI();
+  }
+}
+
+function scheduleRemoteHydrate(uid: string) {
+  if (state.syncing || state.isHydrating) return;
+  if (state.remoteHydrateTimer) clearTimeout(state.remoteHydrateTimer);
+  state.remoteHydrateTimer = setTimeout(() => {
+    void hydrateFromRemoteSnapshot(uid);
+  }, 600);
+}
 
 function attachRealtimeListeners(uid: string) {
   clearRealtimeListeners();
 
+  let pantryInitialized = false;
   const pantryPath = `users/${uid}/pantryItems`;
   const pantryQ = query(collection(db, 'users', uid, 'pantryItems'), where('ownerId', '==', uid));
   state.unsubscribers.push(
@@ -710,6 +866,10 @@ function attachRealtimeListeners(uid: string) {
         state.knownPantryIds = new Set(snap.docs.map((d) => d.id));
         state.lastSyncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         updateAuthUI();
+        if (pantryInitialized && !snap.metadata.hasPendingWrites) {
+          scheduleRemoteHydrate(uid);
+        }
+        pantryInitialized = true;
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, pantryPath);
@@ -717,6 +877,7 @@ function attachRealtimeListeners(uid: string) {
     )
   );
 
+  let cartInitialized = false;
   const cartPath = `users/${uid}/cartItems`;
   const cartQ = query(collection(db, 'users', uid, 'cartItems'), where('ownerId', '==', uid));
   state.unsubscribers.push(
@@ -726,6 +887,10 @@ function attachRealtimeListeners(uid: string) {
         state.cartCount = snap.size;
         state.knownCartIds = new Set(snap.docs.map((d) => d.id));
         updateAuthUI();
+        if (cartInitialized && !snap.metadata.hasPendingWrites) {
+          scheduleRemoteHydrate(uid);
+        }
+        cartInitialized = true;
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, cartPath);
@@ -764,35 +929,84 @@ function attachRealtimeListeners(uid: string) {
 // Google Sign-In / Sign-Out & Auth Lifecycle
 // ─────────────────────────────────────────────────────────────────────────────
 
+function formatGoogleAuthError(err: any): { silent?: boolean; message: string } {
+  const code = String(err?.code || '');
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return { silent: true, message: '' };
+  }
+  if (code === 'auth/popup-blocked') {
+    return {
+      message:
+        'Google Sign-In popup was blocked by your browser. Allow popups for this site or click "Open in New Tab" below to sign in.',
+    };
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return {
+      message: `Domain "${window.location.hostname}" is not authorized in Firebase Auth. Add it under Firebase Console -> Authentication -> Authorized domains, or use the official App URL.`,
+    };
+  }
+  if (code === 'auth/operation-not-supported-in-this-environment' || code === 'auth/web-storage-unsupported') {
+    return {
+      message:
+        'Browser storage/third-party cookies are restricted in this embedded frame. Enable cookies or open Kitchen Mate in a new tab to sign in with Google.',
+    };
+  }
+  if (code === 'auth/network-request-failed') {
+    return {
+      message: 'Network request failed while contacting Google Sign-In. Check your connection and try again.',
+    };
+  }
+  return {
+    message: `Google Sign-In failed (${code || 'error'}): ${err?.message || 'Please try again.'}`,
+  };
+}
+
 async function signInWithGoogle(): Promise<void> {
+  if (state.signingIn) return;
+  state.signingIn = true;
+  state.authError = null;
+  updateAuthUI();
+
   try {
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
     const result = await signInWithPopup(auth, provider);
     if (result.user) {
+      state.authError = null;
       notifyToast(`Welcome back, ${result.user.displayName || result.user.email}!`, 'success');
     }
   } catch (err: any) {
-    const code = err?.code || '';
-    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-      return;
+    const formatted = formatGoogleAuthError(err);
+    if (!formatted.silent) {
+      state.authError = formatted.message;
+      console.error('[Firebase Auth] Google Sign-In error:', err);
+      notifyToast(formatted.message, 'error');
     }
-    console.error('[Firebase Auth] Google Sign-In error:', err);
-    notifyToast(`Google Sign-In failed: ${err?.message || 'Please try again.'}`, 'error');
+  } finally {
+    state.signingIn = false;
+    updateAuthUI();
   }
 }
 
 async function signOutUser(): Promise<void> {
   try {
     clearRealtimeListeners();
+    state.idToken = null;
     await signOut(auth);
-    await fetch('/api/auth/logout', {
+    const resp = await nativeFetch('/api/auth/logout', {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
     });
+    if (resp.ok) {
+      const data = await resp.json().catch(() => ({}));
+      if (data?.csrfToken) setCsrfToken(data.csrfToken);
+    }
     state.user = null;
     state.lastSyncedAt = null;
+    state.syncError = null;
+    state.authError = null;
+    (window as any).kmSmoothRouter?.cache?.clear?.();
     updateAuthUI();
     notifyToast('Signed out of Google account.', 'info');
     window.location.reload();
@@ -802,18 +1016,48 @@ async function signOutUser(): Promise<void> {
   }
 }
 
-// Intercept mutating Kitchen Mate API calls to automatically mirror state into Firestore
+// Intercept mutating & authenticated Kitchen Mate API calls to keep CSRF/Bearer auth & Firestore mirror in sync
 const nativeFetch = window.fetch.bind(window);
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  const isSameOriginApi =
+    url.startsWith('/api/') || url.startsWith(`${window.location.origin}/api/`);
+
+  const patchedInit: RequestInit | undefined = init ? { ...init } : undefined;
+  if (isSameOriginApi && state.user && state.idToken) {
+    const reqInit = patchedInit || {};
+    const headers = new Headers(reqInit.headers || {});
+    if (!headers.has('Authorization')) {
+      headers.set('Authorization', `Bearer ${state.idToken}`);
+    }
+    reqInit.headers = headers;
+    const response = await nativeFetch(input, reqInit);
+    try {
+      const method = (reqInit.method || 'GET').toUpperCase();
+      const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
+      const shouldSync =
+        isMutation &&
+        response.ok &&
+        !url.includes('/api/auth/') &&
+        !url.includes('/api/cloud/') &&
+        !url.includes('/api/search/grounded') &&
+        !url.includes('/api/maya/tts') &&
+        !url.includes('/api/maya/transcribe');
+      if (shouldSync) scheduleCloudSync();
+    } catch {
+      // non-fatal observer
+    }
+    return response;
+  }
+
   const response = await nativeFetch(input, init);
   try {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const method = (init?.method || 'GET').toUpperCase();
     const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
     const shouldSync =
       isMutation &&
       response.ok &&
-      url.includes('/api/') &&
+      isSameOriginApi &&
       !url.includes('/api/auth/') &&
       !url.includes('/api/cloud/') &&
       !url.includes('/api/search/grounded') &&
@@ -832,20 +1076,29 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
 onAuthStateChanged(auth, async (user) => {
   state.authReady = true;
   state.user = user;
+  state.authError = null;
+  state.syncError = null;
   updateAuthUI();
 
   if (!user) {
+    state.idToken = null;
     clearRealtimeListeners();
     return;
   }
 
   try {
-    // 1. Acquire a real signed Firebase ID token and bind server session exclusively from verified token claims
+    // 1. Acquire a real signed Firebase ID token and bind server session + fresh CSRF token
     const idToken = await user.getIdToken();
+    state.idToken = idToken;
+
     const sessionResp = await nativeFetch('/api/auth/session', {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': getCsrfToken(),
+        Authorization: `Bearer ${idToken}`,
+      },
       body: JSON.stringify({
         idToken,
         displayName: user.displayName || '',
@@ -854,56 +1107,89 @@ onAuthStateChanged(auth, async (user) => {
       }),
     });
     if (!sessionResp.ok) {
-      throw new Error(`Session verification failed (${sessionResp.status})`);
+      const errData = await sessionResp.json().catch(() => ({}));
+      throw new Error(errData?.error || `Session verification failed (${sessionResp.status})`);
     }
     const sessionData = await sessionResp.json();
+    if (sessionData?.csrfToken) {
+      setCsrfToken(sessionData.csrfToken);
+    }
+
+    const w = window as any;
+    w.kmSmoothRouter?.cache?.clear?.();
 
     // 2. Load existing cloud snapshot from Firestore (or seed Firestore on first sign-in)
     state.isHydrating = true;
+    updateAuthUI();
+
     const cloudData = await loadCloudSnapshot(user.uid);
     if (cloudData) {
       const hydrateResp = await nativeFetch('/api/cloud/hydrate', {
         method: 'POST',
         credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': getCsrfToken(),
+          Authorization: `Bearer ${idToken}`,
+        },
         body: JSON.stringify(cloudData),
       });
       state.isHydrating = false;
-      attachRealtimeListeners(user.uid);
-      state.lastSyncedAt = hydrateResp.ok
-        ? new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        : 'Sync failed';
-      updateAuthUI();
 
-      // Reload view cleanly when switching from guest session to hydrated cloud user
-      if (sessionData.switched && hydrateResp.ok) {
-        const w = window as any;
-        if (w.kmSmoothRouter && typeof w.kmSmoothRouter.navigate === 'function') {
-          w.kmSmoothRouter.navigate(window.location.pathname, false);
-        } else {
-          window.location.reload();
-        }
+      if (!hydrateResp.ok) {
+        const hErr = await hydrateResp.json().catch(() => ({}));
+        state.syncError = hErr?.error || `Cloud hydrate failed (${hydrateResp.status})`;
+        state.lastSyncedAt = 'Sync failed';
+        notifyToast(`Cloud restore error: ${state.syncError}`, 'error');
+      } else {
+        state.syncError = null;
+        state.lastSyncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       }
+      attachRealtimeListeners(user.uid);
+      updateAuthUI();
     } else {
       state.isHydrating = false;
       await syncServerToFirestore(true);
       attachRealtimeListeners(user.uid);
     }
-  } catch (err) {
+
+    // Reconnect SSE & Notifications onto the authenticated user session
+    w.sseClient?.disconnect?.();
+    w.sseClient?.connect?.();
+    w.kmNotifications?.refreshAll?.();
+
+    // Refresh current view when switching from guest session to authenticated Google account
+    if (sessionData.switched) {
+      if (w.kmSmoothRouter && typeof w.kmSmoothRouter.navigate === 'function') {
+        w.kmSmoothRouter.navigate(window.location.pathname + window.location.search, false);
+      } else {
+        window.location.reload();
+      }
+    }
+  } catch (err: any) {
     state.isHydrating = false;
-    state.lastSyncedAt = navigator.onLine ? 'Auth/Sync Error' : 'Offline';
+    state.syncError = navigator.onLine ? (err?.message || 'Auth/Sync Error') : 'Offline';
+    state.lastSyncedAt = navigator.onLine ? 'Sync Error' : 'Offline';
     updateAuthUI();
     console.error('[Kitchen Mate Firebase Bootstrap]', err);
+    notifyToast(`Account sync issue: ${state.syncError}`, 'error');
   }
 });
 
 // Re-apply auth UI state after PJAX page swaps
+document.addEventListener('km:pageloaded', () => {
+  updateAuthUI();
+});
 window.addEventListener('km:page-loaded', () => {
   updateAuthUI();
 });
 
 document.addEventListener('DOMContentLoaded', () => {
   updateAuthUI();
+  if ((window as any).__kmPendingGoogleSignIn) {
+    (window as any).__kmPendingGoogleSignIn = false;
+    void signInWithGoogle();
+  }
 });
 
 // Expose clean global bridge for templates & scripts
@@ -914,6 +1200,7 @@ document.addEventListener('DOMContentLoaded', () => {
   saveSearchHistory,
   getState: () => ({
     authReady: state.authReady,
+    signingIn: state.signingIn,
     signedIn: Boolean(state.user),
     user: state.user
       ? {
@@ -924,6 +1211,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       : null,
     lastSyncedAt: state.lastSyncedAt,
+    syncError: state.syncError,
+    authError: state.authError,
     searchHistory: state.searchHistory,
   }),
 };

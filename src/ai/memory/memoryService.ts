@@ -94,6 +94,47 @@ class MemoryService {
       .get(params.sessionId, category, key) as unknown as MemoryRecord;
   }
 
+  updateMemory(
+    sessionId: string,
+    recordId: number,
+    patch: { value?: string; category?: MemoryCategory; key?: string }
+  ): MemoryRecord | null {
+    const db = sqliteClient.getDb();
+    const existing = db
+      .prepare(
+        'SELECT id, session_id, category, mem_key, mem_value, confidence, source, created_at, updated_at FROM user_memory_records WHERE id = ? AND session_id = ?'
+      )
+      .get(recordId, sessionId) as unknown as MemoryRecord | undefined;
+    if (!existing) return null;
+
+    const nextCategory: MemoryCategory =
+      patch.category && VALID_CATEGORIES.has(patch.category) ? patch.category : existing.category;
+    const nextKey =
+      patch.key !== undefined ? sanitizeUntrustedInput(patch.key, 80).toLowerCase() : existing.mem_key;
+    const nextValue =
+      patch.value !== undefined ? sanitizeUntrustedInput(patch.value, 240) : existing.mem_value;
+
+    if (!nextKey || !nextValue) {
+      throw new Error('Memory key and value cannot be empty.');
+    }
+    if (SENSITIVE_KEY_WORDS.some((kw) => nextKey.includes(kw) || nextValue.toLowerCase().includes(`${kw}=`))) {
+      throw new Error('Sensitive credentials cannot be stored in personal AI memory.');
+    }
+
+    const now = new Date().toISOString();
+    db.prepare(
+      `UPDATE user_memory_records
+       SET category = ?, mem_key = ?, mem_value = ?, source = 'user_edited', updated_at = ?
+       WHERE id = ? AND session_id = ?`
+    ).run(nextCategory, nextKey, nextValue, now, recordId, sessionId);
+
+    return db
+      .prepare(
+        'SELECT id, session_id, category, mem_key, mem_value, confidence, source, created_at, updated_at FROM user_memory_records WHERE id = ? AND session_id = ?'
+      )
+      .get(recordId, sessionId) as unknown as MemoryRecord;
+  }
+
   deleteMemory(sessionId: string, recordId: number): boolean {
     const db = sqliteClient.getDb();
     const res = db
@@ -112,6 +153,91 @@ class MemoryService {
     }
     const res = db.prepare('DELETE FROM user_memory_records WHERE session_id = ?').run(sessionId);
     return Number(res.changes || 0);
+  }
+
+  retrieveRelevantMemories(sessionId: string, query?: string, limit = 8): MemoryRecord[] {
+    const all = this.listMemories(sessionId);
+    if (!all.length) return [];
+    const safeLimit = Math.max(1, Math.min(25, limit));
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return all.slice(0, safeLimit);
+
+    const queryTokens = q
+      .replace(/[^a-z0-9\u0B80-\u0BFF\s]/g, ' ')
+      .split(/\s+/)
+      .filter((t) => t.length >= 2);
+
+    const scored = all.map((rec, idx) => {
+      const hay = `${rec.category} ${rec.mem_key} ${rec.mem_value}`.toLowerCase();
+      let score = Number(rec.confidence || 0.8) + Math.max(0, 0.3 - idx * 0.015);
+      for (const tok of queryTokens) {
+        if (rec.mem_key.toLowerCase().includes(tok)) score += 3.0;
+        else if (rec.mem_value.toLowerCase().includes(tok)) score += 2.2;
+        else if (rec.category.toLowerCase().includes(tok)) score += 1.5;
+        else if (hay.includes(tok)) score += 1.0;
+      }
+      // Always give high-priority dietary/language preferences a small baseline boost
+      if (rec.category === 'food_preference' || rec.category === 'language' || rec.category === 'budget') {
+        score += 0.4;
+      }
+      return { rec, score };
+    });
+
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, safeLimit).map((s) => s.rec);
+  }
+
+  recordTaskOutcome(sessionId: string, taskKey: string, outcomeSummary: string, allowLearning = true): MemoryRecord | null {
+    if (!allowLearning) return null;
+    const cleanKey = sanitizeUntrustedInput(taskKey, 50)
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '_');
+    const cleanSummary = sanitizeUntrustedInput(outcomeSummary, 220);
+    if (!cleanKey || !cleanSummary) return null;
+
+    const saved = this.upsertMemory({
+      sessionId,
+      category: 'interaction_preference',
+      key: `task:${cleanKey}`,
+      value: cleanSummary,
+      confidence: 0.92,
+      source: 'autonomous_task',
+    });
+
+    // Keep task outcome memory bounded (max 8 task entries per user session)
+    try {
+      const db = sqliteClient.getDb();
+      const taskRows = db
+        .prepare(
+          "SELECT id FROM user_memory_records WHERE session_id = ? AND mem_key LIKE 'task:%' ORDER BY updated_at DESC, id DESC"
+        )
+        .all(sessionId) as Array<{ id: number }>;
+      if (taskRows.length > 8) {
+        for (const stale of taskRows.slice(8)) {
+          db.prepare('DELETE FROM user_memory_records WHERE id = ? AND session_id = ?').run(stale.id, sessionId);
+        }
+      }
+    } catch {
+      // Non-fatal pruning guard
+    }
+
+    return saved;
+  }
+
+  getRecentTaskHistory(sessionId: string, limit = 6): Array<{ key: string; summary: string; updated_at: string; source: string }> {
+    const db = sqliteClient.getDb();
+    const safeLimit = Math.max(1, Math.min(20, limit));
+    const rows = db
+      .prepare(
+        "SELECT mem_key, mem_value, updated_at, source FROM user_memory_records WHERE session_id = ? AND mem_key LIKE 'task:%' ORDER BY updated_at DESC, id DESC LIMIT ?"
+      )
+      .all(sessionId, safeLimit) as Array<{ mem_key: string; mem_value: string; updated_at: string; source: string }>;
+    return rows.map((r) => ({
+      key: String(r.mem_key).replace(/^task:/, ''),
+      summary: String(r.mem_value),
+      updated_at: String(r.updated_at),
+      source: String(r.source || 'autonomous_task'),
+    }));
   }
 
   getAiPreferences(sessionId: string): UserAiPreferences {
@@ -177,8 +303,10 @@ class MemoryService {
     return this.getAiPreferences(sessionId);
   }
 
-  buildMemoryContextSummary(sessionId: string): string {
-    const records = this.listMemories(sessionId).slice(0, 12);
+  buildMemoryContextSummary(sessionId: string, query?: string): string {
+    const records = query
+      ? this.retrieveRelevantMemories(sessionId, query, 10)
+      : this.listMemories(sessionId).slice(0, 12);
     if (records.length === 0) return 'None recorded yet';
     return records.map((r) => `${r.category}:${r.mem_key}=${r.mem_value}`).join('; ');
   }

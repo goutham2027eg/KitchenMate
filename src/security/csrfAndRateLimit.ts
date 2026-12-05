@@ -77,11 +77,47 @@ export function validateBrowserCsrf(req: Request, res: Response, next: NextFunct
   const origin = req.headers.origin;
   const referer = req.headers.referer;
   const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
-  const host = req.headers.host;
-  const providedToken = String(req.headers['x-csrftoken'] || req.body?.csrf_token || '').trim();
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim();
+  const providedToken = String(
+    req.headers['x-csrftoken'] || req.headers['x-csrf-token'] || req.body?.csrf_token || ''
+  ).trim();
   const expectedToken = req.kmCsrfToken;
 
-  if (providedToken) {
+  // Always enforce cross-site & Origin/Referer isolation first when Sec-Fetch-Site or Origin is mismatched
+  if (secFetchSite === 'cross-site' && !providedToken) {
+    res.status(403).json({ error: 'Cross-site mutation blocked without valid CSRF token' });
+    return;
+  }
+
+  // Verified Firebase Bearer auth (used as fallback when iframe blocks third-party cookies)
+  // is not automatically attached by browsers, so require same-origin if Origin/Sec-Fetch-Site present.
+  if (req.kmAuthMethod === 'firebase_bearer') {
+    if (secFetchSite === 'cross-site') {
+      res.status(403).json({ error: 'Cross-site mutation blocked' });
+      return;
+    }
+    if (origin && host) {
+      try {
+        if (new URL(String(origin)).host !== host) {
+          res.status(403).json({ error: 'Cross-origin mutation blocked' });
+          return;
+        }
+      } catch {
+        res.status(403).json({ error: 'Invalid Origin header' });
+        return;
+      }
+    }
+    next();
+    return;
+  }
+
+  // Cookie-less /api/auth/session exchange still requires a signed RS256 Firebase ID token and same-origin
+  const isCookieLessAuthExchange =
+    req.originalUrl.startsWith('/api/auth/session') && !req.cookies?.km_session_id;
+
+  if (providedToken && !isCookieLessAuthExchange) {
     const a = Buffer.from(providedToken);
     const b = Buffer.from(expectedToken || '');
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {

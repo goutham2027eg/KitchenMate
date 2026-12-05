@@ -1,6 +1,7 @@
 import { ThinkingLevel } from '@google/genai';
 import { getGeminiClient, MAYA_TEXT_MODEL } from '../geminiClient.js';
 import { RecipeRecord } from '../catalog.js';
+import { notificationEventService } from '../notifications/NotificationEventService.js';
 import { nowTimestamp, store } from '../store.js';
 import { extractJson } from '../utils/common.js';
 import { inventoryService } from './inventoryService.js';
@@ -383,6 +384,17 @@ Return ONLY valid JSON with keys: recipe_name, category, occasion, description, 
     };
 
     store.recipes.push(newRecipe);
+    void notificationEventService.emitEvent({
+      sessionId,
+      category: 'recipes',
+      eventType: 'recipe.rescue_generated',
+      priority: 'normal',
+      title: `New Rescue Recipe: ${newRecipe.title}`,
+      message: `Created a ${newRecipe.cooking_time_minutes}-min rescue recipe using ${primaryName}.`,
+      actionLabel: 'Cook Now',
+      actionUrl: '/food-rescue',
+      dedupeKey: `recipe_gen:${newRecipe.id}`,
+    });
     return newRecipe;
   }
 }
