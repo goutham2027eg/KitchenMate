@@ -22,7 +22,7 @@ import { insightsService } from './insightsService.js';
 import { inventoryService } from './inventoryService.js';
 import { recipeService } from './recipeService.js';
 import { productLookupService } from './productLookupService.js';
-import { clearCart, getCartItems, replenishmentService } from './replenishmentService.js';
+import { getCartItems, replenishmentService } from './replenishmentService.js';
 import { extractGroundingSources, GroundedSource } from './searchGroundingService.js';
 import { smartScannerService } from './smartScannerService.js';
 import {
@@ -939,6 +939,7 @@ class MayaService {
       imageBase64?: string | null;
       privacyMode?: boolean;
       userRole?: MayaUserRole;
+      onToken?: (delta: string) => void;
     } = {}
   ): Promise<Record<string, any>> {
     const t0 = Date.now();
@@ -952,14 +953,21 @@ class MayaService {
         requestedLang === 'ta'
           ? 'நான் கேட்கிறேன். சமையலறையில் என்ன உதவி வேண்டும்?'
           : 'Hello! How can I help you in the kitchen today?';
-      return {
-        spoken_text: msg,
-        display_text: msg,
-        language: requestedLang,
-        ai_mode: 'offline_deterministic',
-        ai_provider: 'deterministic',
-        state: 'IDLE',
-      };
+      return aiOrchestrator.finalizeResponse({
+        sessionId,
+        userText: '',
+        aiMode: 'offline_deterministic',
+        aiProvider: 'deterministic',
+        durationMs: Date.now() - t0,
+        response: {
+          spoken_text: msg,
+          display_text: msg,
+          language: requestedLang,
+          detected_intent: 'GREETING',
+          selected_action: 'empty_prompt_greeting',
+          state: 'IDLE',
+        },
+      });
     }
 
     const effectiveText =
@@ -967,10 +975,10 @@ class MayaService {
       'Identify the food or label in this photo, check its safety for my profile, and tell me how to use it.';
     const lang = detectSpokenLanguage(effectiveText, requestedLang);
 
-    // 0. Strip wake-word prefix to check bare greetings ("Hey Maya")
+    // 0. Strip wake-word prefix to check bare greetings ("Hey Maya" / "Hey Maia")
     const strippedWake = effectiveText
       .toLowerCase()
-      .replace(/^(?:hey\s+maya|hai\s+maya|maya|ஹே\s*மாயா|மாயா)[,:\s.!?]*/i, '')
+      .replace(/^(?:hey\s+maya|hey\s+maia|hey\s+miya|hai\s+maya|hi\s+maya|ok\s+maya|maya|maia|ஹே\s*மாயா|ஹை\s*மாயா|மாயா)[,:\s.!?]*/i, '')
       .trim();
     if (!strippedWake && !hasImage) {
       const msgEn = "Yes, I'm listening. How can I help?";
@@ -1024,7 +1032,51 @@ class MayaService {
       }
     }
 
-    // 0b. Immediate "Stop Maya" override even when a slot or confirmation is pending
+    // 0b. Explicit Page Navigation Commands run before information queries & LLM free-chat
+    // so "Open Smart Cart page" / "Show Smart Cart page" always navigates rather than reading items.
+    const cleanPreNav = effectiveText
+      .toLowerCase()
+      .replace(/^(?:hey\s+maya|hey\s+maia|hey\s+miya|hai\s+maya|hi\s+maya|ok\s+maya|maya|maia|ஹே\s*மாயா|ஹை\s*மாயா|மாயா)\s*[,:-]?\s*/i, '')
+      .replace(/[?!.]+$/g, '')
+      .trim();
+    const matchedNav = !hasImage && !mayaContextService.getPendingAction(sessionId)
+      ? this.matchPageNavigation(cleanPreNav)
+      : null;
+    if (matchedNav) {
+      mayaContextService.setPendingSlot(sessionId, null);
+      const navArtifacts = this.createArtifacts();
+      const navCtx = this.createCommandContext(sessionId, lang, pageContext, navArtifacts, userRole);
+      await runRegisteredCommand('navigate_or_set_timer', { page: matchedNav.path, label: matchedNav.label }, navCtx);
+      const enMsg = matchedNav.spokenEn || `Opening ${matchedNav.label}.`;
+      const msg = lang === 'ta' ? `${matchedNav.label} பக்கம் திறக்கப்படுகிறது.` : enMsg;
+      mayaContextService.addTurn(sessionId, effectiveText, msg, 'NAVIGATE');
+      return aiOrchestrator.finalizeResponse({
+        sessionId,
+        userText: effectiveText,
+        aiMode: 'offline_deterministic',
+        aiProvider: 'deterministic',
+        durationMs: Date.now() - t0,
+        response: {
+          spoken_text: msg,
+          spoken_text_en: enMsg,
+          display_text: msg,
+          detected_intent: 'NAVIGATE',
+          action: 'NAVIGATE_PAGE',
+          selected_action: 'navigate_or_set_timer',
+          navigation_action: { type: 'NAVIGATE_PAGE', target: matchedNav.path, route: matchedNav.path, label: matchedNav.label },
+          action_result: { status: 'success', actions: navArtifacts.actionsExecuted },
+          actions_executed: navArtifacts.actionsExecuted,
+          ui_actions: navArtifacts.uiActions,
+          navigate_to: navArtifacts.navigateTo,
+          language: lang,
+          detected_language: lang,
+          engine: 'local-fast-engine',
+          state: 'IDLE',
+        },
+      });
+    }
+
+    // 0c. Immediate "Stop Maya" override even when a slot or confirmation is pending
     const preLower = effectiveText.toLowerCase().trim();
     if (['stop maya', 'maya stop', 'quiet maya', 'நிறுத்து மாயா', 'மாயா நிறுத்து'].some((p) => preLower === p || preLower.includes(p))) {
       mayaContextService.clearPendingAction(sessionId);
@@ -1034,21 +1086,28 @@ class MayaService {
       await runRegisteredCommand('app_control', { action: 'stop_maya' }, cmdCtx);
       const msgEn = 'Maya paused. Say Hey Maya anytime.';
       const msg = lang === 'ta' ? 'மாயா நிறுத்தப்பட்டது.' : msgEn;
-      return {
-        spoken_text: msg,
-        spoken_text_en: msgEn,
-        display_text: msg,
-        detected_intent: 'APP_STOP_MAYA',
-        selected_action: 'app_control',
-        action_result: { status: 'success', actions: artifacts.actionsExecuted },
-        actions_executed: artifacts.actionsExecuted,
-        ui_actions: artifacts.uiActions,
-        language: lang,
-        detected_language: lang,
-        silent_tts: true,
-        engine: 'local-fast-engine',
-        state: 'IDLE',
-      };
+      return aiOrchestrator.finalizeResponse({
+        sessionId,
+        userText: effectiveText,
+        aiMode: 'offline_deterministic',
+        aiProvider: 'deterministic',
+        durationMs: Date.now() - t0,
+        response: {
+          spoken_text: msg,
+          spoken_text_en: msgEn,
+          display_text: msg,
+          detected_intent: 'APP_STOP_MAYA',
+          selected_action: 'app_control',
+          action_result: { status: 'success', actions: artifacts.actionsExecuted },
+          actions_executed: artifacts.actionsExecuted,
+          ui_actions: artifacts.uiActions,
+          language: lang,
+          detected_language: lang,
+          silent_tts: true,
+          engine: 'local-fast-engine',
+          state: 'IDLE',
+        },
+      });
     }
 
     // 1. Resolve Pending Sensitive Confirmations First
@@ -1060,7 +1119,17 @@ class MayaService {
           cleanLower
         )
       ) {
-        return this.executeConfirmedAction(sessionId, pending, lang, pageContext, userRole);
+        const execRes = await this.executeConfirmedAction(sessionId, pending, lang, pageContext, userRole);
+        return execRes.requestId
+          ? execRes
+          : aiOrchestrator.finalizeResponse({
+              sessionId,
+              userText: effectiveText,
+              aiMode: execRes.ai_mode || 'offline_deterministic',
+              aiProvider: execRes.ai_provider || 'deterministic',
+              durationMs: Date.now() - t0,
+              response: execRes,
+            });
       }
       if (
         /(?:^|\s)(?:no|nope|cancel|stop|nevermind|don't|dont|இல்லை|வேண்டாம்|vendaam|illai|venam)(?:$|\s|[.,!?])/.test(
@@ -1073,18 +1142,25 @@ class MayaService {
         const spoken =
           lang === 'ta' ? 'சரி, செயல்பாடு ரத்து செய்யப்பட்டது.' : spokenEn;
         mayaContextService.addTurn(sessionId, effectiveText, spoken, 'CONFIRMATION_NO');
-        return {
-          spoken_text: spoken,
-          spoken_text_en: spokenEn,
-          display_text: spoken,
-          detected_intent: 'CONFIRMATION_NO',
-          selected_action: 'cancel_pending',
-          action_result: { status: 'cancelled' },
-          language: lang,
-          detected_language: lang,
-          state: 'IDLE',
-          suggestions: ["What's expiring soon?", 'What can I cook today?'],
-        };
+        return aiOrchestrator.finalizeResponse({
+          sessionId,
+          userText: effectiveText,
+          aiMode: 'offline_deterministic',
+          aiProvider: 'deterministic',
+          durationMs: Date.now() - t0,
+          response: {
+            spoken_text: spoken,
+            spoken_text_en: spokenEn,
+            display_text: spoken,
+            detected_intent: 'CONFIRMATION_NO',
+            selected_action: 'cancel_pending',
+            action_result: { status: 'cancelled' },
+            language: lang,
+            detected_language: lang,
+            state: 'IDLE',
+            suggestions: ["What's expiring soon?", 'What can I cook today?'],
+          },
+        });
       }
     }
 
@@ -1371,12 +1447,17 @@ class MayaService {
         privacyMode: effectivePrivacyMode,
         preferredMode,
         memoryContext,
-        recentHistory: mayaContextService.getHistory(sessionId).slice(-4),
+        recentHistory: mayaContextService.getHistory(sessionId).slice(-2),
         cmdCtx: hCtx,
+        onToken: options.onToken,
       });
 
       if (hybridTurn.handled && hybridTurn.text) {
+        if (hybridTurn.metrics) {
+          localRes.performance_metrics = hybridTurn.metrics;
+        }
         const verifiedText = hybridTurn.text;
+        localRes.ai_response = verifiedText;
         localRes.spoken_text = cleanForSpeech(verifiedText);
         localRes.display_text = verifiedText;
         localRes.detected_intent =
@@ -1418,6 +1499,18 @@ class MayaService {
       } else {
         finalAiMode = hybridTurn.activeMode;
         finalProvider = hybridTurn.activeProvider;
+        if (hybridTurn.fallbackReason) {
+          localRes.fallback_reason = hybridTurn.fallbackReason;
+          if (preferredMode === 'local_ollama') {
+            localRes.ollama_error = hybridTurn.fallbackReason;
+            localRes.detected_intent = 'OLLAMA_UNAVAILABLE';
+            localRes.spoken_text =
+              lang === 'ta'
+                ? 'உள்ளூர் Ollama AI தற்போது பதிலளிக்கவில்லை. சமையலறை கட்டளைகளை முயற்சிக்கவும்.'
+                : 'Local Ollama AI is unavailable or timed out. Check your local Ollama service or try a kitchen command.';
+            localRes.display_text = localRes.spoken_text;
+          }
+        }
       }
     } else {
       const resolved = await aiOrchestrator.resolveModeAndProvider(effectivePrivacyMode, preferredMode);
@@ -1818,6 +1911,83 @@ Capabilities & Rules:
     return { spoken_text: resp, display_text: resp, language: lang, state: 'IDLE' };
   }
 
+  private matchPageNavigation(clean: string): { path: string; label: string; spokenEn: string } | null {
+    const navVerb = '(?:open|go\\s+to|navigate\\s+to|switch\\s+to|take\\s+me\\s+to|visit|bring\\s+up)';
+    const tanglishOpen = '(?:open|kaatu|kaattu|thira)\\s*(?:pannu|panna|pannunga)?';
+    const isInfoQuestion = /^(?:what|which|how|is|are|do|does|tell|check|list|count)\b/i.test(clean);
+    if (isInfoQuestion) return null;
+
+    const specs: Array<[RegExp, string, string, string]> = [
+      [
+        new RegExp(`\\b${navVerb}\\s+(?:my\\s+|the\\s+)?(?:notification|alert)\\s+settings(?:\\s+page)?\\b|\\bshow\\s+(?:the\\s+|my\\s+)?(?:notification|alert)\\s+settings\\s+page\\b`),
+        '/notifications/settings',
+        'Notification Settings',
+        'Opening Notification Settings.',
+      ],
+      [
+        new RegExp(`\\b${navVerb}\\s+(?:my\\s+|the\\s+)?(?:notifications?|notification\\s+center)(?:\\s+page)?\\b|\\bshow\\s+(?:the\\s+|my\\s+)?(?:notifications?|notification\\s+center)\\s+page\\b|\\bnotifications?\\s+${tanglishOpen}\\b`),
+        '/notifications',
+        'Notifications',
+        'Opening Notifications.',
+      ],
+      [
+        new RegExp(`\\b${navVerb}\\s+(?:my\\s+|the\\s+)?(?:smart\\s+)?(?:cart|shopping\\s*list)(?:\\s+page)?\\b|\\bshow\\s+(?:the\\s+|my\\s+)?(?:smart\\s+)?(?:cart|shopping\\s*list)\\s+page\\b|\\b(?:smart\\s+)?(?:cart|shopping\\s*list)\\s+${tanglishOpen}\\b`),
+        '/cart',
+        'Smart Cart',
+        'Opening your Smart Cart.',
+      ],
+      [
+        new RegExp(`\\b${navVerb}\\s+(?:the\\s+|my\\s+)?(?:use\\s*first|expiry\\s*tracker)(?:\\s+page)?\\b|\\bshow\\s+(?:the\\s+|my\\s+)?(?:use\\s*first|expiry\\s*tracker)\\s+page\\b|\\b(?:use\\s*first|expiry\\s*tracker)\\s+${tanglishOpen}\\b`),
+        '/use-first',
+        'Use First',
+        'Opening Use First.',
+      ],
+      [
+        new RegExp(`\\b${navVerb}\\s+(?:the\\s+|my\\s+)?food\\s*rescue(?:\\s+page)?\\b|\\bshow\\s+(?:the\\s+|my\\s+)?food\\s*rescue\\s+page\\b|\\bfood\\s*rescue\\s+${tanglishOpen}\\b`),
+        '/food-rescue',
+        'Food Rescue',
+        'Opening Food Rescue.',
+      ],
+      [
+        new RegExp(`\\b${navVerb}\\s+(?:the\\s+|my\\s+)?meal\\s*planner(?:\\s+page)?\\b|\\bshow\\s+(?:the\\s+|my\\s+)?meal\\s*planner\\s+page\\b|\\bmeal\\s*planner\\s+${tanglishOpen}\\b`),
+        '/meal-planner',
+        'Meal Planner',
+        'Opening Meal Planner.',
+      ],
+      [
+        new RegExp(`\\b${navVerb}\\s+(?:the\\s+|my\\s+)?(?:kitchen\\s+insights?|food\\s*waste(?:\\s+records)?|insights?|analytics)(?:\\s+page)?\\b|\\bshow\\s+(?:the\\s+|my\\s+)?(?:kitchen\\s+insights?|food\\s*waste|insights?|analytics)\\s+page\\b|\\b(?:kitchen\\s+insights?|food\\s*waste|insights?|analytics)\\s+${tanglishOpen}\\b`),
+        '/insights',
+        'Kitchen Insights',
+        'Opening Kitchen Insights.',
+      ],
+      [
+        new RegExp(`\\b${navVerb}\\s+(?:the\\s+|my\\s+)?price\\s*(?:intelligence|intel)(?:\\s+page)?\\b|\\bshow\\s+(?:the\\s+|my\\s+)?price\\s*(?:intelligence|intel)\\s+page\\b|\\bprice\\s*(?:intelligence|intel)\\s+${tanglishOpen}\\b`),
+        '/price-intelligence',
+        'Price Intelligence',
+        'Opening Price Intelligence.',
+      ],
+      [
+        new RegExp(`\\b${navVerb}\\s+(?:the\\s+|my\\s+)?(?:settings|preferences|profile|health\\s*profile)(?:\\s+page)?\\b|\\bshow\\s+(?:the\\s+|my\\s+)?(?:settings|preferences|profile|health\\s*profile)\\s+page\\b|\\b(?:settings|preferences|profile)\\s+${tanglishOpen}\\b`),
+        '/settings',
+        'Settings',
+        'Opening Settings.',
+      ],
+      [
+        new RegExp(`\\b${navVerb}\\s+(?:the\\s+|my\\s+)?(?:kitchen|dashboard|home|products)(?:\\s+page)?\\b|\\bshow\\s+(?:the\\s+|my\\s+)?(?:my\\s+)?(?:kitchen|dashboard|home|products)\\s+page\\b|\\b(?:my\\s+)?(?:kitchen|dashboard|home|products)\\s+(?:open|thira)\\s*(?:pannu|panna|pannunga)?\\b`),
+        '/kitchen',
+        'My Kitchen',
+        'Opening My Kitchen.',
+      ],
+    ];
+
+    for (const [rx, navPath, label, spokenEn] of specs) {
+      if (rx.test(clean)) {
+        return { path: navPath, label, spokenEn };
+      }
+    }
+    return null;
+  }
+
   private buildContextualSuggestions(artifacts: MayaTurnArtifacts, lang: string): string[] {
     if (lang === 'ta') {
       return ['எது காலாவதியாகிறது?', 'என்ன சமைக்கலாம்?', 'கார்ட் காட்டு'];
@@ -1841,7 +2011,7 @@ Capabilities & Rules:
   ): Promise<Record<string, any>> {
     const clean = rawText
       .toLowerCase()
-      .replace(/^(?:hey\s+maya|hai\s+maya|maya|ஹே\s*மாயா|மாயா)\s*[,:-]?\s*/i, '')
+      .replace(/^(?:hey\s+maya|hey\s+maia|hey\s+miya|hai\s+maya|hi\s+maya|ok\s+maya|maya|maia|ஹே\s*மாயா|ஹை\s*மாயா|மாயா)\s*[,:-]?\s*/i, '')
       .replace(/[?!.]+$/g, '')
       .trim();
 
@@ -1853,7 +2023,9 @@ Capabilities & Rules:
       intent: string,
       extra: Record<string, any> = {}
     ): Record<string, any> => {
-      mayaContextService.addTurn(sessionId, rawText, spoken, intent, extra.entities || []);
+      if (intent !== 'HELP') {
+        mayaContextService.addTurn(sessionId, rawText, spoken, intent, extra.entities || []);
+      }
       return {
         spoken_text: spoken,
         display_text: spoken,
@@ -2388,29 +2560,45 @@ Capabilities & Rules:
       return reply('Scrolling up.', 'UI_SCROLL');
     }
 
-    const navMap: Array<[RegExp, string, string]> = [
-      [/\b(?:open|go to)\s+(?:my\s+)?(?:smart\s+)?(?:cart|shopping\s*list)\b|\b(?:smart\s+)?(?:cart|shopping\s*list)\s+(?:open|kaatu|kaattu|thira)\s*(?:pannu|panna|pannunga)?\b/, '/cart', 'Smart Cart'],
-      [/\b(?:open|go to)\s+(?:use\s*first|expiry\s*tracker)\b|\b(?:use\s*first|expiry\s*tracker)\s+(?:open|kaatu|kaattu|thira)\s*(?:pannu|panna|pannunga)?\b/, '/use-first', 'Use First Expiry Tracker'],
-      [/\b(?:open|go to)\s+food\s*rescue\b|\bfood\s*rescue\s+(?:open|kaatu|kaattu|thira)\s*(?:pannu|panna|pannunga)?\b/, '/food-rescue', 'Food Rescue'],
-      [/\b(?:open|go to)\s+meal\s*planner\b|\bmeal\s*planner\s+(?:open|kaatu|kaattu|thira)\s*(?:pannu|panna|pannunga)?\b/, '/meal-planner', 'Meal Planner'],
-      [/\b(?:open|go to)\s+(?:food\s*waste(?:\s+records)?|insights|analytics)\b|\b(?:food\s*waste|insights|analytics)\s+(?:open|kaatu|kaattu|thira)\s*(?:pannu|panna|pannunga)?\b/, '/insights', 'Kitchen Insights & Food Waste'],
-      [/\b(?:open|go to)\s+price\s*(?:intelligence|intel)\b|\bprice\s*(?:intelligence|intel)\s+(?:open|kaatu|kaattu|thira)\s*(?:pannu|panna|pannunga)?\b/, '/price-intelligence', 'Price Intelligence'],
-      [/\b(?:open|go to)\s+(?:my\s+)?(?:settings|preferences|profile)\b|\b(?:settings|preferences|profile)\s+(?:open|kaatu|kaattu|thira)\s*(?:pannu|panna|pannunga)?\b/, '/settings', 'Settings & Profile'],
-      [/\b(?:open|go to)\s+(?:my\s+)?(?:kitchen|dashboard|home|products)\b|\b(?:my\s+)?(?:kitchen|dashboard|home|products)\s+(?:open|thira)\s*(?:pannu|panna|pannunga)?\b/, '/kitchen', 'My Kitchen Dashboard'],
-    ];
-    for (const [rx, navPath, label] of navMap) {
-      if (rx.test(clean)) {
-        await runRegisteredCommand('navigate_or_set_timer', { page: navPath }, cmdCtx);
-        const enMsg = `Opening ${label} for you.`;
-        return reply(
-          lang === 'ta' ? `${label} திறக்கப்படுகிறது.` : enMsg,
-          'NAVIGATE',
-          { spoken_text_en: enMsg }
-        );
-      }
+    const matchedNav = this.matchPageNavigation(clean);
+    if (matchedNav) {
+      await runRegisteredCommand('navigate_or_set_timer', { page: matchedNav.path, label: matchedNav.label }, cmdCtx);
+      const enMsg = matchedNav.spokenEn;
+      return reply(
+        lang === 'ta' ? `${matchedNav.label} பக்கம் திறக்கப்படுகிறது.` : enMsg,
+        'NAVIGATE',
+        {
+          action: 'NAVIGATE_PAGE',
+          navigation_action: { type: 'NAVIGATE_PAGE', target: matchedNav.path, route: matchedNav.path, label: matchedNav.label },
+          spoken_text_en: enMsg,
+        }
+      );
     }
 
-    // ── F. Food Waste Statistics & History ──────────────────────────────────
+    // ── F. Food Waste Risk & Waste Statistics ───────────────────────────────
+    if (/\b(?:food\s+)?waste\s*risk\b/.test(clean)) {
+      const report = proactiveEngine.analyzeKitchen(sessionId);
+      const wasteRes = await runRegisteredCommand('get_food_waste_analytics', {}, cmdCtx);
+      const riskScore = Number(report.waste_risk_score || 0);
+      const riskLevel = String(report.waste_risk_level || 'low').toUpperCase();
+      const urgentN = (report.expiring_urgent || []).length;
+      const expiredN = (report.expired_items || []).length;
+      artifacts.actionsExecuted.push(`Analyzed Food Waste Risk (${riskLevel})`);
+      artifacts.richCard = {
+        type: 'insights',
+        title: `Food Waste Risk: ${riskScore}/100 (${riskLevel})`,
+        pantry_value: wasteRes?.food_saved_count || 0,
+        freshness_score: Math.max(0, 100 - riskScore),
+        food_saved_count: wasteRes?.food_saved_count || 0,
+        waste_cost: wasteRes?.waste_cost || 0,
+      };
+      return reply(
+        `Your food waste risk is ${riskLevel} (${riskScore}/100): ${urgentN} item(s) expiring soon and ${expiredN} expired item(s) need attention (historical waste: ₹${Number(wasteRes.waste_cost || 0).toFixed(0)}).`,
+        'FOOD_WASTE_RISK',
+        { suggestions: ['Show expiring soon', 'Run smart pantry audit', 'Open Use First'] }
+      );
+    }
+
     if (/\b(food\s*waste|waste\s*(?:stats|statistics|history|records|analytics|evlo|summary))\b/.test(clean) || clean.includes('வீணான')) {
       const res = await runRegisteredCommand('get_food_waste_analytics', {}, cmdCtx);
       const msg =
@@ -2567,13 +2755,16 @@ Capabilities & Rules:
       );
     }
 
-    const cartRemove = clean.match(/\b(?:remove|delete)\s+(.+?)\s+(?:from\s+(?:my\s+)?(?:cart|shopping\s*list))\b/i);
+    const cartRemove = clean.match(/\b(?:remove|delete)\s+(.+?)\s+(?:from\s+(?:my\s+)?(?:smart\s*cart|shopping\s*cart|cart|shopping\s*list))\b/i);
     if (cartRemove) {
       const res = await runRegisteredCommand('remove_from_cart', { name: cartRemove[1].trim() }, cmdCtx);
       return reply(res.error ? res.error : `Removed ${res.item_name} from your shopping list.`, 'CART_REMOVE');
     }
 
-    const cartAdd = clean.match(/\b(?:add|buy|put)\s+(.+?)\s+(?:to|on|in)\s+(?:my\s+)?(?:cart|shopping\s*list)\b/i);
+    const cartAdd =
+      clean.match(/\b(?:add|buy|put)\s+(.+?)\s+(?:to|on|in)\s+(?:my\s+)?(?:smart\s*cart|shopping\s*cart|cart|shopping\s*list)\b/i) ||
+      clean.match(/(?:smart\s*cart|shopping\s*cart|cart|shopping\s*list)\s+(?:la|lo)\s+(.+?)\s+(?:add\s+pannu|podu|se[rh]u?)\b/i) ||
+      clean.match(/கார்ட்டில்\s+(.+?)\s+(?:சேர்|போடு|சேர்க்கவும்)/i);
     if (cartAdd) {
       const rawCartItem = cartAdd[1].replace(/\b(the|some|a|an|missing)\b/gi, '').trim();
       const isVaguePlaceholder = !rawCartItem || /^(?:ingredients?|items?|products?|something|stuff|things?)$/i.test(rawCartItem);
@@ -2668,17 +2859,27 @@ Capabilities & Rules:
 
     if (['cart', 'shopping list', 'கார்ட்'].some((w) => clean.includes(w))) {
       const res = await runRegisteredCommand('get_smart_cart', {}, cmdCtx);
+      const pendingItems = (res.items || []).filter((it: any) => !it.is_checked);
+      const previewNames = pendingItems.slice(0, 4).map((it: any) => it.name).join(', ');
+      const totalAmt = Number(res.budget?.total_cost || 0).toFixed(2);
       const msg =
         res.items_count > 0
-          ? `Your shopping list has ${res.items_count} item${res.items_count > 1 ? 's' : ''} totaling ₹${Number(res.budget.total_cost || 0).toFixed(2)}.`
-          : 'Your shopping list is currently empty.';
-      return reply(msg, 'CART_SHOW');
+          ? `Your Smart Cart has ${res.items_count} item${res.items_count > 1 ? 's' : ''}${previewNames ? ` (${previewNames})` : ''} totaling ₹${totalAmt}.`
+          : 'Your Smart Cart is currently empty.';
+      return reply(msg, 'GET_CART_DETAILS', { action: 'GET_CART_DETAILS' });
     }
 
     // ── E. Meal Planner & Food Rescue ───────────────────────────────────────
     // ── E. Food Rescue Surplus, Mark Rescued, Meal Planner & Recipes ────────
     const rescueActionMatch = clean.match(/\bmark\s+(.+?)\s+as\s+rescued\b|\brescue\s+(?:the\s+|my\s+)?(.+?)$/i);
-    if (rescueActionMatch && !clean.includes('recipe') && !clean.includes('suitable') && !clean.includes('opportunities')) {
+    if (
+      rescueActionMatch &&
+      !clean.includes('recipe') &&
+      !clean.includes('suitable') &&
+      !clean.includes('opportunities') &&
+      !clean.includes('food rescue') &&
+      !clean.includes('suggestion')
+    ) {
       const rawTarget = (rescueActionMatch[1] || rescueActionMatch[2] || '').trim();
       const parsed = extractQuantityUnitName(rawTarget);
       if (parsed.name && !['food', 'items', 'surplus'].includes(parsed.name.toLowerCase())) {
@@ -2701,28 +2902,38 @@ Capabilities & Rules:
       clean.includes('food for rescue') ||
       clean.includes('surplus food') ||
       clean.includes('donate') ||
-      clean.includes('rescue food')
+      clean.includes('rescue food') ||
+      /\bfood\s*rescue\s*(?:suggestions?|ideas?|options?|items?)?\b/i.test(clean)
     ) {
-      const res = await runRegisteredCommand('get_rescue_surplus', {}, cmdCtx);
-      const suitable = res.suitable_items || [];
-      const excluded = res.excluded_unsafe || [];
-      if (suitable.length === 0) {
+      const surplusRes = await runRegisteredCommand('get_rescue_surplus', {}, cmdCtx);
+      const suitable = surplusRes.suitable_items || [];
+      const excluded = surplusRes.excluded_unsafe || [];
+      const recipeRes = await runRegisteredCommand('get_recipes_or_rescue', {}, cmdCtx);
+      const topRec = recipeRes?.top_recipes?.[0];
+      if (suitable.length === 0 && !topRec) {
         const expNote = excluded.length > 0 ? ` (${excluded.length} expired item(s) excluded for safety.)` : '';
         return reply(`No safe surplus or soon-expiring food is currently flagged for rescue.${expNote}`, 'FOOD_RESCUE_SURPLUS');
       }
       const listTxt = suitable
-        .slice(0, 5)
+        .slice(0, 4)
         .map((s: any) => `${s.name} (${s.quantity} ${s.unit}, ${s.rescue_channel})`)
         .join(', ');
+      const recNote = topRec ? ` You can also cook ${topRec.title} to use expiring ingredients.` : '';
       const expNote = excluded.length > 0 ? ` ${excluded.length} expired item(s) were excluded as unsafe.` : '';
+      const enMsg =
+        suitable.length > 0
+          ? `Found ${suitable.length} safe item${suitable.length > 1 ? 's' : ''} suitable for Food Rescue: ${listTxt}.${recNote}${expNote}`
+          : `Zero surplus alerts right now, but I suggest cooking ${topRec.title} (${topRec.cooking_time_minutes || 15} mins) as a Food Rescue recipe.${expNote}`;
       return reply(
-        `Found ${suitable.length} safe item${suitable.length > 1 ? 's' : ''} suitable for rescue: ${listTxt}.${expNote}`,
+        lang === 'ta'
+          ? `உணவு மீட்புக்கு ${suitable.length} பாதுகாப்பான பொருட்கள் உள்ளன: ${suitable.slice(0, 4).map((s: any) => s.name).join(', ')}.${recNote}`
+          : enMsg,
         'FOOD_RESCUE_SURPLUS',
-        { entities: suitable.slice(0, 5).map((s: any) => s.name) }
+        { entities: suitable.slice(0, 5).map((s: any) => s.name), spoken_text_en: enMsg }
       );
     }
 
-    if (clean.includes('meal plan')) {
+    if (/\b(?:meal\s*plan|plan\s+(?:my\s+)?meals?)\b/.test(clean)) {
       const gen = clean.includes('generate') || clean.includes('create') || clean.includes('new');
       const res = await runRegisteredCommand('get_meal_plan', { generate: gen }, cmdCtx);
       const td = res.today;
@@ -2732,10 +2943,15 @@ Capabilities & Rules:
       );
     }
 
-    if (['cook', 'recipe', 'rescue', 'dinner', 'lunch', 'breakfast', 'சமைக்க', 'குறிப்பு', 'samayal'].some((w) => clean.includes(w))) {
+    if (
+      (/\b(?:cook|cooking|recipe|recipes|rescue|dinner|lunch|breakfast|samayal)\b/i.test(clean) ||
+        clean.includes('சமைக்க') ||
+        clean.includes('குறிப்பு')) &&
+      !/\bhow\s+long\b.*\bstay\b/i.test(clean)
+    ) {
       const focusM = clean.match(/(?:for|with|using|rescue)\s+([a-zA-Z\s]+)$/i);
       const focusRaw = focusM ? focusM[1].trim() : '';
-      const isGenericIngredientsPhrase = /^(?:available\s+ingredients?|my\s+ingredients?|pantry\s+ingredients?|kitchen\s+ingredients?)$/i.test(focusRaw);
+      const isGenericIngredientsPhrase = /^(?:available\s+ingredients?|my\s+ingredients?|pantry\s+ingredients?|kitchen\s+ingredients?|suggestions?|ideas?|options?|dishes?|meals?)$/i.test(focusRaw);
       const res = await runRegisteredCommand(
         'get_recipes_or_rescue',
         {
@@ -2829,7 +3045,11 @@ Capabilities & Rules:
       );
     }
 
-    const consumeMatch = clean.match(/\b(?:i\s+)?(?:consumed|finished|used|cooked|ate)\s+(?:the\s+|my\s+)?(.+)/i);
+    const isQuestionSentence = /^(?:how|why|what|when|where|which|who|does|is|are|can|should|will)\b/i.test(clean);
+    const consumeMatch = !isQuestionSentence
+      ? clean.match(/\b(?:i\s+|we\s+)?(?:consumed|finished|used|ate)\s+(?:the\s+|my\s+)?(.+)/i) ||
+        clean.match(/^(?:i\s+|we\s+|just\s+|already\s+)?cooked\s+(?:the\s+|my\s+)?(.+)/i)
+      : null;
     if (consumeMatch) {
       const cleanedConsume = consumeMatch[1].replace(/\b(in my pantry|from pantry|today)\b/gi, '').trim();
       const parsedConsume = extractQuantityUnitName(cleanedConsume);
@@ -3038,25 +3258,26 @@ Capabilities & Rules:
     }
 
     // ── Natural Stock / Quantity / Existence Queries ("how many tomato s", "do I have milk?", "tomato evlo irukku") ─
-    const tanglishStockMatch =
-      !/\b(?:spend|spending|cost|price|budget|selavu|செலவு)\b/i.test(clean)
-        ? clean.match(/^(.+?)\s+(?:evlo|evvalavu|ethana|eththana)\s+(?:irukku|iruku|irukka|iruka|ullathu)\b/i) ||
-          clean.match(/^(.+?)\s+(?:irukka|iruka)\b/i) ||
-          clean.match(/^(.+?)\s+(?:எவ்வளவு|எத்தனை)\s+(?:உள்ளது|இருக்கு|இருக்கிறது)/i)
-        : null;
+    const isSpendingOrPriceQuery = /\b(?:spend|spending|spent|cost|price|budget|money|selavu|செலவு)\b/i.test(clean);
+    const tanglishStockMatch = !isSpendingOrPriceQuery
+      ? clean.match(/^(.+?)\s+(?:evlo|evvalavu|ethana|eththana)\s+(?:irukku|iruku|irukka|iruka|ullathu)\b/i) ||
+        clean.match(/^(.+?)\s+(?:irukka|iruka)\b/i) ||
+        clean.match(/^(.+?)\s+(?:எவ்வளவு|எத்தனை)\s+(?:உள்ளது|இருக்கு|இருக்கிறது)/i)
+      : null;
 
-    const stockMatch =
-      clean.match(/\bhow\s+(?:many|much)\s+(.+)$/i) ||
-      clean.match(/\b(?:do\s+(?:i|we)\s+have|have\s+(?:i|we)\s+got|got|is\s+there|are\s+there)\s+(?:any\s+|some\s+)?(.+)$/i) ||
-      clean.match(/\bany\s+(.+?)\s+(?:left|remaining|in\s+(?:my\s+)?(?:pantry|kitchen|fridge)|available)\b/i) ||
-      clean.match(/\bcheck\s+(?:stock|quantity|qty|count)\s+(?:of|for)\s+(.+)$/i) ||
-      clean.match(/\b(?:quantity|qty|count|stock)\s+(?:of|for)\s+(.+)$/i) ||
-      tanglishStockMatch;
+    const stockMatch = !isSpendingOrPriceQuery
+      ? clean.match(/\bhow\s+(?:many|much)\s+(.+)$/i) ||
+        clean.match(/\b(?:do\s+(?:i|we)\s+have|have\s+(?:i|we)\s+got|got|is\s+there|are\s+there)\s+(?:any\s+|some\s+)?(.+)$/i) ||
+        clean.match(/\bany\s+(.+?)\s+(?:left|remaining|in\s+(?:my\s+)?(?:pantry|kitchen|fridge)|available)\b/i) ||
+        clean.match(/\bcheck\s+(?:stock|quantity|qty|count)\s+(?:of|for)\s+(.+)$/i) ||
+        clean.match(/\b(?:quantity|qty|count|stock)\s+(?:of|for)\s+(.+)$/i) ||
+        tanglishStockMatch
+      : null;
 
     if (stockMatch) {
       const rawSubject = stockMatch[1]
-        .replace(/\b(?:do\s+(?:i|we)\s+have|have\s+(?:i|we)\s+got|is\s+there|are\s+there)\b/gi, ' ')
-        .replace(/\b(?:in\s+(?:my|our|the)\s+(?:pantry|kitchen|fridge|refrigerator|inventory|stock|home))\b/gi, ' ')
+        .replace(/\b(?:do\s+(?:i|we)\s+have|have\s+(?:i|we)\s+got|is\s+there|are\s+there|are|is|were|was)\b/gi, ' ')
+        .replace(/\b(?:in|inside|on)\s+(?:my|our|the)\s+(?:pantry|kitchen|fridge|refrigerator|inventory|stock|home)\b/gi, ' ')
         .replace(/\b(?:left|remaining|available|right\s+now|currently|in\s+stock|at\s+home)\b/gi, ' ')
         .replace(/\s+/g, ' ')
         .trim();
@@ -3174,8 +3395,32 @@ Capabilities & Rules:
       );
     }
 
+    // ── Kitchen Status Overview ──────────────────────────────────────────────
+    if (/\b(?:kitchen|pantry)\s+(?:status|health|overview|report|check)\b/i.test(clean)) {
+      const ins = await runRegisteredCommand('get_price_and_insights', {}, cmdCtx);
+      const exp = await runRegisteredCommand('get_expiring_and_use_first', { scope: 'urgent' }, cmdCtx);
+      const cart = await runRegisteredCommand('get_cart_summary', {}, cmdCtx);
+      const activeCount = Number(ins?.kpis?.total_active_items || 0);
+      const urgentCount = Number(exp?.chosen_count || 0);
+      const cartCount = Number(cart?.pending_count || 0);
+      const freshness = Number(ins?.kpis?.freshness_score || 0);
+      const enMsg = `Kitchen status: ${activeCount} active pantry item${activeCount === 1 ? '' : 's'}, ${urgentCount} expiring soon, ${cartCount} pending in Smart Cart, and ${freshness}% freshness score.`;
+      return reply(
+        lang === 'ta'
+          ? `சமையலறை நிலை: ${activeCount} பொருட்கள் உள்ளன, ${urgentCount} விரைவில் காலாவதியாகின்றன, கார்ட்டில் ${cartCount} பொருட்கள், மற்றும் ${freshness}% புத்துணர்ச்சி மதிப்பெண்.`
+          : enMsg,
+        'KITCHEN_STATUS',
+        { spoken_text_en: enMsg }
+      );
+    }
+
     // ── Insights / Spending / Summary ───────────────────────────────────────
-    if (['spend', 'spending', 'price', 'summary', 'briefing', 'insight', 'saved', 'செலவு', 'சுருக்கம்', 'evlo'].some((w) => clean.includes(w))) {
+    if (
+      ['spend', 'spending', 'price', 'summary', 'briefing', 'insight', 'saved', 'செலவு', 'சுருக்கம்'].some((w) =>
+        clean.includes(w)
+      ) ||
+      /\bevlo\s+(?:spend|cost|rupees|budget|bill|aachu)\b/i.test(clean)
+    ) {
       const res = await runRegisteredCommand('get_price_and_insights', {}, cmdCtx);
       return reply(
         `Your pantry holds ${res.kpis.total_active_items} items worth ₹${Number(res.kpis.total_pantry_value || 0).toFixed(0)} with a ${res.kpis.freshness_score}% freshness score. Monthly spending is ₹${Number(res.spending.current_month_spending || 0).toFixed(0)}.`,
@@ -3184,7 +3429,12 @@ Capabilities & Rules:
     }
 
     // ── Show All Products / Pantry List ─────────────────────────────────────
-    if (['pantry', 'kitchen', 'inventory', 'products', 'items', 'have', 'பொருட்கள்'].some((w) => clean.includes(w))) {
+    const isAdvisoryQuestion =
+      /\b(?:how\s+(?:should|do|can|to)|store|spoil|keep\s+fresh|epdi|eppadi|aagama|advice|tip|tips)\b/i.test(clean);
+    if (
+      !isAdvisoryQuestion &&
+      ['pantry', 'kitchen', 'inventory', 'products', 'items', 'have', 'பொருட்கள்'].some((w) => clean.includes(w))
+    ) {
       const res = await runRegisteredCommand('get_pantry_inventory', {}, cmdCtx);
       const names = res.items.slice(0, 8).map((i: any) => i.name).join(', ');
       const enMsg =
@@ -3208,8 +3458,8 @@ Capabilities & Rules:
       const urgentCount = activeItems.filter((i) => i.days_left !== null && i.days_left >= 0 && i.days_left <= 3).length;
       const enMsg =
         activeItems.length > 0
-          ? `Hi! You have ${activeItems.length} item${activeItems.length > 1 ? 's' : ''} in your kitchen${urgentCount > 0 ? ` (${urgentCount} expiring soon)` : ''}. What would you like to check or cook?`
-          : 'Hi! Your kitchen pantry is ready. Ask me to add items, scan groceries, or plan meals.';
+          ? `Hello! You have ${activeItems.length} item${activeItems.length > 1 ? 's' : ''} in your kitchen${urgentCount > 0 ? ` (${urgentCount} expiring soon)` : ''}. How can I help you?`
+          : 'Hello! How can I help you in the kitchen today?';
       return reply(
         lang === 'ta'
           ? `வணக்கம்! உங்கள் சமையலறையில் ${activeItems.length} பொருட்கள் உள்ளன. என்ன உதவ வேண்டும்?`
@@ -3286,12 +3536,12 @@ Capabilities & Rules:
       }
     }
 
-    // ── Friendly Fallback Greeting ──────────────────────────────────────────
+    // ── Friendly Clarification Fallback (never echoes unclear user transcript) ──
     const helpFallbackEn =
-      `I couldn't match "${rawText.trim()}" to a pantry item or kitchen command yet. Try asking "how many tomatoes do I have", "what's expiring soon", "add 2 L milk", or type / for quick commands.`;
+      "Sorry, I didn't catch a clear kitchen command. Try asking \"what expires today\", \"how many products are in my kitchen\", or \"add milk to my shopping list\".";
     return reply(
       lang === 'ta'
-        ? 'மன்னிக்கவும், அந்தக் கட்டளையைப் புரிந்துகொள்ள முடியவில்லை. பொருட்கள் எண்ணிக்கை, காலாவதி, சமையல் குறிப்புகள் அல்லது கார்ட் பற்றி கேளுங்கள்.'
+        ? 'மன்னிக்கவும், அந்தக் கட்டளையைத் தெளிவாகப் புரிந்துகொள்ள முடியவில்லை. தயவுசெய்து மீண்டும் சொல்லவும்; பொருட்கள் எண்ணிக்கை, காலாவதி, அல்லது கார்ட் பற்றி கேளுங்கள்.'
         : helpFallbackEn,
       'HELP',
       {

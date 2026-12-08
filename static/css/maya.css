@@ -423,9 +423,14 @@ html.dark .maya-tab-btn.is-active {
 }
 
 #mayaFloatingContainer.state-wake_word_listening .maya-center-orb,
+#mayaFloatingContainer.state-initializing .maya-center-orb {
+  border-color: rgba(56, 189, 248, 0.58);
+  box-shadow: inset 0 0 16px rgba(56, 189, 248, 0.14);
+}
+
 #mayaFloatingContainer.state-activated .maya-center-orb {
-  border-color: rgba(56, 189, 248, 0.65);
-  box-shadow: inset 0 0 18px rgba(56, 189, 248, 0.16);
+  border-color: rgba(20, 184, 166, 0.85);
+  box-shadow: inset 0 0 24px rgba(20, 184, 166, 0.26), 0 0 0 2px rgba(20, 184, 166, 0.22);
 }
 
 #mayaFloatingContainer.state-user_speaking .maya-center-orb,
@@ -440,9 +445,143 @@ html.dark .maya-tab-btn.is-active {
 }
 
 #mayaFloatingContainer.state-error .maya-center-orb,
-#mayaFloatingContainer.state-interrupted .maya-center-orb {
+#mayaFloatingContainer.state-interrupted .maya-center-orb,
+#mayaFloatingContainer.state-permission_required .maya-center-orb,
+#mayaFloatingContainer.state-mic_unavailable .maya-center-orb {
   border-color: rgba(225, 29, 72, 0.65);
   box-shadow: inset 0 0 16px rgba(225, 29, 72, 0.16);
+}
+
+/* Pulsing Maya Orb & Live Microphone Status Indicator */
+.maya-dock-orb {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--maya-text-dim);
+  box-shadow: 0 0 0 0 rgba(20, 184, 166, 0.45);
+  pointer-events: none;
+  transition: background-color 180ms ease, transform 180ms ease;
+}
+
+.maya-orb-pulse {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(148, 156, 164, 0.65);
+  pointer-events: none;
+  z-index: 2;
+  transition: background-color 180ms ease, transform 180ms ease;
+}
+
+@keyframes mayaOrbStandbyPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.55); }
+  50% { transform: scale(1.18); box-shadow: 0 0 0 6px rgba(56, 189, 248, 0); }
+}
+
+@keyframes mayaOrbActivePulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(20, 184, 166, 0.68); }
+  50% { transform: scale(1.26); box-shadow: 0 0 0 8px rgba(20, 184, 166, 0); }
+}
+
+#mayaFloatingContainer.state-wake_word_listening .maya-dock-orb,
+#mayaFloatingContainer.state-wake_word_listening .maya-orb-pulse,
+#mayaFloatingContainer.state-initializing .maya-dock-orb,
+#mayaFloatingContainer.state-initializing .maya-orb-pulse {
+  background: #38BDF8;
+  animation: mayaOrbStandbyPulse 2.4s ease-in-out infinite;
+}
+
+#mayaFloatingContainer.state-activated .maya-dock-orb,
+#mayaFloatingContainer.state-activated .maya-orb-pulse,
+#mayaFloatingContainer.state-user_speaking .maya-dock-orb,
+#mayaFloatingContainer.state-user_speaking .maya-orb-pulse,
+#mayaFloatingContainer.state-maya_speaking .maya-dock-orb,
+#mayaFloatingContainer.state-maya_speaking .maya-orb-pulse {
+  background: #14B8A6;
+  animation: mayaOrbActivePulse 1.15s ease-in-out infinite;
+}
+
+#mayaFloatingContainer.state-processing .maya-dock-orb,
+#mayaFloatingContainer.state-processing .maya-orb-pulse {
+  background: #F59E0B;
+  animation: mayaOrbStandbyPulse 1.3s ease-in-out infinite;
+}
+
+#mayaFloatingContainer.state-permission_required .maya-dock-orb,
+#mayaFloatingContainer.state-permission_required .maya-orb-pulse {
+  background: #F59E0B;
+}
+
+#mayaFloatingContainer.state-error .maya-dock-orb,
+#mayaFloatingContainer.state-error .maya-orb-pulse,
+#mayaFloatingContainer.state-mic_unavailable .maya-dock-orb,
+#mayaFloatingContainer.state-mic_unavailable .maya-orb-pulse {
+  background: #EF4444;
+}
+
+.maya-mic-pill {
+  font-family: var(--maya-font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--maya-border);
+  background: var(--maya-surface-2);
+  color: var(--maya-text-muted);
+  white-space: nowrap;
+}
+
+.maya-mic-pill.is-standby {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #0284C7;
+  background: rgba(56, 189, 248, 0.12);
+}
+
+[data-theme="dark"] .maya-mic-pill.is-standby,
+html.dark .maya-mic-pill.is-standby {
+  color: #7DD3FC;
+}
+
+.maya-mic-pill.is-live,
+.maya-mic-pill.is-speaking {
+  border-color: rgba(20, 184, 166, 0.50);
+  color: #0D9488;
+  background: rgba(20, 184, 166, 0.14);
+}
+
+[data-theme="dark"] .maya-mic-pill.is-live,
+html.dark .maya-mic-pill.is-live,
+[data-theme="dark"] .maya-mic-pill.is-speaking,
+html.dark .maya-mic-pill.is-speaking {
+  color: #5EEAD4;
+}
+
+.maya-mic-pill.is-warn {
+  border-color: rgba(245, 158, 11, 0.50);
+  color: #B45309;
+  background: rgba(245, 158, 11, 0.14);
+}
+
+[data-theme="dark"] .maya-mic-pill.is-warn,
+html.dark .maya-mic-pill.is-warn {
+  color: #FCD34D;
+}
+
+.maya-mic-pill.is-error {
+  border-color: rgba(220, 38, 38, 0.45);
+  color: #DC2626;
+  background: rgba(220, 38, 38, 0.12);
+}
+
+[data-theme="dark"] .maya-mic-pill.is-error,
+html.dark .maya-mic-pill.is-error {
+  color: #FDA4AF;
 }
 
 #mayaWaveformCanvas {
@@ -538,7 +677,28 @@ html.dark .maya-recovery-hint {
 }
 
 .maya-recovery-hint.is-visible {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.maya-hint-allow-btn {
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(180, 83, 9, 0.36);
+  background: rgba(180, 83, 9, 0.14);
+  color: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, transform 140ms ease;
+}
+
+.maya-hint-allow-btn:hover {
+  background: rgba(180, 83, 9, 0.24);
 }
 
 /* Live Active Cooking Timers */

@@ -535,4 +535,271 @@ test('10. Natural conversational queries: "how many tomato s", plurals/typos, ex
   assert.match(r11.json.spoken_text, /5 items/i);
 });
 
+test('11. Day 4 Required Voice Commands (English + Wake Prefix + Tamil + Tanglish)', async () => {
+  const sid = 'maya_day4_suite';
+  store.resetSession(sid);
+  store.ensureUserSession(sid);
+
+  inventoryService.addItem({
+    sessionId: sid,
+    name: 'Tomato',
+    category: 'Produce',
+    quantity: 1,
+    unit: 'kg',
+    expiryDate: todayDateStr(0),
+    cost: 40,
+  });
+  inventoryService.addItem({
+    sessionId: sid,
+    name: 'Basmati Rice',
+    category: 'Grains',
+    quantity: 3,
+    unit: 'kg',
+    expiryDate: todayDateStr(30),
+    cost: 300,
+  });
+
+  // 1. Show kitchen inventory
+  const c1 = await api('/api/maya/chat', 'POST', { text: 'Hey Maya, show my kitchen inventory.', language: 'en' }, sid);
+  assert.equal(c1.status, 200);
+  assert.match(c1.json.spoken_text, /Tomato/i);
+
+  // 2. What expires today
+  const c2 = await api('/api/maya/chat', 'POST', { text: 'Hey Maya, what expires today?', language: 'en' }, sid);
+  assert.equal(c2.status, 200);
+  assert.match(c2.json.spoken_text, /Tomato/i);
+
+  // 3. Suggest recipes using available ingredients
+  const c3 = await api('/api/maya/chat', 'POST', { text: 'Hey Maya, suggest recipes using my available ingredients.', language: 'en' }, sid);
+  assert.equal(c3.status, 200);
+  assert.equal(c3.json.detected_intent, 'RECIPES');
+
+  // 4. Add milk to shopping cart
+  const c4 = await api('/api/maya/chat', 'POST', { text: 'Hey Maya, add milk to my shopping cart.', language: 'en' }, sid);
+  assert.equal(c4.status, 200);
+  assert.equal(c4.json.detected_intent, 'CART_ADD');
+  assert.match(c4.json.spoken_text, /Milk/i);
+
+  // 5. Spending this month
+  const c5 = await api('/api/maya/chat', 'POST', { text: 'Hey Maya, how much am I spending this month?', language: 'en' }, sid);
+  assert.equal(c5.status, 200);
+  assert.equal(c5.json.detected_intent, 'INSIGHTS_SUMMARY');
+  assert.match(c5.json.spoken_text, /₹340/);
+
+  // 6. Plan my meals
+  const c6 = await api('/api/maya/chat', 'POST', { text: 'Hey Maya, plan my meals.', language: 'en' }, sid);
+  assert.equal(c6.status, 200);
+  assert.equal(c6.json.detected_intent, 'MEAL_PLAN');
+
+  // 7. Food waste risk
+  const c7 = await api('/api/maya/chat', 'POST', { text: 'Hey Maya, show my food waste risk.', language: 'en' }, sid);
+  assert.equal(c7.status, 200);
+  assert.equal(c7.json.detected_intent, 'FOOD_WASTE_RISK');
+  assert.match(c7.json.spoken_text, /waste risk/i);
+
+  // 8. Tamil & Tanglish commands
+  const taRes = await api('/api/maya/chat', 'POST', { text: 'இன்று என்ன காலாவதியாகிறது?', language: 'ta' }, sid);
+  assert.equal(taRes.status, 200);
+  assert.equal(taRes.json.detected_intent, 'EXPIRY_QUERY');
+
+  const tanglishCart = await api('/api/maya/chat', 'POST', { text: 'shopping cart la bread add pannu', language: 'en' }, sid);
+  assert.equal(tanglishCart.status, 200);
+  assert.equal(tanglishCart.json.detected_intent, 'CART_ADD');
+  assert.match(tanglishCart.json.spoken_text, /Bread/i);
+});
+
+test('12. Global Hey Maya Fix: Exact Voice Command Coverage (Inventory, Rescue Suggestions, Kitchen Status)', async () => {
+  const sid = 'test_maya_global_voice_commands';
+  store.resetSession(sid);
+  store.ensureUserSession(sid);
+
+  inventoryService.addItem({
+    sessionId: sid,
+    name: 'Fresh Curd',
+    category: 'Dairy',
+    quantity: 2,
+    unit: 'pack',
+    expiryDate: todayDateStr(0),
+    cost: 60,
+  });
+
+  // "Maya, show my kitchen inventory."
+  const invRes = await api('/api/maya/chat', 'POST', { text: 'Maya, show my kitchen inventory.', language: 'en' }, sid);
+  assert.equal(invRes.status, 200);
+  assert.equal(invRes.json.detected_intent, 'INVENTORY_LIST');
+  assert.match(invRes.json.spoken_text, /Fresh Curd/i);
+
+  // "What products are expiring today?"
+  const expToday = await api('/api/maya/chat', 'POST', { text: 'What products are expiring today?', language: 'en' }, sid);
+  assert.equal(expToday.status, 200);
+  assert.equal(expToday.json.detected_intent, 'EXPIRY_QUERY');
+  assert.match(expToday.json.spoken_text, /Fresh Curd/i);
+
+  // "Add milk to my inventory." -> slot fills quantity cleanly -> confirmation rule -> adds Milk
+  const addMilk = await api('/api/maya/chat', 'POST', { text: 'Add milk to my inventory.', language: 'en' }, sid);
+  assert.equal(addMilk.status, 200);
+  assert.equal(addMilk.json.detected_intent, 'SLOT_ASK_QTY');
+  const addMilkQty = await api('/api/maya/chat', 'POST', { text: '1 liter', language: 'en' }, sid);
+  assert.equal(addMilkQty.status, 200);
+  assert.equal(addMilkQty.json.requires_confirmation, true);
+  const addMilkConfirm = await api('/api/maya/confirm', 'POST', { decision: 'yes', language: 'en' }, sid);
+  assert.equal(addMilkConfirm.status, 200);
+  assert.ok(inventoryService.getInventory(sid).some((i) => i.name.toLowerCase().includes('milk')));
+
+  // "Show food rescue suggestions."
+  const rescueSug = await api('/api/maya/chat', 'POST', { text: 'Show food rescue suggestions.', language: 'en' }, sid);
+  assert.equal(rescueSug.status, 200);
+  assert.equal(rescueSug.json.detected_intent, 'FOOD_RESCUE_SURPLUS');
+  assert.match(rescueSug.json.spoken_text, /Fresh Curd|Food Rescue/i);
+
+  // "Add tomatoes to my shopping list."
+  const addTom = await api('/api/maya/chat', 'POST', { text: 'Add tomatoes to my shopping list.', language: 'en' }, sid);
+  assert.equal(addTom.status, 200);
+  assert.equal(addTom.json.detected_intent, 'CART_ADD');
+  assert.ok(getCartItems(sid).some((c) => c.name.toLowerCase().includes('tomato')));
+
+  // "What is my kitchen status?"
+  const statusRes = await api('/api/maya/chat', 'POST', { text: 'What is my kitchen status?', language: 'en' }, sid);
+  assert.equal(statusRes.status, 200);
+  assert.equal(statusRes.json.detected_intent, 'KITCHEN_STATUS');
+  assert.match(statusRes.json.spoken_text, /active pantry item/i);
+  assert.match(statusRes.json.spoken_text, /Smart Cart/i);
+});
+
+test('13. Anti-Echo & Command Understanding ("how many products are in my kitchen", "hello", unclear fallback)', async () => {
+  const sid = 'test_maya_antiecho';
+  store.resetSession(sid);
+  store.ensureUserSession(sid);
+  inventoryService.addItem({ sessionId: sid, name: 'Organic Eggs', category: 'Dairy', quantity: 6, unit: 'pcs' });
+
+  const countQ = await api('/api/maya/chat', 'POST', { text: 'Hey Maya, how many products are in my kitchen?', language: 'en' }, sid);
+  assert.equal(countQ.status, 200);
+  assert.equal(countQ.json.detected_intent, 'INVENTORY_STOCK_COUNT');
+  assert.match(countQ.json.spoken_text, /1 active item/i);
+  assert.doesNotMatch(countQ.json.spoken_text, /Product Are/i);
+
+  const helloQ = await api('/api/maya/chat', 'POST', { text: 'Hey Maya, hello.', language: 'en' }, sid);
+  assert.equal(helloQ.status, 200);
+  assert.equal(helloQ.json.detected_intent, 'GREETING');
+  assert.match(helloQ.json.spoken_text, /hello|kitchen/i);
+
+  // Unclear transcript must clarify cleanly (either via local deterministic HELP or Ollama HYBRID_CONVERSATION) without quoting back user transcript
+  const unclearQ = await api('/api/maya/chat', 'POST', { text: 'zqxwvut123', language: 'en', privacy_mode: true }, sid);
+  assert.equal(unclearQ.status, 200);
+  assert.ok(['HELP', 'HYBRID_CONVERSATION'].includes(unclearQ.json.detected_intent));
+  assert.equal(unclearQ.json.spoken_text.includes('zqxwvut123'), false);
+
+  // Strict Phase 3 response separation fields present
+  assert.ok(countQ.json.requestId);
+  assert.equal(countQ.json.userTranscript, 'Hey Maya, how many products are in my kitchen?');
+  assert.equal(countQ.json.normalizedTranscript, 'how many products are in my kitchen?');
+  assert.equal(countQ.json.intentResult.intent, 'INVENTORY_STOCK_COUNT');
+  assert.equal(countQ.json.mayaResponse, countQ.json.display_text);
+  assert.equal(countQ.json.speechOutput, countQ.json.spoken_text);
+});
+
+test('14. Phase 6 Multilingual Verification (English, Mixed Tamil+English, Tanglish)', async () => {
+  const sid = 'test_maya_phase6_multilang';
+  store.resetSession(sid);
+  store.ensureUserSession(sid);
+  inventoryService.addItem({
+    sessionId: sid,
+    name: 'Aavin Milk',
+    category: 'Dairy',
+    quantity: 1,
+    unit: 'L',
+    expiryDate: todayDateStr(0),
+  });
+  inventoryService.addItem({ sessionId: sid, name: 'Tomatoes', category: 'Produce', quantity: 2, unit: 'kg' });
+
+  const q1 = await api('/api/maya/chat', 'POST', { text: 'Hey Maya, what expires today?', language: 'en' }, sid);
+  assert.equal(q1.status, 200);
+  assert.equal(q1.json.detected_intent, 'EXPIRY_QUERY');
+  assert.match(q1.json.speechOutput, /Aavin Milk/i);
+
+  const q2 = await api('/api/maya/chat', 'POST', { text: 'Hey Maya, how many products are in my kitchen?', language: 'en' }, sid);
+  assert.equal(q2.status, 200);
+  assert.equal(q2.json.detected_intent, 'INVENTORY_STOCK_COUNT');
+  assert.match(q2.json.speechOutput, /2 active items/i);
+
+  const q3 = await api('/api/maya/chat', 'POST', { text: 'Hey Maya, add milk to my shopping list.', language: 'en' }, sid);
+  assert.equal(q3.status, 200);
+  assert.equal(q3.json.detected_intent, 'CART_ADD');
+  assert.ok(getCartItems(sid).some((c) => c.name.toLowerCase().includes('milk')));
+
+  const q4 = await api('/api/maya/chat', 'POST', { text: 'ஹே மாயா, இன்று என்ன expire ஆகுது?', language: 'ta' }, sid);
+  assert.equal(q4.status, 200);
+  assert.equal(q4.json.language, 'ta');
+  assert.equal(q4.json.detected_intent, 'EXPIRY_QUERY');
+  assert.match(q4.json.speechOutput, /Aavin Milk/i);
+
+  const q5 = await api('/api/maya/chat', 'POST', { text: 'Maya, en kitchen la ethana products irukku?', language: 'en' }, sid);
+  assert.equal(q5.status, 200);
+  assert.equal(q5.json.language, 'ta');
+  assert.equal(q5.json.detected_intent, 'INVENTORY_LIST');
+  assert.match(q5.json.speechOutput, /Aavin Milk|Tomatoes/i);
+});
+
+test('15. Voice Page Navigation (All 9 Pages + Show Smart Cart Page) vs Information Queries Separation', async () => {
+  const sid = 'test_maya_nav_vs_info';
+  store.resetSession(sid);
+  store.ensureUserSession(sid);
+  inventoryService.addItem({ sessionId: sid, name: 'Farm Milk', category: 'Dairy', quantity: 1, unit: 'L', expiryDate: todayDateStr(0) });
+  addCartItem({ sessionId: sid, name: 'Brown Bread', quantity: 2, unit: 'pack', estimated_price: 55 });
+
+  const navCases: Array<[string, string]> = [
+    ['Hey Maya, open Smart Cart page', '/cart'],
+    ['Go to Smart Cart page', '/cart'],
+    ['Show Smart Cart page', '/cart'],
+    ['Open My Kitchen', '/kitchen'],
+    ['Open Use First', '/use-first'],
+    ['Open Food Rescue', '/food-rescue'],
+    ['Open Meal Planner', '/meal-planner'],
+    ['Open Notifications', '/notifications'],
+    ['Open Price Intelligence', '/price-intelligence'],
+    ['Open Kitchen Insights', '/insights'],
+    ['Open Settings', '/settings'],
+  ];
+
+  for (const [cmd, expectedPath] of navCases) {
+    const res = await api('/api/maya/chat', 'POST', { text: cmd, language: 'en' }, sid);
+    assert.equal(res.status, 200, `Expected HTTP 200 for "${cmd}"`);
+    assert.equal(res.json.action, 'NAVIGATE_PAGE', `Expected NAVIGATE_PAGE action for "${cmd}"`);
+    assert.equal(res.json.intentResult?.intent, 'NAVIGATE_PAGE', `Expected NAVIGATE_PAGE intentResult for "${cmd}"`);
+    assert.equal(res.json.navigate_to, expectedPath, `Expected ${expectedPath} for "${cmd}"`);
+    assert.equal(res.json.navigation_action?.target, expectedPath, `Expected structured navigation_action for "${cmd}"`);
+  }
+
+  // Information commands must retrieve real data and NEVER trigger navigation
+  const infoCart = await api('/api/maya/chat', 'POST', { text: 'What is in my Smart Cart?', language: 'en' }, sid);
+  assert.equal(infoCart.status, 200);
+  assert.equal(infoCart.json.detected_intent, 'GET_CART_DETAILS');
+  assert.equal(infoCart.json.navigate_to ?? null, null);
+  assert.match(infoCart.json.speechOutput, /Brown Bread/i);
+  assert.match(infoCart.json.speechOutput, /₹90/);
+
+  const infoCartTotal = await api('/api/maya/chat', 'POST', { text: 'How much is my Smart Cart?', language: 'en' }, sid);
+  assert.equal(infoCartTotal.status, 200);
+  assert.equal(infoCartTotal.json.detected_intent, 'GET_CART_DETAILS');
+  assert.equal(infoCartTotal.json.navigate_to ?? null, null);
+  assert.match(infoCartTotal.json.speechOutput, /₹90/);
+
+  const infoCount = await api('/api/maya/chat', 'POST', { text: 'How many products are in my kitchen?', language: 'en' }, sid);
+  assert.equal(infoCount.status, 200);
+  assert.equal(infoCount.json.detected_intent, 'INVENTORY_STOCK_COUNT');
+  assert.equal(infoCount.json.navigate_to ?? null, null);
+  assert.match(infoCount.json.speechOutput, /1 active item/i);
+
+  const infoExp = await api('/api/maya/chat', 'POST', { text: 'What expires today?', language: 'en' }, sid);
+  assert.equal(infoExp.status, 200);
+  assert.equal(infoExp.json.detected_intent, 'EXPIRY_QUERY');
+  assert.equal(infoExp.json.navigate_to ?? null, null);
+  assert.match(infoExp.json.speechOutput, /Farm Milk/i);
+});
+
+
+
+
+
+
 

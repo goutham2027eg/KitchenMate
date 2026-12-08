@@ -40,6 +40,8 @@ export interface AIChatOptions {
   thinkingLevel?: AIThinkingLevel;
   enableGoogleSearch?: boolean;
   temperature?: number;
+  maxTokens?: number;
+  numCtx?: number;
   jsonMode?: boolean;
 }
 
@@ -53,6 +55,14 @@ export interface AIChatResult {
   latencyMs: number;
   fallbackUsed: boolean;
   fallbackReason?: string;
+  metrics?: {
+    loadMs?: number;
+    promptEvalMs?: number;
+    evalMs?: number;
+    promptTokens?: number;
+    evalTokens?: number;
+    tokensPerSec?: number;
+  };
 }
 
 export interface ProviderCircuitStatus {

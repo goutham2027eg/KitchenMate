@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { detectPromptInjectionAttempt, sanitizeAiOutputText, sanitizeUntrustedInput, wrapUntrustedBlock } from '../../security/promptGuard.js';
 import { inventoryService } from '../../services/inventoryService.js';
 import { listCommandMetadata, MayaCommandContext } from '../../services/mayaCommandRegistry.js';
@@ -574,6 +575,7 @@ class AiOrchestrator {
     memoryContext: string;
     recentHistory?: Array<{ user: string; maya: string }>;
     cmdCtx: MayaCommandContext;
+    onToken?: (delta: string) => void;
   }): Promise<{
     handled: boolean;
     text: string | null;
@@ -585,46 +587,124 @@ class AiOrchestrator {
     toolOutcomes: ExecutedToolOutcome[];
     rejectedTools: string[];
     groundingSources: Array<{ title: string; uri: string }>;
+    metrics?: {
+      loadMs?: number;
+      promptEvalMs?: number;
+      evalMs?: number;
+      promptTokens?: number;
+      evalTokens?: number;
+      tokensPerSec?: number;
+    };
   }> {
-    const safeMemoryBlock = wrapUntrustedBlock('user_memory_context', params.memoryContext || 'None recorded');
+    const tTurn0 = Date.now();
+    const needsTools =
+      /\b(?:add|remove|delete|consume|deduct|clear|reset|open|navigate|go\s+to|switch|set\s+(?:a\s+)?timer|mark|buy|shop|check\s+(?:my|the)|show\s+(?:my|the)|what(?:'s|\s+is|\s+are)\s+(?:in\s+)?my|how\s+many|my\s+(?:pantry|kitchen|cart|fridge|items|inventory|spending|budget|meal\s+plan)|பட்டியல்|கார்ட்|டைமர்)\b/i.test(
+        params.userText
+      );
+
+    const safeMemoryBlock =
+      params.memoryContext && params.memoryContext !== 'None recorded'
+        ? wrapUntrustedBlock('user_memory_context', params.memoryContext)
+        : '';
     const activeItems = inventoryService.getInventory(params.sessionId, null, 'active');
     const pantryBrief =
       activeItems.length > 0
         ? activeItems
-            .slice(0, 12)
-            .map((i) => `${i.name} (${i.quantity} ${i.unit}, ${i.badge_text})`)
+            .slice(0, 8)
+            .map((i) => `${i.name} (${i.quantity} ${i.unit})`)
             .join(', ')
         : 'Empty pantry';
-    const safePantryBlock = wrapUntrustedBlock('pantry_snapshot', pantryBrief);
+    const safePantryBlock = needsTools || activeItems.length > 0 ? wrapUntrustedBlock('pantry_snapshot', pantryBrief) : '';
 
-    const systemInstruction = [
-      `You are Maya AI inside Kitchen Mate (current page: ${params.pageContext}).`,
-      `Respond concisely (1-3 spoken-friendly sentences, plain text, Indian Rupees ₹). Language: ${params.lang === 'ta' ? 'Tamil or Tanglish' : 'English'}.`,
-      'Never invent pantry items, quantities, prices, executed actions, or allergy safety guarantees.',
-      safeMemoryBlock,
-      safePantryBlock,
-      buildToolPromptCatalog(),
-    ].join('\n\n');
+    const systemParts = [
+      `You are Maya, a warm helpful kitchen voice assistant (page: ${params.pageContext}).`,
+      `Reply concisely in 1-2 short natural spoken sentences (plain text, Indian Rupees ₹, no markdown or bullet lists). Language: ${params.lang === 'ta' ? 'Tamil (தமிழ்) or Tanglish matching user' : 'English'}.`,
+      'Never invent pantry items, quantities, or prices. Never repeat the user prompt back.',
+    ];
+    if (safeMemoryBlock) systemParts.push(safeMemoryBlock);
+    if (safePantryBlock) systemParts.push(safePantryBlock);
+    if (needsTools) systemParts.push(buildToolPromptCatalog(16));
+    const systemInstruction = systemParts.join('\n\n');
 
     const messages: AIChatOptions['messages'] = [];
-    for (const h of (params.recentHistory || []).slice(-4)) {
+    for (const h of (params.recentHistory || []).slice(-2)) {
       if (h.user) messages.push({ role: 'user', content: h.user });
       if (h.maya) messages.push({ role: 'assistant', content: h.maya });
     }
     messages.push({ role: 'user', content: params.userText });
 
-    const tools = listCommandMetadata().map((m) => ({
-      name: m.id,
-      description: m.description,
-    }));
+    const tools = needsTools
+      ? listCommandMetadata().map((m) => ({
+          name: m.id,
+          description: m.description,
+        }))
+      : [];
 
-    const hybrid = await this.runHybridLlm({
-      privacyMode: params.privacyMode,
-      preferredMode: params.preferredMode,
-      systemInstruction,
-      messages,
-      tools,
-    });
+    let hybrid: Awaited<ReturnType<AiOrchestrator['runHybridLlm']>>;
+    if (
+      params.onToken &&
+      !needsTools &&
+      params.preferredMode !== 'offline_deterministic' &&
+      (params.preferredMode === 'local_ollama' || params.privacyMode || params.preferredMode === 'auto')
+    ) {
+      try {
+        const { ollamaProvider } = await import('../providers/ollamaProvider.js');
+        if (await ollamaProvider.isAvailable(false)) {
+          const safeMessages = messages.map((m) =>
+            m.role === 'user' ? { ...m, content: wrapUntrustedBlock('user_query', m.content) } : m
+          );
+          const streamRes = await ollamaProvider.chatStream(
+            {
+              privacyMode: params.privacyMode,
+              preferredMode: params.preferredMode,
+              systemInstruction,
+              messages: safeMessages,
+              tools: [],
+              maxTokens: 140,
+              numCtx: 4096,
+              temperature: 0.35,
+            },
+            params.onToken
+          );
+          hybrid = {
+            result: streamRes,
+            activeMode: 'local_ollama',
+            activeProvider: 'ollama',
+            errors: [],
+          };
+        } else {
+          hybrid = await this.runHybridLlm({
+            privacyMode: params.privacyMode,
+            preferredMode: params.preferredMode,
+            systemInstruction,
+            messages,
+            tools,
+            maxTokens: 140,
+            numCtx: 4096,
+          });
+        }
+      } catch {
+        hybrid = await this.runHybridLlm({
+          privacyMode: params.privacyMode,
+          preferredMode: params.preferredMode,
+          systemInstruction,
+          messages,
+          tools,
+          maxTokens: 140,
+          numCtx: 4096,
+        });
+      }
+    } else {
+      hybrid = await this.runHybridLlm({
+        privacyMode: params.privacyMode,
+        preferredMode: params.preferredMode,
+        systemInstruction,
+        messages,
+        tools,
+        maxTokens: needsTools ? 180 : 140,
+        numCtx: 4096,
+      });
+    }
 
     if (!hybrid.result) {
       return {
@@ -678,6 +758,16 @@ class AiOrchestrator {
       finalText = 'That action is not supported in Kitchen Mate. Ask me about your pantry, expiry dates, recipes, or shopping list.';
     }
 
+    const normText = (s: string) =>
+      String(s || '')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (finalText && toolOutcomes.length === 0 && normText(finalText) === normText(params.userText)) {
+      finalText = '';
+    }
+
     return {
       handled: Boolean(finalText || toolOutcomes.length > 0),
       text: finalText || null,
@@ -689,6 +779,7 @@ class AiOrchestrator {
       toolOutcomes,
       rejectedTools: extracted.rejectedTools,
       groundingSources: hybrid.result.groundingSources || [],
+      metrics: hybrid.result.metrics || { evalMs: Date.now() - tTurn0 },
     };
   }
 
@@ -701,11 +792,70 @@ class AiOrchestrator {
     durationMs: number;
   }): Record<string, any> {
     const out = { ...params.response };
+    const requestId = String(out.requestId || `req_${crypto.randomBytes(6).toString('hex')}`);
+    const userTranscript = sanitizeUntrustedInput(String(params.userText || ''), 1500);
+    const normalizedTranscript = userTranscript
+      .replace(/^(?:hey\s+maya|hey\s+maia|hey\s+miya|hai\s+maya|hi\s+maya|ok\s+maya|maya|maia|ஹே\s*மாயா|ஹை\s*மாயா|மாயா)[,:\s.!?]*/i, '')
+      .trim() || userTranscript;
+
+    const normalizeCompare = (s: string) =>
+      String(s || '')
+        .toLowerCase()
+        .replace(/^(?:hey\s+maya|hey\s+maia|maya|ஹே\s*மாயா|மாயா)[,:\s.!?]*/i, '')
+        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
     if (out.spoken_text) out.spoken_text = sanitizeAiOutputText(out.spoken_text);
     if (out.display_text) out.display_text = sanitizeAiOutputText(out.display_text);
+
+    // Anti-echo & empty-response guard: never return userTranscript or empty fallback as Maya's response
+    const userNorm = normalizeCompare(userTranscript);
+    const spokenNorm = normalizeCompare(out.spoken_text || out.display_text || '');
+    const isEmptyResp = !String(out.spoken_text || out.display_text || '').trim() && !out.silent_tts;
+    const isEchoResp = Boolean(userNorm && spokenNorm && userNorm === spokenNorm && out.detected_intent !== 'APP_REPEAT');
+
+    if (isEmptyResp || isEchoResp) {
+      const safeFallback =
+        out.language === 'ta'
+          ? 'மன்னிக்கவும், தெளிவான பதில் உருவாக்க முடியவில்லை. தயவுசெய்து மீண்டும் முயற்சிக்கவும்.'
+          : "Sorry, I couldn't generate a proper answer for that. Please try asking again.";
+      out.spoken_text = safeFallback;
+      out.display_text = safeFallback;
+    }
+
+    if (!out.spoken_text && out.display_text) out.spoken_text = out.display_text;
+    if (!out.display_text && out.spoken_text) out.display_text = out.spoken_text;
+
     if (!out.ai_mode) out.ai_mode = params.aiMode;
     if (!out.ai_provider) out.ai_provider = params.aiProvider;
     out.memory_count = memoryService.listMemories(params.sessionId).length;
+
+    // Phase 3 strict separated response contract (alongside legacy spoken_text / display_text fields)
+    out.requestId = requestId;
+    out.userTranscript = userTranscript;
+    out.normalizedTranscript = normalizedTranscript;
+    out.intentResult = {
+      intent: String(out.action === 'NAVIGATE_PAGE' ? 'NAVIGATE_PAGE' : (out.detected_intent || 'UNKNOWN')),
+      ...(out.action === 'NAVIGATE_PAGE' ? { legacyIntent: String(out.detected_intent || 'NAVIGATE') } : {}),
+      language: String(out.detected_language || out.language || 'en'),
+      selected_action: String(out.selected_action || 'none'),
+      status: String(out.action_result?.status || 'success'),
+    };
+    out.aiResponse = out.ai_response ?? (out.ai_mode === 'local_ollama' || out.ai_mode === 'online_cloud' ? out.display_text : null);
+    out.mayaResponse = String(out.display_text || out.spoken_text || '');
+    out.speechOutput = out.silent_tts ? '' : String(out.spoken_text || out.display_text || '');
+
+    if (process.env.NODE_ENV !== 'production' && process.env.KM_NO_LISTEN !== '1') {
+      console.debug('[MayaPipeline:Backend]', {
+        requestId,
+        selectedProvider: out.ai_provider,
+        aiMode: out.ai_mode,
+        intent: out.intentResult.intent,
+        durationMs: params.durationMs,
+        hasSpeechOutput: Boolean(out.speechOutput),
+      });
+    }
 
     try {
       aiAuditLogger.logMessage({

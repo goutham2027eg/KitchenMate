@@ -8,9 +8,10 @@ class MayaAssistant {
     this.isOpen = false;
     this.isExpanded = localStorage.getItem("maya_expanded") === "true";
     this.activeTab = "chat";
-    this.state = "IDLE";
+    this.state = "INITIALIZING";
     this.currentLanguage = localStorage.getItem("maya_lang") || "en";
-    this.wakeWordEnabled = localStorage.getItem("maya_ww_enabled") === "true";
+    this.activeIdentityKey = this._resolveIdentityKey();
+    this.wakeWordEnabled = this._loadScopedWakePreference(this.activeIdentityKey);
     this.neuralVoiceEnabled = localStorage.getItem("maya_neural_voice") !== "false";
     this.handsFreeEnabled = localStorage.getItem("maya_hands_free") !== "false";
     this.privacyMode = localStorage.getItem("maya_privacy_mode") === "true";
@@ -21,6 +22,14 @@ class MayaAssistant {
     this.activeRecognition = null;
     this.isStartingCommandRec = false;
     this.isDispatching = false;
+    this._requestSeq = 0;
+    this._activeRequestId = "";
+    this.userTranscript = "";
+    this.normalizedTranscript = "";
+    this.intentResult = null;
+    this.aiResponse = null;
+    this.mayaResponse = "";
+    this.speechOutput = "";
     this.lastDispatchedText = "";
     this.lastDispatchedAt = 0;
     this.currentUtterance = null;
@@ -29,8 +38,31 @@ class MayaAssistant {
     this.selectedVoice = null;
     this.animationFrameId = null;
     this.lastSpokenText = "";
+    this._perf = {};
+    this._pendingNavTimer = null;
+    this._lastNavTarget = "";
+    this._lastNavAt = 0;
+    this.requestTimeoutMs = Math.max(
+      10000,
+      Math.min(120000, Number(localStorage.getItem("maya_request_timeout_ms") || window.MAYA_REQUEST_TIMEOUT_MS || 45000) || 45000)
+    );
+    this.debugLoggingEnabled =
+      localStorage.getItem("maya_debug") === "true" ||
+      (typeof window.location?.hostname === "string" &&
+        ["localhost", "127.0.0.1", ""].includes(window.location.hostname));
+    this._lastSpokenAt = 0;
+    this._ttsCooldownUntil = 0;
+    this._lastSpeakSig = "";
+    this._lastSpeakAt = 0;
+    this._speakGen = 0;
+    this._ttsKeepAliveTimer = null;
+    this._echoResumeTimer = null;
+    this._lastWakeTriggerAt = 0;
     this._onSpeechComplete = null;
     this._ttsWatchdog = null;
+    this._lifecycleBound = false;
+    this._gestureResumeFn = null;
+    this._chimeCtx = null;
 
     this.diagEvents = [];
     this.diag = {
@@ -85,27 +117,27 @@ class MayaAssistant {
     ];
 
     this.stateDescriptions = {
-      IDLE: { en: "Ready • Voice, text, or /commands", ta: "தயார் • குரல் அல்லது உரை கட்டளை" },
-      WAKE_WORD_LISTENING: { en: 'Listening for "Hey Maya"', ta: '"ஹே மாயா" கேட்கிறது' },
-      ACTIVATED: { en: "Listening...", ta: "கேட்கிறேன்..." },
-      USER_SPEAKING: { en: "Hearing your command...", ta: "உங்கள் குரலைக் கேட்கிறேன்..." },
-      PROCESSING: { en: "Reasoning with kitchen data...", ta: "சிந்திக்கிறேன்..." },
+      IDLE: { en: "Standby • Voice, text, or /commands", ta: "தயார் • குரல் அல்லது உரை கட்டளை" },
+      INITIALIZING: { en: "Initializing Maya voice...", ta: "மாயா குரல் தயாராகிறது..." },
+      PERMISSION_REQUIRED: { en: "Microphone permission required", ta: "மைக்ரோஃபோன் அனுமதி தேவை" },
+      MIC_UNAVAILABLE: { en: "Microphone unavailable", ta: "மைக்ரோஃபோன் கிடைக்கவில்லை" },
+      WAKE_WORD_LISTENING: { en: 'Wake-word standby • Say "Hey Maya"', ta: '"ஹே மாயா" கேட்கிறது' },
+      ACTIVATED: { en: "Wake word detected", ta: "மாயா கேட்கிறேன்..." },
+      USER_SPEAKING: { en: "Listening...", ta: "உங்கள் குரலைக் கேட்கிறேன்..." },
+      PROCESSING: { en: "Processing...", ta: "செயல்படுத்துகிறேன்..." },
       MAYA_SPEAKING: { en: "Speaking...", ta: "பேசுகிறேன்..." },
       INTERRUPTED: { en: "Paused", ta: "நிறுத்தப்பட்டது" },
-      ERROR: { en: "Check input or mic access", ta: "தயவுசெய்து மீண்டும் முயற்சிக்கவும்" },
+      ERROR: { en: "Voice error • Tap Speak or type", ta: "பிழை • மீண்டும் முயற்சிக்கவும்" },
     };
 
     this._injectUI();
     this._initVoices();
     this._bindEvents();
+    this._bindGlobalLifecycleEvents();
     this._startWaveformRenderer();
     this._loadBriefing(false);
-
-    if (this.wakeWordEnabled && window.mayaWakeWord) {
-      this._armWakeWordOnLoad();
-    } else {
-      this._maybeAutoArmGrantedMic();
-    }
+    this.setState("INITIALIZING");
+    this._bootGlobalVoice();
   }
 
   _esc(str) {
@@ -140,8 +172,9 @@ class MayaAssistant {
               <div class="maya-title-row">
                 <span class="maya-title">Maya AI</span>
                 <span class="maya-mode-tag" id="mayaAiModePill">Ready</span>
+                <span class="maya-mic-pill" id="mayaMicStatusPill" title="Microphone status">Mic Checking</span>
               </div>
-              <div class="maya-subtitle" id="mayaStatusText">Ready • Voice, text, or /commands</div>
+              <div class="maya-subtitle" id="mayaStatusText">Initializing Maya voice...</div>
               <span class="maya-sr-only" id="mayaIntentBadge">Intent: STANDBY</span>
             </div>
           </div>
@@ -183,6 +216,7 @@ class MayaAssistant {
           <div class="maya-tab-panel is-active" id="mayaTabChat" data-panel="chat">
             <div class="maya-voice-stage">
               <div class="maya-center-orb" id="mayaMainOrb" title="Tap to speak to Maya">
+                <span class="maya-orb-pulse" id="mayaStageOrbPulse" aria-hidden="true"></span>
                 <canvas id="mayaWaveformCanvas" width="320" height="84"></canvas>
               </div>
               <div class="maya-voice-controls">
@@ -347,6 +381,7 @@ class MayaAssistant {
       </div>
 
       <button type="button" id="mayaTriggerBtn" aria-label="Open Maya AI Assistant" title="Maya AI (Alt+M)">
+        <span class="maya-dock-orb" id="mayaDockOrb" aria-hidden="true"></span>
         <canvas id="mayaTriggerWaveCanvas" width="240" height="96"></canvas>
       </button>
     `;
@@ -359,30 +394,296 @@ class MayaAssistant {
     );
   }
 
+  _pickBestVoice(voices, langCode) {
+    if (!Array.isArray(voices) || voices.length === 0) return null;
+    if (langCode === "ta") {
+      const taVoices = voices.filter(
+        (v) => v.lang.toLowerCase().startsWith("ta") || v.name.toLowerCase().includes("tamil")
+      );
+      if (taVoices.length === 0) return null;
+      return taVoices
+        .slice()
+        .sort((a, b) => this._scoreVoice(b, true) - this._scoreVoice(a, true))[0];
+    }
+    const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith("en"));
+    if (enVoices.length === 0) return null;
+    return enVoices
+      .slice()
+      .sort((a, b) => this._scoreVoice(b, false) - this._scoreVoice(a, false))[0];
+  }
+
+  _scoreVoice(v, isTamil = false) {
+    const n = String(v?.name || "").toLowerCase();
+    const l = String(v?.lang || "").toLowerCase();
+    let score = 0;
+    if (n.includes("natural") || n.includes("online")) score += 120;
+    if (n.includes("google uk english female")) score += 105;
+    if (
+      ["microsoft aria", "microsoft jenny", "microsoft ava", "microsoft emma", "microsoft libby", "microsoft sonia", "aoede"].some((kw) =>
+        n.includes(kw)
+      )
+    ) {
+      score += 95;
+    }
+    if (
+      ["microsoft heera", "microsoft susan", "microsoft hazel", "microsoft zira", "pallavi", "samantha"].some((kw) =>
+        n.includes(kw)
+      )
+    ) {
+      score += 75;
+    }
+    if (n.includes("female")) score += 45;
+    if (!isTamil && l === "en-in") score += 22;
+    else if (!isTamil && (l === "en-gb" || l === "en-us")) score += 15;
+    if (isTamil && l === "ta-in") score += 30;
+    if (["george", "ravi", "david", "mark", "guy", "valluvar", "uk english male", "male"].some((kw) => n.includes(kw))) {
+      score -= 80;
+    }
+    if (!v.localService) score += 8;
+    return score;
+  }
+
+  _formatForNaturalSpeech(text, langCode = "en") {
+    let out = String(text || "")
+      .replace(/https?:\/\/\S+/gi, "")
+      .replace(/[*_`#]+/g, " ")
+      .replace(/₹\s*(\d[\d,]*)(?:\.00)?\b/g, (_, amt) => `${amt.replace(/,/g, "")} rupees`)
+      .replace(/₹\s*(\d+(?:\.\d+)?)\b/g, "$1 rupees")
+      .replace(/\$\s*(\d+(?:\.\d+)?)\b/g, "$1 dollars")
+      .replace(/\b(\d+(?:\.\d+)?)\s*(?:kgs?)\b/gi, "$1 kilograms")
+      .replace(/\b(\d+(?:\.\d+)?)\s*g\b/gi, "$1 grams")
+      .replace(/\b(\d+(?:\.\d+)?)\s*(?:ltrs?|l)\b/gi, "$1 liters")
+      .replace(/\b(\d+(?:\.\d+)?)\s*ml\b/gi, "$1 milliliters")
+      .replace(/\b(\d+(?:\.\d+)?)\s*pcs?\b/gi, "$1 pieces")
+      .replace(/[\r\n]+/g, ". ")
+      .replace(/\s*[•|]+\s*/g, ", ")
+      .replace(/\s+/g, " ")
+      .replace(/\.\s*\./g, ".")
+      .trim();
+    if (langCode !== "ta") {
+      out = out.replace(/\bETA\b/g, "estimated time");
+    }
+    return out;
+  }
+
   _initVoices() {
     if (!("speechSynthesis" in window)) return;
     const loadVoices = () => {
       const voices = window.speechSynthesis.getVoices();
       if (!voices || voices.length === 0) return;
-      if (this.currentLanguage === "ta") {
-        this.selectedVoice = voices.find((v) => v.lang.startsWith("ta") || v.lang.includes("Tamil")) || null;
-      } else {
-        this.selectedVoice =
-          voices.find(
-            (v) =>
-              v.lang.startsWith("en") &&
-              ["female", "natural", "google uk english female", "zira", "hazel", "samantha", "jenny"].some((kw) =>
-                v.name.toLowerCase().includes(kw)
-              )
-          ) ||
-          voices.find((v) => v.lang.startsWith("en")) ||
-          null;
-      }
+      this.selectedVoice = this._pickBestVoice(voices, this.currentLanguage);
     };
     loadVoices();
     if (window.speechSynthesis.onvoiceschanged !== undefined) {
       window.speechSynthesis.onvoiceschanged = loadVoices;
     }
+  }
+
+  _resolveIdentityKey() {
+    try {
+      const fb = window.kmFirebase?.getState?.();
+      if (fb?.signedIn && fb?.user?.uid) return `user_${fb.user.uid}`;
+      const sid = window.currentUser?.session_id;
+      if (sid && typeof sid === "string") return sid;
+    } catch {}
+    return "guest_local";
+  }
+
+  _loadScopedWakePreference(identityKey) {
+    if (localStorage.getItem("maya_ww_logged_out") === "true" && !String(identityKey || "").startsWith("user_")) {
+      return false;
+    }
+    const scoped = localStorage.getItem(`maya_ww_enabled:${identityKey}`);
+    if (scoped === "true") return true;
+    if (scoped === "false") return false;
+    const legacy = localStorage.getItem("maya_ww_enabled");
+    if (legacy === "false") return false;
+    return true;
+  }
+
+  _saveScopedWakePreference(enable) {
+    const val = enable ? "true" : "false";
+    const key = this.activeIdentityKey || this._resolveIdentityKey();
+    localStorage.setItem(`maya_ww_enabled:${key}`, val);
+    localStorage.setItem("maya_ww_enabled", val);
+    if (enable) localStorage.removeItem("maya_ww_logged_out");
+  }
+
+  _playActivationChime() {
+    if (
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    try {
+      if (!this._chimeCtx || this._chimeCtx.state === "closed") {
+        this._chimeCtx = new AudioCtx();
+      }
+      if (this._chimeCtx.state === "suspended") {
+        void this._chimeCtx.resume().catch(() => {});
+      }
+      const ctx = this._chimeCtx;
+      const now = ctx.currentTime;
+      const peakGain = Math.max(0.015, Math.min(0.08, 0.06 * (this.speechVolume || 1.0)));
+
+      const playTone = (freq, startOffset, duration) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + startOffset);
+        gain.gain.setValueAtTime(0.0001, now + startOffset);
+        gain.gain.exponentialRampToValueAtTime(peakGain, now + startOffset + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + startOffset);
+        osc.stop(now + startOffset + duration + 0.02);
+      };
+
+      playTone(587.33, 0, 0.085);
+      playTone(880.0, 0.07, 0.11);
+    } catch {}
+  }
+
+  _clearGestureResume() {
+    if (this._gestureResumeFn) {
+      document.removeEventListener("pointerdown", this._gestureResumeFn, true);
+      document.removeEventListener("keydown", this._gestureResumeFn, true);
+      this._gestureResumeFn = null;
+    }
+    this.gestureArmed = false;
+  }
+
+  _bindGlobalLifecycleEvents() {
+    if (this._lifecycleBound) return;
+    this._lifecycleBound = true;
+
+    window.addEventListener("km:auth-changed", (ev) => {
+      const detail = ev?.detail || {};
+      if (!detail.signedIn) {
+        if (String(this.activeIdentityKey || "").startsWith("user_")) {
+          this.handleAuthLogout();
+        }
+        return;
+      }
+      if (!detail.sessionEstablished || !detail.sessionId) return;
+      if (detail.sessionId === this.activeIdentityKey) return;
+
+      this._handleAuthenticatedSessionSwitch(detail.sessionId, detail.user);
+    });
+
+    document.addEventListener("km:pageloaded", () => {
+      const container = document.getElementById("mayaFloatingContainer");
+      if (container && !document.body.contains(container)) {
+        document.body.appendChild(container);
+      }
+      this._updateTriggerBadge();
+      this._syncKitchenUi();
+      this._updateDiagnostics("page_nav");
+    });
+  }
+
+  _resetSessionTransientState() {
+    this._clearGestureResume();
+    if (this._echoResumeTimer) {
+      clearTimeout(this._echoResumeTimer);
+      this._echoResumeTimer = null;
+    }
+    this.interruptSpeech(true);
+    if (this.activeRecognition) {
+      try { this.activeRecognition.abort(); } catch {}
+      this.activeRecognition = null;
+    }
+    this.isStartingCommandRec = false;
+    this.isDispatching = false;
+    this._requestSeq += 1;
+    this._activeRequestId = "";
+    this.userTranscript = "";
+    this.normalizedTranscript = "";
+    this.intentResult = null;
+    this.aiResponse = null;
+    this.mayaResponse = "";
+    this.speechOutput = "";
+    this.lastDispatchedText = "";
+    this.lastDispatchedAt = 0;
+    this.lastSpokenText = "";
+    this.userTranscript = "";
+    this.normalizedTranscript = "";
+    this.intentResult = null;
+    this.aiResponse = null;
+    this.mayaResponse = "";
+    this.speechOutput = "";
+    this._requestSeq = 0;
+    this._activeRequestId = "";
+    this._pendingNavTimer = null;
+    this._lastNavTarget = "";
+    this._lastNavAt = 0;
+    this.requestTimeoutMs = Math.max(
+      10000,
+      Math.min(120000, Number(localStorage.getItem("maya_request_timeout_ms") || window.MAYA_REQUEST_TIMEOUT_MS || 45000) || 45000)
+    );
+    this.debugLoggingEnabled =
+      localStorage.getItem("maya_debug") === "true" ||
+      (typeof window.location?.hostname === "string" &&
+        ["localhost", "127.0.0.1", ""].includes(window.location.hostname));
+    this._lastSpokenAt = 0;
+    this._ttsCooldownUntil = 0;
+    this._lastSpeakSig = "";
+    this._lastSpeakAt = 0;
+    this._lastWakeTriggerAt = 0;
+    this.pendingImageBase64 = null;
+    this.timers = [];
+    this._renderTimers();
+    this._updateTriggerBadge();
+    const area = document.getElementById("mayaTranscriptArea");
+    if (area) {
+      area.innerHTML = "";
+      this._appendTranscriptMessage(
+        this.currentLanguage === "ta"
+          ? "நான் கேட்கிறேன். சமையலறை பற்றி கேளுங்கள்."
+          : "Ask anything about your pantry, snap a food photo, or type / for instant workflows.",
+        "assistant"
+      );
+    }
+  }
+
+  async _handleAuthenticatedSessionSwitch(nextIdentityKey, user) {
+    this._resetSessionTransientState();
+    if (window.mayaWakeWord) window.mayaWakeWord.stop();
+    if (window.mayaAudio) window.mayaAudio.releaseMicrophone();
+
+    this.activeIdentityKey = nextIdentityKey;
+    localStorage.removeItem("maya_ww_logged_out");
+    this.wakeWordEnabled = this._loadScopedWakePreference(nextIdentityKey);
+    const sw = document.getElementById("mayaWwSwitch");
+    if (sw) {
+      sw.classList.toggle("is-on", this.wakeWordEnabled);
+      sw.setAttribute("aria-checked", String(this.wakeWordEnabled));
+    }
+    this._logDiag("AUTH", `Session initialized for ${user?.email || nextIdentityKey}`);
+    this.briefingLoaded = false;
+    await this._loadBriefing(false);
+    await this._bootGlobalVoice();
+  }
+
+  handleAuthLogout() {
+    localStorage.setItem("maya_ww_logged_out", "true");
+    this._resetSessionTransientState();
+    this._cleanupResources();
+    this.activeIdentityKey = "guest_signed_out";
+    this.wakeWordEnabled = false;
+    const sw = document.getElementById("mayaWwSwitch");
+    if (sw) {
+      sw.classList.remove("is-on");
+      sw.setAttribute("aria-checked", "false");
+    }
+    this.diag.sttStatus = "IDLE";
+    this._logDiag("AUTH", "Signed out — microphone and wake-word listeners released");
+    this.setState("IDLE", "Signed out • Mic stopped");
+    this._updateDiagnostics("logged_out", "");
   }
 
   _bindEvents() {
@@ -625,16 +926,41 @@ class MayaAssistant {
       }
     });
 
+    window.addEventListener("offline", () => {
+      this.diag.sttStatus = "OFFLINE";
+      this._logDiag("NETWORK", "Network offline: cloud speech recognition unavailable; local text mode ready");
+      this._updateDiagnostics("offline");
+    });
+    window.addEventListener("online", () => {
+      this.diag.sttStatus = "IDLE";
+      this._logDiag("NETWORK", "Network reconnected");
+      this._updateDiagnostics("online");
+    });
+
     // Wake word hooks
     if (window.mayaWakeWord) {
-      window.mayaWakeWord.onActivated((payload) => {
+      window.mayaWakeWord.onActivated(async (payload) => {
+        const now = Date.now();
+        if (now - this._lastWakeTriggerAt < 1800) {
+          this._logDiag("WAKE", "Suppressed duplicate wake activation inside cooldown");
+          return;
+        }
+        this._lastWakeTriggerAt = now;
+
         const trailing = typeof payload === "string" ? "" : (payload?.trailingCommand || "");
         this.diag.currentTranscript = typeof payload === "string" ? payload : (payload?.transcript || "");
         this._logDiag("WAKE", `Triggered (${trailing ? `command="${trailing}"` : "awaiting command"})`);
+
+        this.interruptSpeech(true);
         this.openWindow();
         this.switchTab("chat");
+        this._playActivationChime();
+
         if (trailing) {
-          const tLower = trailing.toLowerCase();
+          const cleanTrailing = trailing
+            .replace(/^(?:hey\s+maya|hey\s+maia|hey\s+miya|hai\s+maya|hi\s+maya|ok\s+maya|maya|maia|ஹே\s*மாயா|மாயா)\s*[,:-]?\s*/i, "")
+            .trim();
+          const tLower = (cleanTrailing || trailing).toLowerCase();
           if (tLower === "stop listening" || tLower === "disable wake word") {
             this.enableWakeWord(false);
             this._appendTranscriptMessage("Voice wake-word listening stopped.", "assistant");
@@ -646,12 +972,15 @@ class MayaAssistant {
             setTimeout(() => this.setState(this.wakeWordEnabled ? "WAKE_WORD_LISTENING" : "IDLE"), 600);
             return;
           }
-          window.mayaWakeWord.pause("PAUSED_COMMAND");
-          this.setState("PROCESSING");
-          this._dispatchUserQuery(trailing);
-          return;
+          if (cleanTrailing) {
+            await window.mayaWakeWord.pauseAndWait("PAUSED_COMMAND", 320);
+            this.setState("PROCESSING");
+            this._dispatchUserQuery(cleanTrailing);
+            return;
+          }
         }
-        this.diag.detectedIntent = "WAKE_GREETING";
+
+        this.diag.detectedIntent = "WAKE_LISTENING";
         const badge = document.getElementById("mayaIntentBadge");
         if (badge) badge.textContent = "Intent: WAKE_WORD";
         const greetEn = "Yes, I'm listening. How can I help?";
@@ -659,13 +988,39 @@ class MayaAssistant {
           ? "வணக்கம்! நான் கேட்கிறேன். எப்படி உதவலாம்?"
           : greetEn;
         this._appendTranscriptMessage(greetText, "assistant");
-        this.setState("ACTIVATED", greetText);
-        this.speakText(greetText, greetEn, false, () => {
-          if (this.isOpen) this.startListeningUserCommand();
-        });
+        this.setState("ACTIVATED", this.currentLanguage === "ta" ? "மாயா கேட்கிறேன்..." : "Wake word detected — listening...");
+
+        if (window.mayaWakeWord.isListening || window.mayaWakeWord.isAborting) {
+          if (typeof window.mayaWakeWord.pauseAndWait === "function") {
+            await window.mayaWakeWord.pauseAndWait("PAUSED_COMMAND", 220);
+          } else {
+            window.mayaWakeWord.pause("PAUSED_COMMAND");
+          }
+        }
+        setTimeout(() => {
+          if (this.state === "ACTIVATED" && !this.isStartingCommandRec) {
+            this.startListeningUserCommand();
+          }
+        }, 40);
       });
 
-      window.mayaWakeWord.onStatusChange((st) => this._updateDiagnostics(st.reason));
+      window.mayaWakeWord.onStatusChange((st) => {
+        if (st.reason === "permission_denied" || st.engineState === "PERMISSION_DENIED") {
+          this.wakeWordEnabled = false;
+          this._saveScopedWakePreference(false);
+          document.getElementById("mayaWwSwitch")?.classList.remove("is-on");
+          this.setState("PERMISSION_REQUIRED");
+        } else if (st.reason === "permission_required" || st.engineState === "PERMISSION_REQUIRED") {
+          this.setState("PERMISSION_REQUIRED");
+        } else if (st.reason === "mic_unavailable" || st.reason === "unsupported_browser" || st.engineState === "MIC_UNAVAILABLE" || st.engineState === "UNSUPPORTED") {
+          this.setState("MIC_UNAVAILABLE");
+        } else if (st.reason === "network_offline" || st.engineState === "SUSPENDED_OFFLINE") {
+          this.setState("ERROR", "Network offline — browser speech recognition paused");
+        } else if (st.reason === "active" && (this.state === "INITIALIZING" || this.state === "IDLE" || this.state === "PERMISSION_REQUIRED")) {
+          this.setState("WAKE_WORD_LISTENING");
+        }
+        this._updateDiagnostics(st.reason);
+      });
       if (typeof window.mayaWakeWord.onDiagnostic === "function") {
         window.mayaWakeWord.onDiagnostic((ev) => this._logDiag(ev.stage || "WAKE_WORD", ev.message || ""));
       }
@@ -1250,6 +1605,39 @@ class MayaAssistant {
       const descObj = this.stateDescriptions[newState] || { en: newState, ta: newState };
       statusText.textContent = customStatus || (this.currentLanguage === "ta" ? descObj.ta : descObj.en);
     }
+    this._syncMicStatusPill();
+  }
+
+  _syncMicStatusPill() {
+    const pill = document.getElementById("mayaMicStatusPill");
+    if (!pill) return;
+    const wwState = window.mayaWakeWord?.engineState || "STOPPED";
+    const audioPerm = window.mayaAudio?.permissionState || "prompt";
+    pill.className = "maya-mic-pill";
+
+    if (this.state === "MIC_UNAVAILABLE" || wwState === "UNSUPPORTED" || audioPerm === "unsupported") {
+      pill.textContent = "Mic Unavailable";
+      pill.classList.add("is-error");
+    } else if (this.state === "PERMISSION_REQUIRED" || wwState === "PERMISSION_DENIED" || audioPerm === "denied") {
+      pill.textContent = audioPerm === "denied" ? "Mic Blocked" : "Allow Mic";
+      pill.classList.add("is-warn");
+    } else if (this.state === "USER_SPEAKING" || this.state === "ACTIVATED") {
+      pill.textContent = "Mic Listening";
+      pill.classList.add("is-live");
+    } else if (this.state === "MAYA_SPEAKING") {
+      pill.textContent = "Echo Guard";
+      pill.classList.add("is-speaking");
+    } else if (this.state === "WAKE_WORD_LISTENING" || wwState === "LISTENING") {
+      pill.textContent = "Hey Maya Ready";
+      pill.classList.add("is-standby");
+    } else if (this.state === "INITIALIZING") {
+      pill.textContent = "Mic Init";
+    } else if (this.state === "ERROR") {
+      pill.textContent = "Mic Paused";
+      pill.classList.add("is-error");
+    } else {
+      pill.textContent = "Mic Off";
+    }
   }
 
   toggleWindow() {
@@ -1293,33 +1681,65 @@ class MayaAssistant {
     this._loadBriefing(false);
   }
 
-  async _maybeAutoArmGrantedMic() {
-    if (!window.mayaWakeWord || !navigator.permissions || !navigator.permissions.query) return;
-    try {
-      const status = await navigator.permissions.query({ name: "microphone" });
-      if (status.state === "granted" && !this.wakeWordEnabled) {
-        this.wakeWordEnabled = true;
-        localStorage.setItem("maya_ww_enabled", "true");
-        document.getElementById("mayaWwSwitch")?.classList.add("is-on");
-        this._armWakeWordOnLoad();
-      }
-    } catch {}
+  async _bootGlobalVoice() {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec || !window.mayaWakeWord) {
+      this.setState("MIC_UNAVAILABLE", "Speech recognition unavailable in this browser. Type your command below.");
+      this._updateDiagnostics("unsupported_browser");
+      return;
+    }
+
+    let permState = "prompt";
+    if (window.mayaAudio && typeof window.mayaAudio.refreshPermissionState === "function") {
+      permState = await window.mayaAudio.refreshPermissionState();
+    }
+
+    if (permState === "unsupported") {
+      this.setState("MIC_UNAVAILABLE", "Microphone API requires HTTPS or localhost.");
+      this._updateDiagnostics("mic_unavailable");
+      return;
+    }
+
+    if (permState === "denied") {
+      this.wakeWordEnabled = false;
+      this.setState("PERMISSION_REQUIRED", "Microphone access blocked — allow mic in browser site settings.");
+      this._updateDiagnostics("permission_denied");
+      return;
+    }
+
+    if (this.wakeWordEnabled) {
+      await this._armWakeWordOnLoad();
+    } else {
+      this.setState("IDLE");
+      this._updateDiagnostics("stopped");
+    }
   }
 
   async _armWakeWordOnLoad() {
     if (!this.wakeWordEnabled || !window.mayaWakeWord) return;
+    this.setState("INITIALIZING");
     const started = await window.mayaWakeWord.start();
     if (started) {
+      this._clearGestureResume();
       this.setState("WAKE_WORD_LISTENING");
+      this._updateDiagnostics("active", "");
       return;
     }
+    const wwState = window.mayaWakeWord.engineState;
+    if (wwState === "UNSUPPORTED" || wwState === "MIC_UNAVAILABLE") {
+      this.setState("MIC_UNAVAILABLE");
+      return;
+    }
+    if (wwState === "PERMISSION_DENIED" || window.mayaAudio?.permissionState === "denied") {
+      this.setState("PERMISSION_REQUIRED", "Microphone access blocked — allow in browser site settings.");
+      return;
+    }
+    this.setState("PERMISSION_REQUIRED");
     if (!this.gestureArmed) {
       this.gestureArmed = true;
-      this._updateDiagnostics("needs_gesture", "Tap Speak or interact with the page to resume 'Hey Maya' wake word.");
-      const resumeOnce = async () => {
-        document.removeEventListener("pointerdown", resumeOnce, true);
-        document.removeEventListener("keydown", resumeOnce, true);
-        this.gestureArmed = false;
+      this._updateDiagnostics("needs_gesture", "Allow microphone or click once anywhere to activate 'Hey Maya'.");
+      this._gestureResumeFn = async () => {
+        this._clearGestureResume();
         if (this.wakeWordEnabled && window.mayaWakeWord && !window.mayaWakeWord.isListening) {
           const ok = await window.mayaWakeWord.start();
           if (ok) {
@@ -1328,30 +1748,34 @@ class MayaAssistant {
           }
         }
       };
-      document.addEventListener("pointerdown", resumeOnce, true);
-      document.addEventListener("keydown", resumeOnce, true);
+      document.addEventListener("pointerdown", this._gestureResumeFn, true);
+      document.addEventListener("keydown", this._gestureResumeFn, true);
     }
   }
 
   async enableWakeWord(enable) {
-    this.wakeWordEnabled = enable;
-    localStorage.setItem("maya_ww_enabled", enable ? "true" : "false");
+    this.wakeWordEnabled = Boolean(enable);
+    this._saveScopedWakePreference(this.wakeWordEnabled);
     const sw = document.getElementById("mayaWwSwitch");
     if (sw) {
-      sw.classList.toggle("is-on", enable);
-      sw.setAttribute("aria-checked", String(enable));
+      sw.classList.toggle("is-on", this.wakeWordEnabled);
+      sw.setAttribute("aria-checked", String(this.wakeWordEnabled));
     }
-    if (enable) {
+    if (this.wakeWordEnabled) {
       if (window.mayaWakeWord) {
+        this.setState("INITIALIZING");
         const started = await window.mayaWakeWord.start();
         if (started) {
+          this._clearGestureResume();
           this.setState("WAKE_WORD_LISTENING");
           this._updateDiagnostics("active", "");
         } else {
-          this.setState("ERROR", "Microphone permission required for 'Hey Maya'");
+          const wwState = window.mayaWakeWord.engineState;
+          this.setState(wwState === "MIC_UNAVAILABLE" || wwState === "UNSUPPORTED" ? "MIC_UNAVAILABLE" : "PERMISSION_REQUIRED");
         }
       }
     } else {
+      this._clearGestureResume();
       if (window.mayaWakeWord) window.mayaWakeWord.stop();
       if (window.mayaAudio) window.mayaAudio.releaseMicrophone();
       this.setState("IDLE");
@@ -1373,8 +1797,12 @@ class MayaAssistant {
         return;
       }
 
-      if (window.mayaWakeWord && typeof window.mayaWakeWord.pauseAndWait === "function") {
-        await window.mayaWakeWord.pauseAndWait("PAUSED_COMMAND", 340);
+      if (window.mayaWakeWord && (window.mayaWakeWord.isListening || window.mayaWakeWord.isAborting)) {
+        if (typeof window.mayaWakeWord.pauseAndWait === "function") {
+          await window.mayaWakeWord.pauseAndWait("PAUSED_COMMAND", 220);
+        } else {
+          window.mayaWakeWord.pause("PAUSED_COMMAND");
+        }
       } else if (window.mayaWakeWord) {
         window.mayaWakeWord.pause("PAUSED_COMMAND");
       }
@@ -1389,29 +1817,44 @@ class MayaAssistant {
         const msg = "Speech recognition unavailable in this browser. Type your command below.";
         this.diag.lastError = msg;
         this._logDiag("STT", msg);
-        this.setState("ERROR", msg);
+        this.setState("MIC_UNAVAILABLE", msg);
         return;
       }
 
-      try {
-        if (window.mayaAudio) await window.mayaAudio.requestMicrophone();
-      } catch (micErr) {
-        this.diag.sttStatus = "MIC_BLOCKED";
-        this.diag.lastError = micErr?.message || "Microphone access denied";
-        this._logDiag("MIC", this.diag.lastError);
-        this.setState("ERROR", "Microphone access denied. Allow mic or type below.");
-        return;
+      if (window.mayaAudio) {
+        if (window.mayaAudio.permissionState === "granted") {
+          // Attach analyzer asynchronously when permission is already granted so SpeechRec starts immediately
+          window.mayaAudio.requestMicrophone().catch(() => {});
+        } else {
+          try {
+            await window.mayaAudio.requestMicrophone();
+          } catch (micErr) {
+            const isNotFound = micErr && (micErr.name === "NotFoundError" || micErr.name === "DevicesNotFoundError");
+            this.diag.sttStatus = isNotFound ? "MIC_UNAVAILABLE" : "MIC_BLOCKED";
+            this.diag.lastError = micErr?.message || "Microphone access denied";
+            this._logDiag("MIC", this.diag.lastError);
+            this.setState(
+              isNotFound ? "MIC_UNAVAILABLE" : "PERMISSION_REQUIRED",
+              isNotFound
+                ? "No microphone detected. Type your command below."
+                : "Microphone access required. Allow mic permission or type below."
+            );
+            return;
+          }
+        }
       }
 
       if (this.activeRecognition) {
         try { this.activeRecognition.abort(); } catch {}
         this.activeRecognition = null;
-        await new Promise((r) => setTimeout(r, 180));
+        await new Promise((r) => setTimeout(r, 90));
       }
 
+      this._perf = { recStartAt: Date.now() };
       this.setState("USER_SPEAKING");
       this.diag.sttStatus = "LISTENING";
       this._logDiag("STT", `Listening (${this.currentLanguage === "ta" ? "ta-IN" : "en-US"})`);
+      this._devLog("recognition_started", { kind: "command", lang: this.currentLanguage === "ta" ? "ta-IN" : "en-US" });
       const tapBtn = document.getElementById("mayaTapSpeakText");
       if (tapBtn) tapBtn.textContent = "Listening";
 
@@ -1423,9 +1866,18 @@ class MayaAssistant {
 
       const finalChunks = [];
       const seenFinalIndices = new Set();
+      let latestInterim = "";
+      let silenceFinalizeTimer = null;
+      const clearSilenceTimer = () => {
+        if (silenceFinalizeTimer) {
+          clearTimeout(silenceFinalizeTimer);
+          silenceFinalizeTimer = null;
+        }
+      };
 
       rec.onresult = (e) => {
         let interim = "";
+        let addedFinal = false;
         for (let i = e.resultIndex; i < e.results.length; ++i) {
           const txt = (e.results[i][0]?.transcript || "").trim();
           if (!txt) continue;
@@ -1433,11 +1885,13 @@ class MayaAssistant {
             if (!seenFinalIndices.has(i)) {
               seenFinalIndices.add(i);
               finalChunks.push(txt);
+              addedFinal = true;
             }
           } else {
             interim += (interim ? " " : "") + txt;
           }
         }
+        if (interim) latestInterim = interim;
         const liveText = finalChunks.join(" ").trim() || interim;
         if (liveText) {
           this.diag.currentTranscript = liveText;
@@ -1445,12 +1899,45 @@ class MayaAssistant {
           if (statusText) statusText.textContent = `"${liveText}"`;
           this._renderLiveDiagIfOpen();
         }
+        // Eliminate Chromium's 1.5-2.5s post-utterance silence wait once final or settled interim arrives
+        if (addedFinal && finalChunks.length > 0) {
+          clearSilenceTimer();
+          silenceFinalizeTimer = setTimeout(() => {
+            if (this.activeRecognition === rec) {
+              try { rec.stop(); } catch {}
+            }
+          }, 140);
+        } else if (interim && interim.length >= 2) {
+          clearSilenceTimer();
+          silenceFinalizeTimer = setTimeout(() => {
+            if (this.activeRecognition === rec) {
+              try { rec.stop(); } catch {}
+            }
+          }, 850);
+        }
       };
 
       rec.onerror = (e) => {
+        clearSilenceTimer();
         this.diag.sttStatus = `ERROR (${e.error})`;
         if (tapBtn) tapBtn.textContent = "Speak";
         if (!this.wakeWordEnabled && window.mayaAudio) window.mayaAudio.releaseMicrophone();
+        if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+          this.wakeWordEnabled = false;
+          this._saveScopedWakePreference(false);
+          this.diag.lastError = "Microphone permission required.";
+          this._logDiag("STT_ERR", this.diag.lastError);
+          this.setState("PERMISSION_REQUIRED", this.diag.lastError);
+          this._updateDiagnostics("permission_denied", "Click Allow Microphone or check browser site settings.");
+          return;
+        }
+        if (e.error === "audio-capture") {
+          this.diag.lastError = "Microphone hardware unavailable or busy.";
+          this._logDiag("STT_ERR", this.diag.lastError);
+          this.setState("MIC_UNAVAILABLE", this.diag.lastError);
+          this._updateDiagnostics("mic_unavailable", this.diag.lastError);
+          return;
+        }
         if (e.error !== "no-speech" && e.error !== "aborted") {
           const hint = e.error === "network" ? "Browser speech unreachable. Type below." : `Speech error: ${e.error}`;
           this.diag.lastError = hint;
@@ -1461,23 +1948,33 @@ class MayaAssistant {
           this.diag.sttStatus = "IDLE";
           this.setState(this.wakeWordEnabled ? "WAKE_WORD_LISTENING" : "IDLE");
         }
-        if (this.wakeWordEnabled && window.mayaWakeWord) window.mayaWakeWord.resume();
+        if (this.wakeWordEnabled && window.mayaWakeWord) window.mayaWakeWord.resume(450);
       };
 
       rec.onend = () => {
+        clearSilenceTimer();
         this.activeRecognition = null;
         this.diag.sttStatus = "IDLE";
         if (tapBtn) tapBtn.textContent = "Speak";
         if (!this.wakeWordEnabled && window.mayaAudio) window.mayaAudio.releaseMicrophone();
-        const finalTranscript = finalChunks.join(" ").trim();
+        const sttMs = this._perf?.recStartAt ? Date.now() - this._perf.recStartAt : null;
+        this._devLog("recognition_stopped", { kind: "command", sttMs });
+        const rawFinal = finalChunks.join(" ").trim();
+        const finalTranscript = rawFinal || (latestInterim.trim().length >= 3 ? latestInterim.trim() : "");
         if (finalTranscript) {
+          this._devLog("final_transcript_received", { length: finalTranscript.length, isFinalChunk: Boolean(rawFinal) });
+        }
+        if (finalTranscript && !this._isAcousticSelfEcho(finalTranscript)) {
           this._logDiag("STT_FINAL", `"${finalTranscript}"`);
           this._dispatchUserQuery(finalTranscript);
-        } else if (this.wakeWordEnabled && window.mayaWakeWord) {
-          window.mayaWakeWord.resume();
-          this.setState("WAKE_WORD_LISTENING");
         } else {
-          this.setState("IDLE");
+          if (finalTranscript) this._logDiag("ECHO_GUARD", `Ignored acoustic self-echo "${finalTranscript}"`);
+          if (this.wakeWordEnabled && window.mayaWakeWord) {
+            window.mayaWakeWord.resume(500);
+            this.setState("WAKE_WORD_LISTENING");
+          } else {
+            this.setState("IDLE");
+          }
         }
       };
 
@@ -1638,82 +2135,293 @@ class MayaAssistant {
   // Chat Dispatch & Rich Interactive Cards
   // ─────────────────────────────────────────────────────────────────────────
 
+  _devLog(stage, details = {}) {
+    if (!this.debugLoggingEnabled) return;
+    try {
+      const sanitized = {};
+      for (const [k, v] of Object.entries(details || {})) {
+        if (/token|key|secret|auth|password|transcript/i.test(k) && typeof v === "string") {
+          sanitized[k] = `[redacted:${v.length}chars]`;
+        } else {
+          sanitized[k] = v;
+        }
+      }
+      console.debug(`[MayaVoice] ${stage}`, sanitized);
+    } catch {}
+  }
+
+  _normalizeEchoText(str) {
+    return String(str || "")
+      .toLowerCase()
+      .replace(/^(?:hey\s+maya|hey\s+maia|maya|ஹே\s*மாயா|மாயா)\s*[,:-]?\s*/i, "")
+      .replace(/[^\p{L}\p{N}\s]/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  _isAcousticSelfEcho(transcript) {
+    const rawStr = String(transcript || "").trim();
+    const clean = this._normalizeEchoText(rawStr);
+    if (!clean) return true;
+    const isSpeakingNow =
+      this.state === "MAYA_SPEAKING" ||
+      Boolean(this.currentAudio) ||
+      ("speechSynthesis" in window && Boolean(window.speechSynthesis.speaking));
+    if (isSpeakingNow) return true;
+
+    // Never block an explicit wake-word-prefixed user command once TTS has finished
+    if (/^(?:hey|hai|hi|ok)\s+(?:maya|maia|miya)|^ஹே\s*மாயா/i.test(rawStr)) {
+      return false;
+    }
+
+    // Check tight post-TTS hardware decay tail (1400ms) so legitimate follow-up commands are not falsely rejected
+    const withinImmediateTail = Date.now() - (this._lastSpokenAt || 0) < 1400;
+    const prevSpoken = this._normalizeEchoText(this.lastSpokenText || this.speechOutput || "");
+    if (!withinImmediateTail || !prevSpoken) return false;
+    if (clean === prevSpoken) return true;
+    if (clean.length >= 14 && prevSpoken.includes(clean)) return true;
+
+    const spokenWords = new Set(prevSpoken.split(" ").filter((w) => w.length > 2));
+    const heardWords = clean.split(" ").filter((w) => w.length > 2);
+    if (heardWords.length >= 3 && spokenWords.size >= 3) {
+      const hits = heardWords.filter((w) => spokenWords.has(w)).length;
+      if (hits / heardWords.length >= 0.8) return true;
+    }
+    return false;
+  }
+
   async _dispatchUserQuery(text) {
-    const cleanText = String(text || "").trim();
+    const userTranscript = String(text || "").trim();
+    const normalizedTranscript =
+      userTranscript
+        .replace(/^(?:hey\s+maya|hey\s+maia|hey\s+miya|hai\s+maya|hi\s+maya|ok\s+maya|maya|maia|ஹே\s*மாயா|மாயா)\s*[,:-]?\s+/i, "")
+        .trim() || userTranscript;
     const attachedImage = this.pendingImageBase64;
-    if (!cleanText && !attachedImage) return;
+    if (!normalizedTranscript && !attachedImage) return;
+    if (!attachedImage && this._isAcousticSelfEcho(userTranscript)) {
+      this._logDiag("ECHO_GUARD", `Blocked probable self-echo transcript`);
+      return;
+    }
 
     const now = Date.now();
-    if (this.isDispatching && cleanText && cleanText === this.lastDispatchedText) {
-      this._logDiag("DEDUP", `Ignored duplicate in-flight "${cleanText}"`);
+    if (this.isDispatching && normalizedTranscript && normalizedTranscript === this.lastDispatchedText) {
+      this._logDiag("DEDUP", `Ignored duplicate in-flight "${normalizedTranscript}"`);
       return;
     }
-    if (cleanText && cleanText === this.lastDispatchedText && now - this.lastDispatchedAt < 1500 && !attachedImage) {
-      this._logDiag("DEDUP", `Debounced rapid repeat "${cleanText}"`);
+    if (normalizedTranscript && normalizedTranscript === this.lastDispatchedText && now - this.lastDispatchedAt < 1500 && !attachedImage) {
+      this._logDiag("DEDUP", `Debounced rapid repeat "${normalizedTranscript}"`);
       return;
     }
+
+    const reqSeq = ++this._requestSeq;
+    const clientReqId = `req_${reqSeq}_${now}`;
+    this._activeRequestId = clientReqId;
     this.isDispatching = true;
-    this.lastDispatchedText = cleanText;
+    this.userTranscript = userTranscript;
+    this.normalizedTranscript = normalizedTranscript;
+    this.lastDispatchedText = normalizedTranscript;
     this.lastDispatchedAt = now;
 
     this.switchTab("chat");
     this._clearPendingPhoto();
-    this.diag.currentTranscript = cleanText || "[Photo Attached]";
+    this.diag.currentTranscript = normalizedTranscript || "[Photo Attached]";
     this.diag.aiStatus = "PROCESSING";
-    this._logDiag("AI_REQ", `"${cleanText || "photo"}"`);
+    this._logDiag("AI_REQ", `"${normalizedTranscript || "photo"}"`);
+    this._devLog("command_dispatched", { requestId: clientReqId, seq: reqSeq, hasImage: Boolean(attachedImage) });
 
     this.setState("PROCESSING");
     const tapBtn = document.getElementById("mayaTapSpeakText");
     if (tapBtn) tapBtn.textContent = "Thinking";
 
-    this._appendTranscriptMessage(cleanText || "Analyze this kitchen photo", "user", attachedImage);
+    this._appendTranscriptMessage(normalizedTranscript || "Analyze this kitchen photo", "user", attachedImage);
 
     const csrfToken = this._getCsrf();
+    const timeoutMs = this.requestTimeoutMs || 45000;
+    const reqController = typeof AbortController === "function" ? new AbortController() : null;
+    const reqTimer = reqController ? setTimeout(() => reqController.abort(), timeoutMs) : null;
+    const tReqStart = Date.now();
+    let streamBubbleEl = null;
     try {
-      const res = await fetch("/api/maya/chat", {
+      const payload = {
+        text: normalizedTranscript,
+        language: this.currentLanguage,
+        page_context: window.location.pathname || "/kitchen",
+        image: attachedImage,
+        privacy_mode: this.privacyMode,
+        source: "interactive",
+        request_id: clientReqId,
+        csrf_token: csrfToken,
+      };
+      const endpoint = !attachedImage && typeof ReadableStream !== "undefined" ? "/api/maya/chat/stream" : "/api/maya/chat";
+      const fetchOpts = {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
-        body: JSON.stringify({
-          text: cleanText,
-          language: this.currentLanguage,
-          page_context: window.location.pathname || "/kitchen",
-          image: attachedImage,
-          privacy_mode: this.privacyMode,
-          source: "interactive",
-          csrf_token: csrfToken,
-        }),
-      });
+        body: JSON.stringify(payload),
+      };
+      if (reqController) fetchOpts.signal = reqController.signal;
+      const res = await fetch(endpoint, fetchOpts);
+      if (reqSeq !== this._requestSeq) {
+        this._devLog("stale_response_discarded", { requestId: clientReqId, seq: reqSeq });
+        return;
+      }
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
         throw new Error(errData.error || `HTTP ${res.status}`);
       }
-      const data = await res.json();
+
+      let data = null;
+      let firstTokenAt = 0;
+      const contentType = String(res.headers?.get?.("content-type") || "").toLowerCase();
+      if (contentType.includes("x-ndjson") && res.body && typeof res.body.getReader === "function") {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let streamedText = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (reqSeq !== this._requestSeq) return;
+          buffer += decoder.decode(value, { stream: true });
+          let nl = buffer.indexOf("\n");
+          while (nl !== -1) {
+            const line = buffer.slice(0, nl).trim();
+            buffer = buffer.slice(nl + 1);
+            if (line) {
+              try {
+                const evt = JSON.parse(line);
+                if (evt.type === "token" && evt.delta) {
+                  if (!firstTokenAt) {
+                    firstTokenAt = Date.now();
+                    this._devLog("api_first_token", { requestId: clientReqId, firstTokenMs: firstTokenAt - tReqStart });
+                  }
+                  streamedText += evt.delta;
+                  const area = document.getElementById("mayaTranscriptArea");
+                  if (area && !streamedText.trim().startsWith("{")) {
+                    if (!streamBubbleEl) {
+                      streamBubbleEl = document.createElement("div");
+                      streamBubbleEl.className = "maya-msg maya-msg-assistant is-streaming";
+                      area.appendChild(streamBubbleEl);
+                    }
+                    streamBubbleEl.textContent = streamedText;
+                    area.scrollTop = area.scrollHeight;
+                  }
+                } else if (evt.type === "done" && evt.data) {
+                  data = evt.data;
+                } else if (evt.type === "error") {
+                  throw new Error(evt.error || "Streaming error");
+                }
+              } catch (parseErr) {
+                if (parseErr && parseErr.message && parseErr.message !== "Unexpected end of JSON input") {
+                  // Ignore partial non-JSON lines cleanly
+                }
+              }
+            }
+            nl = buffer.indexOf("\n");
+          }
+        }
+      } else {
+        data = await res.json();
+      }
+
+      if (streamBubbleEl && streamBubbleEl.parentNode) {
+        streamBubbleEl.parentNode.removeChild(streamBubbleEl);
+        streamBubbleEl = null;
+      }
+      if (reqSeq !== this._requestSeq) {
+        this._devLog("stale_response_discarded", { requestId: data?.requestId || clientReqId, seq: reqSeq });
+        return;
+      }
+      if (!data) throw new Error("Empty response from Maya endpoint");
+      this._devLog("perf_timing", {
+        requestId: data?.requestId || clientReqId,
+        apiFirstTokenMs: firstTokenAt ? firstTokenAt - tReqStart : Date.now() - tReqStart,
+        apiTotalMs: Date.now() - tReqStart,
+        provider: data?.ai_provider || "unknown",
+        model: data?.engine || "unknown",
+      });
       this.diag.aiStatus = data.engine || "DONE";
-      this._handleApiResponse(data);
+      this._handleApiResponse(data, clientReqId);
     } catch (err) {
+      if (streamBubbleEl && streamBubbleEl.parentNode) {
+        streamBubbleEl.parentNode.removeChild(streamBubbleEl);
+      }
+      if (reqSeq !== this._requestSeq) return;
       this.diag.aiStatus = "ERROR";
-      this.diag.lastError = err?.message || "API request failed";
+      const isTimeout = err && err.name === "AbortError";
+      this.diag.lastError = isTimeout ? `Request timed out after ${Math.round(timeoutMs / 1000)}s` : (err?.message || "API request failed");
       this._logDiag("AI_ERR", this.diag.lastError);
-      const errMsg =
-        this.currentLanguage === "ta"
-          ? "மன்னிக்கவும், பிழை ஏற்பட்டது. மீண்டும் முயற்சிக்கவும்."
-          : "Sorry, I ran into an issue processing that request.";
+      this._devLog("api_request_error", { requestId: clientReqId, timeout: isTimeout });
+      const errMsg = isTimeout
+        ? (this.currentLanguage === "ta"
+            ? "மன்னிக்கவும், பதில் வர அதிக நேரம் எடுத்தது. மீண்டும் முயற்சிக்கவும்."
+            : "Sorry, that request timed out. Please try again.")
+        : (this.currentLanguage === "ta"
+            ? "மன்னிக்கவும், பிழை ஏற்பட்டது. மீண்டும் முயற்சிக்கவும்."
+            : "Sorry, I ran into an issue processing that request.");
+      this.mayaResponse = errMsg;
+      this.speechOutput = errMsg;
       this.setState("ERROR");
       if (tapBtn) tapBtn.textContent = "Speak";
-      this._appendTranscriptMessage(errMsg, "assistant");
-      this.speakText(errMsg, "Sorry, an error occurred. Please try again.", false);
+      this._appendTranscriptMessage(this.mayaResponse, "assistant");
+      this.speakText(this.speechOutput, "Sorry, an error occurred. Please try again.", false);
     } finally {
-      this.isDispatching = false;
+      if (reqTimer) clearTimeout(reqTimer);
+      if (reqSeq === this._requestSeq) this.isDispatching = false;
     }
   }
 
-  _handleApiResponse(data) {
-    const spoken = data.spoken_text || data.display_text || "";
-    const spokenEn = data.spoken_text_en || spoken;
-    const display = data.display_text || spoken;
+  _handleApiResponse(data, clientReqId = "") {
+    const rawSpoken = String(data?.speechOutput ?? data?.spoken_text ?? data?.display_text ?? "").trim();
+    const rawDisplay = String(data?.mayaResponse ?? data?.display_text ?? rawSpoken ?? "").trim();
+    const intentCode = String(data?.intentResult?.intent || data?.detected_intent || data?.engine || "UNKNOWN");
+    const isSilent = Boolean(data?.silent_tts);
+
+    this.intentResult = data?.intentResult || { intent: intentCode, language: data?.language || this.currentLanguage };
+    this.aiResponse = data?.aiResponse ?? null;
+
+    this._devLog("api_response_received", {
+      requestId: data?.requestId || clientReqId,
+      selectedProvider: data?.ai_provider || "unknown",
+      aiMode: data?.ai_mode || "auto",
+      intent: intentCode,
+      emptyResponse: !rawDisplay && !rawSpoken,
+    });
+
+    const emptyFallback =
+      this.currentLanguage === "ta"
+        ? "மன்னிக்கவும், தெளிவான பதில் கிடைக்கவில்லை. தயவுசெய்து மீண்டும் முயற்சிக்கவும்."
+        : "Sorry, Maya received an empty response. Please try asking again.";
+    const echoFallback =
+      this.currentLanguage === "ta"
+        ? "மன்னிக்கவும், தெளிவான பதில் உருவாக்க முடியவில்லை. மீண்டும் கேளுங்கள்."
+        : "Sorry, I didn't get a clear response for that. Please try asking another kitchen question.";
+
+    const userNorm = this._normalizeEchoText(this.normalizedTranscript || this.userTranscript);
+    const respNorm = this._normalizeEchoText(rawSpoken || rawDisplay);
+    const isEchoedBack =
+      Boolean(userNorm && respNorm && userNorm === respNorm && intentCode !== "APP_REPEAT");
+    const isEmptyNonSilent = !isSilent && !rawDisplay && !rawSpoken;
+
+    if (isEmptyNonSilent) {
+      this.setState("ERROR", emptyFallback);
+      this.mayaResponse = emptyFallback;
+      this.speechOutput = emptyFallback;
+    } else if (isEchoedBack) {
+      this.mayaResponse = echoFallback;
+      this.speechOutput = echoFallback;
+    } else {
+      this.mayaResponse = rawDisplay;
+      this.speechOutput = isSilent ? "" : (rawSpoken || rawDisplay);
+    }
+
+    const spokenEn = isEmptyNonSilent
+      ? "Sorry, Maya received an empty response. Please try asking again."
+      : isEchoedBack
+      ? "Sorry, I didn't get a clear response for that."
+      : (data?.spoken_text_en || this.speechOutput);
 
     this.diag.detectedLanguage = data.detected_language || data.language || this.currentLanguage;
-    this.diag.detectedIntent = data.detected_intent || data.engine || "UNKNOWN";
+    this.diag.detectedIntent = intentCode;
     this.diag.selectedAction = data.selected_action || (data.actions_executed && data.actions_executed[0]) || "none";
     this.diag.actionResult = data.action_result ? `${data.action_result.status}` : "ok";
 
@@ -1727,7 +2435,7 @@ class MayaAssistant {
       this._renderActionPills(data.actions_executed);
     }
 
-    this._appendTranscriptMessage(display, "assistant", null, spokenEn);
+    this._appendTranscriptMessage(this.mayaResponse, "assistant", null, spokenEn);
 
     if (data.workflow) {
       const area = document.getElementById("mayaTranscriptArea");
@@ -1753,21 +2461,13 @@ class MayaAssistant {
       this._executeUiActions(data.ui_actions);
     }
 
-    if (data.navigate_to) {
-      this._renderNavigateButton(data.navigate_to);
-      if (data.navigate_to !== window.location.pathname) {
-        setTimeout(() => {
-          if (window.kmSmoothRouter && typeof window.kmSmoothRouter.navigate === "function") {
-            window.kmSmoothRouter.navigate(data.navigate_to, true);
-          } else {
-            window.location.href = data.navigate_to;
-          }
-        }, 1200);
-      }
+    const navTarget = data?.navigation_action?.target || data?.navigate_to;
+    if (navTarget) {
+      this._executePageNavigation(navTarget);
     }
 
     if (data.requires_confirmation) {
-      this._renderConfirmationCard(data.pending_prompt || display);
+      this._renderConfirmationCard(data.pending_prompt || this.mayaResponse);
     }
 
     if (Array.isArray(data.suggestions) && data.suggestions.length > 0) {
@@ -1784,9 +2484,9 @@ class MayaAssistant {
       return;
     }
 
-    this.lastSpokenText = spoken;
+    this.lastSpokenText = this.speechOutput;
     const allowAutoListen = this.handsFreeEnabled && !data.requires_confirmation && !data.navigate_to;
-    this.speakText(spoken, spokenEn, allowAutoListen);
+    this.speakText(this.speechOutput, spokenEn, allowAutoListen);
   }
 
   _refreshAiModeBadge(aiMode, provider) {
@@ -2242,11 +2942,45 @@ class MayaAssistant {
     } catch {}
   }
 
+  _executePageNavigation(targetPath) {
+    const cleanPath = String(targetPath || "").trim();
+    if (!cleanPath || !cleanPath.startsWith("/")) return;
+    const now = Date.now();
+    if (cleanPath === this._lastNavTarget && now - (this._lastNavAt || 0) < 1200) {
+      return;
+    }
+    this._lastNavTarget = cleanPath;
+    this._lastNavAt = now;
+
+    if (this._pendingNavTimer) {
+      clearTimeout(this._pendingNavTimer);
+      this._pendingNavTimer = null;
+    }
+
+    if (cleanPath === window.location.pathname) {
+      return;
+    }
+
+    this._devLog("navigate_page_execute", { target: cleanPath });
+    this._pendingNavTimer = setTimeout(() => {
+      this._pendingNavTimer = null;
+      if (window.kmSmoothRouter && typeof window.kmSmoothRouter.navigate === "function") {
+        window.kmSmoothRouter.navigate(cleanPath, true);
+      } else if (typeof window.location?.assign === "function") {
+        window.location.assign(cleanPath);
+      } else {
+        window.location.href = cleanPath;
+      }
+    }, 180);
+  }
+
   _executeUiActions(actions) {
     for (const act of actions) {
       if (!act || !act.type) continue;
       const payload = act.payload || {};
-      if (act.type === "go_back") {
+      if (act.type === "NAVIGATE_PAGE" && (payload.path || payload.route || payload.target)) {
+        this._executePageNavigation(payload.path || payload.route || payload.target);
+      } else if (act.type === "go_back") {
         setTimeout(() => window.history.back(), 700);
       } else if (act.type === "scroll_down") {
         const main = document.getElementById("kmMainContent");
@@ -2365,12 +3099,35 @@ class MayaAssistant {
       let recovery = customRecovery || audioSummary.recovery || "";
       if (!recovery && reason === "tab_hidden" && this.wakeWordEnabled) {
         recovery = "Wake-word listening paused while this tab is inactive.";
-      } else if (!recovery && reason === "unsupported_browser") {
-        recovery = "Continuous wake-word requires Chrome, Edge, or Safari. Use text or Speak button.";
+      } else if (!recovery && (reason === "unsupported_browser" || this.state === "MIC_UNAVAILABLE")) {
+        recovery = "Browser speech recognition is unavailable here. Use Chrome/Edge over HTTPS or type your command below.";
+      } else if (!recovery && reason === "network_offline") {
+        recovery = "Network offline: browser speech recognition paused; typed local queries remain available.";
+      } else if (!recovery && (reason === "permission_required" || this.state === "PERMISSION_REQUIRED")) {
+        recovery = "Allow microphone access so you can say \"Hey Maya\" hands-free.";
       }
-      hintBox.textContent = recovery;
+
+      hintBox.innerHTML = "";
+      if (recovery) {
+        const span = document.createElement("span");
+        span.textContent = recovery;
+        hintBox.appendChild(span);
+        if (
+          (this.state === "PERMISSION_REQUIRED" || reason === "needs_gesture" || reason === "permission_required") &&
+          audioSummary.state !== "denied" &&
+          audioSummary.state !== "unsupported"
+        ) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "maya-hint-allow-btn";
+          btn.textContent = "Allow Microphone";
+          btn.addEventListener("click", () => this.enableWakeWord(true));
+          hintBox.appendChild(btn);
+        }
+      }
       hintBox.classList.toggle("is-visible", Boolean(recovery));
     }
+    this._syncMicStatusPill();
     this._renderLiveDiagIfOpen();
   }
 
@@ -2393,18 +3150,42 @@ class MayaAssistant {
       return;
     }
 
+    const now = Date.now();
+    const speakSig = `${this.currentLanguage}:${String(text).trim()}`;
+    if (
+      this._lastSpeakSig === speakSig &&
+      now - this._lastSpeakAt < 1500 &&
+      (this.currentAudio || ("speechSynthesis" in window && window.speechSynthesis.speaking))
+    ) {
+      return;
+    }
+    this._lastSpeakSig = speakSig;
+    this._lastSpeakAt = now;
+    this._lastSpokenAt = now;
+    this.lastSpokenText = String(text).trim();
+
+    this.interruptSpeech(true);
+    const myGen = ++this._speakGen;
+
     if (this.activeRecognition) {
       try { this.activeRecognition.abort(); } catch {}
       this.activeRecognition = null;
     }
-    if (window.mayaWakeWord && window.mayaWakeWord.isEnabled) {
-      window.mayaWakeWord.pause("PAUSED_SPEECH");
-    }
 
-    this.interruptSpeech(true);
+    // Echo protection: pause wake-word spotter only if it is actively listening
+    if (window.mayaWakeWord && window.mayaWakeWord.isEnabled) {
+      if ((window.mayaWakeWord.isListening || window.mayaWakeWord.isAborting) && typeof window.mayaWakeWord.pauseAndWait === "function") {
+        await window.mayaWakeWord.pauseAndWait("PAUSED_SPEECH", 200);
+      } else {
+        window.mayaWakeWord.pause("PAUSED_SPEECH");
+      }
+    }
+    if (myGen !== this._speakGen) return;
+
     this._onSpeechComplete = typeof onComplete === "function" ? onComplete : null;
     this.setState("MAYA_SPEAKING");
     this.diag.ttsStatus = "SPEAKING";
+    this._devLog("tts_started", { length: String(text).length, lang: this.currentLanguage });
     const tapBtn = document.getElementById("mayaTapSpeakText");
     if (tapBtn) tapBtn.textContent = "Speaking";
 
@@ -2417,9 +3198,10 @@ class MayaAssistant {
           body: JSON.stringify({ text, language: this.currentLanguage }),
           signal: this.ttsAbortController.signal,
         });
+        if (myGen !== this._speakGen) return;
         if (res.ok) {
           const data = await res.json();
-          if (data.audio_base64) {
+          if (data.audio_base64 && myGen === this._speakGen) {
             const audio = new Audio(`data:${data.mime_type || "audio/wav"};base64,${data.audio_base64}`);
             audio.volume = this.speechVolume;
             audio.playbackRate = this.speechRate;
@@ -2430,19 +3212,23 @@ class MayaAssistant {
             };
             audio.onerror = () => {
               this.currentAudio = null;
-              this._speakBrowserFallback(text, englishFallbackText, autoContinue);
+              if (myGen === this._speakGen) {
+                this._speakBrowserFallback(text, englishFallbackText, autoContinue);
+              }
             };
             await audio.play();
             return;
           }
         }
       } catch (err) {
+        this.currentAudio = null;
         if (err && err.name === "AbortError") return;
       } finally {
         this.ttsAbortController = null;
       }
     }
 
+    if (myGen !== this._speakGen) return;
     this._speakBrowserFallback(text, englishFallbackText, autoContinue);
   }
 
@@ -2452,42 +3238,49 @@ class MayaAssistant {
       return;
     }
     try {
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.resume();
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
     } catch {}
 
     const voices = window.speechSynthesis.getVoices();
-    let voice = null;
-    let textToSpeak = text;
+    let voice = this._pickBestVoice(voices, this.currentLanguage);
+    let rawTextToSpeak = text;
     let langToUse = this.currentLanguage === "ta" ? "ta-IN" : "en-US";
 
     if (this.currentLanguage === "ta") {
-      voice = voices.find((v) => v.lang.startsWith("ta") || v.lang.includes("Tamil"));
       if (!voice) {
-        voice = voices.find((v) => v.lang.startsWith("en")) || null;
+        voice = this._pickBestVoice(voices, "en");
         if (voice) {
           langToUse = voice.lang;
-          textToSpeak = englishFallbackText || text;
+          rawTextToSpeak = englishFallbackText || text;
         }
+      } else {
+        langToUse = voice.lang;
       }
-    } else {
-      voice =
-        voices.find(
-          (v) =>
-            v.lang.startsWith("en") &&
-            ["zira", "hazel", "female", "samantha", "natural"].some((kw) => v.name.toLowerCase().includes(kw))
-        ) || voices.find((v) => v.lang.startsWith("en"));
-      if (voice) langToUse = voice.lang;
+    } else if (voice) {
+      langToUse = voice.lang;
     }
 
+    const textToSpeak = this._formatForNaturalSpeech(rawTextToSpeak, langToUse.startsWith("ta") ? "ta" : "en");
     const utterance = new SpeechSynthesisUtterance(textToSpeak);
     utterance.lang = langToUse;
-    utterance.rate = this.speechRate;
+    utterance.rate = Math.min(1.3, Math.max(0.85, Number(this.speechRate || 1.04)));
     utterance.volume = this.speechVolume;
-    utterance.pitch = 1.04;
+    utterance.pitch = 1.03;
     if (voice) utterance.voice = voice;
+    this.selectedVoice = voice || null;
+    this._devLog("tts_voice_selected", {
+      voice: voice ? voice.name : "browser_default",
+      lang: langToUse,
+      rate: utterance.rate,
+    });
 
     if (this._ttsWatchdog) clearTimeout(this._ttsWatchdog);
+    if (this._ttsKeepAliveTimer) clearInterval(this._ttsKeepAliveTimer);
     let finished = false;
     const finishOnce = (cont) => {
       if (finished) return;
@@ -2496,6 +3289,10 @@ class MayaAssistant {
         clearTimeout(this._ttsWatchdog);
         this._ttsWatchdog = null;
       }
+      if (this._ttsKeepAliveTimer) {
+        clearInterval(this._ttsKeepAliveTimer);
+        this._ttsKeepAliveTimer = null;
+      }
       this.currentUtterance = null;
       this._finishSpeaking(cont);
     };
@@ -2503,7 +3300,23 @@ class MayaAssistant {
     utterance.onend = () => finishOnce(autoContinue);
     utterance.onerror = () => finishOnce(false);
     this.currentUtterance = utterance;
-    this._ttsWatchdog = setTimeout(() => finishOnce(autoContinue), Math.max(1800, Math.min(9000, textToSpeak.length * 85)));
+
+    // Chrome keepalive prevents long-utterance silent stall
+    this._ttsKeepAliveTimer = setInterval(() => {
+      try {
+        if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+          window.speechSynthesis.resume();
+        }
+      } catch {}
+    }, 4500);
+
+    const wordCount = Math.max(1, String(textToSpeak).trim().split(/\s+/).length);
+    const maxSpeakMs = Math.max(4000, Math.min(25000, Math.round((wordCount * 520) / Math.max(0.7, this.speechRate))));
+    this._ttsWatchdog = setTimeout(() => {
+      try { window.speechSynthesis.cancel(); } catch {}
+      finishOnce(autoContinue);
+    }, maxSpeakMs);
+
     try {
       window.speechSynthesis.speak(utterance);
     } catch {
@@ -2516,27 +3329,39 @@ class MayaAssistant {
       clearTimeout(this._ttsWatchdog);
       this._ttsWatchdog = null;
     }
+    if (this._ttsKeepAliveTimer) {
+      clearInterval(this._ttsKeepAliveTimer);
+      this._ttsKeepAliveTimer = null;
+    }
+    if (this._echoResumeTimer) {
+      clearTimeout(this._echoResumeTimer);
+      this._echoResumeTimer = null;
+    }
     this.diag.ttsStatus = "IDLE";
+    this._lastSpokenAt = Date.now();
+    this._ttsCooldownUntil = this._lastSpokenAt + 420;
+    this._devLog("tts_completed", { wakeWordEnabled: this.wakeWordEnabled, autoContinue });
     const tapBtn = document.getElementById("mayaTapSpeakText");
     if (tapBtn) tapBtn.textContent = "Speak";
 
     const cb = this._onSpeechComplete;
     this._onSpeechComplete = null;
     if (typeof cb === "function") {
-      setTimeout(() => cb(), 320);
+      this._echoResumeTimer = setTimeout(() => cb(), 260);
       this._renderLiveDiagIfOpen();
       return;
     }
 
     if (autoContinue && this.isOpen && this.handsFreeEnabled) {
-      setTimeout(() => {
+      this._echoResumeTimer = setTimeout(() => {
         if (this.isOpen && this.state === "MAYA_SPEAKING") this.startListeningUserCommand();
-      }, 480);
+      }, 360);
       return;
     }
 
     if (this.wakeWordEnabled && window.mayaWakeWord) {
-      window.mayaWakeWord.resume(500);
+      // Delay resumption briefly so speaker room echo decays before wake-word mic re-arms
+      window.mayaWakeWord.resume(380);
       this.setState("WAKE_WORD_LISTENING");
     } else {
       this.setState("IDLE");
@@ -2545,10 +3370,19 @@ class MayaAssistant {
   }
 
   interruptSpeech(silent = false) {
+    this._speakGen += 1;
     this._onSpeechComplete = null;
     if (this._ttsWatchdog) {
       clearTimeout(this._ttsWatchdog);
       this._ttsWatchdog = null;
+    }
+    if (this._ttsKeepAliveTimer) {
+      clearInterval(this._ttsKeepAliveTimer);
+      this._ttsKeepAliveTimer = null;
+    }
+    if (this._echoResumeTimer) {
+      clearTimeout(this._echoResumeTimer);
+      this._echoResumeTimer = null;
     }
     if (this.ttsAbortController) {
       try { this.ttsAbortController.abort(); } catch {}
@@ -2694,7 +3528,7 @@ class MayaAssistant {
       const padX = isDock ? 12 : 16;
       const spanW = w - padX * 2;
       const isHovered = isDock && this.isTriggerHovered;
-      const isErr = this.state === "ERROR" || this.state === "INTERRUPTED";
+      const isErr = this.state === "ERROR" || this.state === "INTERRUPTED" || this.state === "MIC_UNAVAILABLE" || this.state === "PERMISSION_REQUIRED";
       const dark = isDock ? isDarkTheme() : true;
       targetCtx.clearRect(0, 0, w, h);
 
@@ -2844,10 +3678,10 @@ class MayaAssistant {
       } else if (this.state === "PROCESSING") {
         targetEnergy = 0.9;
         speedMul = 2.35;
-      } else if (this.state === "WAKE_WORD_LISTENING" || this.state === "ACTIVATED") {
-        targetEnergy = 0.58 + triggerHoverSmooth * 0.18;
-        speedMul = 1.3;
-      } else if (this.state === "ERROR" || this.state === "INTERRUPTED") {
+      } else if (this.state === "WAKE_WORD_LISTENING" || this.state === "ACTIVATED" || this.state === "INITIALIZING") {
+        targetEnergy = this.state === "ACTIVATED" ? 0.92 : 0.58 + triggerHoverSmooth * 0.18;
+        speedMul = this.state === "ACTIVATED" ? 1.85 : 1.3;
+      } else if (this.state === "ERROR" || this.state === "INTERRUPTED" || this.state === "PERMISSION_REQUIRED" || this.state === "MIC_UNAVAILABLE") {
         targetEnergy = 0.36;
         speedMul = 0.75;
       }
@@ -2863,12 +3697,12 @@ class MayaAssistant {
           { top: "rgba(20, 184, 166, 0.68)", bot: "rgba(13, 148, 136, 0.05)", freq: 2.15, speed: -1.15, shift: 1.7, height: h * 0.23, skew: -0.18 },
           { top: "rgba(56, 189, 248, 0.60)", bot: "rgba(2, 132, 199, 0.04)", freq: 1.9, speed: -1.45, shift: 4.1, height: h * 0.18, skew: -0.14 },
         ];
-      } else if (this.state === "WAKE_WORD_LISTENING" || this.state === "ACTIVATED") {
+      } else if (this.state === "WAKE_WORD_LISTENING" || this.state === "ACTIVATED" || this.state === "INITIALIZING") {
         palettes = [
           { top: "rgba(56, 189, 248, 0.74)", bot: "rgba(2, 132, 199, 0.05)", freq: 1.65, speed: 1.0, shift: 0.4, height: h * 0.22, skew: 0.16 },
           { top: "rgba(45, 212, 191, 0.66)", bot: "rgba(13, 148, 136, 0.04)", freq: 2.2, speed: -0.95, shift: 2.3, height: h * 0.17, skew: -0.14 },
         ];
-      } else if (this.state === "ERROR" || this.state === "INTERRUPTED") {
+      } else if (this.state === "ERROR" || this.state === "INTERRUPTED" || this.state === "PERMISSION_REQUIRED" || this.state === "MIC_UNAVAILABLE") {
         palettes = [
           { top: "rgba(251, 113, 133, 0.76)", bot: "rgba(225, 29, 72, 0.05)", freq: 1.4, speed: 0.8, shift: 0.0, height: h * 0.2, skew: 0.15 },
           { top: "rgba(251, 191, 36, 0.56)", bot: "rgba(245, 158, 11, 0.04)", freq: 2.0, speed: -0.9, shift: 2.1, height: h * 0.16, skew: -0.14 },
@@ -2888,9 +3722,9 @@ class MayaAssistant {
           0,
           this.state === "PROCESSING"
             ? "rgba(245, 158, 11, 0.22)"
-            : this.state === "WAKE_WORD_LISTENING" || this.state === "ACTIVATED"
+            : this.state === "WAKE_WORD_LISTENING" || this.state === "ACTIVATED" || this.state === "INITIALIZING"
               ? "rgba(56, 189, 248, 0.20)"
-              : this.state === "ERROR" || this.state === "INTERRUPTED"
+              : this.state === "ERROR" || this.state === "INTERRUPTED" || this.state === "PERMISSION_REQUIRED" || this.state === "MIC_UNAVAILABLE"
                 ? "rgba(225, 29, 72, 0.20)"
                 : "rgba(20, 184, 166, 0.24)"
         );

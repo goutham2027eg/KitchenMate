@@ -438,3 +438,61 @@ test('AI-07. Stage 2 Unified Intelligence Engine: normalized tool adapter, ai_mo
   }
 });
 
+test('AI-08. Ollama config normalization (/api/generate + seconds timeout) and orchestrator anti-echo guard', async () => {
+  const { getOllamaConfig } = await import('../src/ai/providers/ollamaProvider.js');
+  const { aiOrchestrator } = await import('../src/ai/orchestrator/aiOrchestrator.js');
+  const prevUrl = process.env.LOCAL_LLM_URL;
+  const prevTimeout = process.env.LOCAL_LLM_TIMEOUT;
+  try {
+    process.env.LOCAL_LLM_URL = 'http://127.0.0.1:11434/api/generate';
+    process.env.LOCAL_LLM_TIMEOUT = '20.0';
+    const cfg = getOllamaConfig();
+    assert.equal(cfg.baseUrl, 'http://127.0.0.1:11434');
+    assert.equal(cfg.timeoutMs, 20000);
+  } finally {
+    if (prevUrl === undefined) delete process.env.LOCAL_LLM_URL;
+    else process.env.LOCAL_LLM_URL = prevUrl;
+    if (prevTimeout === undefined) delete process.env.LOCAL_LLM_TIMEOUT;
+    else process.env.LOCAL_LLM_TIMEOUT = prevTimeout;
+  }
+
+  // Orchestrator never echoes userText back as Maya spoken output
+  const finalized = aiOrchestrator.finalizeResponse({
+    sessionId: 'ai_echo_guard_test',
+    userText: 'Hey Maya, tell me something',
+    aiMode: 'local_ollama',
+    aiProvider: 'ollama',
+    durationMs: 12,
+    response: {
+      spoken_text: 'tell me something',
+      display_text: 'tell me something',
+      detected_intent: 'HYBRID_CONVERSATION',
+      language: 'en',
+    },
+  });
+  assert.notEqual(finalized.spoken_text.toLowerCase(), 'tell me something');
+  assert.match(finalized.spoken_text, /couldn't generate a proper answer|repeat your kitchen command|didn't catch/i);
+
+  // Ollama unavailable in strict local_ollama mode never falls back to Gemini/Groq and surfaces clear error
+  const unavailSid = 'test_ollama_unavail';
+  await reqJson('/api/ai/preferences', 'POST', { ai_mode_preference: 'local_ollama', privacy_mode: false }, unavailSid);
+  let leakedToCloud = false;
+  aiProviderManager.setTestHooks({
+    geminiChat: async () => { leakedToCloud = true; throw new Error('Should not call Gemini'); },
+    groqChat: async () => { leakedToCloud = true; throw new Error('Should not call Groq'); },
+    ollamaAvailable: async () => false,
+  });
+  try {
+    const unavailRes = await reqJson('/api/maya/chat', 'POST', { text: 'How long does cooked rice stay safe?', language: 'en' }, unavailSid);
+    assert.equal(unavailRes.status, 200);
+    assert.equal(leakedToCloud, false);
+    assert.equal(unavailRes.json.detected_intent, 'OLLAMA_UNAVAILABLE');
+    assert.match(unavailRes.json.speechOutput, /Local Ollama AI is unavailable/i);
+  } finally {
+    await reqJson('/api/ai/preferences', 'POST', { ai_mode_preference: 'auto', privacy_mode: false }, unavailSid);
+    aiProviderManager.setTestHooks({});
+    aiProviderManager.resetCircuits();
+  }
+});
+
+

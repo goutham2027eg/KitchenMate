@@ -124,9 +124,10 @@ class AIProviderManager {
   ): Promise<AIHealthSnapshot> {
     const geminiConfigured = Boolean(this.testHooks.geminiChat) || geminiProvider.isConfigured();
     const groqConfigured = Boolean(this.testHooks.groqChat) || groqProvider.isConfigured();
+    const forceOllamaProbe = preferredMode === 'local_ollama';
     const ollamaAvail = this.testHooks.ollamaAvailable
       ? await this.testHooks.ollamaAvailable()
-      : await ollamaProvider.isAvailable(false);
+      : await ollamaProvider.isAvailable(forceOllamaProbe);
 
     const buildStatus = (
       provider: AIProviderName,
@@ -241,7 +242,7 @@ class AIProviderManager {
     if (allowOllama) {
       const ollamaAvail = this.testHooks.ollamaAvailable
         ? await this.testHooks.ollamaAvailable()
-        : await ollamaProvider.isAvailable(false);
+        : await ollamaProvider.isAvailable(preferredMode === 'local_ollama');
       if (ollamaAvail && !this.isCircuitOpen('ollama')) {
         try {
           const fn = () =>
@@ -253,6 +254,12 @@ class AIProviderManager {
         } catch (err) {
           errors.push(`ollama: ${err instanceof Error ? err.message : String(err)}`);
         }
+      } else if (preferredMode === 'local_ollama') {
+        errors.push(
+          this.isCircuitOpen('ollama')
+            ? 'ollama: circuit temporarily open after repeated failures'
+            : 'ollama: local service unavailable or configured model missing'
+        );
       }
     }
 

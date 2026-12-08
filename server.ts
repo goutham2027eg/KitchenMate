@@ -43,6 +43,7 @@ import {
 import { createRateLimiter, validateBrowserCsrf } from './src/security/csrfAndRateLimit.js';
 import { sanitizeUntrustedInput } from './src/security/promptGuard.js';
 import { aiProviderManager } from './src/ai/providers/providerManager.js';
+import { getOllamaConfig } from './src/ai/providers/ollamaProvider.js';
 import { memoryService } from './src/ai/memory/memoryService.js';
 import { aiAuditLogger } from './src/ai/orchestrator/auditLogger.js';
 import { autonomousPlanner } from './src/ai/planner/autonomousPlanner.js';
@@ -2493,6 +2494,7 @@ app.get('/api/maya/status', (req, res) => {
     ],
     wake_word: 'Hey Maya',
     wake_phrases: ['Hey Maya', 'Maya'],
+    request_timeout_ms: Math.max(45_000, getOllamaConfig().timeoutMs + 15_000),
     commands_count: mayaService.getCommandRegistryMetadata().length,
     has_pending_confirmation: Boolean(pending),
     pending_prompt: pending ? pending.prompt : null,
@@ -2534,6 +2536,62 @@ app.post('/api/maya/chat', async (req, res) => {
   } catch (err) {
     console.error('[Maya Chat] Unhandled error:', err);
     res.status(500).json({ error: 'Failed to process Maya command' });
+  }
+});
+
+app.post('/api/maya/chat/stream', async (req, res) => {
+  const text = String(req.body?.text || '').trim();
+  const language = String(req.body?.language || 'en');
+  const pageContext = String(req.body?.page_context || '/kitchen').slice(0, 120);
+  const image = req.body?.image ? String(req.body.image) : null;
+  const privacyMode = Boolean(req.body?.privacy_mode);
+
+  if (!text && !image) {
+    res.status(400).json({ error: 'Empty utterance or image' });
+    return;
+  }
+  if (image && image.length > 20_000_000) {
+    res.status(400).json({ error: 'Image payload too large (max 15MB)' });
+    return;
+  }
+
+  res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  let clientAborted = false;
+  res.on('close', () => {
+    if (!res.writableFinished) {
+      clientAborted = true;
+    }
+  });
+
+  try {
+    const result = await mayaService.processQuery(req.kmSessionId, text, language, {
+      pageContext,
+      imageBase64: image,
+      privacyMode,
+      onToken: (delta: string) => {
+        if (!clientAborted && !res.writableEnded && delta) {
+          res.write(JSON.stringify({ type: 'token', delta }) + '\n');
+        }
+      },
+    });
+    if (!res.writableEnded) {
+      if (!clientAborted) {
+        res.write(JSON.stringify({ type: 'done', data: result }) + '\n');
+      }
+      res.end();
+    }
+  } catch (err) {
+    console.error('[Maya Chat Stream] Unhandled error:', err);
+    if (!res.writableEnded) {
+      if (!clientAborted) {
+        res.write(JSON.stringify({ type: 'error', error: 'Failed to process Maya command' }) + '\n');
+      }
+      res.end();
+    }
   }
 });
 
@@ -3154,5 +3212,10 @@ if (process.env.KM_NO_LISTEN !== '1') {
   app.listen(PORT, '0.0.0.0', () => {
     notificationScheduler.start();
     console.log(`Kitchen Mate v2 running at http://0.0.0.0:${PORT}`);
+    if (getOllamaConfig().enabled) {
+      import('./src/ai/providers/ollamaProvider.js')
+        .then(({ ollamaProvider }) => ollamaProvider.warmup())
+        .catch(() => {});
+    }
   });
 }

@@ -35,23 +35,37 @@ class MayaAudioEngine {
     }
   }
 
-  async _initPermissionWatcher() {
+  async refreshPermissionState() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      this.permissionState = "unsupported";
+      return this.permissionState;
+    }
     try {
       if (navigator.permissions && typeof navigator.permissions.query === "function") {
         const status = await navigator.permissions.query({ name: "microphone" });
         this.permissionState = status.state || "prompt";
-        this._emit("onPermissionChange", this.permissionState);
-        status.onchange = () => {
-          this.permissionState = status.state || "prompt";
-          if (this.permissionState === "denied") {
-            this.releaseMicrophone();
-            this._emit("onError", "Microphone permission was revoked in browser settings.");
-          }
-          this._emit("onPermissionChange", this.permissionState);
-        };
+        if (!status.onchange) {
+          status.onchange = () => {
+            this.permissionState = status.state || "prompt";
+            if (this.permissionState === "denied") {
+              this.releaseMicrophone();
+              this._emit("onError", "Microphone permission was revoked in browser settings.");
+            }
+            this._emit("onPermissionChange", this.permissionState);
+          };
+        }
       }
     } catch {
       // Safari / unsupported Permissions API for microphone
+    }
+    return this.permissionState;
+  }
+
+  async _initPermissionWatcher() {
+    const prev = this.permissionState;
+    const next = await this.refreshPermissionState();
+    if (next !== prev || next !== "prompt") {
+      this._emit("onPermissionChange", this.permissionState);
     }
   }
 

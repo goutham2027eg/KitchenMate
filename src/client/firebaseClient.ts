@@ -137,6 +137,8 @@ function safeDocId(prefix: string, rawId: string | number): string {
 
 interface CloudSyncState {
   authReady: boolean;
+  sessionEstablished: boolean;
+  sessionId: string | null;
   signingIn: boolean;
   user: User | null;
   idToken: string | null;
@@ -166,6 +168,8 @@ interface CloudSyncState {
 
 const state: CloudSyncState = {
   authReady: false,
+  sessionEstablished: false,
+  sessionId: null,
   signingIn: false,
   user: null,
   idToken: null,
@@ -329,6 +333,8 @@ function updateAuthUI() {
     new CustomEvent('km:auth-changed', {
       detail: {
         signedIn,
+        sessionEstablished: state.sessionEstablished,
+        sessionId: state.sessionId,
         user: user
           ? {
               uid: user.uid,
@@ -990,8 +996,13 @@ async function signInWithGoogle(): Promise<void> {
 
 async function signOutUser(): Promise<void> {
   try {
+    try {
+      (window as any).maya?.handleAuthLogout?.();
+    } catch {}
     clearRealtimeListeners();
     state.idToken = null;
+    state.sessionEstablished = false;
+    state.sessionId = null;
     await signOut(auth);
     const resp = await nativeFetch('/api/auth/logout', {
       method: 'POST',
@@ -1001,6 +1012,9 @@ async function signOutUser(): Promise<void> {
     if (resp.ok) {
       const data = await resp.json().catch(() => ({}));
       if (data?.csrfToken) setCsrfToken(data.csrfToken);
+      if (data?.sessionId && (window as any).currentUser) {
+        (window as any).currentUser.session_id = data.sessionId;
+      }
     }
     state.user = null;
     state.lastSyncedAt = null;
@@ -1078,13 +1092,18 @@ onAuthStateChanged(auth, async (user) => {
   state.user = user;
   state.authError = null;
   state.syncError = null;
-  updateAuthUI();
 
   if (!user) {
     state.idToken = null;
+    state.sessionEstablished = false;
+    state.sessionId = null;
     clearRealtimeListeners();
+    updateAuthUI();
     return;
   }
+
+  state.sessionEstablished = false;
+  updateAuthUI();
 
   try {
     // 1. Acquire a real signed Firebase ID token and bind server session + fresh CSRF token
@@ -1114,8 +1133,16 @@ onAuthStateChanged(auth, async (user) => {
     if (sessionData?.csrfToken) {
       setCsrfToken(sessionData.csrfToken);
     }
-
+    state.sessionId = sessionData?.sessionId || `user_${user.uid}`;
+    state.sessionEstablished = true;
     const w = window as any;
+    if (w.currentUser) {
+      w.currentUser.session_id = state.sessionId;
+      w.currentUser.email = user.email || w.currentUser.email;
+      w.currentUser.display_name = user.displayName || w.currentUser.display_name;
+    }
+    updateAuthUI();
+
     w.kmSmoothRouter?.cache?.clear?.();
 
     // 2. Load existing cloud snapshot from Firestore (or seed Firestore on first sign-in)

@@ -83,6 +83,8 @@ const ALLOWED_ROUTES = new Set([
   '/price-intelligence',
   '/insights',
   '/settings',
+  '/notifications',
+  '/notifications/settings',
 ]);
 
 function titleCase(str: string): string {
@@ -1116,8 +1118,11 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
       const out: Record<string, any> = {};
       if (args.page) {
         const p = String(args.page).trim();
+        const label = String(args.label || p).trim();
         ctx.artifacts.navigateTo = p;
-        ctx.artifacts.actionsExecuted.push(`Opening ${p}`);
+        ctx.artifacts.uiActions.push({ type: 'NAVIGATE_PAGE', payload: { path: p, route: p, label } });
+        ctx.artifacts.actionsExecuted.push(`Opening ${label}`);
+        out.action = 'NAVIGATE_PAGE';
         out.navigating_to = p;
       }
       if (args.ui_action && ['go_back', 'scroll_down', 'scroll_up'].includes(String(args.ui_action))) {
