@@ -10,6 +10,7 @@ const { app } = await import('../server.js');
 const { store, todayDateStr } = await import('../src/store.js');
 const { inventoryService } = await import('../src/services/inventoryService.js');
 const { addCartItem, getCartItems, updateCartItem } = await import('../src/services/replenishmentService.js');
+const { runRegisteredCommand } = await import('../src/services/mayaCommandRegistry.js');
 
 let server: http.Server;
 let baseUrl = '';
@@ -425,13 +426,14 @@ test('09. Advanced Maya Remodel: new tools, /audit & /remember slash commands, s
   assert.equal(wfApi.status, 201);
   assert.equal(wfApi.json.workflow?.type, 'smart_pantry_audit');
 
-  // Verify remodeled frontend assets include 4-tab workspace & slash palette
+  // Verify remodeled frontend assets include 2-tab workspace (Chat & Memory) & slash palette
   const root = path.resolve('.');
   const mayaJs = fs.readFileSync(path.join(root, 'static/js/maya.js'), 'utf-8');
   const mayaCss = fs.readFileSync(path.join(root, 'static/css/maya.css'), 'utf-8');
   assert.ok(mayaJs.includes('mayaSlashMenu'));
-  assert.ok(mayaJs.includes('mayaTabWorkflows'));
-  assert.ok(mayaJs.includes('mayaTabBriefing'));
+  assert.ok(mayaJs.includes('mayaTabChat'));
+  assert.ok(!mayaJs.includes('mayaTabWorkflows'));
+  assert.ok(!mayaJs.includes('mayaTabBriefing'));
   assert.ok(mayaJs.includes('mayaTabMemory'));
   assert.ok(mayaCss.includes('#mayaWindow.is-expanded'));
 });
@@ -864,10 +866,280 @@ test('15. Power Voice Features: compound chaining, pronoun coreference, daily br
   assert.match(discardRes.json.spoken_text, /Logged 2 L of Fresh Milk as discarded/i);
 });
 
+test('16. Full-App Voice Control: modals, kitchen table view, meal planner slots, price purchase, cart item update, notifications, expiry warning, and viewport actions', async () => {
+  const sid = 'maya_full_app_voice_sess';
+  await api('/api/settings/reset', 'POST', {}, sid);
 
+  // 1. Open Smart Scanner from another page -> queues NAVIGATE_PAGE /kitchen + open_modal addFoodModal (package)
+  const scanRes = await api(
+    '/api/maya/chat',
+    'POST',
+    { text: 'Open smart scanner', language: 'en', page_context: '/cart', privacy_mode: true },
+    sid
+  );
+  assert.equal(scanRes.status, 200);
+  assert.equal(scanRes.json.detected_intent, 'UI_OPEN_MODAL');
+  assert.equal(scanRes.json.navigate_to, '/kitchen');
+  assert.ok(scanRes.json.ui_actions.some((a: any) => a.type === 'NAVIGATE_PAGE' && a.payload?.path === '/kitchen'));
+  assert.ok(
+    scanRes.json.ui_actions.some(
+      (a: any) => a.type === 'open_modal' && a.payload?.modal === 'addFoodModal' && a.payload?.scanTab === 'package'
+    )
+  );
 
+  // 2. Open Receipt Scanner & Close Modal
+  const receiptRes = await api(
+    '/api/maya/chat',
+    'POST',
+    { text: 'Open receipt scanner', language: 'en', page_context: '/kitchen', privacy_mode: true },
+    sid
+  );
+  assert.equal(receiptRes.status, 200);
+  assert.ok(
+    receiptRes.json.ui_actions.some(
+      (a: any) => a.type === 'open_modal' && a.payload?.modal === 'addFoodModal' && a.payload?.scanTab === 'receipt'
+    )
+  );
 
+  const closeRes = await api(
+    '/api/maya/chat',
+    'POST',
+    { text: 'Close modal', language: 'en', page_context: '/kitchen', privacy_mode: true },
+    sid
+  );
+  assert.equal(closeRes.status, 200);
+  assert.equal(closeRes.json.detected_intent, 'UI_CLOSE_MODAL');
+  assert.ok(closeRes.json.ui_actions.some((a: any) => a.type === 'close_modal'));
 
+  // 3. Switch kitchen view to table & clear filters
+  const tableRes = await api(
+    '/api/maya/chat',
+    'POST',
+    { text: 'Switch kitchen to table view', language: 'en', page_context: '/kitchen', privacy_mode: true },
+    sid
+  );
+  assert.equal(tableRes.status, 200);
+  assert.equal(tableRes.json.detected_intent, 'UI_KITCHEN_VIEW');
+  assert.ok(tableRes.json.ui_actions.some((a: any) => a.type === 'set_kitchen_view' && a.payload?.mode === 'table'));
 
+  const clearFiltRes = await api(
+    '/api/maya/chat',
+    'POST',
+    { text: 'Clear kitchen filters', language: 'en', page_context: '/kitchen', privacy_mode: true },
+    sid
+  );
+  assert.equal(clearFiltRes.status, 200);
+  assert.ok(clearFiltRes.json.ui_actions.some((a: any) => a.type === 'filter_kitchen' && a.payload?.clear === true));
 
+  // 4. Meal Planner full voice control: set Monday dinner -> mark cooked -> generate high protein -> sync to cart
+  const setSlot = await api(
+    '/api/maya/chat',
+    'POST',
+    { text: 'Set Monday dinner to Dal Tadka', language: 'en', privacy_mode: true },
+    sid
+  );
+  assert.equal(setSlot.status, 200);
+  assert.equal(setSlot.json.detected_intent, 'MEAL_PLAN_UPDATE_SLOT');
+  assert.match(setSlot.json.spoken_text, /Monday dinner to Dal Tadka/i);
 
+  const cookedSlot = await api(
+    '/api/maya/chat',
+    'POST',
+    { text: 'Mark Monday dinner as cooked', language: 'en', privacy_mode: true },
+    sid
+  );
+  assert.equal(cookedSlot.status, 200);
+  assert.equal(cookedSlot.json.detected_intent, 'MEAL_PLAN_MARK_COOKED');
+
+  const genPlan = await api(
+    '/api/maya/chat',
+    'POST',
+    { text: 'Generate a high protein meal plan', language: 'en', privacy_mode: true },
+    sid
+  );
+  assert.equal(genPlan.status, 200);
+  assert.equal(genPlan.json.detected_intent, 'MEAL_PLAN');
+  assert.match(genPlan.json.spoken_text, /high protein/i);
+
+  const syncPlan = await api(
+    '/api/maya/chat',
+    'POST',
+    { text: 'Sync my meal plan to cart', language: 'en', privacy_mode: true },
+    sid
+  );
+  assert.equal(syncPlan.status, 200);
+  assert.equal(syncPlan.json.detected_intent, 'MEAL_PLAN_SYNC_CART');
+
+  // 5. Record price purchase & update Smart Cart item quantity
+  const recPrice = await api(
+    '/api/maya/chat',
+    'POST',
+    { text: 'Record purchase of Amul Milk 68 rupees at DMart', language: 'en', privacy_mode: true },
+    sid
+  );
+  assert.equal(recPrice.status, 200);
+  assert.equal(recPrice.json.detected_intent, 'PRICE_RECORDED');
+  assert.match(recPrice.json.spoken_text, /Amul Milk.*68.*DMart/i);
+
+  await api('/api/maya/chat', 'POST', { text: 'Add Bread to cart', language: 'en', privacy_mode: true }, sid);
+  const cartUpd = await api(
+    '/api/maya/chat',
+    'POST',
+    { text: 'Update Bread quantity in cart to 2', language: 'en', privacy_mode: true },
+    sid
+  );
+  assert.equal(cartUpd.status, 200);
+  assert.equal(cartUpd.json.detected_intent, 'CART_UPDATE_ITEM');
+  assert.match(cartUpd.json.spoken_text, /Updated Bread.*to 2/i);
+
+  // 6. Notifications & Settings preferences + Viewport controls
+  const markNotif = await api(
+    '/api/maya/chat',
+    'POST',
+    { text: 'Mark all notifications as read', language: 'en', privacy_mode: true },
+    sid
+  );
+  assert.equal(markNotif.status, 200);
+  assert.equal(markNotif.json.detected_intent, 'NOTIFICATIONS_MARK_READ');
+
+  const expWarn = await api(
+    '/api/maya/chat',
+    'POST',
+    { text: 'Set expiry warning to 5 days', language: 'en', privacy_mode: true },
+    sid
+  );
+  assert.equal(expWarn.status, 200);
+  assert.equal(expWarn.json.detected_intent, 'APP_EXPIRY_WARNING');
+  assert.match(expWarn.json.spoken_text, /5 days/i);
+
+  const scrollTop = await api(
+    '/api/maya/chat',
+    'POST',
+    { text: 'Scroll to top', language: 'en', privacy_mode: true },
+    sid
+  );
+  assert.equal(scrollTop.status, 200);
+  assert.ok(scrollTop.json.ui_actions.some((a: any) => a.type === 'scroll_top'));
+
+  // 7. Validation checks on new registered commands
+  const invalidMeal = await runRegisteredCommand(
+    'control_meal_planner',
+    { action: 'update_slot' },
+    { sessionId: sid, language: 'en', pageContext: '/meal-planner', userRole: 'member', artifacts: { actionsExecuted: [], selectedActionIds: [], uiActions: [], refreshUi: false, requiresConfirmation: false, pendingPrompt: null, navigateTo: null, richCard: null, timer: null, suggestions: [] }, setLastEntities: () => {}, setLastRecipe: () => {}, setLastListItems: () => {} }
+  );
+  assert.ok(invalidMeal.error);
+});
+
+test('17. Maya Ultra-Powerful Upgrades: multi-item cart, relative qty math, pantry/allergen substitutes, store price comparison, voice routines, autonomous goal & live ticket', async () => {
+  const sid = 'maya_ultra_power_sess';
+  await api('/api/settings/reset', 'POST', {}, sid);
+  const { MAYA_TOOLS } = await import('../src/services/mayaService.js');
+
+  assert.ok(MAYA_TOOLS.some((t) => t.name === 'create_autonomous_plan'));
+  assert.ok(MAYA_TOOLS.some((t) => t.name === 'suggest_ingredient_substitute'));
+  assert.ok(MAYA_TOOLS.some((t) => t.name === 'manage_voice_routine'));
+
+  // 1. Multi-item Smart Cart add + batch remove
+  const multiAdd = await api(
+    '/api/maya/chat',
+    'POST',
+    { text: 'Add 2 L Milk, 1 loaf Bread and 12 Eggs to smart cart', language: 'en', privacy_mode: true },
+    sid
+  );
+  assert.equal(multiAdd.status, 200);
+  assert.equal(multiAdd.json.detected_intent, 'CART_ADD');
+  assert.match(multiAdd.json.spoken_text, /Milk/i);
+  assert.match(multiAdd.json.spoken_text, /Bread/i);
+  assert.match(multiAdd.json.spoken_text, /Eggs/i);
+
+  const multiRemove = await api(
+    '/api/maya/chat',
+    'POST',
+    { text: 'Remove Milk and Bread from smart cart', language: 'en', privacy_mode: true },
+    sid
+  );
+  assert.equal(multiRemove.status, 200);
+  assert.equal(multiRemove.json.detected_intent, 'CART_REMOVE');
+  assert.match(multiRemove.json.spoken_text, /Milk/i);
+  assert.match(multiRemove.json.spoken_text, /Bread/i);
+
+  // 2. Relative Pantry Quantity Math (fractional consume, delta add, delta decrease)
+  await api('/api/maya/chat', 'POST', { text: 'Add 4 L Farm Milk to pantry', language: 'en', privacy_mode: true }, sid);
+  const halfUsed = await api('/api/maya/chat', 'POST', { text: 'Used half of Farm Milk', language: 'en', privacy_mode: true }, sid);
+  assert.equal(halfUsed.status, 200);
+  assert.equal(halfUsed.json.detected_intent, 'INVENTORY_UPDATE_QTY');
+  assert.match(halfUsed.json.spoken_text, /Remaining:\s*2 L/i);
+
+  const addMore = await api('/api/maya/chat', 'POST', { text: 'Add 2 more Farm Milk', language: 'en', privacy_mode: true }, sid);
+  assert.equal(addMore.status, 200);
+  assert.match(addMore.json.spoken_text, /Total now:\s*4 L/i);
+
+  const decBy = await api('/api/maya/chat', 'POST', { text: 'Decrease Farm Milk by 1', language: 'en', privacy_mode: true }, sid);
+  assert.equal(decBy.status, 200);
+  assert.match(decBy.json.spoken_text, /Remaining:\s*3 L/i);
+
+  // 3. Pantry-aware & allergen-aware substitute advisor
+  await api('/api/maya/chat', 'POST', { text: 'Add 1 kg Curd to pantry', language: 'en', privacy_mode: true }, sid);
+  const subRes = await api('/api/maya/chat', 'POST', { text: 'Substitute for buttermilk', language: 'en', privacy_mode: true }, sid);
+  assert.equal(subRes.status, 200);
+  assert.equal(subRes.json.detected_intent, 'INGREDIENT_SUBSTITUTE');
+  assert.equal(subRes.json.rich_card?.type, 'substitute');
+  assert.match(subRes.json.spoken_text, /buttermilk/i);
+
+  // 4. Store Price Comparison across recorded stores
+  await api('/api/maya/chat', 'POST', { text: 'Record purchase of Amul Milk 68 rupees at DMart', language: 'en', privacy_mode: true }, sid);
+  await api('/api/maya/chat', 'POST', { text: 'Record purchase of Amul Milk 62 rupees at Reliance Fresh', language: 'en', privacy_mode: true }, sid);
+  const cmpRes = await api('/api/maya/chat', 'POST', { text: 'Compare prices for Amul Milk', language: 'en', privacy_mode: true }, sid);
+  assert.equal(cmpRes.status, 200);
+  assert.equal(cmpRes.json.detected_intent, 'PRICE_COMPARE');
+  assert.equal(cmpRes.json.rich_card?.type, 'store_comparison');
+  assert.equal(cmpRes.json.rich_card?.cheapest?.store_name, 'Reliance Fresh');
+
+  // 5. Custom Voice Routines (Save -> List -> Run -> Delete) & 4-clause compound chain
+  const saveRoutine = await api(
+    '/api/maya/chat',
+    'POST',
+    { text: 'Save routine morning reset as daily briefing then show cart', language: 'en', privacy_mode: true },
+    sid
+  );
+  assert.equal(saveRoutine.status, 200);
+  assert.equal(saveRoutine.json.detected_intent, 'ROUTINE_SAVED');
+
+  const listRoutine = await api('/api/maya/chat', 'POST', { text: 'List routines', language: 'en', privacy_mode: true }, sid);
+  assert.equal(listRoutine.status, 200);
+  assert.equal(listRoutine.json.detected_intent, 'ROUTINE_LIST');
+  assert.match(listRoutine.json.spoken_text, /morning reset/i);
+
+  const runRoutine = await api('/api/maya/chat', 'POST', { text: 'Run routine morning reset', language: 'en', privacy_mode: true }, sid);
+  assert.equal(runRoutine.status, 200);
+  assert.equal(runRoutine.json.detected_intent, 'ROUTINE_RUN');
+  assert.match(runRoutine.json.spoken_text, /morning reset complete/i);
+
+  const delRoutine = await api('/api/maya/chat', 'POST', { text: 'Delete routine morning reset', language: 'en', privacy_mode: true }, sid);
+  assert.equal(delRoutine.status, 200);
+  assert.equal(delRoutine.json.detected_intent, 'ROUTINE_DELETED');
+
+  // 6. Autonomous goal planning + 4-clause compound command + Privacy gate on /api/maya/live-ticket
+  const autoGoal = await api('/api/maya/chat', 'POST', { text: '/plan-goal zero waste rescue', language: 'en', privacy_mode: true }, sid);
+  assert.equal(autoGoal.status, 200);
+  assert.equal(autoGoal.json.detected_intent, 'AUTONOMOUS_PLAN');
+  assert.equal(autoGoal.json.rich_card?.type, 'autonomous_plan');
+
+  const fourChain = await api(
+    '/api/maya/chat',
+    'POST',
+    {
+      text: 'Add 1 kg Sugar to pantry, then add Coffee to cart, then set a 3 minute timer for Tea, then scroll down',
+      language: 'en',
+      privacy_mode: true,
+    },
+    sid
+  );
+  assert.equal(fourChain.status, 200);
+  assert.equal(fourChain.json.detected_intent, 'COMPOUND_COMMAND');
+  assert.ok(fourChain.json.timer && fourChain.json.timer.seconds === 180);
+  assert.ok(fourChain.json.ui_actions?.some((a: any) => a.type === 'scroll_down'));
+
+  const privTicket = await api('/api/maya/live-ticket', 'POST', { privacy_mode: true, language: 'en' }, sid);
+  assert.equal(privTicket.status, 403);
+});

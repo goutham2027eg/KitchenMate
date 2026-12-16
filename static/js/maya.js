@@ -48,6 +48,7 @@ class MayaAssistant {
     this._pendingNavTimer = null;
     this._lastNavTarget = "";
     this._lastNavAt = 0;
+    this._queuedPostNavUiActions = [];
     this.requestTimeoutMs = Math.max(
       10000,
       Math.min(120000, Number(localStorage.getItem("maya_request_timeout_ms") || window.MAYA_REQUEST_TIMEOUT_MS || 45000) || 45000)
@@ -93,11 +94,21 @@ class MayaAssistant {
     this.isRecordingStudio = false;
     this.recordingStopTimer = null;
 
+    // Gemini Live Duplex & Camera Vision state
+    this.liveWs = null;
+    this.isLiveActive = false;
+    this.liveVideoInterval = null;
+    this._liveAssistantBubble = null;
+    this._liveUserBubble = null;
+    this.cameraStream = null;
+    this.isCameraOpen = false;
+    this._resumeListenAfterNav = false;
+
     // Multimodal photo attachment state
     this.pendingImageBase64 = null;
 
     // Live data snapshots
-    this.aiCapabilities = { ai_powered: false, tts_available: false, transcribe_available: false };
+    this.aiCapabilities = { ai_powered: false, tts_available: false, transcribe_available: false, live_available: false };
     this.briefingData = null;
     this.briefingLoaded = false;
     this.urgentCount = 0;
@@ -116,6 +127,10 @@ class MayaAssistant {
       { cmd: "/audit", desc: "Run Smart Pantry Audit (expiry, missing dates, duplicates)" },
       { cmd: "/rescue", desc: "Launch Zero-Waste Expiry Rescue workflow" },
       { cmd: "/plan", desc: "Run Weekly Shopping Prep from your meal plan" },
+      { cmd: "/plan-goal ", desc: "Execute an autonomous multi-step kitchen goal" },
+      { cmd: "/routine ", desc: "Save, run, or list multi-step voice routines" },
+      { cmd: "/substitute ", desc: "Find pantry & allergy-safe ingredient substitutes" },
+      { cmd: "/compare ", desc: "Compare store prices across supermarkets" },
       { cmd: "/budget", desc: "Analyze grocery spending & budget baseline" },
       { cmd: "/expiry", desc: "Show items expiring soon or expired" },
       { cmd: "/cart", desc: "Inspect Smart Cart & budget summary" },
@@ -123,6 +138,7 @@ class MayaAssistant {
       { cmd: "/web ", desc: "Live Google Search for prices, safety, or nutrition" },
       { cmd: "/remember ", desc: "Save a personal kitchen preference to memory" },
       { cmd: "/memory", desc: "List remembered kitchen preferences" },
+      { cmd: "/camera", desc: "Open live camera snap for food/pantry vision" },
       { cmd: "/scan", desc: "Open Kitchen Smart Product Scanner" },
     ];
 
@@ -214,10 +230,6 @@ class MayaAssistant {
 
         <div class="maya-tab-bar" role="tablist" aria-label="Maya workspace tabs">
           <button type="button" class="maya-tab-btn is-active" data-tab="chat" role="tab" aria-selected="true">Chat</button>
-          <button type="button" class="maya-tab-btn" data-tab="workflows" role="tab" aria-selected="false">Workflows</button>
-          <button type="button" class="maya-tab-btn" data-tab="briefing" role="tab" aria-selected="false">
-            Briefing <span class="maya-tab-count" id="mayaBriefTabCount"></span>
-          </button>
           <button type="button" class="maya-tab-btn" data-tab="memory" role="tab" aria-selected="false">Memory</button>
         </div>
 
@@ -240,6 +252,24 @@ class MayaAssistant {
                 <button type="button" class="maya-studio-btn" id="mayaStudioMicBtn" title="Record Studio AI Voice">
                   <span id="mayaStudioMicText">Studio</span>
                 </button>
+                <button type="button" class="maya-live-btn" id="mayaLiveBtn" title="Start Gemini Live duplex voice call">
+                  <span class="maya-live-dot" aria-hidden="true"></span>
+                  <span id="mayaLiveBtnText">Live</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="maya-camera-overlay" id="mayaCameraOverlay" aria-hidden="true">
+              <div class="maya-camera-header">
+                <span>Live Kitchen Camera</span>
+                <button type="button" class="maya-icon-btn" id="mayaCameraCloseBtn" aria-label="Close camera">✕</button>
+              </div>
+              <div class="maya-camera-stage">
+                <video id="mayaCameraVideo" autoplay playsinline muted></video>
+              </div>
+              <div class="maya-camera-actions">
+                <button type="button" class="maya-timer-btn" id="mayaCameraFileBtn">Choose File</button>
+                <button type="button" class="maya-btn-confirm" id="mayaCameraCaptureBtn">Capture &amp; Ask Maya</button>
               </div>
             </div>
 
@@ -287,33 +317,7 @@ class MayaAssistant {
             </div>
           </div>
 
-          <!-- TAB 2: AGENTIC WORKFLOWS -->
-          <div class="maya-tab-panel" id="mayaTabWorkflows" data-panel="workflows">
-            <div class="maya-scroll-pane" id="mayaWorkflowsPane">
-              <div class="maya-section-head">
-                <span class="maya-section-title">Multi-Step AI Workflows</span>
-                <button type="button" class="maya-rc-mini-btn" id="mayaRefreshWfBtn">Refresh</button>
-              </div>
-              <div class="maya-wf-grid" id="mayaWfLaunchGrid"></div>
-              <div class="maya-section-head" style="margin-top:4px;">
-                <span class="maya-section-title">Recent Executions</span>
-              </div>
-              <div id="mayaWfHistoryList" class="maya-rc-list"></div>
-            </div>
-          </div>
-
-          <!-- TAB 3: LIVE KITCHEN BRIEFING -->
-          <div class="maya-tab-panel" id="mayaTabBriefing" data-panel="briefing">
-            <div class="maya-scroll-pane" id="mayaBriefingPane">
-              <div class="maya-section-head">
-                <span class="maya-section-title">Live Kitchen Intelligence</span>
-                <button type="button" class="maya-rc-mini-btn" id="mayaSpeakBriefBtn">Speak Brief</button>
-              </div>
-              <div id="mayaBriefingContent"></div>
-            </div>
-          </div>
-
-          <!-- TAB 4: PERSONAL MEMORY & VOICE CONTROLS -->
+          <!-- TAB 2: PERSONAL MEMORY & VOICE CONTROLS -->
           <div class="maya-tab-panel" id="mayaTabMemory" data-panel="memory">
             <div class="maya-scroll-pane">
               <div class="maya-section-head">
@@ -626,6 +630,32 @@ class MayaAssistant {
       this._updateTriggerBadge();
       this._syncKitchenUi();
       this._updateDiagnostics("page_nav");
+      setTimeout(() => this._flushQueuedPostNavUiActions(), 120);
+
+      let shouldResumeHandsFree = Boolean(this._resumeListenAfterNav);
+      try {
+        const until = typeof sessionStorage !== "undefined" ? Number(sessionStorage.getItem("maya_resume_listen_until") || 0) : 0;
+        if (until > Date.now()) {
+          shouldResumeHandsFree = true;
+        }
+        if (typeof sessionStorage !== "undefined") sessionStorage.removeItem("maya_resume_listen_until");
+      } catch {}
+
+      if (shouldResumeHandsFree && this.handsFreeEnabled && this.state !== "MAYA_SPEAKING") {
+        this._resumeListenAfterNav = false;
+        setTimeout(() => {
+          if (
+            this.isOpen &&
+            !this.isLiveActive &&
+            !this.activeRecognition &&
+            !this.isStartingCommandRec &&
+            !this.isDispatching &&
+            this.state !== "MAYA_SPEAKING"
+          ) {
+            this.startListeningUserCommand();
+          }
+        }, 280);
+      }
     });
   }
 
@@ -735,6 +765,7 @@ class MayaAssistant {
     const mainOrb = document.getElementById("mayaMainOrb");
     const tapSpeakBtn = document.getElementById("mayaTapSpeakBtn");
     const studioMicBtn = document.getElementById("mayaStudioMicBtn");
+    const liveBtn = document.getElementById("mayaLiveBtn");
     const closeBtn = document.getElementById("mayaCloseBtn");
     const clearBtn = document.getElementById("mayaClearBtn");
     const stopBtn = document.getElementById("mayaStopBtn");
@@ -745,16 +776,51 @@ class MayaAssistant {
     const photoInput = document.getElementById("mayaPhotoInput");
     const photoRemoveBtn = document.getElementById("mayaPhotoRemoveBtn");
     const slashBtn = document.getElementById("mayaSlashTriggerBtn");
+    const cameraCloseBtn = document.getElementById("mayaCameraCloseBtn");
+    const cameraCaptureBtn = document.getElementById("mayaCameraCaptureBtn");
+    const cameraFileBtn = document.getElementById("mayaCameraFileBtn");
 
     triggerBtn.addEventListener("mouseenter", () => { this.isTriggerHovered = true; });
     triggerBtn.addEventListener("mouseleave", () => { this.isTriggerHovered = false; });
-    triggerBtn.addEventListener("click", () => this.toggleWindow());
-    mainOrb.addEventListener("click", () => this.startListeningUserCommand());
-    tapSpeakBtn.addEventListener("click", () => this.startListeningUserCommand());
+    triggerBtn.addEventListener("click", () => {
+      const wasOpen = this.isOpen;
+      this.toggleWindow();
+      if (
+        !wasOpen &&
+        this.isOpen &&
+        window.mayaAudio?.permissionState === "granted" &&
+        !this.activeRecognition &&
+        !this.isStartingCommandRec &&
+        !this.isDispatching &&
+        this.state !== "MAYA_SPEAKING"
+      ) {
+        setTimeout(() => {
+          if (
+            this.isOpen &&
+            !this.activeRecognition &&
+            !this.isStartingCommandRec &&
+            !this.isDispatching &&
+            this.state !== "MAYA_SPEAKING"
+          ) {
+            this.startListeningUserCommand?.();
+          }
+        }, 180);
+      }
+    });
+    mainOrb.addEventListener("click", () => this.bargeInOrListen());
+    tapSpeakBtn.addEventListener("click", () => this.bargeInOrListen());
     studioMicBtn.addEventListener("click", () => this.toggleStudioRecording());
+    liveBtn?.addEventListener("click", () => this.toggleLiveSession());
+    cameraCloseBtn?.addEventListener("click", () => this.closeCameraSnap());
+    cameraCaptureBtn?.addEventListener("click", () => this.captureCameraSnap());
+    cameraFileBtn?.addEventListener("click", () => {
+      this.closeCameraSnap();
+      photoInput.click();
+    });
     closeBtn.addEventListener("click", () => this.closeWindow());
     clearBtn.addEventListener("click", () => this.clearHistory());
     stopBtn.addEventListener("click", () => {
+      if (this.isLiveActive) this._stopLiveSession(false);
       this.interruptSpeech();
       this.globalStopBackend();
     });
@@ -865,10 +931,6 @@ class MayaAssistant {
     });
     photoRemoveBtn.addEventListener("click", () => this._clearPendingPhoto());
 
-    // Workflows & Briefing buttons
-    document.getElementById("mayaRefreshWfBtn")?.addEventListener("click", () => this._loadWorkflowsTab());
-    document.getElementById("mayaSpeakBriefBtn")?.addEventListener("click", () => this._loadBriefing(true));
-
     // Memory form & Voice settings
     document.getElementById("mayaAddMemoryForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -928,6 +990,7 @@ class MayaAssistant {
       localStorage.setItem("maya_privacy_mode", this.privacyMode ? "true" : "false");
       e.currentTarget.classList.toggle("is-on", this.privacyMode);
       if (this.privacyMode && this.isRecordingStudio) this._stopStudioRecording(true);
+      if (this.privacyMode && this.isLiveActive) this._stopLiveSession(true);
       this._syncStudioMicVisibility();
       this._loadBriefing(false);
     });
@@ -1111,7 +1174,7 @@ class MayaAssistant {
   // ─────────────────────────────────────────────────────────────────────────
 
   switchTab(tab) {
-    this.activeTab = tab || "chat";
+    this.activeTab = tab === "memory" ? "memory" : "chat";
     document.querySelectorAll("#mayaFloatingContainer .maya-tab-btn").forEach((btn) => {
       const isAct = btn.dataset.tab === this.activeTab;
       btn.classList.toggle("is-active", isAct);
@@ -1121,9 +1184,7 @@ class MayaAssistant {
       panel.classList.toggle("is-active", panel.dataset.panel === this.activeTab);
     });
 
-    if (this.activeTab === "workflows") this._loadWorkflowsTab();
-    else if (this.activeTab === "briefing") this._renderBriefingTab();
-    else if (this.activeTab === "memory") this._loadMemoryTab();
+    if (this.activeTab === "memory") this._loadMemoryTab();
   }
 
   _showSlashMenu(query) {
@@ -1180,75 +1241,8 @@ class MayaAssistant {
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // Tab 2: Multi-Step Workflows Panel
+  // Workflow Execution Card Builder (used in Chat responses)
   // ─────────────────────────────────────────────────────────────────────────
-
-  async _loadWorkflowsTab() {
-    const launchGrid = document.getElementById("mayaWfLaunchGrid");
-    const histList = document.getElementById("mayaWfHistoryList");
-    if (!launchGrid || !histList) return;
-
-    const defs = this.briefingData?.available_workflows || [
-      { id: "fridge_expiry_rescue", title: "Zero-Waste Expiry Rescue", summary: "Prioritizes expiring items and prepares a rescue meal plan." },
-      { id: "smart_pantry_audit", title: "Smart Pantry Audit", summary: "Audits expiry risk, missing dates, duplicates, and low-stock staples." },
-      { id: "weekly_shopping_prep", title: "Weekly Shopping Prep", summary: "Finds missing meal-plan ingredients and prepares cart additions." },
-      { id: "grocery_budget_analysis", title: "Grocery Budget Analysis", summary: "Compares actual spend against historical monthly baselines." },
-    ];
-
-    launchGrid.innerHTML = "";
-    defs.forEach((d) => {
-      const card = document.createElement("div");
-      card.className = "maya-wf-launch-card";
-      const t = document.createElement("div");
-      t.className = "maya-wf-launch-title";
-      t.textContent = d.title;
-      const s = document.createElement("div");
-      s.className = "maya-wf-launch-desc";
-      s.textContent = d.summary;
-      const runBtn = document.createElement("button");
-      runBtn.type = "button";
-      runBtn.className = "maya-rc-link-btn";
-      runBtn.textContent = "Run Workflow";
-      runBtn.addEventListener("click", async () => {
-        runBtn.disabled = true;
-        runBtn.textContent = "Running...";
-        try {
-          const res = await fetch("/api/ai/workflows", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "X-CSRFToken": this._getCsrf() },
-            body: JSON.stringify({ type: d.id }),
-          });
-          if (res.ok) {
-            await this._loadWorkflowsTab();
-            this._syncKitchenUi();
-          }
-        } finally {
-          runBtn.disabled = false;
-          runBtn.textContent = "Run Workflow";
-        }
-      });
-      card.appendChild(t);
-      card.appendChild(s);
-      card.appendChild(runBtn);
-      launchGrid.appendChild(card);
-    });
-
-    try {
-      const res = await fetch("/api/ai/workflows");
-      const data = await res.json();
-      const workflows = data.workflows || [];
-      histList.innerHTML = "";
-      if (workflows.length === 0) {
-        histList.innerHTML = `<div class="maya-empty-note">No workflows executed yet. Launch one above to automate kitchen tasks.</div>`;
-        return;
-      }
-      workflows.slice(0, 6).forEach((wf) => {
-        histList.appendChild(this._buildWorkflowElement(wf, true));
-      });
-    } catch {
-      histList.innerHTML = `<div class="maya-empty-note">Could not load workflow history right now.</div>`;
-    }
-  }
 
   _buildWorkflowElement(wf, refreshTabOnChange = false) {
     const card = document.createElement("div");
@@ -1313,7 +1307,6 @@ class MayaAssistant {
           badge.textContent = out.workflow?.state || "COMPLETED";
           actions.remove();
           this._syncKitchenUi();
-          if (refreshTabOnChange) this._loadWorkflowsTab();
         }
       });
 
@@ -1328,7 +1321,6 @@ class MayaAssistant {
         });
         badge.textContent = "CANCELLED";
         actions.remove();
-        if (refreshTabOnChange) this._loadWorkflowsTab();
       });
 
       actions.appendChild(approveBtn);
@@ -1340,130 +1332,7 @@ class MayaAssistant {
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // Tab 3: Live Kitchen Briefing Panel
-  // ─────────────────────────────────────────────────────────────────────────
-
-  async _renderBriefingTab() {
-    const container = document.getElementById("mayaBriefingContent");
-    if (!container) return;
-    if (!this.briefingData) {
-      await this._loadBriefing(false);
-    }
-    const b = this.briefingData;
-    if (!b) {
-      container.innerHTML = `<div class="maya-empty-note">Briefing unavailable right now.</div>`;
-      return;
-    }
-
-    container.innerHTML = "";
-
-    const kpiGrid = document.createElement("div");
-    kpiGrid.className = "maya-kpi-grid";
-    const kpis = [
-      { label: "Active Items", val: String(b.total_items || 0), cls: "" },
-      { label: "Freshness", val: `${Math.round(b.freshness_score || 0)}%`, cls: (b.freshness_score || 0) >= 75 ? "is-good" : "is-warn" },
-      { label: "Pantry Value", val: `₹${Math.round(b.pantry_value || 0)}`, cls: "" },
-      { label: "Expiring Soon", val: String(b.urgent_count || 0), cls: (b.urgent_count || 0) > 0 ? "is-warn" : "is-good" },
-    ];
-    kpis.forEach((k) => {
-      const box = document.createElement("div");
-      box.className = "maya-kpi-box";
-      box.innerHTML = `<span class="maya-kpi-label">${this._esc(k.label)}</span><span class="maya-kpi-val ${k.cls}">${this._esc(k.val)}</span>`;
-      kpiGrid.appendChild(box);
-    });
-    container.appendChild(kpiGrid);
-
-    // Expiring Priority Section
-    const expCard = document.createElement("div");
-    expCard.className = "maya-rich-card";
-    expCard.innerHTML = `<div class="maya-rc-header"><span class="maya-rc-title">Priority: Expiring Within 3 Days</span><span class="maya-rc-meta">${(b.urgent_items || []).length} items</span></div>`;
-
-    if (Array.isArray(b.urgent_items) && b.urgent_items.length > 0) {
-      const list = document.createElement("div");
-      list.className = "maya-rc-list";
-      b.urgent_items.forEach((item) => {
-        const row = document.createElement("div");
-        row.className = "maya-rc-row";
-        const left = document.createElement("span");
-        left.className = "maya-rc-row-main";
-        left.textContent = `${item.name} (${item.qty})`;
-        const right = document.createElement("div");
-        right.className = "maya-rc-row-right";
-        const tag = document.createElement("span");
-        tag.className = "maya-rc-meta";
-        tag.style.color = item.urgency === "danger" ? "#fda4af" : "#fbbf24";
-        tag.textContent = item.badge || `${item.days_left}d`;
-        const rescueBtn = document.createElement("button");
-        rescueBtn.type = "button";
-        rescueBtn.className = "maya-rc-mini-btn";
-        rescueBtn.textContent = "Rescue";
-        rescueBtn.addEventListener("click", () => {
-          this.switchTab("chat");
-          this._dispatchUserQuery(`Rescue recipe for ${item.name}`);
-        });
-        right.appendChild(tag);
-        right.appendChild(rescueBtn);
-        row.appendChild(left);
-        row.appendChild(right);
-        list.appendChild(row);
-      });
-      expCard.appendChild(list);
-    } else {
-      const ok = document.createElement("div");
-      ok.className = "maya-rc-banner is-safe";
-      ok.textContent = "No pantry items are expiring in the next 3 days.";
-      expCard.appendChild(ok);
-    }
-    container.appendChild(expCard);
-
-    // Scanner & Hygiene Signals
-    const hygieneCard = document.createElement("div");
-    hygieneCard.className = "maya-rich-card";
-    hygieneCard.innerHTML = `
-      <div class="maya-rc-header"><span class="maya-rc-title">Pantry Hygiene & Scanner</span><span class="maya-rc-meta">${b.scanned_today_count || 0} scanned today</span></div>
-      <div class="maya-rc-list">
-        <div class="maya-rc-row">
-          <span class="maya-rc-row-main">Products missing expiry dates</span>
-          <span class="maya-rc-meta" style="color:${(b.needs_expiry_count || 0) > 0 ? "#fbbf24" : "#34d399"}">${b.needs_expiry_count || 0}</span>
-        </div>
-        <div class="maya-rc-row">
-          <span class="maya-rc-row-main">Possible duplicate entries</span>
-          <span class="maya-rc-meta" style="color:${(b.duplicates_count || 0) > 0 ? "#fbbf24" : "#34d399"}">${b.duplicates_count || 0}</span>
-        </div>
-        <div class="maya-rc-row">
-          <span class="maya-rc-row-main">Smart Cart total (${b.cart_count || 0} items)</span>
-          <span class="maya-rc-meta">₹${Math.round(b.cart_total || 0)}</span>
-        </div>
-      </div>
-    `;
-    const actRow = document.createElement("div");
-    actRow.className = "maya-rc-actions-row";
-    const auditBtn = document.createElement("button");
-    auditBtn.type = "button";
-    auditBtn.className = "maya-rc-link-btn";
-    auditBtn.textContent = "Run Smart Pantry Audit";
-    auditBtn.addEventListener("click", () => {
-      this.switchTab("chat");
-      this._dispatchUserQuery("/audit");
-    });
-    actRow.appendChild(auditBtn);
-    if (b.top_rescue_recipe) {
-      const cookBtn = document.createElement("button");
-      cookBtn.type = "button";
-      cookBtn.className = "maya-rc-link-btn";
-      cookBtn.textContent = `Cook ${b.top_rescue_recipe.title}`;
-      cookBtn.addEventListener("click", () => {
-        this.switchTab("chat");
-        this._dispatchUserQuery(`How do I cook ${b.top_rescue_recipe.title}?`);
-      });
-      actRow.appendChild(cookBtn);
-    }
-    hygieneCard.appendChild(actRow);
-    container.appendChild(hygieneCard);
-  }
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // Tab 4: Personal Memory & Aux Diagnostics/History
+  // Tab 2: Personal Memory & Aux Diagnostics/History
   // ─────────────────────────────────────────────────────────────────────────
 
   async _loadMemoryTab() {
@@ -1571,15 +1440,11 @@ class MayaAssistant {
         ai_powered: Boolean(data.ai_powered),
         tts_available: Boolean(data.tts_available),
         transcribe_available: Boolean(data.transcribe_available),
+        live_available: Boolean(data.live_available),
       };
       this.urgentCount = Number(data.urgent_count || 0);
       this._updateTriggerBadge();
       this._refreshAiModeBadge(data.ai_powered ? "online_cloud" : "offline_deterministic", data.model);
-
-      const briefCountEl = document.getElementById("mayaBriefTabCount");
-      if (briefCountEl) {
-        briefCountEl.textContent = this.urgentCount > 0 ? String(this.urgentCount) : "";
-      }
 
       this._syncStudioMicVisibility();
 
@@ -1593,10 +1458,6 @@ class MayaAssistant {
       const prompts = data.quick_prompts || data.starter_prompts;
       if (Array.isArray(prompts) && prompts.length > 0) {
         this._renderQuickChips(prompts);
-      }
-
-      if (this.activeTab === "briefing") {
-        this._renderBriefingTab();
       }
 
       const greetingText = data.headline || data.greeting;
@@ -1620,6 +1481,13 @@ class MayaAssistant {
     if (studioBtn) {
       studioBtn.style.display =
         !this.privacyMode && this.aiCapabilities.transcribe_available && typeof MediaRecorder !== "undefined"
+          ? "inline-flex"
+          : "none";
+    }
+    const liveBtn = document.getElementById("mayaLiveBtn");
+    if (liveBtn) {
+      liveBtn.style.display =
+        !this.privacyMode && this.aiCapabilities.live_available && typeof WebSocket !== "undefined"
           ? "inline-flex"
           : "none";
     }
@@ -1735,6 +1603,8 @@ class MayaAssistant {
     const win = document.getElementById("mayaWindow");
     if (win) win.classList.remove("is-open");
     this._hideSlashMenu();
+    this.closeCameraSnap();
+    if (this.isLiveActive) this._stopLiveSession(true);
     this.interruptSpeech();
     if (this.isRecordingStudio) this._stopStudioRecording(true);
     this.setState(this.wakeWordEnabled ? "WAKE_WORD_LISTENING" : "IDLE");
@@ -1865,6 +1735,22 @@ class MayaAssistant {
   // ─────────────────────────────────────────────────────────────────────────
   // Voice Input: SpeechRecognition + Studio AI MediaRecorder
   // ─────────────────────────────────────────────────────────────────────────
+
+  bargeInOrListen() {
+    if (this.isLiveActive) {
+      window.mayaAudio?.stopPcmPlayback?.();
+      this.setState("USER_SPEAKING", "Live call active — speak anytime");
+      return;
+    }
+    const isSpeakingNow =
+      this.state === "MAYA_SPEAKING" ||
+      Boolean(this.currentAudio) ||
+      ("speechSynthesis" in window && Boolean(window.speechSynthesis.speaking));
+    if (isSpeakingNow) {
+      this.interruptSpeech(true);
+    }
+    return this.startListeningUserCommand();
+  }
 
   async startListeningUserCommand() {
     if (this.isStartingCommandRec) return;
@@ -2044,6 +1930,16 @@ class MayaAssistant {
             return;
           }
           if (e.error !== "no-speech" && e.error !== "aborted") {
+            if (
+              e.error === "network" &&
+              !this.privacyMode &&
+              this.aiCapabilities.transcribe_available &&
+              typeof MediaRecorder !== "undefined"
+            ) {
+              this._logDiag("STT_FALLBACK", "Browser speech network error -> switching to Studio AI Mic");
+              this.toggleStudioRecording();
+              return;
+            }
             const hint = e.error === "network" ? "Browser speech unreachable. Type below." : `Speech error: ${e.error}`;
             this.diag.lastError = hint;
             this._logDiag("STT_ERR", hint);
@@ -2205,6 +2101,316 @@ class MayaAssistant {
   }
 
   // ─────────────────────────────────────────────────────────────────────────
+  // Gemini Live Duplex Voice & Live Camera Snap
+  // ─────────────────────────────────────────────────────────────────────────
+
+  async toggleLiveSession() {
+    if (this.isLiveActive) {
+      this._stopLiveSession(false);
+      return;
+    }
+    await this._startLiveSession();
+  }
+
+  async _startLiveSession() {
+    if (this.privacyMode) {
+      this.setState("ERROR", "Gemini Live voice call is disabled in Voice Privacy Mode.");
+      return;
+    }
+    if (typeof WebSocket === "undefined" || !window.mayaAudio?.startPcmCapture) {
+      this.setState("ERROR", "Live duplex audio requires WebSocket and Web Audio support.");
+      return;
+    }
+    this.interruptSpeech(true);
+    if (this.activeRecognition) {
+      try { this.activeRecognition.abort(); } catch {}
+      this.activeRecognition = null;
+    }
+    if (window.mayaWakeWord) window.mayaWakeWord.pause("PAUSED_LIVE");
+
+    const liveBtn = document.getElementById("mayaLiveBtn");
+    const liveBtnText = document.getElementById("mayaLiveBtnText");
+    if (liveBtn) liveBtn.classList.add("is-live");
+    if (liveBtnText) liveBtnText.textContent = "End Live";
+    this.setState("INITIALIZING", "Connecting Gemini Live duplex voice...");
+
+    try {
+      const res = await fetch("/api/maya/live-ticket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": this._getCsrf() },
+        body: JSON.stringify({
+          language: this.currentLanguage,
+          page_context: window.location?.pathname || "/kitchen",
+          privacy_mode: this.privacyMode,
+        }),
+      });
+      const ticketData = await res.json().catch(() => ({}));
+      if (!res.ok || !ticketData.ticket) {
+        throw new Error(ticketData.error || "Unable to start Gemini Live session.");
+      }
+
+      const proto = window.location?.protocol === "https:" ? "wss:" : "ws:";
+      const wsUrl = `${proto}//${window.location.host}${ticketData.ws_path || "/ws/maya-live"}?ticket=${encodeURIComponent(ticketData.ticket)}`;
+      const ws = new WebSocket(wsUrl);
+      this.liveWs = ws;
+      this.isLiveActive = true;
+      this._liveAssistantBubble = null;
+      this._liveUserBubble = null;
+
+      ws.onopen = async () => {
+        try {
+          await window.mayaAudio.startPcmCapture((pcmBase64) => {
+            if (this.liveWs === ws && ws.readyState === 1) {
+              ws.send(JSON.stringify({ type: "audio", mime_type: "audio/pcm;rate=16000", data: pcmBase64 }));
+            }
+          });
+        } catch (micErr) {
+          this.setState("PERMISSION_REQUIRED", micErr?.message || "Microphone required for Live call.");
+          this._stopLiveSession(true);
+        }
+      };
+
+      ws.onmessage = (ev) => {
+        let msg = null;
+        try {
+          msg = JSON.parse(String(ev.data || "{}"));
+        } catch {
+          return;
+        }
+        if (msg.type === "ready") {
+          this.setState("USER_SPEAKING", "Live call active — speak anytime");
+          this._logDiag("LIVE", "Gemini Live duplex connected");
+        } else if (msg.type === "audio" && msg.data) {
+          this.setState("MAYA_SPEAKING", "Maya Live speaking — tap orb to interrupt");
+          window.mayaAudio?.enqueuePcm24k?.(msg.data, this.speechVolume);
+        } else if (msg.type === "interrupted") {
+          window.mayaAudio?.stopPcmPlayback?.();
+          this._liveAssistantBubble = null;
+          this.setState("USER_SPEAKING", "Listening...");
+        } else if (msg.type === "input_transcript" && msg.text) {
+          this._appendLiveTranscriptDelta("user", msg.text);
+        } else if (msg.type === "output_transcript" && msg.text) {
+          this._appendLiveTranscriptDelta("assistant", msg.text);
+        } else if (msg.type === "turn_complete") {
+          this._liveAssistantBubble = null;
+          this._liveUserBubble = null;
+          this.setState("USER_SPEAKING", "Live call active — speak anytime");
+        } else if (msg.type === "ui_bundle") {
+          if (Array.isArray(msg.actions_executed) && msg.actions_executed.length > 0) {
+            this._renderActionPills(msg.actions_executed);
+          }
+          if (msg.rich_card) this._renderRichCard(msg.rich_card);
+          if (msg.timer && msg.timer.seconds > 0) {
+            this.startTimer(msg.timer.label || "Kitchen Timer", msg.timer.seconds);
+          }
+          if (Array.isArray(msg.ui_actions) && msg.ui_actions.length > 0) {
+            this._executeUiActions(msg.ui_actions);
+          }
+          if (msg.navigate_to) this._executePageNavigation(msg.navigate_to);
+          if (msg.refresh_ui) this._syncKitchenUi();
+          if (Array.isArray(msg.suggestions) && msg.suggestions.length > 0) {
+            this._renderQuickChips(msg.suggestions);
+          }
+        } else if (msg.type === "error") {
+          this.setState("ERROR", msg.error || "Live call error.");
+          this._stopLiveSession(true);
+        }
+      };
+
+      ws.onerror = () => {
+        if (this.liveWs === ws) {
+          this.setState("ERROR", "Gemini Live connection interrupted.");
+          this._stopLiveSession(true);
+        }
+      };
+
+      ws.onclose = () => {
+        if (this.liveWs === ws) {
+          this._stopLiveSession(false);
+        }
+      };
+    } catch (err) {
+      this.isLiveActive = false;
+      this.liveWs = null;
+      if (liveBtn) liveBtn.classList.remove("is-live");
+      if (liveBtnText) liveBtnText.textContent = "Live";
+      this.setState("ERROR", err?.message || "Could not start Gemini Live voice.");
+      if (this.wakeWordEnabled && window.mayaWakeWord) window.mayaWakeWord.resume(350);
+    }
+  }
+
+  _appendLiveTranscriptDelta(role, chunkText) {
+    const area = document.getElementById("mayaTranscriptArea");
+    if (!area || !chunkText) return;
+    const key = role === "user" ? "_liveUserBubble" : "_liveAssistantBubble";
+    if (!this[key]) {
+      const msg = document.createElement("div");
+      msg.className = `maya-msg maya-msg-${role}`;
+      const span = document.createElement("span");
+      span.textContent = chunkText;
+      msg.appendChild(span);
+      area.appendChild(msg);
+      this[key] = span;
+    } else {
+      const prev = this[key].textContent || "";
+      this[key].textContent = prev ? `${prev}${/^\s/.test(chunkText) ? "" : " "}${chunkText}`.trim() : chunkText;
+    }
+    area.scrollTop = area.scrollHeight;
+  }
+
+  _stopLiveSession(silent = false) {
+    if (this.liveVideoInterval) {
+      clearInterval(this.liveVideoInterval);
+      this.liveVideoInterval = null;
+    }
+    const ws = this.liveWs;
+    this.liveWs = null;
+    this.isLiveActive = false;
+    this._liveAssistantBubble = null;
+    this._liveUserBubble = null;
+    if (ws) {
+      try {
+        if (ws.readyState === 1) ws.send(JSON.stringify({ type: "stop" }));
+        ws.close();
+      } catch {}
+    }
+    window.mayaAudio?.stopPcmCapture?.();
+    window.mayaAudio?.stopPcmPlayback?.();
+    if (!this.wakeWordEnabled) {
+      window.mayaAudio?.releaseMicrophone?.();
+    }
+    const liveBtn = document.getElementById("mayaLiveBtn");
+    const liveBtnText = document.getElementById("mayaLiveBtnText");
+    if (liveBtn) liveBtn.classList.remove("is-live");
+    if (liveBtnText) liveBtnText.textContent = "Live";
+    if (!silent) {
+      if (this.wakeWordEnabled && window.mayaWakeWord) {
+        window.mayaWakeWord.resume(350);
+        this.setState("WAKE_WORD_LISTENING");
+      } else {
+        this.setState("IDLE");
+      }
+    }
+  }
+
+  async openCameraSnap() {
+    this.openWindow();
+    this.switchTab("chat");
+    const overlay = document.getElementById("mayaCameraOverlay");
+    const video = document.getElementById("mayaCameraVideo");
+    if (!navigator.mediaDevices?.getUserMedia || !overlay || !video) {
+      document.getElementById("mayaPhotoInput")?.click();
+      return;
+    }
+    try {
+      this.closeCameraSnap();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" },
+        audio: false,
+      });
+      const hasVideoTrack = typeof stream?.getVideoTracks === "function" && stream.getVideoTracks().length > 0;
+      if (!hasVideoTrack) {
+        if (typeof stream?.getTracks === "function") {
+          stream.getTracks().forEach((t) => {
+            try {
+              t.stop();
+            } catch {}
+          });
+        }
+        throw new Error("No video camera track available");
+      }
+      this.cameraStream = stream;
+      this.isCameraOpen = true;
+      video.srcObject = stream;
+      overlay.classList.add("is-open");
+      overlay.setAttribute("aria-hidden", "false");
+
+      if (this.isLiveActive && this.liveWs && !this.liveVideoInterval) {
+        this.liveVideoInterval = setInterval(() => this._sendLiveCameraFrame(), 1100);
+      }
+    } catch {
+      this.closeCameraSnap();
+      this._updateDiagnostics("camera_unavailable", "Camera permission denied or unavailable — pick an image file instead.");
+      document.getElementById("mayaPhotoInput")?.click();
+    }
+  }
+
+  _sendLiveCameraFrame() {
+    if (!this.isLiveActive || !this.liveWs || this.liveWs.readyState !== 1 || !this.isCameraOpen) return;
+    const video = document.getElementById("mayaCameraVideo");
+    if (!video || !video.videoWidth || !video.videoHeight) return;
+    const w = Math.min(640, video.videoWidth);
+    const h = Math.round((video.videoHeight / video.videoWidth) * w);
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d")?.drawImage(video, 0, 0, w, h);
+    const dataUri = canvas.toDataURL("image/jpeg", 0.72);
+    const rawB64 = dataUri.split(",")[1] || "";
+    if (rawB64) {
+      this.liveWs.send(JSON.stringify({ type: "video", mime_type: "image/jpeg", data: rawB64 }));
+    }
+  }
+
+  captureCameraSnap() {
+    const video = document.getElementById("mayaCameraVideo");
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      this.closeCameraSnap();
+      document.getElementById("mayaPhotoInput")?.click();
+      return;
+    }
+    const maxDim = 960;
+    let w = video.videoWidth;
+    let h = video.videoHeight;
+    if (w > maxDim || h > maxDim) {
+      if (w > h) {
+        h = Math.round((h * maxDim) / w);
+        w = maxDim;
+      } else {
+        w = Math.round((w * maxDim) / h);
+        h = maxDim;
+      }
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d")?.drawImage(video, 0, 0, w, h);
+    this.pendingImageBase64 = canvas.toDataURL("image/jpeg", 0.84);
+    const preview = document.getElementById("mayaPhotoPreview");
+    const thumb = document.getElementById("mayaPhotoThumb");
+    if (thumb) thumb.src = this.pendingImageBase64;
+    if (preview) preview.classList.add("is-visible");
+
+    if (this.isLiveActive && this.liveWs && this.liveWs.readyState === 1) {
+      const rawB64 = this.pendingImageBase64.split(",")[1] || "";
+      if (rawB64) this.liveWs.send(JSON.stringify({ type: "video", mime_type: "image/jpeg", data: rawB64 }));
+    }
+    this.closeCameraSnap();
+    document.getElementById("mayaTextInput")?.focus();
+  }
+
+  closeCameraSnap() {
+    if (this.liveVideoInterval) {
+      clearInterval(this.liveVideoInterval);
+      this.liveVideoInterval = null;
+    }
+    if (this.cameraStream) {
+      try {
+        this.cameraStream.getTracks().forEach((t) => t.stop());
+      } catch {}
+      this.cameraStream = null;
+    }
+    const video = document.getElementById("mayaCameraVideo");
+    if (video) video.srcObject = null;
+    const overlay = document.getElementById("mayaCameraOverlay");
+    if (overlay) {
+      overlay.classList.remove("is-open");
+      overlay.setAttribute("aria-hidden", "true");
+    }
+    this.isCameraOpen = false;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
   // Multimodal Photo Compression
   // ─────────────────────────────────────────────────────────────────────────
 
@@ -2311,6 +2517,10 @@ class MayaAssistant {
       userTranscript
         .replace(/^(?:hey\s+maya|hey\s+maia|hey\s+miya|hai\s+maya|hi\s+maya|ok\s+maya|maya|maia|ஹே\s*மாயா|மாயா)\s*[,:-]?\s+/i, "")
         .trim() || userTranscript;
+    if (/^\/camera$/i.test(normalizedTranscript) && !this.pendingImageBase64) {
+      await this.openCameraSnap();
+      return;
+    }
     const attachedImage = this.pendingImageBase64;
     if (!normalizedTranscript && !attachedImage) return;
     if (!attachedImage && this._isAcousticSelfEcho(userTranscript)) {
@@ -2663,7 +2873,15 @@ class MayaAssistant {
     }
 
     this.lastSpokenText = this.speechOutput;
-    const allowAutoListen = this.handsFreeEnabled && !data.navigate_to;
+    if (this.handsFreeEnabled && navTarget) {
+      this._resumeListenAfterNav = true;
+      try {
+        if (typeof sessionStorage !== "undefined") {
+          sessionStorage.setItem("maya_resume_listen_until", String(Date.now() + 8000));
+        }
+      } catch {}
+    }
+    const allowAutoListen = this.handsFreeEnabled && !navTarget;
     if (this._streamSpeechChain && reqSeq && this._streamSpeechReqSeq === reqSeq && this._streamConsumedChars > 0) {
       const remaining = String(this.speechOutput || "").slice(this._streamConsumedChars).trim();
       const pendingWait = this._streamSpeechChain;
@@ -2934,6 +3152,115 @@ class MayaAssistant {
         grid.appendChild(stat);
       });
       el.appendChild(grid);
+    } else if (card.type === "substitute") {
+      title.textContent = `Substitutes for ${card.ingredient || "Ingredient"}`;
+      header.appendChild(title);
+      const meta = document.createElement("span");
+      meta.className = "maya-rc-meta";
+      meta.textContent = `${(card.substitutes || []).length} options`;
+      header.appendChild(meta);
+      el.appendChild(header);
+      const list = document.createElement("div");
+      list.className = "maya-rc-list";
+      (card.substitutes || []).forEach((s) => {
+        const row = document.createElement("div");
+        row.className = "maya-rc-row";
+        const left = document.createElement("span");
+        left.className = "maya-rc-row-main";
+        left.textContent = `${s.name} (${s.ratio || "1:1"})`;
+        const right = document.createElement("div");
+        right.className = "maya-rc-row-right";
+        const tag = document.createElement("span");
+        tag.className = "maya-rc-meta";
+        tag.style.color = s.in_pantry ? "#34d399" : "#fbbf24";
+        tag.textContent = s.in_pantry ? `In Pantry (${s.pantry_qty || "ready"})` : "Add to Cart";
+        right.appendChild(tag);
+        if (!s.in_pantry && s.name) {
+          const addBtn = document.createElement("button");
+          addBtn.type = "button";
+          addBtn.className = "maya-rc-mini-btn";
+          addBtn.textContent = "+ Cart";
+          addBtn.addEventListener("click", () => this._dispatchUserQuery(`Add ${s.name} to shopping list`));
+          right.appendChild(addBtn);
+        }
+        row.appendChild(left);
+        row.appendChild(right);
+        list.appendChild(row);
+      });
+      el.appendChild(list);
+    } else if (card.type === "store_comparison") {
+      title.textContent = card.title || "Store Price Comparison";
+      header.appendChild(title);
+      if (card.cheapest?.store_name) {
+        const meta = document.createElement("span");
+        meta.className = "maya-rc-meta";
+        meta.textContent = `Best: ${card.cheapest.store_name}`;
+        header.appendChild(meta);
+      }
+      el.appendChild(header);
+      const list = document.createElement("div");
+      list.className = "maya-rc-list";
+      (card.stores || []).forEach((st) => {
+        const row = document.createElement("div");
+        row.className = "maya-rc-row";
+        const left = document.createElement("span");
+        left.className = "maya-rc-row-main";
+        left.textContent = st.store_name || "Store";
+        const right = document.createElement("span");
+        right.className = "maya-rc-meta";
+        right.style.color = card.cheapest && st.store_name === card.cheapest.store_name ? "#34d399" : "#cbd5e1";
+        right.textContent = `₹${Number(st.avg_price ?? st.last_price ?? 0).toFixed(0)} avg`;
+        row.appendChild(left);
+        row.appendChild(right);
+        list.appendChild(row);
+      });
+      el.appendChild(list);
+    } else if (card.type === "autonomous_plan") {
+      title.textContent = card.title || "Autonomous Kitchen Plan";
+      header.appendChild(title);
+      const meta = document.createElement("span");
+      meta.className = "maya-rc-meta";
+      meta.textContent = card.state || "COMPLETED";
+      header.appendChild(meta);
+      el.appendChild(header);
+      const list = document.createElement("div");
+      list.className = "maya-rc-list";
+      (card.steps || []).forEach((st) => {
+        const row = document.createElement("div");
+        row.className = "maya-rc-row";
+        const left = document.createElement("span");
+        left.className = "maya-rc-row-main";
+        left.textContent = st.title || st.tool || "Step";
+        const right = document.createElement("span");
+        right.className = "maya-rc-meta";
+        right.textContent = st.status || "DONE";
+        row.appendChild(left);
+        row.appendChild(right);
+        list.appendChild(row);
+      });
+      el.appendChild(list);
+    } else if (card.type === "routine") {
+      title.textContent = card.title || "Voice Routines";
+      header.appendChild(title);
+      el.appendChild(header);
+      const list = document.createElement("div");
+      list.className = "maya-rc-list";
+      (card.routines || []).forEach((r) => {
+        const row = document.createElement("div");
+        row.className = "maya-rc-row";
+        const left = document.createElement("span");
+        left.className = "maya-rc-row-main";
+        left.textContent = `${r.name} (${(r.steps || []).length} steps)`;
+        const runBtn = document.createElement("button");
+        runBtn.type = "button";
+        runBtn.className = "maya-rc-mini-btn";
+        runBtn.textContent = "Run";
+        runBtn.addEventListener("click", () => this._dispatchUserQuery(`/routine run ${r.name}`));
+        row.appendChild(left);
+        row.appendChild(runBtn);
+        list.appendChild(row);
+      });
+      el.appendChild(list);
     }
 
     area.appendChild(el);
@@ -3138,6 +3465,7 @@ class MayaAssistant {
       if (typeof window.loadMealPlanner === "function") window.loadMealPlanner();
       if (typeof window.loadInsights === "function") window.loadInsights();
       if (typeof window.loadPriceIntelligence === "function") window.loadPriceIntelligence();
+      if (typeof window.kmNotifications?.refreshAll === "function") window.kmNotifications.refreshAll();
       this._loadBriefing(false);
     } catch {}
   }
@@ -3166,15 +3494,78 @@ class MayaAssistant {
       this._pendingNavTimer = null;
       if (window.kmSmoothRouter && typeof window.kmSmoothRouter.navigate === "function") {
         window.kmSmoothRouter.navigate(cleanPath, true);
-      } else if (typeof window.location?.assign === "function") {
-        window.location.assign(cleanPath);
       } else {
-        window.location.href = cleanPath;
+        try {
+          if (this._queuedPostNavUiActions?.length > 0 && typeof sessionStorage !== "undefined") {
+            sessionStorage.setItem("maya_post_nav_actions", JSON.stringify(this._queuedPostNavUiActions));
+          }
+        } catch {}
+        if (typeof window.location?.assign === "function") {
+          window.location.assign(cleanPath);
+        } else {
+          window.location.href = cleanPath;
+        }
       }
     }, 180);
   }
 
-  _executeUiActions(actions) {
+  _flushQueuedPostNavUiActions() {
+    let pending = [];
+    if (Array.isArray(this._queuedPostNavUiActions) && this._queuedPostNavUiActions.length > 0) {
+      pending = this._queuedPostNavUiActions.splice(0, this._queuedPostNavUiActions.length);
+    } else {
+      try {
+        const raw = typeof sessionStorage !== "undefined" ? sessionStorage.getItem("maya_post_nav_actions") : null;
+        if (raw) {
+          sessionStorage.removeItem("maya_post_nav_actions");
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) pending = parsed;
+        }
+      } catch {}
+    }
+    if (pending.length > 0) {
+      this._executeUiActions(pending, true);
+    }
+  }
+
+  _closeActiveModal() {
+    try {
+      const modals = Array.from(document.querySelectorAll('[id$="Modal"], [id$="-modal"]'));
+      const openModals = modals.filter((el) => el && el.classList && !el.classList.contains("hidden"));
+      const topModal = openModals[openModals.length - 1];
+      if (topModal) {
+        if (typeof window.closeModal === "function") {
+          window.closeModal(topModal.id);
+        } else {
+          topModal.classList.add("hidden");
+        }
+        return;
+      }
+      if (document.getElementById("kmNotifDropdown")?.classList && !document.getElementById("kmNotifDropdown").classList.contains("hidden")) {
+        document.getElementById("kmNotifDropdown").classList.add("hidden");
+      }
+    } catch {}
+  }
+
+  _executeUiActions(actions, fromQueue = false) {
+    if (!Array.isArray(actions) || actions.length === 0) return;
+
+    if (!fromQueue) {
+      const navAct = actions.find((a) => a && a.type === "NAVIGATE_PAGE" && (a.payload?.path || a.payload?.route || a.payload?.target));
+      if (navAct) {
+        const targetPath = String(navAct.payload?.path || navAct.payload?.route || navAct.payload?.target || "").trim();
+        const curPath = window.location?.pathname || "/";
+        if (targetPath && targetPath !== curPath) {
+          const deferred = actions.filter((a) => a && a.type !== "NAVIGATE_PAGE");
+          if (deferred.length > 0) {
+            this._queuedPostNavUiActions = deferred;
+          }
+          this._executePageNavigation(targetPath);
+          return;
+        }
+      }
+    }
+
     for (const act of actions) {
       if (!act || !act.type) continue;
       const payload = act.payload || {};
@@ -3184,12 +3575,35 @@ class MayaAssistant {
         setTimeout(() => window.history.back(), 700);
       } else if (act.type === "scroll_down") {
         const main = document.getElementById("kmMainContent");
-        window.scrollBy({ top: 420, behavior: "smooth" });
-        if (main) main.scrollBy({ top: 420, behavior: "smooth" });
+        window.scrollBy?.({ top: 420, behavior: "smooth" });
+        if (main && typeof main.scrollBy === "function") main.scrollBy({ top: 420, behavior: "smooth" });
       } else if (act.type === "scroll_up") {
         const main = document.getElementById("kmMainContent");
-        window.scrollBy({ top: -420, behavior: "smooth" });
-        if (main) main.scrollBy({ top: -420, behavior: "smooth" });
+        window.scrollBy?.({ top: -420, behavior: "smooth" });
+        if (main && typeof main.scrollBy === "function") main.scrollBy({ top: -420, behavior: "smooth" });
+      } else if (act.type === "scroll_top") {
+        const main = document.getElementById("kmMainContent");
+        window.scrollTo?.({ top: 0, behavior: "smooth" });
+        if (main && typeof main.scrollTo === "function") main.scrollTo({ top: 0, behavior: "smooth" });
+      } else if (act.type === "scroll_bottom") {
+        const main = document.getElementById("kmMainContent");
+        const docH = document.documentElement?.scrollHeight || document.body?.scrollHeight || 4000;
+        window.scrollTo?.({ top: docH, behavior: "smooth" });
+        if (main && typeof main.scrollTo === "function") main.scrollTo({ top: main.scrollHeight || docH, behavior: "smooth" });
+      } else if (act.type === "toggle_sidebar") {
+        const sidebar = document.querySelector?.("aside");
+        if (sidebar && sidebar.classList) {
+          const isHiddenDesktop = sidebar.classList.contains("md:hidden");
+          sidebar.classList.toggle("md:hidden", !isHiddenDesktop);
+          sidebar.classList.toggle("md:flex", isHiddenDesktop);
+        }
+      } else if (act.type === "close_modal") {
+        this._closeActiveModal();
+      } else if (act.type === "refresh_page") {
+        this._syncKitchenUi();
+        if (window.kmSmoothRouter && typeof window.kmSmoothRouter.navigate === "function" && window.location?.pathname) {
+          window.kmSmoothRouter.navigate(window.location.pathname + (window.location.search || ""), false);
+        }
       } else if (act.type === "set_theme" && payload.theme) {
         if (window.themeManager) {
           window.themeManager.applyTheme(payload.theme);
@@ -3199,9 +3613,29 @@ class MayaAssistant {
         }
       } else if (act.type === "set_language" && payload.language) {
         this.setLanguage(payload.language);
+      } else if (act.type === "set_kitchen_view" && payload.mode) {
+        if (typeof window.setInventoryViewMode === "function") {
+          window.setInventoryViewMode(payload.mode === "table" ? "table" : "cards");
+        }
       } else if (act.type === "filter_kitchen") {
+        if (payload.clear) {
+          const inp = document.getElementById("inventorySearchInput");
+          if (inp) {
+            inp.value = "";
+            inp.dispatchEvent?.(new Event("input", { bubbles: true }));
+          }
+          const sel = document.getElementById("inventorySortSelect");
+          if (sel) {
+            sel.value = "expiry";
+            sel.dispatchEvent?.(new Event("change", { bubbles: true }));
+          }
+          const allPill = Array.from(document.querySelectorAll?.(".category-pill") || []).find(
+            (b) => (b.getAttribute("data-category") || "").toLowerCase() === "all"
+          );
+          if (allPill) allPill.click();
+        }
         if (payload.category) {
-          const pill = Array.from(document.querySelectorAll(".category-pill")).find(
+          const pill = Array.from(document.querySelectorAll?.(".category-pill") || []).find(
             (b) => (b.getAttribute("data-category") || "").toLowerCase() === String(payload.category).toLowerCase()
           );
           if (pill) pill.click();
@@ -3210,21 +3644,90 @@ class MayaAssistant {
           const inp = document.getElementById("inventorySearchInput");
           if (inp) {
             inp.value = payload.search;
-            inp.dispatchEvent(new Event("input", { bubbles: true }));
+            inp.dispatchEvent?.(new Event("input", { bubbles: true }));
           }
         }
         if (payload.sort) {
           const sel = document.getElementById("inventorySortSelect");
           if (sel) {
             sel.value = payload.sort;
-            sel.dispatchEvent(new Event("change", { bubbles: true }));
+            sel.dispatchEvent?.(new Event("change", { bubbles: true }));
           }
+        }
+      } else if (act.type === "open_modal") {
+        const modalId = payload.modal;
+        if (modalId === "notifications_dropdown") {
+          const bellBtn = document.getElementById("kmNotifBellBtn") || document.getElementById("kmNotifMobileBellBtn");
+          bellBtn?.click();
+        } else if (modalId === "addFoodModal") {
+          if (typeof window.openModal === "function") window.openModal("addFoodModal");
+          else document.getElementById("addFoodModal")?.classList?.remove("hidden");
+          if (payload.scanTab && typeof window.switchScanTab === "function") {
+            setTimeout(() => window.switchScanTab(payload.scanTab), 40);
+          }
+        } else if (modalId === "addCartModal") {
+          if (typeof window.openAddCartModal === "function") window.openAddCartModal();
+          else if (typeof window.openModal === "function") window.openModal("addCartModal");
+          else document.getElementById("addCartModal")?.classList?.remove("hidden");
+        } else if (modalId === "cartSettingsModal") {
+          if (typeof window.openCartSettingsModal === "function") window.openCartSettingsModal();
+          else if (typeof window.openModal === "function") window.openModal("cartSettingsModal");
+          else document.getElementById("cartSettingsModal")?.classList?.remove("hidden");
+        } else if (modalId === "recordPurchaseModal") {
+          if (typeof window.openRecordPurchaseModal === "function") window.openRecordPurchaseModal();
+          else if (typeof window.openModal === "function") window.openModal("recordPurchaseModal");
+          else document.getElementById("recordPurchaseModal")?.classList?.remove("hidden");
+        } else if (modalId === "cookingModeModal") {
+          if (payload.recipe) {
+            window.activeFoodRescueRecipe = payload.recipe;
+          } else if (!window.activeFoodRescueRecipe && payload.recipeTitle) {
+            window.activeFoodRescueRecipe = {
+              title: payload.recipeTitle,
+              steps: ["Prep and wash ingredients.", "Cook over medium heat until ready.", "Serve fresh."],
+              ingredients: [],
+            };
+          }
+          if (typeof window.startCookingMode === "function") {
+            window.startCookingMode();
+          } else if (typeof window.openModal === "function") {
+            window.openModal("cookingModeModal");
+          }
+        } else if (modalId) {
+          if (typeof window.openModal === "function") window.openModal(modalId);
+          else document.getElementById(modalId)?.classList?.remove("hidden");
         }
       } else if (act.type === "open_edit_modal" && payload.id) {
         if (typeof window.openEditFoodModal === "function") window.openEditFoodModal(payload.id);
       } else if (act.type === "show_notifications" && Array.isArray(payload.alerts) && payload.alerts.length > 0) {
         if (typeof window.showToast === "function") {
           window.showToast(`${payload.alerts.length} kitchen alert(s): ${payload.alerts[0].item_name}`, "warning");
+        }
+      } else if (act.type === "refresh_notifications") {
+        window.kmNotifications?.refreshAll?.();
+      } else if (act.type === "filter_notifications") {
+        if (typeof window.kmNotifications?.setHistoryFilter === "function") {
+          if (payload.category) window.kmNotifications.setHistoryFilter("category", payload.category);
+          if (typeof payload.unread_only === "boolean") window.kmNotifications.setHistoryFilter("unreadOnly", payload.unread_only);
+        }
+      } else if (act.type === "google_signin") {
+        if (window.kmFirebase && typeof window.kmFirebase.signInWithGoogle === "function") {
+          window.kmFirebase.signInWithGoogle();
+        } else {
+          document.getElementById("kmSidebarSignInBtn")?.click();
+        }
+      } else if (act.type === "export_data") {
+        try {
+          const link = document.createElement("a");
+          link.href = "/api/settings/export";
+          link.download = "kitchen-mate-backup.json";
+          link.style.display = "none";
+          document.body?.appendChild?.(link);
+          link.click?.();
+          setTimeout(() => link.remove?.(), 200);
+        } catch {}
+      } else if (act.type === "refresh_coach") {
+        if (typeof window.loadKitchenCoach === "function") {
+          window.loadKitchenCoach(true);
         }
       } else if (act.type === "close_maya") {
         setTimeout(() => this.closeWindow(), 900);
@@ -3238,6 +3741,8 @@ class MayaAssistant {
         if (act.type === "stop_maya" && this.activeRecognition) {
           try { this.activeRecognition.abort(); } catch {}
         }
+      } else if (act.type === "open_maya_camera") {
+        void this.openCameraSnap();
       } else if (act.type === "timer_control") {
         this._handleTimerControl(payload);
       } else if (act.type === "voice_setting") {
@@ -3433,6 +3938,8 @@ class MayaAssistant {
   _cleanupResources() {
     if (this.animationFrameId) cancelAnimationFrame(this.animationFrameId);
     if (this.timerInterval) clearInterval(this.timerInterval);
+    this.closeCameraSnap();
+    if (this.isLiveActive) this._stopLiveSession(true);
     this.interruptSpeech(true);
     if (window.mayaWakeWord) window.mayaWakeWord.stop();
     if (window.mayaAudio) window.mayaAudio.releaseMicrophone();
@@ -3871,7 +4378,14 @@ class MayaAssistant {
       return;
     }
 
-    if (autoContinue && this.isOpen && this.handsFreeEnabled) {
+    const shouldResumeNav = Boolean(this._resumeListenAfterNav && this.handsFreeEnabled);
+    if (shouldResumeNav) {
+      this._resumeListenAfterNav = false;
+      try {
+        if (typeof sessionStorage !== "undefined") sessionStorage.removeItem("maya_resume_listen_until");
+      } catch {}
+    }
+    if ((autoContinue || shouldResumeNav) && this.isOpen && this.handsFreeEnabled) {
       this._echoResumeTimer = setTimeout(() => {
         if (this.isOpen && this.state === "MAYA_SPEAKING") this.startListeningUserCommand();
       }, 360);

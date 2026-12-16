@@ -864,8 +864,122 @@ test('14. Power Voice UX: multi-alternative STT scoring, live timer voice contro
   assert.equal(m.state, 'USER_SPEAKING');
 });
 
+test('15. Full-App Client Voice Control: queues post-navigation modal actions across routes and executes kitchen/modal controls', async () => {
+  const h = createVoiceHarness({ permissionState: 'granted', signedIn: true, uid: 'user_full_app_ui' });
+  h.fireDOMContentLoaded();
+  await new Promise((r) => setTimeout(r, 40));
+  const m = h.sandbox.maya;
 
+  let openedModal = '';
+  let switchedTab = '';
+  let viewMode = 'cards';
+  let navigatedTo = '';
+  let googleSignInCalled = false;
 
+  h.sandbox.window.location.pathname = '/cart';
+  h.sandbox.window.kmSmoothRouter = {
+    navigate: (path) => {
+      navigatedTo = path;
+      h.sandbox.window.location.pathname = path;
+      h.dispatchDocEvent('km:pageloaded', { path });
+    },
+  };
+  h.sandbox.window.openModal = (id) => {
+    openedModal = id;
+  };
+  h.sandbox.window.switchScanTab = (tab) => {
+    switchedTab = tab;
+  };
+  h.sandbox.window.setInventoryViewMode = (mode) => {
+    viewMode = mode;
+  };
+  h.sandbox.window.kmFirebase.signInWithGoogle = () => {
+    googleSignInCalled = true;
+  };
 
+  // Cross-page action: NAVIGATE_PAGE + open_modal while on /cart -> queues open_modal until km:pageloaded on /kitchen
+  m._executeUiActions([
+    { type: 'NAVIGATE_PAGE', payload: { path: '/kitchen', label: 'My Kitchen' } },
+    { type: 'open_modal', payload: { modal: 'addFoodModal', scanTab: 'package' } },
+  ]);
 
+  assert.equal(m._queuedPostNavUiActions.length, 1);
+  await new Promise((r) => setTimeout(r, 380));
+  assert.equal(navigatedTo, '/kitchen');
+  assert.equal(openedModal, 'addFoodModal');
+  assert.equal(switchedTab, 'package');
+
+  // Same-page controls: set_kitchen_view & google_signin
+  m._executeUiActions([
+    { type: 'set_kitchen_view', payload: { mode: 'table' } },
+    { type: 'google_signin' },
+  ]);
+  assert.equal(viewMode, 'table');
+  assert.equal(googleSignInCalled, true);
+});
+
+test('16. Live Audio PCM resampler, Instant Barge-In, Studio Mic network auto-fallback, Camera Snap, and Cross-Page Hands-Free Resume', async () => {
+  const h = createVoiceHarness({ permissionState: 'granted', signedIn: true, uid: 'user_live_barge' });
+  let studioFallbackTriggered = 0;
+  let photoInputClicks = 0;
+
+  h.sandbox.window.MediaRecorder = class {
+    static isTypeSupported() { return true; }
+    state = 'inactive';
+    start() { this.state = 'recording'; }
+    stop() { this.state = 'inactive'; }
+  };
+
+  h.fireDOMContentLoaded();
+  await new Promise((r) => setTimeout(r, 40));
+  const m = h.sandbox.maya;
+  m.openWindow();
+  m.aiCapabilities.transcribe_available = true;
+
+  // 1. PCM 48kHz -> 16kHz downsampler & stopPcmPlayback safety without AudioContext
+  const pcm16 = h.sandbox.mayaAudio._downsampleFloat32ToInt16(new Float32Array([0, 0.5, -0.5, 0.25, -0.25, 0]), 48000, 16000);
+  assert.equal(pcm16.length, 2);
+  assert.doesNotThrow(() => h.sandbox.mayaAudio.stopPcmPlayback());
+
+  // 2. Instant barge-in while MAYA_SPEAKING interrupts playback and transitions immediately to USER_SPEAKING
+  m.setState('MAYA_SPEAKING');
+  await m.bargeInOrListen();
+  assert.equal(m.state, 'USER_SPEAKING');
+
+  // 3. Browser speech 'network' error auto-switches to Studio AI Mic when transcribe_available=true
+  m.aiCapabilities.transcribe_available = true;
+  const origToggleStudio = m.toggleStudioRecording.bind(m);
+  m.toggleStudioRecording = async () => {
+    studioFallbackTriggered += 1;
+    return origToggleStudio();
+  };
+  const activeRec = h.recInstances[h.recInstances.length - 1];
+  activeRec.onerror?.({ error: 'network' });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(studioFallbackTriggered, 1);
+
+  // 4. Camera snap / open_maya_camera safely falls back to photo file input when video hardware is unavailable
+  const photoInput = h.sandbox.document.getElementById('mayaPhotoInput');
+  if (photoInput) photoInput.click = () => { photoInputClicks += 1; };
+  await m._dispatchUserQuery('/camera');
+  assert.equal(photoInputClicks, 1);
+
+  // 5. Cross-page hands-free resume on km:pageloaded when navigating after a non-silent voice reply
+  let resumedListenCount = 0;
+  m.startListeningUserCommand = async () => {
+    resumedListenCount += 1;
+    m.setState('USER_SPEAKING');
+  };
+  m._handleApiResponse({
+    action: 'NAVIGATE_PAGE',
+    navigate_to: '/food-rescue',
+    spoken_text: 'Opening Food Rescue.',
+    display_text: 'Opening Food Rescue.',
+    language: 'en',
+  });
+  m.setState('IDLE');
+  h.dispatchDocEvent('km:pageloaded', { url: '/food-rescue' });
+  await new Promise((r) => setTimeout(r, 340));
+  assert.equal(resumedListenCount, 1);
+});
 

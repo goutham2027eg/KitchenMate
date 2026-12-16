@@ -15,6 +15,12 @@ class MayaAudioEngine {
     this.isMicActive = false;
     this.permissionState = "prompt"; // "prompt" | "granted" | "denied" | "unsupported"
     this.lastError = null;
+    this.pcmCaptureNode = null;
+    this.pcmSilentGain = null;
+    this.pcmCaptureCallback = null;
+    this.playbackCtx = null;
+    this.nextPlaybackTime = 0;
+    this.activePlaybackSources = new Set();
     this.listeners = {
       onError: [],
       onDeviceChange: [],
@@ -203,7 +209,161 @@ class MayaAudioEngine {
     return this.frequencyArray;
   }
 
+  _downsampleFloat32ToInt16(float32, inRate, outRate = 16000) {
+    if (!float32 || float32.length === 0) return new Int16Array(0);
+    if (!inRate || inRate <= outRate) {
+      const out = new Int16Array(float32.length);
+      for (let i = 0; i < float32.length; i++) {
+        const s = Math.max(-1, Math.min(1, float32[i]));
+        out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      }
+      return out;
+    }
+    const ratio = inRate / outRate;
+    const outLen = Math.max(1, Math.floor(float32.length / ratio));
+    const out = new Int16Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const idx = i * ratio;
+      const i0 = Math.floor(idx);
+      const i1 = Math.min(float32.length - 1, i0 + 1);
+      const frac = idx - i0;
+      const sample = float32[i0] + (float32[i1] - float32[i0]) * frac;
+      const s = Math.max(-1, Math.min(1, sample));
+      out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+    }
+    return out;
+  }
+
+  _int16ToBase64(int16Arr) {
+    const bytes = new Uint8Array(int16Arr.buffer, int16Arr.byteOffset, int16Arr.byteLength);
+    let binary = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return typeof btoa === "function" ? btoa(binary) : "";
+  }
+
+  _base64ToInt16(b64) {
+    if (!b64 || typeof atob !== "function") return new Int16Array(0);
+    const binary = atob(b64);
+    const len = binary.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Int16Array(bytes.buffer, 0, Math.floor(bytes.byteLength / 2));
+  }
+
+  async startPcmCapture(onPcm16Base64) {
+    if (typeof onPcm16Base64 !== "function") return false;
+    await this.requestMicrophone();
+    if (!this.audioContext || !this.sourceNode) {
+      return false;
+    }
+    this.stopPcmCapture();
+    this.pcmCaptureCallback = onPcm16Base64;
+    if (typeof this.audioContext.createScriptProcessor === "function") {
+      const proc = this.audioContext.createScriptProcessor(2048, 1, 1);
+      const silentGain = this.audioContext.createGain();
+      silentGain.gain.value = 0;
+      const inRate = this.audioContext.sampleRate || 48000;
+      proc.onaudioprocess = (ev) => {
+        if (!this.isMicActive || !this.pcmCaptureCallback) return;
+        const input = ev.inputBuffer.getChannelData(0);
+        const pcm16 = this._downsampleFloat32ToInt16(input, inRate, 16000);
+        if (pcm16.length > 0) {
+          const b64 = this._int16ToBase64(pcm16);
+          if (b64) this.pcmCaptureCallback(b64);
+        }
+      };
+      this.sourceNode.connect(proc);
+      proc.connect(silentGain);
+      silentGain.connect(this.audioContext.destination);
+      this.pcmCaptureNode = proc;
+      this.pcmSilentGain = silentGain;
+    }
+    return true;
+  }
+
+  stopPcmCapture() {
+    this.pcmCaptureCallback = null;
+    if (this.pcmCaptureNode) {
+      try {
+        this.pcmCaptureNode.onaudioprocess = null;
+        this.pcmCaptureNode.disconnect();
+      } catch {}
+      this.pcmCaptureNode = null;
+    }
+    if (this.pcmSilentGain) {
+      try {
+        this.pcmSilentGain.disconnect();
+      } catch {}
+      this.pcmSilentGain = null;
+    }
+  }
+
+  enqueuePcm24k(base64Pcm, volume = 1.0) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx || !base64Pcm) return false;
+    const pcm16 = this._base64ToInt16(base64Pcm);
+    if (!pcm16 || pcm16.length === 0) return false;
+    if (!this.playbackCtx || this.playbackCtx.state === "closed") {
+      try {
+        this.playbackCtx = new AudioCtx({ sampleRate: 24000 });
+      } catch {
+        this.playbackCtx = new AudioCtx();
+      }
+      this.nextPlaybackTime = 0;
+    }
+    if (this.playbackCtx.state === "suspended") {
+      try { void this.playbackCtx.resume(); } catch {}
+    }
+    const ctx = this.playbackCtx;
+    const float32 = new Float32Array(pcm16.length);
+    for (let i = 0; i < pcm16.length; i++) {
+      float32[i] = pcm16[i] / 32768.0;
+    }
+    const audioBuf = ctx.createBuffer(1, float32.length, 24000);
+    audioBuf.getChannelData(0).set(float32);
+
+    const source = ctx.createBufferSource();
+    source.buffer = audioBuf;
+    const gain = ctx.createGain();
+    gain.gain.value = Math.max(0.05, Math.min(1.0, Number(volume) || 1.0));
+    source.connect(gain);
+    gain.connect(ctx.destination);
+
+    const now = ctx.currentTime;
+    const startAt = Math.max(now + 0.015, this.nextPlaybackTime || now + 0.015);
+    this.nextPlaybackTime = startAt + audioBuf.duration;
+
+    this.activePlaybackSources.add(source);
+    source.onended = () => {
+      this.activePlaybackSources.delete(source);
+      try { gain.disconnect(); } catch {}
+    };
+    source.start(startAt);
+    return true;
+  }
+
+  stopPcmPlayback() {
+    this.nextPlaybackTime = 0;
+    if (this.activePlaybackSources && this.activePlaybackSources.size > 0) {
+      this.activePlaybackSources.forEach((src) => {
+        try {
+          src.onended = null;
+          src.stop();
+          src.disconnect();
+        } catch {}
+      });
+      this.activePlaybackSources.clear();
+    }
+  }
+
   releaseMicrophone() {
+    this.stopPcmCapture();
+    this.stopPcmPlayback();
     if (this.mediaStream) {
       this.mediaStream.getAudioTracks().forEach((track) => {
         try {

@@ -22,6 +22,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/nunjucks": "^3.2.6",
     "@types/web-push": "^3.6.4",
+    "@types/ws": "^8.18.2",
     "cookie-parser": "^1.4.7",
     "dotenv": "^18.0.10",
     "esbuild": "^0.28.2",
@@ -32,6 +33,7 @@
     "nunjucks": "^3.2.4",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "web-push": "^4.0.0"
+    "web-push": "^4.0.0",
+    "ws": "^8.23.3"
   }
 }

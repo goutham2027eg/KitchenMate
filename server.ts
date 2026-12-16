@@ -28,6 +28,8 @@ import {
   visionService,
 } from './src/services/productLookupService.js';
 import { mayaContextService, mayaService } from './src/services/mayaService.js';
+import { getGeminiClient } from './src/geminiClient.js';
+import { attachMayaLiveWebSocket, issueLiveSessionTicket } from './src/ai/live/mayaLiveBridge.js';
 import { mealPlanService } from './src/services/mealPlanService.js';
 import { sqliteClient } from './src/db/sqliteClient.js';
 import { verifyFirebaseIdToken } from './src/security/firebaseTokenVerifier.js';
@@ -142,7 +144,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://apis.google.com https://accounts.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; media-src 'self' blob: data:; connect-src 'self' https://*.googleapis.com https://apis.google.com https://accounts.google.com https://www.gstatic.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com wss://*.firestore.googleapis.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com https://*.google.com; frame-ancestors 'self' https://aistudio.google.com https://*.google.com https://*.usercontent.goog;"
+    "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://apis.google.com https://accounts.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; media-src 'self' blob: data:; connect-src 'self' ws: wss: https://*.googleapis.com https://apis.google.com https://accounts.google.com https://www.gstatic.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com wss://*.firestore.googleapis.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com https://*.google.com; frame-ancestors 'self' https://aistudio.google.com https://*.google.com https://*.usercontent.goog;"
   );
   if (isHttps) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -2488,6 +2490,7 @@ app.get('/api/maya/status', (req, res) => {
     tts_available: briefing.tts_available,
     voice_capabilities: briefing.voice_capabilities,
     transcribe_available: briefing.transcribe_available,
+    live_available: briefing.live_available,
     urgent_count: briefing.urgent_count,
     languages: [
       { code: 'en', name: 'English', locale: 'en-US' },
@@ -2761,6 +2764,28 @@ app.post('/api/maya/stop', (req, res) => {
     cancelled_workflows: cancelledWorkflows,
     cleared_pending_confirmation: hadPending,
     message: 'Stopped Maya speech, pending confirmations, and active autonomous tasks.',
+  });
+});
+
+app.post('/api/maya/live-ticket', (req, res) => {
+  const sessionId = req.kmSessionId;
+  const prefs = memoryService.getAiPreferences(sessionId);
+  if (prefs.privacy_mode || req.body?.privacy_mode) {
+    res.status(403).json({ error: 'Gemini Live voice call is disabled in Voice Privacy Mode.' });
+    return;
+  }
+  const liveReady = Boolean(getGeminiClient());
+  if (!liveReady) {
+    res.status(503).json({ error: 'Gemini Live requires GEMINI_API_KEY configured on the server.', live_available: false });
+    return;
+  }
+  const lang = String(req.body?.language || 'en').slice(0, 12);
+  const pageContext = String(req.body?.page_context || '/kitchen').slice(0, 120);
+  const ticket = issueLiveSessionTicket(sessionId, lang, pageContext);
+  res.json({
+    ticket,
+    live_available: true,
+    ws_path: '/ws/maya-live',
   });
 });
 
@@ -3270,7 +3295,7 @@ export { app };
 
 const PORT = Number(process.env.PORT) || 3000;
 if (process.env.KM_NO_LISTEN !== '1') {
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     notificationScheduler.start();
     console.log(`Kitchen Mate v2 running at http://localhost:${PORT}`);
     if (getOllamaConfig().enabled) {
@@ -3279,4 +3304,5 @@ if (process.env.KM_NO_LISTEN !== '1') {
         .catch(() => {});
     }
   });
+  attachMayaLiveWebSocket(server);
 }

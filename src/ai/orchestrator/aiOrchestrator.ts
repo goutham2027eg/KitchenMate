@@ -256,7 +256,13 @@ class AiOrchestrator {
         };
       }
       if (activePlan.state === 'WAITING_FOR_CONFIRMATION') {
-        if (/(?:^|\s)(?:yes|yep|yeah|sure|confirm|proceed|ok|okay|save|add|ஆம்|சரி|sari)(?:$|\s|[.,!?])/.test(lower)) {
+        const wordCount = lower.trim().split(/\s+/).filter(Boolean).length;
+        const isExplicitYes =
+          /(?:^|\s)(?:yes|yep|yeah|sure|confirm|proceed|ok|okay|ஆம்|சரி|sari)(?:$|\s|[.,!?])/.test(lower) ||
+          (wordCount <= 4 &&
+            /(?:^|\s)(?:save|add)(?:$|\s|[.,!?])/.test(lower) &&
+            !/\b(?:pantry|cart|timer|routine|kg|litres?|ml|grams?)\b/i.test(lower));
+        if (isExplicitYes) {
           const confirmRes = await autonomousPlanner.confirmPendingStep(params.sessionId, activePlan.id, 'yes');
           const donePlan = confirmRes.plan;
           const summary = confirmRes.error || donePlan?.result_summary || 'Autonomous plan updated.';
@@ -280,7 +286,10 @@ class AiOrchestrator {
             },
           };
         }
-        if (/(?:^|\s)(?:no|nope|skip|cancel|stop|nevermind|இல்லை|வேண்டாம்|vendaam)(?:$|\s|[.,!?])/.test(lower)) {
+        const isExplicitNo =
+          /(?:^|\s)(?:no|nope|skip|cancel|nevermind|இல்லை|வேண்டாம்|vendaam)(?:$|\s|[.,!?])/.test(lower) ||
+          (wordCount <= 3 && /(?:^|\s)stop(?:$|\s|[.,!?])/.test(lower));
+        if (isExplicitNo) {
           const skipRes = await autonomousPlanner.confirmPendingStep(params.sessionId, activePlan.id, 'no');
           const donePlan = skipRes.plan;
           const summary = skipRes.error || donePlan?.result_summary || 'Skipped shopping list update and completed plan.';

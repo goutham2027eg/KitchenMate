@@ -22,6 +22,7 @@ import { aiAuditLogger } from '../ai/orchestrator/auditLogger.js';
 import { proactiveEngine } from '../ai/proactive/proactiveEngine.js';
 import { workflowEngine, WorkflowType } from '../ai/workflows/workflowEngine.js';
 import { findMatchingPantryItems, resolveCategorySynonym } from '../utils/foodMatcher.js';
+import { notificationHistoryService } from '../notifications/NotificationHistoryService.js';
 
 export type MayaPermissionTier = 'read' | 'write' | 'sensitive' | 'ui_control';
 export type MayaUserRole = 'member' | 'admin';
@@ -76,6 +77,7 @@ export interface MayaCommandDescriptor {
 }
 
 const ALLOWED_ROUTES = new Set([
+  '/',
   '/kitchen',
   '/use-first',
   '/food-rescue',
@@ -189,7 +191,14 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
           : `Checked Pantry (${items.length} items)`
       );
 
-      if (args.apply_ui_filter && (ctx.pageContext === '/kitchen' || ctx.pageContext === '/')) {
+      if (args.apply_ui_filter) {
+        if (ctx.pageContext !== '/kitchen' && ctx.pageContext !== '/') {
+          ctx.artifacts.navigateTo = '/kitchen';
+          ctx.artifacts.uiActions.push({
+            type: 'NAVIGATE_PAGE',
+            payload: { path: '/kitchen', route: '/kitchen', label: 'My Kitchen' },
+          });
+        }
         ctx.artifacts.uiActions.push({
           type: 'filter_kitchen',
           payload: {
@@ -351,7 +360,7 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
 
   update_pantry_item: {
     id: 'update_pantry_item',
-    description: 'Update quantity, price/cost, category, or expiry date of an existing pantry item.',
+    description: 'Update absolute or relative quantity (delta_quantity or consume_fraction), price/cost, category, or expiry date of an existing pantry item.',
     permission: 'write',
     requiredRole: 'member',
     requiredParams: ['name'],
@@ -362,6 +371,14 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
       if (args.quantity !== undefined) {
         const q = Number(args.quantity);
         if (Number.isNaN(q) || q <= 0 || q > 100000) return 'Quantity must be positive.';
+      }
+      if (args.delta_quantity !== undefined) {
+        const dq = Number(args.delta_quantity);
+        if (Number.isNaN(dq) || dq === 0 || Math.abs(dq) > 100000) return 'Delta quantity must be non-zero within 100,000.';
+      }
+      if (args.consume_fraction !== undefined) {
+        const cf = Number(args.consume_fraction);
+        if (Number.isNaN(cf) || cf <= 0 || cf >= 1) return 'Consume fraction must be between 0 and 1.';
       }
       if (args.cost !== undefined) {
         const c = Number(args.cost);
@@ -375,7 +392,25 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
       if (!match) return { error: `Item '${args.name}' not found in your active pantry.` };
 
       const patch: Record<string, any> = {};
-      if (args.quantity !== undefined) patch.quantity = Number(args.quantity);
+      if (args.quantity !== undefined) {
+        patch.quantity = Number(args.quantity);
+      } else if (args.consume_fraction !== undefined) {
+        const rem = Number((Number(match.quantity || 1) * (1 - Number(args.consume_fraction))).toFixed(2));
+        patch.quantity = Math.max(0.05, rem);
+      } else if (args.delta_quantity !== undefined) {
+        const nextQ = Number((Number(match.quantity || 0) + Number(args.delta_quantity)).toFixed(2));
+        if (nextQ <= 0) {
+          const consumed = inventoryService.consumeItem(ctx.sessionId, match.id, match.quantity);
+          ctx.artifacts.actionsExecuted.push(`Consumed remaining ${match.name}`);
+          ctx.artifacts.refreshUi = true;
+          ctx.setLastEntities([match.name]);
+          return {
+            updated: { ...(consumed || match), quantity: 0 },
+            depleted: true,
+          };
+        }
+        patch.quantity = nextQ;
+      }
       if (args.unit !== undefined) {
         const u = String(args.unit).trim().slice(0, 20);
         patch.unit = u.toLowerCase() === 'l' ? 'L' : u;
@@ -392,11 +427,11 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
       const updated = inventoryService.updateItem(ctx.sessionId, match.id, patch);
       if (!updated) return { error: `Failed to update ${match.name}.` };
 
-      ctx.artifacts.actionsExecuted.push(`Updated ${match.name}`);
+      ctx.artifacts.actionsExecuted.push(`Updated ${match.name} (${updated.quantity} ${updated.unit})`);
       ctx.artifacts.refreshUi = true;
       ctx.setLastEntities([match.name]);
       ctx.setLastListItems('pantry', [updated], 1);
-      return { updated };
+      return { updated, previous_quantity: match.quantity };
     },
   },
 
@@ -1072,31 +1107,92 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
 
   get_price_and_insights: {
     id: 'get_price_and_insights',
-    description: 'Get pantry value, grocery spending, inflation alerts, insights, or a product purchase price history.',
+    description: 'Get pantry value, grocery spending, inflation alerts, insights, product price history, or store-by-store price comparison.',
     permission: 'read',
     requiredRole: 'member',
     execute: async (args, ctx) => {
       const insights = insightsService.getInsights(ctx.sessionId);
       const priceSummary = priceService.getPriceIntelligenceSummary(ctx.sessionId);
       let productHistory = null;
+      let storeComparison: Array<{
+        store_name: string;
+        latest_price: number;
+        average_price: number;
+        records_count: number;
+        unit: string;
+      }> = [];
+
       if (args.product_name) {
-        productHistory = priceService.getProductPriceHistory(ctx.sessionId, String(args.product_name));
+        const prodName = String(args.product_name).trim();
+        productHistory = priceService.getProductPriceHistory(ctx.sessionId, prodName);
+        const lowerProd = prodName.toLowerCase();
+        const matchingRecords = store.productPurchases.filter(
+          (r) =>
+            r.session_id === ctx.sessionId &&
+            (r.product_name.toLowerCase().includes(lowerProd) || lowerProd.includes(r.product_name.toLowerCase()))
+        );
+        const byStore = new Map<string, typeof matchingRecords>();
+        for (const r of matchingRecords) {
+          const st = (r.store_name || 'Local Store').trim() || 'Local Store';
+          if (!byStore.has(st)) byStore.set(st, []);
+          byStore.get(st)!.push(r);
+        }
+        storeComparison = Array.from(byStore.entries())
+          .map(([storeName, recs]) => {
+            const sorted = recs.slice().sort((a, b) => String(b.purchase_date).localeCompare(String(a.purchase_date)));
+            const avg = recs.reduce((s, r) => s + Number(r.purchase_price || 0), 0) / recs.length;
+            return {
+              store_name: storeName,
+              latest_price: Number(sorted[0].purchase_price || 0),
+              average_price: Number(avg.toFixed(2)),
+              records_count: recs.length,
+              unit: sorted[0].unit || 'pcs',
+            };
+          })
+          .sort((a, b) => a.latest_price - b.latest_price);
       }
-      ctx.artifacts.actionsExecuted.push('Analyzed Kitchen Insights & Prices');
-      ctx.artifacts.richCard = {
-        type: 'insights',
-        title: 'Kitchen Intelligence',
-        pantry_value: insights.kpis.total_pantry_value,
-        freshness_score: insights.kpis.freshness_score,
-        monthly_spending: priceSummary.spending.current_month_spending,
-        food_saved_count: insights.kpis.food_saved_count,
-        waste_cost: insights.kpis.waste_cost,
-      };
+
+      ctx.artifacts.actionsExecuted.push(
+        args.compare_stores && args.product_name
+          ? `Compared Store Prices for ${args.product_name}`
+          : 'Analyzed Kitchen Insights & Prices'
+      );
+      ctx.artifacts.richCard =
+        args.compare_stores && storeComparison.length > 0
+          ? {
+              type: 'store_comparison',
+              title: `Store Comparison: ${titleCase(String(args.product_name))}`,
+              cheapest: storeComparison[0]
+                ? {
+                    store_name: storeComparison[0].store_name,
+                    last_price: storeComparison[0].latest_price,
+                    avg_price: storeComparison[0].average_price,
+                    unit: storeComparison[0].unit,
+                  }
+                : null,
+              stores: storeComparison.slice(0, 6).map((s) => ({
+                store_name: s.store_name,
+                last_price: s.latest_price,
+                avg_price: s.average_price,
+                unit: s.unit,
+              })),
+            }
+          : {
+              type: 'insights',
+              title: 'Kitchen Intelligence',
+              pantry_value: insights.kpis.total_pantry_value,
+              freshness_score: insights.kpis.freshness_score,
+              monthly_spending: priceSummary.spending.current_month_spending,
+              food_saved_count: insights.kpis.food_saved_count,
+              waste_cost: insights.kpis.waste_cost,
+            };
       return {
         kpis: insights.kpis,
         spending: priceSummary.spending,
         rising_products: priceSummary.rising_products.slice(0, 3),
         product_history: productHistory,
+        store_comparison: storeComparison,
+        cheapest_store: storeComparison[0] || null,
       };
     },
   },
@@ -1132,12 +1228,25 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
         out.action = 'NAVIGATE_PAGE';
         out.navigating_to = p;
       }
-      if (args.ui_action && ['go_back', 'scroll_down', 'scroll_up'].includes(String(args.ui_action))) {
+      if (
+        args.ui_action &&
+        ['go_back', 'scroll_down', 'scroll_up', 'scroll_top', 'scroll_bottom', 'toggle_sidebar', 'close_modal', 'refresh_page'].includes(
+          String(args.ui_action)
+        )
+      ) {
         const act = String(args.ui_action);
         ctx.artifacts.uiActions.push({ type: act });
-        ctx.artifacts.actionsExecuted.push(
-          act === 'go_back' ? 'Navigating Back' : act === 'scroll_down' ? 'Scrolling Down' : 'Scrolling Up'
-        );
+        const labelMap: Record<string, string> = {
+          go_back: 'Navigating Back',
+          scroll_down: 'Scrolling Down',
+          scroll_up: 'Scrolling Up',
+          scroll_top: 'Scrolled to Top',
+          scroll_bottom: 'Scrolled to Bottom',
+          toggle_sidebar: 'Toggled Sidebar',
+          close_modal: 'Closed Active Modal',
+          refresh_page: 'Refreshed View',
+        };
+        ctx.artifacts.actionsExecuted.push(labelMap[act] || act);
         out.ui_action = act;
       }
       if (args.timer_minutes && Number(args.timer_minutes) > 0) {
@@ -1153,17 +1262,30 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
 
   app_control: {
     id: 'app_control',
-    description: 'Control Kitchen Mate theme (dark/light/sunset), notifications, help, language, UI filters/sorting, and Maya speech/window controls.',
+    description:
+      'Control Kitchen Mate theme (dark/light/sunset), notifications, modals (smart_scanner, receipt_scanner, scan_history, quick_add_product, product_lookup, add_cart_item, cart_settings, record_purchase, cooking_mode), kitchen view (cards/table) & filters, account sign-in/export, language, help, and Maya speech/window controls.',
     permission: 'ui_control',
     requiredRole: 'member',
     execute: async (args, ctx) => {
       const action = String(args.action || '').trim();
       const out: Record<string, any> = { action };
 
+      const ensurePage = (targetPath: string, label: string) => {
+        const cur = ctx.pageContext === '/' ? '/kitchen' : ctx.pageContext;
+        if (cur !== targetPath) {
+          ctx.artifacts.navigateTo = targetPath;
+          ctx.artifacts.uiActions.push({
+            type: 'NAVIGATE_PAGE',
+            payload: { path: targetPath, route: targetPath, label },
+          });
+        }
+      };
+
       if (action === 'set_theme') {
         const theme = ['dark', 'light', 'sunset'].includes(String(args.theme)) ? String(args.theme) : 'dark';
         const user = store.ensureUserSession(ctx.sessionId);
         user.theme = theme;
+        store.persistSessionToDb(ctx.sessionId);
         ctx.artifacts.uiActions.push({ type: 'set_theme', payload: { theme } });
         ctx.artifacts.actionsExecuted.push(`Switched to ${theme} mode`);
         out.theme = theme;
@@ -1180,6 +1302,14 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
           ctx.artifacts.uiActions.push({ type: 'set_language', payload: { language: user.language } });
           ctx.artifacts.actionsExecuted.push(`Changed language to ${user.language === 'ta' ? 'Tamil' : 'English'}`);
         }
+        if (args.expiry_warning_days !== undefined) {
+          const days = Math.max(1, Math.min(30, Math.round(Number(args.expiry_warning_days) || 3)));
+          user.expiry_warning_days = days;
+          ctx.artifacts.actionsExecuted.push(`Set expiry warning to ${days} day(s)`);
+          out.expiry_warning_days = days;
+        }
+        store.persistSessionToDb(ctx.sessionId);
+        eventManager.broadcastToSession(ctx.sessionId, 'settings.updated', user);
         ctx.artifacts.refreshUi = true;
       } else if (action === 'show_notifications') {
         const alerts = inventoryService.getActiveExpiryAlerts(ctx.sessionId);
@@ -1198,17 +1328,78 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
           };
         }
         out.alerts = alerts;
+      } else if (action === 'mark_notifications_read') {
+        const category = args.category ? String(args.category).trim().toLowerCase() : null;
+        const count = notificationHistoryService.markAllRead(ctx.sessionId, category);
+        ctx.artifacts.uiActions.push({ type: 'refresh_notifications', payload: { category } });
+        ctx.artifacts.actionsExecuted.push(`Marked ${count} notification(s) as read`);
+        out.marked_read_count = count;
+      } else if (action === 'filter_notifications') {
+        const category = String(args.category || 'all').trim().toLowerCase();
+        const unreadOnly = Boolean(args.unread_only);
+        ensurePage('/notifications', 'Notifications');
+        ctx.artifacts.uiActions.push({
+          type: 'filter_notifications',
+          payload: { category, unread_only: unreadOnly },
+        });
+        ctx.artifacts.actionsExecuted.push(`Filtered Notifications (${category})`);
+        out.category = category;
+        out.unread_only = unreadOnly;
+      } else if (action === 'open_modal') {
+        const modalKey = String(args.modal || 'smart_scanner').trim().toLowerCase();
+        const modalSpecs: Record<string, { page: string; pageLabel: string; modal: string; scanTab?: string; label: string }> = {
+          smart_scanner: { page: '/kitchen', pageLabel: 'My Kitchen', modal: 'addFoodModal', scanTab: 'package', label: 'Smart Product Scanner' },
+          receipt_scanner: { page: '/kitchen', pageLabel: 'My Kitchen', modal: 'addFoodModal', scanTab: 'receipt', label: 'Receipt OCR Scanner' },
+          scan_history: { page: '/kitchen', pageLabel: 'My Kitchen', modal: 'addFoodModal', scanTab: 'history', label: 'Scan History' },
+          quick_add_product: { page: '/kitchen', pageLabel: 'My Kitchen', modal: 'addFoodModal', scanTab: 'manual', label: 'Quick Add Product' },
+          product_lookup: { page: '/kitchen', pageLabel: 'My Kitchen', modal: 'addFoodModal', scanTab: 'lookup', label: 'Food Database Search' },
+          add_cart_item: { page: '/cart', pageLabel: 'Smart Cart', modal: 'addCartModal', label: 'Add to Smart Cart' },
+          cart_settings: { page: '/cart', pageLabel: 'Smart Cart', modal: 'cartSettingsModal', label: 'Cart & Budget Settings' },
+          record_purchase: { page: '/price-intelligence', pageLabel: 'Price Intelligence', modal: 'recordPurchaseModal', label: 'Record Purchase' },
+          cooking_mode: { page: '/food-rescue', pageLabel: 'Food Rescue', modal: 'cookingModeModal', label: 'Guided Cooking Mode' },
+          notifications_dropdown: { page: '', pageLabel: '', modal: 'notifications_dropdown', label: 'Notification Bell' },
+        };
+        const spec = modalSpecs[modalKey] || modalSpecs.smart_scanner;
+        if (spec.page) ensurePage(spec.page, spec.pageLabel);
+        ctx.artifacts.uiActions.push({
+          type: 'open_modal',
+          payload: { modal: spec.modal, scanTab: spec.scanTab || null },
+        });
+        ctx.artifacts.actionsExecuted.push(`Opened ${spec.label}`);
+        out.modal = spec.modal;
+        out.scanTab = spec.scanTab || null;
+        out.label = spec.label;
+      } else if (action === 'set_kitchen_view') {
+        const mode = String(args.mode || 'cards').toLowerCase() === 'table' ? 'table' : 'cards';
+        ensurePage('/kitchen', 'My Kitchen');
+        ctx.artifacts.uiActions.push({ type: 'set_kitchen_view', payload: { mode } });
+        ctx.artifacts.actionsExecuted.push(`Switched Kitchen to ${mode} view`);
+        out.mode = mode;
+      } else if (action === 'clear_kitchen_filters') {
+        ensurePage('/kitchen', 'My Kitchen');
+        ctx.artifacts.uiActions.push({ type: 'filter_kitchen', payload: { clear: true } });
+        ctx.artifacts.actionsExecuted.push('Cleared Kitchen Filters');
+      } else if (action === 'google_signin') {
+        ctx.artifacts.uiActions.push({ type: 'google_signin' });
+        ctx.artifacts.actionsExecuted.push('Opened Google Sign-In');
+      } else if (action === 'export_data') {
+        ctx.artifacts.uiActions.push({ type: 'export_data' });
+        ctx.artifacts.actionsExecuted.push('Exported Kitchen Backup');
+      } else if (action === 'refresh_coach') {
+        ensurePage('/insights', 'Kitchen Insights');
+        ctx.artifacts.uiActions.push({ type: 'refresh_coach' });
+        ctx.artifacts.actionsExecuted.push('Refreshed AI Kitchen Coach');
       } else if (action === 'open_help') {
         ctx.artifacts.actionsExecuted.push('Opened Maya Help Guide');
         ctx.artifacts.richCard = {
           type: 'help',
-          title: 'Maya AI 3.0 Voice Commands',
+          title: 'Maya AI Full-App Voice Controls',
           items: [
-            { name: 'Navigation', qty: '', badge: 'Go to cart, recipes, insights, settings, back, scroll down' },
-            { name: 'Pantry', qty: '', badge: 'Add 2L milk, search rice, update qty, filter dairy, delete item' },
-            { name: 'Expiry', qty: '', badge: 'Expiring today, tomorrow, this week, expired alerts' },
-            { name: 'Cart & Waste', qty: '', badge: 'Add to cart, mark completed, clear completed, waste stats' },
-            { name: 'App Control', qty: '', badge: 'Dark mode, light mode, stop speaking, repeat, close Maya' },
+            { name: 'Pages & Modals', qty: '', badge: 'Open cart, meal planner, price intel, insights, scanner, receipt OCR, close modal' },
+            { name: 'Pantry & Views', qty: '', badge: 'Add 2L milk, table view, card view, filter dairy, sort by expiry, clear filters' },
+            { name: 'Meals & Recipes', qty: '', badge: 'Generate high protein meal plan, set Monday dinner to Dal, mark cooked, cooking mode' },
+            { name: 'Price & Cart', qty: '', badge: 'Record milk 68 rupees at DMart, auto replenish cart, checkout cart, set budget 3000' },
+            { name: 'App & Voice', qty: '', badge: 'Dark mode, mark notifications read, Tamil mode, timer 5 mins, export backup, sign in' },
           ],
         };
       } else if (
@@ -1539,7 +1730,7 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
         workflow: wf,
       };
       if (wf.state === 'WAITING_FOR_CONFIRMATION') {
-        ctx.artifacts.suggestions = ['Open Workflows tab', 'Check Smart Cart'];
+        ctx.artifacts.suggestions = ['Open Smart Cart', 'Check expiring items'];
       }
       return { workflow: wf };
     },
@@ -1704,6 +1895,16 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
         userRole: ctx.userRole,
       });
       ctx.artifacts.actionsExecuted.push(`Autonomous Plan: ${plan.goal_type}`);
+      ctx.artifacts.richCard = {
+        type: 'autonomous_plan',
+        title: `Plan: ${plan.goal || titleCase(plan.goal_type.replace(/_/g, ' '))}`,
+        state: plan.state,
+        steps: (plan.steps || []).map((st) => ({
+          title: st.title,
+          tool: st.commandId,
+          status: st.status,
+        })),
+      };
       if (plan.state === 'WAITING_FOR_CONFIRMATION') {
         ctx.artifacts.requiresConfirmation = true;
         ctx.artifacts.pendingPrompt = plan.pending_confirmation_prompt || null;
@@ -1874,6 +2075,613 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
       });
       ctx.artifacts.actionsExecuted.push(`Voice Control: ${action.replace(/_/g, ' ')}`);
       return { action, minutes };
+    },
+  },
+
+  control_meal_planner: {
+    id: 'control_meal_planner',
+    description:
+      'Generate weekly meal plan with optional focus, edit a specific day meal slot (breakfast/lunch/dinner), mark a meal cooked, or sync missing meal-plan ingredients to Smart Cart.',
+    permission: 'write',
+    requiredRole: 'member',
+    requiredParams: ['action'],
+    validate: (args) => {
+      const act = String(args.action || '').trim().toLowerCase();
+      if (!['generate', 'update_slot', 'mark_cooked', 'sync_to_cart', 'get'].includes(act)) {
+        return `Unsupported meal planner action '${args.action}'.`;
+      }
+      if (act === 'update_slot' && (!args.title || hasUnsafePattern(String(args.title)))) {
+        return 'Valid meal title is required to update a meal slot.';
+      }
+      return null;
+    },
+    execute: async (args, ctx) => {
+      const act = String(args.action || 'get').toLowerCase().trim();
+      const dayNames = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+      const resolveDayIndex = (rawDay?: string): number => {
+        const todayIdx = (new Date().getDay() + 6) % 7;
+        if (!rawDay) return todayIdx;
+        const clean = String(rawDay).trim().toLowerCase();
+        if (clean === 'today') return todayIdx;
+        if (clean === 'tomorrow') return (todayIdx + 1) % 7;
+        const found = dayNames.findIndex((d) => d.startsWith(clean.slice(0, 3)));
+        return found >= 0 ? found : todayIdx;
+      };
+      const resolveMealType = (rawMeal?: string): 'breakfast' | 'lunch' | 'dinner' => {
+        const m = String(rawMeal || 'dinner').trim().toLowerCase();
+        if (m.includes('break')) return 'breakfast';
+        if (m.includes('lunch')) return 'lunch';
+        return 'dinner';
+      };
+
+      if (act === 'generate') {
+        const focus = String(args.focus || 'balanced').trim().toLowerCase();
+        const plan = await mealPlanService.generateWeeklyPlan(ctx.sessionId, { focus });
+        store.persistSessionToDb(ctx.sessionId);
+        ctx.artifacts.actionsExecuted.push(`Generated ${focus} Meal Plan`);
+        ctx.artifacts.refreshUi = true;
+        const todayIdx = resolveDayIndex('today');
+        return { action: 'generate', focus: plan.focus, today: plan.days[todayIdx] || plan.days[0] };
+      }
+
+      if (act === 'sync_to_cart') {
+        const res = mealPlanService.syncMissingToCart(ctx.sessionId);
+        store.persistSessionToDb(ctx.sessionId);
+        ctx.artifacts.actionsExecuted.push(`Synced ${res.added_count} Meal Plan Item(s) to Cart`);
+        ctx.artifacts.refreshUi = true;
+        return { action: 'sync_to_cart', ...res };
+      }
+
+      if (act === 'update_slot') {
+        const dayIndex = resolveDayIndex(args.day);
+        const mealType = resolveMealType(args.meal_type);
+        const newTitle = titleCase(String(args.title));
+        const updatedPlan = mealPlanService.updateMealSlot(ctx.sessionId, dayIndex, mealType, { title: newTitle });
+        store.persistSessionToDb(ctx.sessionId);
+        const dayObj = updatedPlan.days[dayIndex];
+        ctx.artifacts.actionsExecuted.push(`Updated ${dayObj.day} ${mealType} to ${newTitle}`);
+        ctx.artifacts.refreshUi = true;
+        return { action: 'update_slot', day: dayObj.day, meal_type: mealType, slot: dayObj[mealType] };
+      }
+
+      if (act === 'mark_cooked') {
+        const dayIndex = resolveDayIndex(args.day);
+        const mealType = resolveMealType(args.meal_type);
+        const cookedVal = args.cooked === false ? false : true;
+        const updatedPlan = mealPlanService.updateMealSlot(ctx.sessionId, dayIndex, mealType, { cooked: cookedVal });
+        store.persistSessionToDb(ctx.sessionId);
+        const dayObj = updatedPlan.days[dayIndex];
+        ctx.artifacts.actionsExecuted.push(
+          `${cookedVal ? 'Marked Cooked' : 'Reopened'}: ${dayObj.day} ${mealType} (${dayObj[mealType].title})`
+        );
+        ctx.artifacts.refreshUi = true;
+        return { action: 'mark_cooked', day: dayObj.day, meal_type: mealType, slot: dayObj[mealType] };
+      }
+
+      const plan = mealPlanService.getMealPlan(ctx.sessionId);
+      const todayIdx = resolveDayIndex('today');
+      ctx.artifacts.actionsExecuted.push('Checked Meal Plan');
+      return { action: 'get', focus: plan.focus, today: plan.days[todayIdx] || plan.days[0] };
+    },
+  },
+
+  recipe_action: {
+    id: 'recipe_action',
+    description:
+      'Perform live actions on a matched or named recipe: add missing ingredients to Smart Cart (add_missing_to_cart), mark cooked & deduct used pantry items (mark_cooked), or launch guided Cooking Mode (start_cooking_mode).',
+    permission: 'write',
+    requiredRole: 'member',
+    requiredParams: ['action'],
+    validate: (args) => {
+      const act = String(args.action || '').trim().toLowerCase();
+      if (!['add_missing_to_cart', 'mark_cooked', 'start_cooking_mode'].includes(act)) {
+        return `Unsupported recipe action '${args.action}'.`;
+      }
+      return null;
+    },
+    execute: async (args, ctx) => {
+      const act = String(args.action).trim().toLowerCase();
+      const matched = recipeService.matchRecipesForUser(ctx.sessionId);
+      let recipe: any = null;
+      if (args.recipe_id) {
+        recipe = matched.find((r) => Number(r.id) === Number(args.recipe_id)) || null;
+      }
+      if (!recipe && args.recipe_name) {
+        const q = String(args.recipe_name).toLowerCase().trim();
+        recipe = matched.find((r) => String(r.title || '').toLowerCase().includes(q)) || null;
+      }
+      if (!recipe) {
+        recipe = matched[0] || null;
+      }
+      if (!recipe) {
+        return { error: 'No matching recipe was found in your Food Rescue catalog.' };
+      }
+      ctx.setLastRecipe(recipe);
+
+      if (act === 'add_missing_to_cart') {
+        const missing = Array.isArray(recipe.missing_items) ? recipe.missing_items : [];
+        const added: any[] = [];
+        for (const raw of missing) {
+          const clean = String(raw || '').trim();
+          if (!clean) continue;
+          const item = addCartItem({
+            sessionId: ctx.sessionId,
+            name: clean,
+            quantity: 1,
+            unit: 'pack',
+            origin: 'recipe',
+            reason: `Missing ingredient for ${recipe.title}`,
+          });
+          if (!(item as any).merged_duplicate) added.push(item);
+        }
+        if (added.length > 0) ctx.artifacts.refreshUi = true;
+        ctx.artifacts.actionsExecuted.push(`Added ${added.length} missing ingredient(s) for ${recipe.title}`);
+        return { action: act, recipe_title: recipe.title, added_count: added.length, items: added };
+      }
+
+      if (act === 'mark_cooked') {
+        const activeItems = inventoryService.getInventory(ctx.sessionId, null, 'active');
+        const matchedNames = (recipe.available_items || []).map((n: string) => String(n).toLowerCase());
+        const consumedNames: string[] = [];
+        for (const item of activeItems) {
+          if (item.status === 'expired') continue;
+          const iName = item.name.toLowerCase();
+          if (matchedNames.some((m: string) => iName.includes(m) || m.includes(iName))) {
+            inventoryService.consumeItem(ctx.sessionId, item.id, 1);
+            consumedNames.push(item.name);
+          }
+        }
+        ctx.artifacts.actionsExecuted.push(`Cooked ${recipe.title} (${consumedNames.length} items updated)`);
+        ctx.artifacts.refreshUi = true;
+        return { action: act, recipe_title: recipe.title, consumed_count: consumedNames.length, consumed_names: consumedNames };
+      }
+
+      const cur = ctx.pageContext === '/' ? '/kitchen' : ctx.pageContext;
+      if (cur !== '/food-rescue') {
+        ctx.artifacts.navigateTo = '/food-rescue';
+        ctx.artifacts.uiActions.push({
+          type: 'NAVIGATE_PAGE',
+          payload: { path: '/food-rescue', route: '/food-rescue', label: 'Food Rescue' },
+        });
+      }
+      ctx.artifacts.uiActions.push({
+        type: 'open_modal',
+        payload: {
+          modal: 'cookingModeModal',
+          recipeId: recipe.id,
+          recipeTitle: recipe.title,
+          recipe: {
+            id: recipe.id,
+            title: recipe.title,
+            steps: Array.isArray(recipe.steps) ? recipe.steps : [],
+            ingredients: Array.isArray(recipe.ingredients)
+              ? recipe.ingredients
+              : [...(recipe.available_items || []), ...(recipe.missing_items || [])],
+          },
+        },
+      });
+      ctx.artifacts.actionsExecuted.push(`Started Cooking Mode: ${recipe.title}`);
+      return { action: act, recipe_id: recipe.id, recipe_title: recipe.title };
+    },
+  },
+
+  record_price_purchase: {
+    id: 'record_price_purchase',
+    description: 'Record a grocery purchase price, quantity, and store into Price Intelligence tracking.',
+    permission: 'write',
+    requiredRole: 'member',
+    requiredParams: ['product_name', 'purchase_price'],
+    validate: (args) => {
+      const nm = String(args.product_name || '').trim();
+      const price = Number(args.purchase_price);
+      if (!nm || nm.length > 150 || hasUnsafePattern(nm)) {
+        return 'Valid product name is required to record purchase.';
+      }
+      if (Number.isNaN(price) || price <= 0 || price > 1000000) {
+        return 'Purchase price must be greater than zero and within 1,000,000 INR.';
+      }
+      return null;
+    },
+    execute: async (args, ctx) => {
+      const productName = titleCase(String(args.product_name));
+      const qty = Math.max(0.01, Number(args.quantity || 1) || 1);
+      const unit = String(args.unit || 'pcs').trim().slice(0, 20);
+      const price = Number(args.purchase_price);
+      const rec = priceService.recordPurchase({
+        sessionId: ctx.sessionId,
+        productName,
+        quantity: qty,
+        unit,
+        purchasePrice: price,
+        storeName: args.store_name ? String(args.store_name).slice(0, 60) : null,
+        category: args.category ? String(args.category).slice(0, 40) : 'General',
+      });
+      if (!rec) return { error: `Could not record purchase for ${productName}.` };
+      store.persistSessionToDb(ctx.sessionId);
+      ctx.artifacts.actionsExecuted.push(`Recorded ₹${rec.purchase_price} for ${rec.product_name}`);
+      ctx.artifacts.refreshUi = true;
+      ctx.setLastEntities([rec.product_name]);
+      return { recorded: rec };
+    },
+  },
+
+  update_cart_item: {
+    id: 'update_cart_item',
+    description: 'Update quantity, unit, or estimated price of an existing item in Smart Cart.',
+    permission: 'write',
+    requiredRole: 'member',
+    requiredParams: ['name'],
+    validate: (args) => {
+      if (!args.name || hasUnsafePattern(String(args.name))) {
+        return 'Valid cart item name is required.';
+      }
+      if (args.quantity !== undefined) {
+        const q = Number(args.quantity);
+        if (Number.isNaN(q) || q <= 0 || q > 100000) return 'Quantity must be greater than zero.';
+      }
+      if (args.estimated_price !== undefined) {
+        const p = Number(args.estimated_price);
+        if (Number.isNaN(p) || p < 0 || p > 1000000) return 'Price cannot be negative.';
+      }
+      return null;
+    },
+    execute: async (args, ctx) => {
+      const items = getCartItems(ctx.sessionId);
+      const match = findBestMatch(items, String(args.name || ''));
+      if (!match) return { error: `'${args.name}' was not found in your Smart Cart.` };
+      const patch: Record<string, any> = {};
+      if (args.quantity !== undefined) patch.quantity = Number(args.quantity);
+      if (args.unit !== undefined) patch.unit = String(args.unit).trim().slice(0, 20);
+      if (args.estimated_price !== undefined) patch.estimated_price = Number(args.estimated_price);
+      if (Object.keys(patch).length === 0) return { error: 'No updated cart fields provided.' };
+      const updated = updateCartItem(ctx.sessionId, match.id, patch);
+      if (!updated) return { error: `Failed to update ${match.name} in Smart Cart.` };
+      ctx.artifacts.actionsExecuted.push(`Updated Cart Item: ${match.name}`);
+      ctx.artifacts.refreshUi = true;
+      ctx.setLastEntities([match.name]);
+      return { updated };
+    },
+  },
+
+  suggest_ingredient_substitute: {
+    id: 'suggest_ingredient_substitute',
+    description:
+      'Suggest practical culinary substitutes for a missing ingredient, cross-referenced against the user active pantry stock and health/allergy profile.',
+    permission: 'read',
+    requiredRole: 'member',
+    requiredParams: ['ingredient'],
+    validate: (args) => {
+      const ing = String(args.ingredient || '').trim();
+      if (!ing || ing.length > 100 || hasUnsafePattern(ing)) {
+        return 'Valid ingredient name is required.';
+      }
+      return null;
+    },
+    execute: async (args, ctx) => {
+      const rawIng = String(args.ingredient).trim();
+      const lower = rawIng.toLowerCase();
+      const SUB_MAP: Array<{ keys: string[]; options: Array<{ name: string; ratio: string; note: string; tags?: string[] }> }> = [
+        {
+          keys: ['buttermilk', 'chaas', 'mor'],
+          options: [
+            { name: 'Milk + Lemon Juice', ratio: '1 cup milk + 1 tbsp lemon juice (rest 5 mins)', note: 'Exact acidity and tenderness for baking and curries', tags: ['dairy'] },
+            { name: 'Curd', ratio: '3/4 cup curd whisked with 1/4 cup water', note: 'Ideal for kadhi, marinades, and parathas', tags: ['dairy'] },
+          ],
+        },
+        {
+          keys: ['curd', 'yogurt', 'dahi'],
+          options: [
+            { name: 'Buttermilk', ratio: '1:1 (reduce other liquids slightly)', note: 'Great for batters and marinades', tags: ['dairy'] },
+            { name: 'Milk + Lemon Juice', ratio: '1 cup milk + 1 tbsp lemon juice', note: 'Quick homemade souring agent', tags: ['dairy'] },
+            { name: 'Coconut Milk', ratio: '1 cup coconut milk + 1 tsp lemon juice', note: 'Dairy-free creamy option for gravies' },
+          ],
+        },
+        {
+          keys: ['paneer', 'cottage cheese'],
+          options: [
+            { name: 'Firm Tofu', ratio: '1:1 cubed', note: 'Closest high-protein texture for curries and stir-fries', tags: ['soy'] },
+            { name: 'Halloumi', ratio: '1:1 cubed (reduce salt)', note: 'Holds shape well when pan-seared', tags: ['dairy'] },
+            { name: 'Chickpeas', ratio: '1 cup cooked chickpeas per 150g paneer', note: 'Budget protein swap for masala gravies' },
+          ],
+        },
+        {
+          keys: ['butter'],
+          options: [
+            { name: 'Ghee', ratio: '1:1 (or slightly less for sautéing)', note: 'Richer nutty aroma for Indian cooking', tags: ['dairy'] },
+            { name: 'Olive Oil', ratio: '3/4 tbsp oil per 1 tbsp butter', note: 'Heart-healthy and dairy-free for sautéing/roasting' },
+            { name: 'Coconut Oil', ratio: '1:1', note: 'Works well in baking and dairy-free dishes' },
+          ],
+        },
+        {
+          keys: ['heavy cream', 'fresh cream', 'cream', 'malai'],
+          options: [
+            { name: 'Cashew Paste', ratio: '1/2 cup soaked cashews blended with 1/2 cup water', note: 'Silky dairy-free richness for curries', tags: ['nuts'] },
+            { name: 'Milk + Butter', ratio: '3/4 cup whole milk + 1/4 cup melted butter', note: 'Works in pasta sauces and gravies', tags: ['dairy'] },
+            { name: 'Coconut Milk', ratio: '1:1 thick coconut milk', note: 'Creamy dairy-free swap for soups and curries' },
+          ],
+        },
+        {
+          keys: ['egg', 'eggs'],
+          options: [
+            { name: 'Curd', ratio: '1/4 cup yogurt per egg', note: 'Adds moisture and fluffiness to cakes and batters', tags: ['dairy'] },
+            { name: 'Banana', ratio: '1/2 mashed ripe banana per egg', note: 'Natural binder for pancakes and sweet bakes' },
+            { name: 'Flaxseed', ratio: '1 tbsp ground flax + 3 tbsp warm water (sit 5 mins)', note: 'Vegan egg replacer for baking' },
+          ],
+        },
+        {
+          keys: ['milk'],
+          options: [
+            { name: 'Oat Milk', ratio: '1:1', note: 'Neutral creamy dairy-free milk for coffee, oats, and baking' },
+            { name: 'Soy Milk', ratio: '1:1', note: 'Similar protein content to dairy milk', tags: ['soy'] },
+            { name: 'Coconut Milk', ratio: '1/2 cup coconut milk + 1/2 cup water', note: 'Works well in curries, porridge, and baking' },
+          ],
+        },
+        {
+          keys: ['tomato', 'tomatoes', 'tomato puree'],
+          options: [
+            { name: 'Tamarind + Onion', ratio: '1 tsp tamarind paste + sautéed onion', note: 'Delivers balanced tang and body for Indian curries' },
+            { name: 'Curd', ratio: '1/2 cup whisked curd per 2 tomatoes (add on low heat)', note: 'Creamy tang without tomatoes', tags: ['dairy'] },
+            { name: 'Amchur', ratio: '1/2 tsp dry mango powder per tomato', note: 'Bright tartness for dry sabzis' },
+          ],
+        },
+        {
+          keys: ['onion', 'onions'],
+          options: [
+            { name: 'Asafoetida', ratio: '1 pinch hing + grated ginger', note: 'Classic Jain/allium-free aromatic tempering base' },
+            { name: 'Cabbage', ratio: '1 cup finely shredded sautéed cabbage', note: 'Adds sweet bulk to gravies and stir-fries' },
+          ],
+        },
+        {
+          keys: ['garlic'],
+          options: [
+            { name: 'Ginger', ratio: '1 tsp grated ginger per 2 cloves garlic', note: 'Fresh warmth for stir-fries and curries' },
+            { name: 'Asafoetida', ratio: '1/4 tsp hing in hot oil', note: 'Savory umami aroma without alliums' },
+          ],
+        },
+        {
+          keys: ['sugar'],
+          options: [
+            { name: 'Jaggery', ratio: '1:1', note: 'Unrefined caramel sweetness rich in minerals' },
+            { name: 'Honey', ratio: '3/4 cup honey per 1 cup sugar', note: 'Reduce liquid slightly in baking' },
+            { name: 'Dates', ratio: '3-4 soaked mashed dates per 1/4 cup sugar', note: 'High-fiber natural sweetener' },
+          ],
+        },
+        {
+          keys: ['cornflour', 'cornstarch'],
+          options: [
+            { name: 'Rice Flour', ratio: '1:1', note: 'Great crispiness for frying and gluten-free thickening' },
+            { name: 'All-Purpose Flour', ratio: '2 tbsp maida per 1 tbsp cornflour', note: 'Simmer slightly longer for glossy sauces', tags: ['gluten'] },
+          ],
+        },
+        {
+          keys: ['soy sauce'],
+          options: [
+            { name: 'Worcestershire Sauce', ratio: '1 tbsp + splash of water', note: 'Deep umami for stir-fries' },
+            { name: 'Tamarind + Salt', ratio: '1 tsp tamarind + 1/2 tsp salt + pinch sugar', note: 'Tangy savory homemade stand-in' },
+          ],
+        },
+        {
+          keys: ['lemon', 'lemon juice', 'lime'],
+          options: [
+            { name: 'Vinegar', ratio: '1:1', note: 'Clean acidity for dressings and marinades' },
+            { name: 'Amchur', ratio: '1/2 tsp dry mango powder per 1 tbsp juice', note: 'Ideal for dry dishes and chaats' },
+          ],
+        },
+      ];
+
+      const matchedEntry = SUB_MAP.find((entry) => entry.keys.some((k) => lower.includes(k) || k.includes(lower)));
+      const pantryItems = inventoryService.getInventory(ctx.sessionId, null, 'active');
+      const healthProfile = store.getOrCreateHealthProfile(ctx.sessionId);
+      const userAllergies = (healthProfile.allergies || []).map((a) => a.toLowerCase());
+      const isVegan = /vegan/i.test(healthProfile.diet || '');
+
+      const rawOptions = matchedEntry?.options || [
+        { name: 'Curd', ratio: '1:1 if replacing creamy dairy/binder', note: 'Versatile kitchen binder and base', tags: ['dairy'] },
+        { name: 'Olive Oil', ratio: '1:1 for fats/cooking base', note: 'Neutral pantry cooking fat' },
+      ];
+
+      const enriched = rawOptions.map((opt) => {
+        const pantryMatches = findMatchingPantryItems(pantryItems, opt.name.split('+')[0].trim());
+        const topMatch = pantryMatches[0] || null;
+        const tags = opt.tags || [];
+        const allergyConflict =
+          (isVegan && tags.includes('dairy')) ||
+          tags.some((t) => userAllergies.some((ua) => ua.includes(t) || t.includes(ua)));
+        return {
+          name: opt.name,
+          ratio: opt.ratio,
+          note: opt.note,
+          in_pantry: Boolean(topMatch),
+          pantry_qty: topMatch ? `${topMatch.quantity} ${topMatch.unit}` : null,
+          allergy_safe: !allergyConflict,
+        };
+      });
+
+      const safeOptions = enriched.filter((o) => o.allergy_safe);
+      const prioritized = (safeOptions.length > 0 ? safeOptions : enriched).sort(
+        (a, b) => Number(b.in_pantry) - Number(a.in_pantry)
+      );
+      const inPantryFirst = prioritized.find((o) => o.in_pantry) || null;
+      const missingBest = prioritized.find((o) => !o.in_pantry) || null;
+
+      ctx.artifacts.actionsExecuted.push(`Found ${prioritized.length} Substitutes for ${titleCase(rawIng)}`);
+      ctx.setLastEntities(prioritized.map((p) => p.name.split('+')[0].trim()));
+      ctx.artifacts.richCard = {
+        type: 'substitute',
+        ingredient: titleCase(rawIng),
+        substitutes: prioritized,
+      };
+      if (missingBest) {
+        ctx.artifacts.suggestions = [`Add ${missingBest.name.split('+')[0].trim()} to cart`];
+      }
+
+      return {
+        ingredient: titleCase(rawIng),
+        substitutes: prioritized,
+        first_pantry_match: inPantryFirst,
+        missing_best_substitute: missingBest,
+      };
+    },
+  },
+
+  manage_voice_routine: {
+    id: 'manage_voice_routine',
+    description:
+      'Save, list, run, or delete custom multi-step kitchen voice routines (macros), plus built-in routines like morning briefing, dinner rescue prep, weekly reset, or zero waste check.',
+    permission: 'write',
+    requiredRole: 'member',
+    requiredParams: ['action'],
+    validate: (args) => {
+      const act = String(args.action || '').toLowerCase().trim();
+      if (!['save', 'list', 'run', 'delete'].includes(act)) {
+        return "Action must be one of: 'save', 'list', 'run', or 'delete'.";
+      }
+      if (act === 'save') {
+        const name = String(args.name || '').trim();
+        if (!name || name.length > 50 || hasUnsafePattern(name)) {
+          return 'Routine name (1-50 chars) is required.';
+        }
+        if (!Array.isArray(args.steps) || args.steps.length === 0 || args.steps.length > 6) {
+          return 'Provide between 1 and 6 voice command steps to save a routine.';
+        }
+      }
+      if ((act === 'run' || act === 'delete') && (!args.name || hasUnsafePattern(String(args.name)))) {
+        return 'Routine name is required.';
+      }
+      return null;
+    },
+    execute: async (args, ctx) => {
+      const BUILT_INS: Record<string, { title: string; steps: string[] }> = {
+        morning_briefing: {
+          title: 'Morning Briefing',
+          steps: ['give me my daily kitchen briefing', 'what expires today', 'what is in my smart cart'],
+        },
+        dinner_rescue_prep: {
+          title: 'Dinner Rescue Prep',
+          steps: ['what expires soon', 'suggest a rescue recipe'],
+        },
+        weekly_reset: {
+          title: 'Weekly Reset',
+          steps: ['smart pantry audit', 'auto replenish cart'],
+        },
+        zero_waste_check: {
+          title: 'Zero Waste Check',
+          steps: ['check food waste risk', 'show use first items'],
+        },
+      };
+
+      const act = String(args.action).toLowerCase().trim();
+      const slugify = (s: string) =>
+        String(s || '')
+          .toLowerCase()
+          .trim()
+          .replace(/[^a-z0-9]+/g, '_')
+          .replace(/^_|_$/g, '')
+          .slice(0, 50);
+
+      const loadCustomRoutines = () => {
+        const all = memoryService.listMemories(ctx.sessionId, 'interaction_preference');
+        return all
+          .filter((m) => m.mem_key.startsWith('routine:'))
+          .map((m) => {
+            const slug = m.mem_key.slice('routine:'.length);
+            const steps = m.mem_value
+              .split(/\s*\|\s*/)
+              .map((s) => s.trim())
+              .filter(Boolean);
+            return { id: m.id, slug, name: titleCase(slug.replace(/_/g, ' ')), steps, custom: true };
+          });
+      };
+
+      if (act === 'list') {
+        const custom = loadCustomRoutines();
+        const builtinsList = Object.entries(BUILT_INS).map(([slug, r]) => ({
+          slug,
+          name: r.title,
+          steps: r.steps,
+          custom: false,
+        }));
+        const combined = [...custom, ...builtinsList];
+        ctx.artifacts.actionsExecuted.push(`Listed ${combined.length} Voice Routines`);
+        ctx.artifacts.richCard = {
+          type: 'pantry',
+          title: `Voice Routines (${combined.length})`,
+          items: combined.slice(0, 8).map((r) => ({
+            name: r.name,
+            qty: `${r.steps.length} steps`,
+            badge: r.custom ? `Custom: ${r.steps.join(' → ')}` : r.steps.join(' → '),
+            urgency: r.custom ? 'fresh' : 'normal',
+          })),
+        };
+        return { count: combined.length, custom_count: custom.length, routines: combined };
+      }
+
+      if (act === 'save') {
+        const cleanName = titleCase(String(args.name).trim());
+        const slug = slugify(cleanName);
+        const steps = (args.steps as string[])
+          .map((s) => String(s || '').trim())
+          .filter((s) => s.length >= 2 && s.length <= 120 && !hasUnsafePattern(s))
+          .slice(0, 6);
+        if (steps.length === 0) {
+          return { error: 'No valid routine command steps provided.' };
+        }
+        const serialized = steps.join(' | ').slice(0, 238);
+        const saved = memoryService.upsertMemory({
+          sessionId: ctx.sessionId,
+          category: 'interaction_preference',
+          key: `routine:${slug}`,
+          value: serialized,
+          source: 'maya_routine',
+        });
+        ctx.artifacts.actionsExecuted.push(`Saved Routine: ${cleanName}`);
+        return { saved: true, name: cleanName, slug, steps, record: saved };
+      }
+
+      const targetSlug = slugify(String(args.name || ''));
+      if (act === 'delete') {
+        const custom = loadCustomRoutines();
+        const match = custom.find(
+          (r) => r.slug === targetSlug || r.slug.includes(targetSlug) || targetSlug.includes(r.slug)
+        );
+        if (!match) {
+          return { error: `No saved custom routine named '${args.name}' was found.` };
+        }
+        memoryService.deleteMemory(ctx.sessionId, match.id);
+        ctx.artifacts.actionsExecuted.push(`Deleted Routine: ${match.name}`);
+        return { deleted: true, name: match.name };
+      }
+
+      // act === 'run'
+      const custom = loadCustomRoutines();
+      const customMatch = custom.find(
+        (r) => r.slug === targetSlug || r.slug.includes(targetSlug) || targetSlug.includes(r.slug)
+      );
+      if (customMatch) {
+        ctx.artifacts.actionsExecuted.push(`Running Routine: ${customMatch.name}`);
+        return {
+          action: 'run',
+          name: customMatch.name,
+          steps: customMatch.steps,
+          custom: true,
+        };
+      }
+      const builtInKey = Object.keys(BUILT_INS).find(
+        (k) => k === targetSlug || k.includes(targetSlug) || targetSlug.includes(k)
+      );
+      if (builtInKey) {
+        const b = BUILT_INS[builtInKey];
+        ctx.artifacts.actionsExecuted.push(`Running Routine: ${b.title}`);
+        return {
+          action: 'run',
+          name: b.title,
+          steps: b.steps,
+          custom: false,
+        };
+      }
+      return {
+        error: `Routine '${args.name}' not found. Say "list voice routines" to see available routines.`,
+      };
     },
   },
 };
