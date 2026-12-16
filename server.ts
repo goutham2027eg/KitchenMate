@@ -142,7 +142,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://apis.google.com https://accounts.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' https://*.googleapis.com https://apis.google.com https://accounts.google.com https://www.gstatic.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com wss://*.firestore.googleapis.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com https://*.google.com; frame-ancestors 'self' https://aistudio.google.com https://*.google.com https://*.usercontent.goog;"
+    "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://apis.google.com https://accounts.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; media-src 'self' blob: data:; connect-src 'self' https://*.googleapis.com https://apis.google.com https://accounts.google.com https://www.gstatic.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com wss://*.firestore.googleapis.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com https://*.google.com; frame-ancestors 'self' https://aistudio.google.com https://*.google.com https://*.usercontent.goog;"
   );
   if (isHttps) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -2486,6 +2486,7 @@ app.get('/api/maya/status', (req, res) => {
     session_id: sessionId,
     ai_powered: briefing.ai_powered,
     tts_available: briefing.tts_available,
+    voice_capabilities: briefing.voice_capabilities,
     transcribe_available: briefing.transcribe_available,
     urgent_count: briefing.urgent_count,
     languages: [
@@ -2602,16 +2603,76 @@ app.post('/api/maya/tts', async (req, res) => {
   }
   const text = String(req.body?.text || '').trim();
   const language = String(req.body?.language || 'en');
+  const emotion = req.body?.emotion ? String(req.body.emotion) : undefined;
+  const intent = req.body?.intent ? String(req.body.intent) : undefined;
   if (!text) {
     res.status(400).json({ error: 'Text is required for speech synthesis' });
     return;
   }
-  const audio = await mayaService.synthesizeSpeech(text, language);
+  const voiceProfile = mayaService.buildVoiceDirectiveForText(text, language, intent || '', 'success', emotion as any);
+  const audio = await mayaService.synthesizeSpeech(text, language, { emotion: emotion as any, intent });
   if (!audio) {
-    res.json({ fallback: true });
+    res.json({ fallback: true, voice_profile: voiceProfile });
     return;
   }
-  res.json(audio);
+  res.json({ ...audio, voice_profile: voiceProfile });
+});
+
+app.post('/api/maya/tts/stream', async (req, res) => {
+  const text = String(req.body?.text || '').trim();
+  const language = String(req.body?.language || 'en');
+  const emotion = req.body?.emotion ? String(req.body.emotion) : undefined;
+  const intent = req.body?.intent ? String(req.body.intent) : undefined;
+  const voiceProfile = text ? mayaService.buildVoiceDirectiveForText(text, language, intent || '', 'success', emotion as any) : null;
+
+  if (req.body?.privacy_mode) {
+    res.json({ fallback: true, privacy_mode: true, voice_profile: voiceProfile });
+    return;
+  }
+  if (!text) {
+    res.status(400).json({ error: 'Text is required for speech synthesis' });
+    return;
+  }
+
+  let aborted = false;
+  res.on('close', () => {
+    if (!res.writableFinished) aborted = true;
+  });
+
+  const streamed = await mayaService.synthesizeSpeechStream(text, {
+    language,
+    emotion: emotion as any,
+    intent,
+  });
+  if (!streamed) {
+    if (!res.writableEnded) {
+      res.json({ fallback: true, voice_profile: voiceProfile });
+    }
+    return;
+  }
+
+  res.setHeader('Content-Type', streamed.mime_type || 'audio/mpeg');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('X-TTS-Provider', streamed.provider);
+  res.setHeader('X-TTS-Emotion', streamed.emotion);
+  res.setHeader('X-TTS-Language', streamed.language);
+  res.setHeader('X-TTS-TTFA-Ms', String(streamed.ttfa_ms));
+
+  const reader = streamed.stream.getReader();
+  try {
+    while (!aborted) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0 && !res.writableEnded) {
+        res.write(Buffer.from(value));
+      }
+    }
+  } catch {
+    // Graceful termination if client aborted audio mid-playback
+  } finally {
+    try { await reader.cancel(); } catch {}
+    if (!res.writableEnded) res.end();
+  }
 });
 
 app.post('/api/maya/transcribe', async (req, res) => {
@@ -3211,7 +3272,7 @@ const PORT = Number(process.env.PORT) || 3000;
 if (process.env.KM_NO_LISTEN !== '1') {
   app.listen(PORT, '0.0.0.0', () => {
     notificationScheduler.start();
-    console.log(`Kitchen Mate v2 running at http://0.0.0.0:${PORT}`);
+    console.log(`Kitchen Mate v2 running at http://localhost:${PORT}`);
     if (getOllamaConfig().enabled) {
       import('./src/ai/providers/ollamaProvider.js')
         .then(({ ollamaProvider }) => ollamaProvider.warmup())

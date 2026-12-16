@@ -76,36 +76,75 @@ window.escapeHtml = function(str) {
 };
 
 // 0. Auto CSRF Header Injection & Top Page Progress Indicator on Fetch Calls
-const _originalFetch = window.fetch;
-window.fetch = function(url, options = {}) {
-  options = options || {};
-  const method = (options.method || 'GET').toUpperCase();
-  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
-    options.headers = options.headers || {};
-    const token = window.csrfToken || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-    if (token) {
-      if (options.headers instanceof Headers) {
-        options.headers.set('X-CSRFToken', token);
-      } else {
-        options.headers['X-CSRFToken'] = token;
+if (!window.__kmFetchWrapped) {
+  window.__kmFetchWrapped = true;
+  const _originalFetch = window.fetch.bind(window);
+  window.fetch = function(input, options) {
+    const rawUrl = typeof input === 'string'
+      ? input
+      : (typeof URL !== 'undefined' && input instanceof URL)
+        ? input.href
+        : (input && typeof input === 'object' && input.url)
+          ? String(input.url)
+          : '';
+    let isSameOrigin = rawUrl.startsWith('/') && !rawUrl.startsWith('//');
+    if (!isSameOrigin && rawUrl && typeof window.location?.origin === 'string') {
+      try {
+        isSameOrigin = new URL(rawUrl, window.location.origin).origin === window.location.origin;
+      } catch {
+        isSameOrigin = false;
       }
     }
-  }
 
-  // Animate top loading progress bar
-  window.motionEngine?.startProgressBar();
+    // Never mutate headers or intercept errors on cross-origin SDK calls (e.g. Firebase Auth / Google Sign-In)
+    if (!isSameOrigin) {
+      return _originalFetch(input, options);
+    }
 
-  return _originalFetch(url, options)
-    .then(res => {
-      window.motionEngine?.completeProgressBar();
-      return res;
-    })
-    .catch(err => {
-      window.motionEngine?.completeProgressBar();
-      window.motionPriorityManager?.triggerP0Critical(null, 'Network connection issue');
-      throw err;
-    });
-};
+    const reqMethod = (options && options.method) || (typeof Request !== 'undefined' && input instanceof Request ? input.method : 'GET');
+    const method = String(reqMethod || 'GET').toUpperCase();
+    const fetchOpts = options ? { ...options } : {};
+
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+      const token = window.csrfToken || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+      if (token) {
+        if (fetchOpts.headers instanceof Headers) {
+          fetchOpts.headers.set('X-CSRFToken', token);
+        } else if (Array.isArray(fetchOpts.headers)) {
+          const h = new Headers(fetchOpts.headers);
+          h.set('X-CSRFToken', token);
+          fetchOpts.headers = h;
+        } else if (typeof Request !== 'undefined' && input instanceof Request && !fetchOpts.headers) {
+          const h = new Headers(input.headers);
+          h.set('X-CSRFToken', token);
+          fetchOpts.headers = h;
+        } else {
+          fetchOpts.headers = { ...(fetchOpts.headers || {}), 'X-CSRFToken': token };
+        }
+      }
+      // Any state mutation invalidates cached PJAX snapshots so pages never show stale data
+      if (window.kmSmoothRouter?.cache) {
+        window.kmSmoothRouter.cache.clear();
+      }
+    }
+
+    // Animate top loading progress bar
+    window.motionEngine?.startProgressBar();
+
+    return _originalFetch(input, options === undefined && !fetchOpts.headers ? undefined : fetchOpts)
+      .then(res => {
+        window.motionEngine?.completeProgressBar();
+        return res;
+      })
+      .catch(err => {
+        window.motionEngine?.completeProgressBar();
+        if (!err || err.name !== 'AbortError') {
+          window.motionPriorityManager?.triggerP0Critical(null, 'Network connection issue');
+        }
+        throw err;
+      });
+  };
+}
 
 // 2. Production Toast Notification System with Physics & Priority Integration
 window.showToast = function(message, type = 'info', action = null) {
@@ -252,8 +291,8 @@ window.burstConfetti = function(x, y) {
 
   window.motionPriorityManager?.request(window.motionPriorityManager.PRIORITIES.P2_STATE_CHANGE, 1200);
 
-  const count = 35;
-  const colors = ['#10B981', '#34D399', '#84CC16', '#0F5132', '#F59E0B', '#38BDF8'];
+  const count = 20;
+  const colors = ['#263D32', '#D5A36A', '#4D876D', '#B98349', '#454A46'];
   const particles = [];
   const originX = x !== undefined ? x : window.innerWidth / 2;
   const originY = y !== undefined ? y : window.innerHeight / 2;
@@ -416,12 +455,13 @@ document.addEventListener('keydown', (e) => {
 // 8. Theme Manager (Light Ivory Linen <-> Dark Obsidian Forest)
 window.themeManager = {
   init() {
-    const rawSaved = localStorage.getItem('km_theme') || (window.currentUser && window.currentUser.theme) || 'dark';
-    const initialTheme = rawSaved === 'light' ? 'light' : 'dark';
+    const rawSaved = localStorage.getItem('km_theme') || (window.currentUser && window.currentUser.theme) || 'light';
+    const initialTheme = rawSaved === 'dark' ? 'dark' : 'light';
     this.applyTheme(initialTheme);
 
     const toggleBtn = document.getElementById('themeToggleBtn');
-    if (toggleBtn) {
+    if (toggleBtn && !toggleBtn.dataset.kmBound) {
+      toggleBtn.dataset.kmBound = '1';
       toggleBtn.addEventListener('click', () => {
         const current = document.documentElement.getAttribute('data-theme') || 'dark';
         const next = current === 'dark' ? 'light' : 'dark';
@@ -686,6 +726,8 @@ window.kmSmoothRouter = {
   cache: new Map(),
 
   init() {
+    if (this._initialized) return;
+    this._initialized = true;
     this.interceptLinks();
     this.handlePopState();
     this.initScrollToTopButton();
@@ -739,14 +781,24 @@ window.kmSmoothRouter = {
     }, { passive: true });
   },
 
+  _normalizeUrl(url) {
+    try {
+      return new URL(String(url || window.location.pathname), window.location.origin).href;
+    } catch {
+      return String(url || '');
+    }
+  },
+
   prefetch(url) {
-    if (this.cache.has(url)) return;
-    fetch(url, { headers: { 'X-Requested-With': 'KitchenMatePJAX' } })
+    const key = this._normalizeUrl(url);
+    const existing = this.cache.get(key);
+    if (existing && Date.now() - existing.ts < 15000) return;
+    fetch(key, { headers: { 'X-Requested-With': 'KitchenMatePJAX' } })
       .then(res => {
         if (res.ok) return res.text();
       })
       .then(html => {
-        if (html) this.cache.set(url, html);
+        if (html) this.cache.set(key, { html, ts: Date.now() });
       })
       .catch(() => {});
   },
@@ -761,6 +813,7 @@ window.kmSmoothRouter = {
     if (this.isNavigating) return;
     this.isNavigating = true;
 
+    const targetHref = this._normalizeUrl(url);
     window.motionEngine?.startProgressBar();
     window.motionPriorityManager?.request(window.motionPriorityManager.PRIORITIES.P3_NAVIGATION, 350);
 
@@ -772,9 +825,10 @@ window.kmSmoothRouter = {
     }
 
     try {
-      let html = this.cache.get(url);
+      const cached = this.cache.get(targetHref);
+      let html = cached && Date.now() - cached.ts < 15000 ? cached.html : null;
       if (!html) {
-        const response = await fetch(url, {
+        const response = await fetch(targetHref, {
           headers: { 'X-Requested-With': 'KitchenMatePJAX' }
         });
         if (!response.ok) {
@@ -786,7 +840,10 @@ window.kmSmoothRouter = {
       const parser = new DOMParser();
       const doc = parser.parseFromString(html, 'text/html');
 
+      let domApplied = false;
       const applyNewDom = () => {
+        if (domApplied) return;
+        domApplied = true;
         // 1. Update Title
         if (doc.title) {
           document.title = doc.title;
@@ -800,27 +857,35 @@ window.kmSmoothRouter = {
         }
 
         // 3. Update Active Nav Classes
-        this.updateNavLinks(url);
+        this.updateNavLinks(targetHref);
 
         // 4. Update History
         if (pushState) {
-          window.history.pushState({}, '', url);
+          window.history.pushState({}, '', targetHref);
         }
 
         // 5. Scroll to top instantly before reveal
-        window.scrollTo({ top: 0, behavior: 'instant' });
+        try {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        } catch {
+          window.scrollTo(0, 0);
+        }
         if (mainEl) mainEl.scrollTop = 0;
       };
 
       if (document.startViewTransition) {
-        await document.startViewTransition(() => applyNewDom()).finished;
+        try {
+          await document.startViewTransition(() => applyNewDom()).finished;
+        } catch {
+          applyNewDom();
+        }
       } else {
         await new Promise(r => setTimeout(r, 90));
         applyNewDom();
       }
 
       // Re-run page initializers & page scripts (lazy-load Chart.js when entering chart routes)
-      await this.reinitPage(doc, url);
+      await this.reinitPage(doc, targetHref);
 
       // Entrance animation
       if (mainEl) {
@@ -847,7 +912,7 @@ window.kmSmoothRouter = {
     document.querySelectorAll('aside nav a').forEach(a => {
       try {
         const aPath = new URL(a.href, window.location.origin).pathname;
-        const isActive = (aPath === path) || (path === '/' && aPath === '/kitchen') || (path !== '/' && aPath !== '/' && path.startsWith(aPath));
+        const isActive = (aPath === path) || (path === '/' && aPath === '/kitchen');
         const svg = a.querySelector('svg');
         if (isActive) {
           a.setAttribute('aria-current', 'page');
@@ -881,16 +946,16 @@ window.kmSmoothRouter = {
     }
 
     // Mobile Bottom Navigation Bar
-    document.querySelectorAll('nav.fixed a, nav.md\\:hidden a').forEach(a => {
+    document.querySelectorAll('nav.md\\:hidden a').forEach(a => {
       try {
         const aPath = new URL(a.href, window.location.origin).pathname;
-        const isActive = (aPath === path) || (path === '/' && aPath === '/kitchen') || (path !== '/' && aPath !== '/' && path.startsWith(aPath));
+        const isActive = (aPath === path) || (path === '/' && aPath === '/kitchen');
         if (isActive) {
           a.setAttribute('aria-current', 'page');
-          a.className = "flex flex-col items-center justify-center gap-0.5 min-w-[52px] min-h-[44px] py-1 px-1.5 rounded-lg text-xs whitespace-nowrap shrink-0 text-[var(--km-primary)] bg-[var(--km-surface-2)] font-semibold";
+          a.className = "flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-1 rounded-xl text-[11px] whitespace-nowrap text-[var(--km-primary)] bg-[var(--km-surface-2)] font-semibold";
         } else {
           a.removeAttribute('aria-current');
-          a.className = "flex flex-col items-center justify-center gap-0.5 min-w-[52px] min-h-[44px] py-1 px-1.5 rounded-lg text-xs whitespace-nowrap shrink-0 text-[var(--km-text-muted)]";
+          a.className = "flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-1 rounded-xl text-[11px] whitespace-nowrap text-[var(--km-text-muted)] font-medium";
         }
       } catch(e) {}
     });
@@ -941,15 +1006,31 @@ window.kmSmoothRouter = {
       ...Array.from(doc.querySelectorAll('main script')),
       ...Array.from(doc.querySelectorAll('#kmPageScripts script')),
     ];
-    scripts.forEach(oldScript => {
+    for (const oldScript of scripts) {
+      const srcAttr = oldScript.getAttribute('src');
+      if (srcAttr) {
+        if (!document.querySelector(`script[src="${srcAttr}"]`)) {
+          await new Promise((resolve) => {
+            const s = document.createElement('script');
+            s.src = srcAttr;
+            s.onload = () => resolve();
+            s.onerror = () => resolve();
+            document.body.appendChild(s);
+          });
+        }
+        continue;
+      }
+      if (!oldScript.textContent || !oldScript.textContent.trim()) continue;
       try {
         const newScript = document.createElement('script');
         Array.from(oldScript.attributes).forEach(attr => newScript.setAttribute(attr.name, attr.value));
         newScript.textContent = oldScript.textContent;
         document.body.appendChild(newScript);
         setTimeout(() => newScript.remove(), 40);
-      } catch(e) {}
-    });
+      } catch (err) {
+        console.warn('[kmSmoothRouter] Inline page script error:', err);
+      }
+    }
 
     // 2. Dispatch custom events
     document.dispatchEvent(new CustomEvent('km:pageloaded', { detail: { url } }));
@@ -1340,8 +1421,10 @@ window.kmCommandPalette = {
   }
 };
 
-// Initialize everything on DOMContentLoaded
-document.addEventListener('DOMContentLoaded', () => {
+// Initialize everything on DOMContentLoaded or immediately if DOM is already interactive/complete
+function _initKitchenMateApp() {
+  if (window.__kmAppInitialized) return;
+  window.__kmAppInitialized = true;
   window.themeManager.init();
   window.onboardingWizard.init();
   window.initRipples();
@@ -1349,4 +1432,10 @@ document.addEventListener('DOMContentLoaded', () => {
   window.kmSmoothRouter.init();
   window.kmCommandPalette.init();
   window.updateNavCartBadge();
-});
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', _initKitchenMateApp);
+} else {
+  _initKitchenMateApp();
+}

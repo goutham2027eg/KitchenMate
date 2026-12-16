@@ -9,6 +9,7 @@ import { workflowEngine } from '../workflows/workflowEngine.js';
 import { aiAuditLogger } from './auditLogger.js';
 import { classifySpecialIntent, detectSpokenLanguage } from './intentClassifier.js';
 import { autonomousPlanner, detectAutonomousGoal } from '../planner/autonomousPlanner.js';
+import { buildVoiceDirective } from '../voice/voiceExpressionEngine.js';
 import {
   buildToolPromptCatalog,
   executeNormalizedToolCalls,
@@ -617,8 +618,8 @@ class AiOrchestrator {
     const safePantryBlock = needsTools || activeItems.length > 0 ? wrapUntrustedBlock('pantry_snapshot', pantryBrief) : '';
 
     const systemParts = [
-      `You are Maya, a warm helpful kitchen voice assistant (page: ${params.pageContext}).`,
-      `Reply concisely in 1-2 short natural spoken sentences (plain text, Indian Rupees ₹, no markdown or bullet lists). Language: ${params.lang === 'ta' ? 'Tamil (தமிழ்) or Tanglish matching user' : 'English'}.`,
+      `You are Maya, a warm, friendly kitchen voice assistant (page: ${params.pageContext}).`,
+      `Reply concisely in 1-2 short natural conversational sentences (plain spoken text, Indian Rupees ₹, no markdown or bullet lists). Language preference: ${params.lang === 'ta' ? 'Natural Indian Tamil (தமிழ்) or Tamil-English matching the user' : 'Natural Indian English (or Tamil-English if user mixes Tamil)'}. Never translate or rewrite the user's language unnecessarily.`,
       'Never invent pantry items, quantities, or prices. Never repeat the user prompt back.',
     ];
     if (safeMemoryBlock) systemParts.push(safeMemoryBlock);
@@ -845,6 +846,14 @@ class AiOrchestrator {
     out.aiResponse = out.ai_response ?? (out.ai_mode === 'local_ollama' || out.ai_mode === 'online_cloud' ? out.display_text : null);
     out.mayaResponse = String(out.display_text || out.spoken_text || '');
     out.speechOutput = out.silent_tts ? '' : String(out.spoken_text || out.display_text || '');
+    if (out.speechOutput) {
+      out.voice_profile = buildVoiceDirective({
+        text: out.speechOutput,
+        languageHint: out.intentResult.language,
+        intent: out.intentResult.intent,
+        status: out.intentResult.status,
+      });
+    }
 
     if (process.env.NODE_ENV !== 'production' && process.env.KM_NO_LISTEN !== '1') {
       console.debug('[MayaPipeline:Backend]', {

@@ -1,72 +1,73 @@
-/* Kitchen Mate — ATELIER SLATE & VERDIGRIS Design System */
-/* Gallery Alabaster / Carbon Obsidian · Adriatic Verdigris · Bricolage Grotesque & JetBrains Mono */
-@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+/* Kitchen Mate — Warm Editorial Culinary Design System */
+/* Warm Ivory (#F5F2EA) · Forest Green (#263D32) · Warm Amber (#D5A36A) · Charcoal (#454A46) · White (#FFFFFF) */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
 
 :root {
-  --font-main: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-display: 'Bricolage Grotesque', 'Plus Jakarta Sans', sans-serif;
-  --font-heading: 'Bricolage Grotesque', 'Plus Jakarta Sans', sans-serif;
-  --font-ui: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-main: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-heading: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-  /* LIGHT THEME: Gallery Alabaster Stone & Charcoal Ink */
-  --km-bg: #F6F7F5;
+  /* LIGHT THEME: Warm Ivory Canvas, Crisp White Surfaces & Forest Green Accent */
+  --km-bg: #F5F2EA;
   --km-surface: #FFFFFF;
-  --km-surface-2: #ECEEE9;
-  --km-surface-3: #E2E5DF;
-  --km-surface-glass: rgba(255, 255, 255, 0.96);
+  --km-surface-2: #EDE8DC;
+  --km-surface-3: #E3DCCD;
+  --km-surface-glass: rgba(255, 255, 255, 0.98);
 
-  --km-text: #111413;
-  --km-text-muted: #525B56;
-  --km-border: rgba(17, 20, 19, 0.095);
-  --km-border-light: rgba(17, 20, 19, 0.055);
+  --km-text: #1F2421;
+  --km-text-muted: #454A46;
+  --km-text-subtle: #666B67;
+  --km-border: rgba(38, 61, 50, 0.12);
+  --km-border-light: rgba(38, 61, 50, 0.065);
 
-  --km-primary: #0D6E5B;
-  --km-primary-2: #0F766E;
-  --km-primary-grad: linear-gradient(135deg, #0D6E5B 0%, #0F766E 100%);
-  --km-focus-ring: rgba(13, 110, 91, 0.22);
+  --km-primary: #263D32;
+  --km-primary-2: #1E3128;
+  --km-primary-grad: linear-gradient(135deg, #263D32 0%, #345244 100%);
+  --km-focus-ring: rgba(38, 61, 50, 0.20);
 
-  --km-lime: #0D6E5B;
-  --km-lime-light: #14B8A6;
-  --km-lime-bg: rgba(13, 110, 91, 0.09);
+  --km-lime: #263D32;
+  --km-lime-light: #3D6050;
+  --km-lime-bg: rgba(38, 61, 50, 0.08);
 
-  --km-accent: #B45309;
-  --km-accent-2: #D97706;
+  --km-accent: #D5A36A;
+  --km-accent-2: #B98349;
 
-  --km-safe: #15803D;
-  --km-safe-bg: rgba(21, 128, 61, 0.09);
-  --km-warning: #B45309;
-  --km-warning-bg: rgba(217, 119, 6, 0.10);
-  --km-danger: #DC2626;
-  --km-danger-bg: rgba(220, 38, 38, 0.09);
-  --km-info: #0369A1;
-  --km-info-bg: rgba(2, 132, 199, 0.09);
+  --km-safe: #263D32;
+  --km-safe-bg: rgba(38, 61, 50, 0.09);
+  --km-warning: #8C5A21;
+  --km-warning-bg: rgba(213, 163, 106, 0.22);
+  --km-danger: #B43232;
+  --km-danger-bg: rgba(180, 50, 50, 0.10);
+  --km-info: #2E5A68;
+  --km-info-bg: rgba(46, 90, 104, 0.10);
 
-  /* CATEGORY ACCENT PALETTE */
-  --cat-dairy: #0284C7;
-  --cat-produce: #0D6E5B;
-  --cat-bakery: #D97706;
-  --cat-pantry: #6D28D9;
-  --cat-snacks: #E11D48;
-  --cat-beverages: #0D9488;
-  --cat-spices: #B91C1C;
-  --cat-frozen: #0369A1;
-  --cat-meat: #991B1B;
-  --cat-other: #525B56;
+  /* CATEGORY ACCENT PALETTE (Natural Culinary Tones) */
+  --cat-dairy: #2E5A68;
+  --cat-produce: #263D32;
+  --cat-bakery: #B98349;
+  --cat-pantry: #5C4E42;
+  --cat-snacks: #9E583E;
+  --cat-beverages: #355D53;
+  --cat-spices: #8F3E2D;
+  --cat-frozen: #3C5D70;
+  --cat-meat: #843636;
+  --cat-other: #454A46;
 
-  /* SINGLE-ELEVATION ARCHITECTURAL SHADOWS */
-  --km-shadow-sm: 0 1px 2px rgba(17, 20, 19, 0.04);
-  --km-shadow-md: 0 4px 14px rgba(17, 20, 19, 0.06);
-  --km-shadow-lg: 0 12px 32px rgba(17, 20, 19, 0.09);
-  --km-glow-emerald: 0 0 0 1px rgba(13, 110, 91, 0.16);
-  --km-glow-lime: 0 0 0 1px rgba(13, 110, 91, 0.16);
-  --km-glow-primary: 0 4px 16px rgba(13, 110, 91, 0.18);
+  /* RESTRAINED EDITORIAL SHADOWS */
+  --km-shadow-sm: 0 1px 2px rgba(31, 36, 33, 0.05);
+  --km-shadow-md: 0 6px 18px rgba(31, 36, 33, 0.07);
+  --km-shadow-lg: 0 14px 34px rgba(31, 36, 33, 0.11);
+  --km-glow-emerald: 0 0 0 1px rgba(38, 61, 50, 0.18);
+  --km-glow-lime: 0 0 0 1px rgba(38, 61, 50, 0.18);
+  --km-glow-primary: 0 4px 14px rgba(38, 61, 50, 0.16);
 
-  /* ARCHITECTURAL RADIUS SCALE */
+  /* CONSISTENT RADIUS SCALE */
   --km-radius-sm: 6px;
   --km-radius-md: 10px;
   --km-radius-lg: 14px;
-  --km-radius-xl: 18px;
+  --km-radius-xl: 16px;
   --km-radius-pill: 9999px;
 
   /* SEMANTIC ALIASES */
@@ -93,11 +94,11 @@
   --primary: var(--km-primary);
   --primary-hover: var(--km-primary-2);
   --primary-light: var(--km-safe-bg);
-  --primary-border: rgba(13, 110, 91, 0.28);
-  --accent: var(--km-primary);
-  --accent-hover: var(--km-primary-2);
-  --accent-light: var(--km-safe-bg);
-  --accent-border: rgba(13, 110, 91, 0.28);
+  --primary-border: rgba(38, 61, 50, 0.28);
+  --accent: var(--km-accent);
+  --accent-hover: var(--km-accent-2);
+  --accent-light: var(--km-warning-bg);
+  --accent-border: rgba(213, 163, 106, 0.45);
   --danger: var(--km-danger);
   --danger-light: var(--km-danger-bg);
   --warning: var(--km-warning);
@@ -112,56 +113,57 @@
 
 [data-theme="dark"],
 html.dark {
-  /* DARK THEME: True Carbon Obsidian, Graphite Panels & Crisp Verdigris Teal */
-  --km-bg: #0A0C0E;
-  --km-surface: #121518;
-  --km-surface-2: #1A1E23;
-  --km-surface-3: #222830;
-  --km-surface-glass: rgba(18, 21, 24, 0.96);
+  /* DARK THEME: Warm Pine Charcoal, Deep Graphite Panels & Muted Sage + Warm Amber */
+  --km-bg: #121714;
+  --km-surface: #1A211D;
+  --km-surface-2: #222B26;
+  --km-surface-3: #2B3630;
+  --km-surface-glass: rgba(26, 33, 29, 0.98);
 
-  --km-text: #F4F5F6;
-  --km-text-muted: #949CA4;
-  --km-border: rgba(255, 255, 255, 0.09);
-  --km-border-light: rgba(255, 255, 255, 0.055);
+  --km-text: #F2EFE7;
+  --km-text-muted: #B0B5AE;
+  --km-text-subtle: #8C928B;
+  --km-border: rgba(245, 242, 234, 0.10);
+  --km-border-light: rgba(245, 242, 234, 0.06);
 
-  --km-primary: #14B8A6;
-  --km-primary-2: #2DD4BF;
-  --km-primary-grad: linear-gradient(135deg, #0D9488 0%, #14B8A6 100%);
-  --km-focus-ring: rgba(20, 184, 166, 0.26);
+  --km-primary: #3C6E58;
+  --km-primary-2: #4D876D;
+  --km-primary-grad: linear-gradient(135deg, #2D5242 0%, #3C6E58 100%);
+  --km-focus-ring: rgba(213, 163, 106, 0.28);
 
-  --km-lime: #2DD4BF;
-  --km-lime-light: #5EEAD4;
-  --km-lime-bg: rgba(20, 184, 166, 0.14);
+  --km-lime: #6AA88B;
+  --km-lime-light: #89BEAA;
+  --km-lime-bg: rgba(77, 135, 109, 0.18);
 
-  --km-accent: #F59E0B;
-  --km-accent-2: #FBBF24;
+  --km-accent: #D5A36A;
+  --km-accent-2: #E2B683;
 
-  --km-safe: #34D399;
-  --km-safe-bg: rgba(16, 185, 129, 0.14);
-  --km-warning: #FBBF24;
-  --km-warning-bg: rgba(251, 191, 36, 0.13);
-  --km-danger: #FB7185;
-  --km-danger-bg: rgba(244, 63, 94, 0.14);
-  --km-info: #38BDF8;
-  --km-info-bg: rgba(56, 189, 248, 0.14);
+  --km-safe: #6AA88B;
+  --km-safe-bg: rgba(77, 135, 109, 0.18);
+  --km-warning: #E5BA85;
+  --km-warning-bg: rgba(213, 163, 106, 0.16);
+  --km-danger: #E88787;
+  --km-danger-bg: rgba(220, 96, 96, 0.16);
+  --km-info: #85B5C4;
+  --km-info-bg: rgba(133, 181, 196, 0.16);
 
-  --cat-dairy: #38BDF8;
-  --cat-produce: #2DD4BF;
-  --cat-bakery: #FBBF24;
-  --cat-pantry: #A78BFA;
-  --cat-snacks: #FB7185;
-  --cat-beverages: #14B8A6;
-  --cat-spices: #F87171;
-  --cat-frozen: #60A5FA;
-  --cat-meat: #F43F5E;
-  --cat-other: #949CA4;
+  --cat-dairy: #7FB2C4;
+  --cat-produce: #6AA88B;
+  --cat-bakery: #D5A36A;
+  --cat-pantry: #A79B8E;
+  --cat-snacks: #D18C73;
+  --cat-beverages: #6DA498;
+  --cat-spices: #CF7C6B;
+  --cat-frozen: #7FA7C2;
+  --cat-meat: #D47979;
+  --cat-other: #B0B5AE;
 
-  --km-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
-  --km-shadow-md: 0 6px 20px rgba(0, 0, 0, 0.50);
-  --km-shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.68);
-  --km-glow-emerald: 0 0 0 1px rgba(20, 184, 166, 0.26);
-  --km-glow-lime: 0 0 0 1px rgba(45, 212, 191, 0.26);
-  --km-glow-primary: 0 6px 22px rgba(20, 184, 166, 0.22);
+  --km-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.32);
+  --km-shadow-md: 0 6px 20px rgba(0, 0, 0, 0.44);
+  --km-shadow-lg: 0 16px 38px rgba(0, 0, 0, 0.58);
+  --km-glow-emerald: 0 0 0 1px rgba(106, 168, 139, 0.24);
+  --km-glow-lime: 0 0 0 1px rgba(106, 168, 139, 0.24);
+  --km-glow-primary: 0 6px 20px rgba(0, 0, 0, 0.36);
 
   --lak-bg-base: var(--km-bg);
   --lak-bg-surface: var(--km-surface);
@@ -176,21 +178,21 @@ html.dark {
   --bg: var(--km-bg);
   --surface: var(--km-surface);
   --surface-soft: var(--km-surface-2);
-  --surface-hover: #20262D;
+  --surface-hover: #28322C;
   --surface-glass: var(--km-surface-glass);
   --text: var(--km-text);
   --text-secondary: var(--km-text-muted);
   --muted: var(--km-text-muted);
   --border: var(--km-border);
   --border-light: var(--km-border-light);
-  --primary: var(--km-primary);
-  --primary-hover: var(--km-primary-2);
+  --primary: var(--km-lime);
+  --primary-hover: var(--km-lime-light);
   --primary-light: var(--km-safe-bg);
-  --primary-border: rgba(20, 184, 166, 0.32);
-  --accent: var(--km-primary);
-  --accent-hover: var(--km-primary-2);
-  --accent-light: var(--km-safe-bg);
-  --accent-border: rgba(20, 184, 166, 0.32);
+  --primary-border: rgba(106, 168, 139, 0.32);
+  --accent: var(--km-accent);
+  --accent-hover: var(--km-accent-2);
+  --accent-light: var(--km-warning-bg);
+  --accent-border: rgba(213, 163, 106, 0.36);
   --danger: var(--km-danger);
   --danger-light: var(--km-danger-bg);
   --warning: var(--km-warning);

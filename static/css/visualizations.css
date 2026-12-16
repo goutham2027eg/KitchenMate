@@ -101,10 +101,10 @@
   border-color: var(--primary-border);
 }
 
-.km-kpi-card-positive { --kpi-accent: #15803D; }
-.km-kpi-card-warning { --kpi-accent: #D97706; }
-.km-kpi-card-urgent { --kpi-accent: #DC2626; }
-.km-kpi-card-insight { --kpi-accent: #0D6E5B; }
+.km-kpi-card-positive { --kpi-accent: #263D32; }
+.km-kpi-card-warning { --kpi-accent: #D5A36A; }
+.km-kpi-card-urgent { --kpi-accent: #B43232; }
+.km-kpi-card-insight { --kpi-accent: #263D32; }
 
 .km-kpi-top {
   display: flex;

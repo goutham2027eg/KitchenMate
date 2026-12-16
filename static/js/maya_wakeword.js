@@ -22,7 +22,7 @@ class MayaWakeWordEngine {
 
     // Default strict mode ON (matches maya.js default `!== "false"`)
     this.strictMode = localStorage.getItem("maya_ww_strict") !== "false";
-    this.lang = localStorage.getItem("maya_lang") === "ta" ? "ta-IN" : "en-US";
+    this.lang = this._resolveWakeLanguage(localStorage.getItem("maya_lang"));
     this.lastActivationTime = 0;
     this.cooldownMs = 2200;
     this.trailingTimer = null;
@@ -32,22 +32,35 @@ class MayaWakeWordEngine {
     this.consecutiveErrors = 0;
     this.maxConsecutiveErrors = 5;
     this.lastFatalError = "";
+    this._startInFlight = null;
 
     this.strictKeywords = [
       "hey maya",
       "hey maia",
       "hey miya",
+      "hey mia",
       "hey meya",
       "hey mya",
+      "hey mahia",
+      "hey mahiya",
+      "hey mayer",
+      "hey myers",
+      "hey amaya",
+      "hey mayaa",
+      "hey maaya",
+      "hey myra",
       "hai maya",
       "hai maia",
       "hay maya",
+      "hei maya",
       "he maya",
       "hi maya",
       "a maya",
       "ay maya",
       "ok maya",
       "okay maya",
+      "vanakkam maya",
+      "வணக்கம் மாயா",
       "ஹே மாயா",
       "ஹை மாயா",
       "ஏ மாயா",
@@ -119,8 +132,15 @@ class MayaWakeWordEngine {
     this._diag("WAKE_WORD", `Wake phrase mode: ${this.strictMode ? "Strict (Hey Maya)" : "Flexible (Hey Maya / Maya)"}`);
   }
 
+  _resolveWakeLanguage(langPref) {
+    if (langPref === "ta" || langPref === "ta-IN") return "ta-IN";
+    const navLang = typeof navigator !== "undefined" ? String(navigator.language || "").toLowerCase() : "";
+    if (navLang === "en-in" || navLang.startsWith("en-in")) return "en-IN";
+    return "en-US";
+  }
+
   setLanguage(langCode) {
-    const nextLang = langCode === "ta" || langCode === "ta-IN" ? "ta-IN" : "en-US";
+    const nextLang = this._resolveWakeLanguage(langCode);
     if (this.lang === nextLang) return;
     this.lang = nextLang;
     this._diag("WAKE_WORD", `Wake-word language set to ${this.lang}`);
@@ -136,7 +156,7 @@ class MayaWakeWordEngine {
   _normalizeForMatch(text) {
     return String(text || "")
       .toLowerCase()
-      .replace(/[,;:!?]+/g, " ")
+      .replace(/[\p{P}\p{S}]+/gu, " ")
       .replace(/\s+/g, " ")
       .trim();
   }
@@ -208,7 +228,7 @@ class MayaWakeWordEngine {
     const rec = new SpeechRec();
     rec.continuous = true;
     rec.interimResults = true;
-    rec.maxAlternatives = 3;
+    rec.maxAlternatives = 5;
     rec.lang = this.lang || "en-US";
 
     rec.onstart = () => {
@@ -245,7 +265,7 @@ class MayaWakeWordEngine {
         let bestHit = null;
 
         // Inspect all recognition alternatives so phonetic variants like "Hey Maia" match reliably
-        const altCount = Math.min(3, result.length || 1);
+        const altCount = Math.min(5, result.length || 1);
         for (let a = 0; a < altCount; a++) {
           const altRaw = (result[a]?.transcript || "").trim();
           if (!altRaw) continue;
@@ -286,7 +306,7 @@ class MayaWakeWordEngine {
           this._clearTrailingTimer();
           this.trailingTimer = setTimeout(() => {
             this._flushPendingTrailing();
-          }, 260);
+          }, 420);
         } else {
           // Single-breath command ("Hey Maya show my kitchen inventory"): wait for final or brief pause
           this.pendingTrailingHit = {
@@ -447,6 +467,16 @@ class MayaWakeWordEngine {
   }
 
   async start() {
+    if (this._startInFlight) {
+      return this._startInFlight;
+    }
+    this._startInFlight = this._startInternal().finally(() => {
+      this._startInFlight = null;
+    });
+    return this._startInFlight;
+  }
+
+  async _startInternal() {
     if (!this.isSupported) {
       this.engineState = "UNSUPPORTED";
       this._emitStatus("unsupported_browser");
@@ -504,12 +534,20 @@ class MayaWakeWordEngine {
         await window.mayaAudio.requestMicrophone();
         window.mayaAudio.releaseMicrophone();
       } catch (err) {
-        const isDenied = err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError");
+        let verifiedPerm = "prompt";
+        try {
+          if (typeof window.mayaAudio.refreshPermissionState === "function") {
+            verifiedPerm = await window.mayaAudio.refreshPermissionState();
+          }
+        } catch {}
         const isNotFound = err && (err.name === "NotFoundError" || err.name === "DevicesNotFoundError");
+        const isTrulyDenied =
+          verifiedPerm === "denied" ||
+          (verifiedPerm !== "prompt" && err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError"));
         this.isEnabled = false;
         this.isListening = false;
-        this.engineState = isNotFound ? "MIC_UNAVAILABLE" : isDenied ? "PERMISSION_DENIED" : "PERMISSION_REQUIRED";
-        this._emitStatus(isNotFound ? "mic_unavailable" : isDenied ? "permission_denied" : "permission_required");
+        this.engineState = isNotFound ? "MIC_UNAVAILABLE" : isTrulyDenied ? "PERMISSION_DENIED" : "PERMISSION_REQUIRED";
+        this._emitStatus(isNotFound ? "mic_unavailable" : isTrulyDenied ? "permission_denied" : "permission_required");
         this._diag("WAKE_WORD", isNotFound ? "No microphone device found" : "Microphone permission required");
         return false;
       }
@@ -534,7 +572,7 @@ class MayaWakeWordEngine {
     this._emitStatus("paused");
   }
 
-  pauseAndWait(reason = "PAUSED_COMMAND", timeoutMs = 360) {
+  pauseAndWait(reason = "PAUSED_COMMAND", timeoutMs = 520) {
     const wasRunning = this.isListening || Boolean(this.recognition);
     if (!wasRunning) {
       this.pause(reason);

@@ -70,8 +70,8 @@
     const list = document.getElementById('useFirstList');
     if (list) {
       list.innerHTML = `
-        <div class="skeleton h-56 rounded-3xl"></div>
-        <div class="skeleton h-56 rounded-3xl"></div>
+        <div class="skeleton h-56 rounded-2xl"></div>
+        <div class="skeleton h-56 rounded-2xl"></div>
       `;
     }
     try {
@@ -112,10 +112,13 @@
 
       function getCategoryBannerImage(category) {
         const cat = (category || '').toLowerCase();
-        if (cat.includes('produce') || cat.includes('veg')) return '/static/img/atelier_fresh_harvest.jpg';
         if (cat.includes('fruit')) return '/static/img/food_fruits.jpg';
+        if (cat.includes('produce') || cat.includes('veg')) return '/static/img/atelier_fresh_harvest.jpg';
         if (cat.includes('dairy')) return '/static/img/food_dairy.jpg';
-        if (cat.includes('pantry') || cat.includes('grain') || cat.includes('rice') || cat.includes('spice')) return '/static/img/atelier_pantry_hero.jpg';
+        if (cat.includes('grain') || cat.includes('rice') || cat.includes('pantry')) return '/static/img/food_grains.jpg';
+        if (cat.includes('bakery') || cat.includes('bread')) return '/static/img/canva_pantry_showcase.webp';
+        if (cat.includes('spice')) return '/static/img/atelier_pantry_hero.jpg';
+        if (cat.includes('snack') || cat.includes('beverage')) return '/static/img/canva_fresh_produce.webp';
         return '/static/img/atelier_pantry_hero.jpg';
       }
 

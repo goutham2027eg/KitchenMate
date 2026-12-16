@@ -412,7 +412,7 @@
 </div>
 
 <!-- Modal: Record Manual Purchase -->
-<div id="recordPurchaseModal" role="dialog" aria-modal="true" aria-label="Record Grocery Purchase" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+<div id="recordPurchaseModal" role="dialog" aria-modal="true" aria-label="Record Grocery Purchase" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45">
   <div class="bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
     <div class="flex items-center justify-between border-b border-[var(--km-border-light)] pb-3">
       <div>
@@ -490,9 +490,9 @@
 
 {% block scripts %}
 <script>
-  let spendingChartInstance = null;
-  let categoryChartInstance = null;
-  let priceTrendChartInstance = null;
+  var spendingChartInstance = null;
+  var categoryChartInstance = null;
+  var priceTrendChartInstance = null;
 
   function initPriceIntelligencePage() {
     initCharts();
@@ -502,10 +502,13 @@
     if (dateInput) dateInput.value = new Date().toISOString().split('T')[0];
   }
 
-  document.addEventListener('DOMContentLoaded', initPriceIntelligencePage);
-  document.addEventListener('km:pageloaded', () => {
-    if (document.getElementById('monthlySpendingChart')) initPriceIntelligencePage();
-  });
+  if (!window.__kmPiPageBound) {
+    window.__kmPiPageBound = true;
+    document.addEventListener('DOMContentLoaded', initPriceIntelligencePage);
+    document.addEventListener('km:pageloaded', () => {
+      if (document.getElementById('monthlySpendingChart')) initPriceIntelligencePage();
+    });
+  }
 
   function openRecordPurchaseModal() {
     openModal('recordPurchaseModal');

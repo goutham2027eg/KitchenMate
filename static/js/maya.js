@@ -35,6 +35,12 @@ class MayaAssistant {
     this.currentUtterance = null;
     this.currentAudio = null;
     this.ttsAbortController = null;
+    this._ttsAbortControllers = new Set();
+    this._activeAudioBlobUrl = null;
+    this._lastVoiceProfile = null;
+    this._streamSpeechChain = null;
+    this._streamConsumedChars = 0;
+    this._streamSpeechReqSeq = 0;
     this.selectedVoice = null;
     this.animationFrameId = null;
     this.lastSpokenText = "";
@@ -63,6 +69,9 @@ class MayaAssistant {
     this._lifecycleBound = false;
     this._gestureResumeFn = null;
     this._chimeCtx = null;
+    this._userDisabledWake = false;
+    this._pendingSpeechOnGesture = null;
+    this._gestureUnlockBound = false;
 
     this.diagEvents = [];
     this.diag = {
@@ -103,6 +112,7 @@ class MayaAssistant {
     this.gestureArmed = false;
 
     this.slashCommands = [
+      { cmd: "/briefing", desc: "Get your complete daily kitchen briefing" },
       { cmd: "/audit", desc: "Run Smart Pantry Audit (expiry, missing dates, duplicates)" },
       { cmd: "/rescue", desc: "Launch Zero-Waste Expiry Rescue workflow" },
       { cmd: "/plan", desc: "Run Weekly Shopping Prep from your meal plan" },
@@ -217,7 +227,7 @@ class MayaAssistant {
             <div class="maya-voice-stage">
               <div class="maya-center-orb" id="mayaMainOrb" title="Tap to speak to Maya">
                 <span class="maya-orb-pulse" id="mayaStageOrbPulse" aria-hidden="true"></span>
-                <canvas id="mayaWaveformCanvas" width="320" height="84"></canvas>
+                <canvas id="mayaWaveformCanvas" width="640" height="128"></canvas>
               </div>
               <div class="maya-voice-controls">
                 <button type="button" class="maya-speak-btn" id="mayaTapSpeakBtn" title="Tap to speak (Alt+M)">
@@ -389,8 +399,8 @@ class MayaAssistant {
     document.body.appendChild(container);
     this._renderQuickChips(
       this.currentLanguage === "ta"
-        ? ["எது காலாவதியாகிறது?", "என்ன சமைக்கலாம்?", "கார்ட் காட்டு", "5 நிமிட டைமர்"]
-        : ["What's expiring soon?", "/audit", "What can I cook?", "Set 5 min timer"]
+        ? ["தினசரி சுருக்கம்", "எது காலாவதியாகிறது?", "என்ன சமைக்கலாம்?", "கார்ட் காட்டு", "5 நிமிட டைமர்"]
+        : ["Daily briefing", "What's expiring soon?", "/audit", "What can I cook?", "Set 5 min timer"]
     );
   }
 
@@ -489,8 +499,14 @@ class MayaAssistant {
     return "guest_local";
   }
 
+  _getSessionLogoutStore() {
+    return typeof sessionStorage !== "undefined" ? sessionStorage : localStorage;
+  }
+
   _loadScopedWakePreference(identityKey) {
-    if (localStorage.getItem("maya_ww_logged_out") === "true" && !String(identityKey || "").startsWith("user_")) {
+    // Clear legacy persistent logout lock so fresh sessions always recover Hey Maya unless explicitly toggled off
+    try { localStorage.removeItem("maya_ww_logged_out"); } catch {}
+    if (this._getSessionLogoutStore().getItem("maya_ww_logged_out") === "true" && !String(identityKey || "").startsWith("user_")) {
       return false;
     }
     const scoped = localStorage.getItem(`maya_ww_enabled:${identityKey}`);
@@ -506,7 +522,11 @@ class MayaAssistant {
     const key = this.activeIdentityKey || this._resolveIdentityKey();
     localStorage.setItem(`maya_ww_enabled:${key}`, val);
     localStorage.setItem("maya_ww_enabled", val);
-    if (enable) localStorage.removeItem("maya_ww_logged_out");
+    if (enable) {
+      this._userDisabledWake = false;
+      try { this._getSessionLogoutStore().removeItem("maya_ww_logged_out"); } catch {}
+      try { localStorage.removeItem("maya_ww_logged_out"); } catch {}
+    }
   }
 
   _playActivationChime() {
@@ -560,6 +580,29 @@ class MayaAssistant {
   _bindGlobalLifecycleEvents() {
     if (this._lifecycleBound) return;
     this._lifecycleBound = true;
+
+    const unlockAudioOnFirstGesture = () => {
+      try {
+        if (this._chimeCtx && this._chimeCtx.state === "suspended") {
+          void this._chimeCtx.resume().catch(() => {});
+        }
+      } catch {}
+      const pending = this._pendingSpeechOnGesture;
+      if (pending && "speechSynthesis" in window && !window.speechSynthesis.speaking) {
+        this._pendingSpeechOnGesture = null;
+        try {
+          const utt = new SpeechSynthesisUtterance(pending.text);
+          utt.lang = pending.lang;
+          utt.rate = pending.rate;
+          utt.pitch = pending.pitch;
+          utt.volume = this.speechVolume;
+          if (pending.voice) utt.voice = pending.voice;
+          window.speechSynthesis.speak(utt);
+        } catch {}
+      }
+    };
+    document.addEventListener("pointerdown", unlockAudioOnFirstGesture, true);
+    document.addEventListener("keydown", unlockAudioOnFirstGesture, true);
 
     window.addEventListener("km:auth-changed", (ev) => {
       const detail = ev?.detail || {};
@@ -656,7 +699,8 @@ class MayaAssistant {
     if (window.mayaAudio) window.mayaAudio.releaseMicrophone();
 
     this.activeIdentityKey = nextIdentityKey;
-    localStorage.removeItem("maya_ww_logged_out");
+    try { this._getSessionLogoutStore().removeItem("maya_ww_logged_out"); } catch {}
+    try { localStorage.removeItem("maya_ww_logged_out"); } catch {}
     this.wakeWordEnabled = this._loadScopedWakePreference(nextIdentityKey);
     const sw = document.getElementById("mayaWwSwitch");
     if (sw) {
@@ -670,7 +714,7 @@ class MayaAssistant {
   }
 
   handleAuthLogout() {
-    localStorage.setItem("maya_ww_logged_out", "true");
+    try { this._getSessionLogoutStore().setItem("maya_ww_logged_out", "true"); } catch {}
     this._resetSessionTransientState();
     this._cleanupResources();
     this.activeIdentityKey = "guest_signed_out";
@@ -992,22 +1036,21 @@ class MayaAssistant {
 
         if (window.mayaWakeWord.isListening || window.mayaWakeWord.isAborting) {
           if (typeof window.mayaWakeWord.pauseAndWait === "function") {
-            await window.mayaWakeWord.pauseAndWait("PAUSED_COMMAND", 220);
+            await window.mayaWakeWord.pauseAndWait("PAUSED_COMMAND", 520);
           } else {
             window.mayaWakeWord.pause("PAUSED_COMMAND");
           }
+          await new Promise((r) => setTimeout(r, 60));
         }
-        setTimeout(() => {
-          if (this.state === "ACTIVATED" && !this.isStartingCommandRec) {
-            this.startListeningUserCommand();
-          }
-        }, 40);
+        if (this.state === "ACTIVATED" && !this.isStartingCommandRec) {
+          this.startListeningUserCommand();
+        }
       });
 
       window.mayaWakeWord.onStatusChange((st) => {
         if (st.reason === "permission_denied" || st.engineState === "PERMISSION_DENIED") {
+          // Update runtime state without permanently persisting false to localStorage so granting mic later self-recovers
           this.wakeWordEnabled = false;
-          this._saveScopedWakePreference(false);
           document.getElementById("mayaWwSwitch")?.classList.remove("is-on");
           this.setState("PERMISSION_REQUIRED");
         } else if (st.reason === "permission_required" || st.engineState === "PERMISSION_REQUIRED") {
@@ -1035,6 +1078,25 @@ class MayaAssistant {
       });
       window.mayaAudio.on("onPermissionChange", (perm) => {
         this._logDiag("MIC_PERM", `Permission -> ${perm}`);
+        if (
+          perm === "granted" &&
+          !this._userDisabledWake &&
+          !this._bootingVoice &&
+          this.activeIdentityKey !== "guest_signed_out" &&
+          window.mayaWakeWord &&
+          !window.mayaWakeWord.isListening &&
+          !this.activeRecognition &&
+          this.state === "PERMISSION_REQUIRED"
+        ) {
+          this.wakeWordEnabled = true;
+          const sw = document.getElementById("mayaWwSwitch");
+          if (sw) {
+            sw.classList.add("is-on");
+            sw.setAttribute("aria-checked", "true");
+          }
+          void this._armWakeWordOnLoad();
+          return;
+        }
         this._updateDiagnostics("perm_change");
       });
       window.mayaAudio.on("onDiagnostic", (ev) => this._logDiag(ev.stage || "MIC", ev.message || ""));
@@ -1655,6 +1717,17 @@ class MayaAssistant {
     if (win) win.classList.add("is-open");
     this._loadBriefing(false);
     this._updateDiagnostics("open");
+    if (
+      !this._userDisabledWake &&
+      this.activeIdentityKey !== "guest_signed_out" &&
+      window.mayaWakeWord &&
+      !window.mayaWakeWord.isListening &&
+      !this.activeRecognition &&
+      (this.state === "PERMISSION_REQUIRED" || this.gestureArmed)
+    ) {
+      this.wakeWordEnabled = true;
+      void this._armWakeWordOnLoad();
+    }
   }
 
   closeWindow() {
@@ -1682,36 +1755,41 @@ class MayaAssistant {
   }
 
   async _bootGlobalVoice() {
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec || !window.mayaWakeWord) {
-      this.setState("MIC_UNAVAILABLE", "Speech recognition unavailable in this browser. Type your command below.");
-      this._updateDiagnostics("unsupported_browser");
-      return;
-    }
+    this._bootingVoice = true;
+    try {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec || !window.mayaWakeWord) {
+        this.setState("MIC_UNAVAILABLE", "Speech recognition unavailable in this browser. Type your command below.");
+        this._updateDiagnostics("unsupported_browser");
+        return;
+      }
 
-    let permState = "prompt";
-    if (window.mayaAudio && typeof window.mayaAudio.refreshPermissionState === "function") {
-      permState = await window.mayaAudio.refreshPermissionState();
-    }
+      let permState = "prompt";
+      if (window.mayaAudio && typeof window.mayaAudio.refreshPermissionState === "function") {
+        permState = await window.mayaAudio.refreshPermissionState();
+      }
 
-    if (permState === "unsupported") {
-      this.setState("MIC_UNAVAILABLE", "Microphone API requires HTTPS or localhost.");
-      this._updateDiagnostics("mic_unavailable");
-      return;
-    }
+      if (permState === "unsupported") {
+        this.setState("MIC_UNAVAILABLE", "Microphone API requires HTTPS or localhost.");
+        this._updateDiagnostics("mic_unavailable");
+        return;
+      }
 
-    if (permState === "denied") {
-      this.wakeWordEnabled = false;
-      this.setState("PERMISSION_REQUIRED", "Microphone access blocked — allow mic in browser site settings.");
-      this._updateDiagnostics("permission_denied");
-      return;
-    }
+      if (permState === "denied") {
+        this.wakeWordEnabled = false;
+        this.setState("PERMISSION_REQUIRED", "Microphone access blocked — allow mic in browser site settings.");
+        this._updateDiagnostics("permission_denied");
+        return;
+      }
 
-    if (this.wakeWordEnabled) {
-      await this._armWakeWordOnLoad();
-    } else {
-      this.setState("IDLE");
-      this._updateDiagnostics("stopped");
+      if (this.wakeWordEnabled) {
+        await this._armWakeWordOnLoad();
+      } else {
+        this.setState("IDLE");
+        this._updateDiagnostics("stopped");
+      }
+    } finally {
+      this._bootingVoice = false;
     }
   }
 
@@ -1755,6 +1833,7 @@ class MayaAssistant {
 
   async enableWakeWord(enable) {
     this.wakeWordEnabled = Boolean(enable);
+    this._userDisabledWake = !this.wakeWordEnabled;
     this._saveScopedWakePreference(this.wakeWordEnabled);
     const sw = document.getElementById("mayaWwSwitch");
     if (sw) {
@@ -1797,14 +1876,19 @@ class MayaAssistant {
         return;
       }
 
+      let wakeWasBusy = false;
       if (window.mayaWakeWord && (window.mayaWakeWord.isListening || window.mayaWakeWord.isAborting)) {
+        wakeWasBusy = true;
         if (typeof window.mayaWakeWord.pauseAndWait === "function") {
-          await window.mayaWakeWord.pauseAndWait("PAUSED_COMMAND", 220);
+          await window.mayaWakeWord.pauseAndWait("PAUSED_COMMAND", 520);
         } else {
           window.mayaWakeWord.pause("PAUSED_COMMAND");
         }
       } else if (window.mayaWakeWord) {
         window.mayaWakeWord.pause("PAUSED_COMMAND");
+      }
+      if (wakeWasBusy) {
+        await new Promise((r) => setTimeout(r, 60));
       }
 
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1821,13 +1905,15 @@ class MayaAssistant {
         return;
       }
 
+      // Avoid contending getUserMedia hardware captures during SpeechRecognition when permission is already granted
       if (window.mayaAudio) {
-        if (window.mayaAudio.permissionState === "granted") {
-          // Attach analyzer asynchronously when permission is already granted so SpeechRec starts immediately
-          window.mayaAudio.requestMicrophone().catch(() => {});
-        } else {
+        const perm = typeof window.mayaAudio.refreshPermissionState === "function"
+          ? await window.mayaAudio.refreshPermissionState()
+          : window.mayaAudio.permissionState;
+        if (perm !== "granted") {
           try {
             await window.mayaAudio.requestMicrophone();
+            window.mayaAudio.releaseMicrophone();
           } catch (micErr) {
             const isNotFound = micErr && (micErr.name === "NotFoundError" || micErr.name === "DevicesNotFoundError");
             this.diag.sttStatus = isNotFound ? "MIC_UNAVAILABLE" : "MIC_BLOCKED";
@@ -1847,146 +1933,175 @@ class MayaAssistant {
       if (this.activeRecognition) {
         try { this.activeRecognition.abort(); } catch {}
         this.activeRecognition = null;
-        await new Promise((r) => setTimeout(r, 90));
+        await new Promise((r) => setTimeout(r, 110));
       }
 
       this._perf = { recStartAt: Date.now() };
+      const cmdLang =
+        (window.mayaWakeWord && typeof window.mayaWakeWord._resolveWakeLanguage === "function"
+          ? window.mayaWakeWord._resolveWakeLanguage(this.currentLanguage)
+          : null) || (this.currentLanguage === "ta" ? "ta-IN" : "en-US");
       this.setState("USER_SPEAKING");
       this.diag.sttStatus = "LISTENING";
-      this._logDiag("STT", `Listening (${this.currentLanguage === "ta" ? "ta-IN" : "en-US"})`);
-      this._devLog("recognition_started", { kind: "command", lang: this.currentLanguage === "ta" ? "ta-IN" : "en-US" });
+      this._logDiag("STT", `Listening (${cmdLang})`);
+      this._devLog("recognition_started", { kind: "command", lang: cmdLang });
       const tapBtn = document.getElementById("mayaTapSpeakText");
       if (tapBtn) tapBtn.textContent = "Listening";
 
-      const rec = new SpeechRec();
-      rec.continuous = false;
-      rec.interimResults = true;
-      rec.maxAlternatives = 1;
-      rec.lang = this.currentLanguage === "ta" ? "ta-IN" : "en-US";
+      let abortedRetried = false;
+      const launchCommandRecognizer = () => {
+        const rec = new SpeechRec();
+        rec.continuous = false;
+        rec.interimResults = true;
+        rec.maxAlternatives = 3;
+        rec.lang = cmdLang;
 
-      const finalChunks = [];
-      const seenFinalIndices = new Set();
-      let latestInterim = "";
-      let silenceFinalizeTimer = null;
-      const clearSilenceTimer = () => {
-        if (silenceFinalizeTimer) {
-          clearTimeout(silenceFinalizeTimer);
-          silenceFinalizeTimer = null;
-        }
-      };
-
-      rec.onresult = (e) => {
-        let interim = "";
-        let addedFinal = false;
-        for (let i = e.resultIndex; i < e.results.length; ++i) {
-          const txt = (e.results[i][0]?.transcript || "").trim();
-          if (!txt) continue;
-          if (e.results[i].isFinal) {
-            if (!seenFinalIndices.has(i)) {
-              seenFinalIndices.add(i);
-              finalChunks.push(txt);
-              addedFinal = true;
-            }
-          } else {
-            interim += (interim ? " " : "") + txt;
+        const finalChunks = [];
+        const seenFinalIndices = new Set();
+        let latestInterim = "";
+        let silenceFinalizeTimer = null;
+        const clearSilenceTimer = () => {
+          if (silenceFinalizeTimer) {
+            clearTimeout(silenceFinalizeTimer);
+            silenceFinalizeTimer = null;
           }
-        }
-        if (interim) latestInterim = interim;
-        const liveText = finalChunks.join(" ").trim() || interim;
-        if (liveText) {
-          this.diag.currentTranscript = liveText;
-          const statusText = document.getElementById("mayaStatusText");
-          if (statusText) statusText.textContent = `"${liveText}"`;
-          this._renderLiveDiagIfOpen();
-        }
-        // Eliminate Chromium's 1.5-2.5s post-utterance silence wait once final or settled interim arrives
-        if (addedFinal && finalChunks.length > 0) {
-          clearSilenceTimer();
-          silenceFinalizeTimer = setTimeout(() => {
-            if (this.activeRecognition === rec) {
-              try { rec.stop(); } catch {}
-            }
-          }, 140);
-        } else if (interim && interim.length >= 2) {
-          clearSilenceTimer();
-          silenceFinalizeTimer = setTimeout(() => {
-            if (this.activeRecognition === rec) {
-              try { rec.stop(); } catch {}
-            }
-          }, 850);
-        }
-      };
+        };
 
-      rec.onerror = (e) => {
-        clearSilenceTimer();
-        this.diag.sttStatus = `ERROR (${e.error})`;
-        if (tapBtn) tapBtn.textContent = "Speak";
-        if (!this.wakeWordEnabled && window.mayaAudio) window.mayaAudio.releaseMicrophone();
-        if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-          this.wakeWordEnabled = false;
-          this._saveScopedWakePreference(false);
-          this.diag.lastError = "Microphone permission required.";
-          this._logDiag("STT_ERR", this.diag.lastError);
-          this.setState("PERMISSION_REQUIRED", this.diag.lastError);
-          this._updateDiagnostics("permission_denied", "Click Allow Microphone or check browser site settings.");
-          return;
-        }
-        if (e.error === "audio-capture") {
-          this.diag.lastError = "Microphone hardware unavailable or busy.";
-          this._logDiag("STT_ERR", this.diag.lastError);
-          this.setState("MIC_UNAVAILABLE", this.diag.lastError);
-          this._updateDiagnostics("mic_unavailable", this.diag.lastError);
-          return;
-        }
-        if (e.error !== "no-speech" && e.error !== "aborted") {
-          const hint = e.error === "network" ? "Browser speech unreachable. Type below." : `Speech error: ${e.error}`;
-          this.diag.lastError = hint;
-          this._logDiag("STT_ERR", hint);
-          this.setState("ERROR", hint);
-          this._updateDiagnostics("stt_error", hint);
-        } else {
+        rec.onresult = (e) => {
+          let interim = "";
+          let addedFinal = false;
+          for (let i = e.resultIndex; i < e.results.length; ++i) {
+            const resItem = e.results[i];
+            const txt = resItem.isFinal
+              ? this._pickBestCommandAlternative(resItem)
+              : (resItem[0]?.transcript || "").trim();
+            if (!txt) continue;
+            if (resItem.isFinal) {
+              if (!seenFinalIndices.has(i)) {
+                seenFinalIndices.add(i);
+                finalChunks.push(txt);
+                addedFinal = true;
+              }
+            } else {
+              interim += (interim ? " " : "") + txt;
+            }
+          }
+          if (interim) latestInterim = interim;
+          const liveText = finalChunks.join(" ").trim() || interim;
+          if (liveText) {
+            this.diag.currentTranscript = liveText;
+            const statusText = document.getElementById("mayaStatusText");
+            if (statusText) statusText.textContent = `"${liveText}"`;
+            this._renderLiveDiagIfOpen();
+          }
+          // Eliminate Chromium's post-utterance wait after final results while giving humans breathing room mid-phrase
+          if (addedFinal && finalChunks.length > 0) {
+            clearSilenceTimer();
+            silenceFinalizeTimer = setTimeout(() => {
+              if (this.activeRecognition === rec) {
+                try { rec.stop(); } catch {}
+              }
+            }, 160);
+          } else if (interim && interim.length >= 2) {
+            clearSilenceTimer();
+            silenceFinalizeTimer = setTimeout(() => {
+              if (this.activeRecognition === rec) {
+                try { rec.stop(); } catch {}
+              }
+            }, 1550);
+          }
+        };
+
+        rec.onerror = (e) => {
+          clearSilenceTimer();
+          if (this.activeRecognition !== rec) return;
+          if (e.error === "aborted" && !abortedRetried && !latestInterim && finalChunks.length === 0 && Date.now() - (this._perf?.recStartAt || 0) < 700) {
+            abortedRetried = true;
+            this.activeRecognition = null;
+            setTimeout(() => {
+              if (this.state === "USER_SPEAKING") {
+                launchCommandRecognizer();
+              }
+            }, 220);
+            return;
+          }
+          this.diag.sttStatus = `ERROR (${e.error})`;
+          if (tapBtn) tapBtn.textContent = "Speak";
+          if (!this.wakeWordEnabled && window.mayaAudio) window.mayaAudio.releaseMicrophone();
+          if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+            this.wakeWordEnabled = false;
+            this.diag.lastError = "Microphone permission required.";
+            this._logDiag("STT_ERR", this.diag.lastError);
+            this.setState("PERMISSION_REQUIRED", this.diag.lastError);
+            this._updateDiagnostics("permission_denied", "Click Allow Microphone or check browser site settings.");
+            return;
+          }
+          if (e.error === "audio-capture") {
+            this.diag.lastError = "Microphone hardware unavailable or busy.";
+            this._logDiag("STT_ERR", this.diag.lastError);
+            this.setState("MIC_UNAVAILABLE", this.diag.lastError);
+            this._updateDiagnostics("mic_unavailable", this.diag.lastError);
+            return;
+          }
+          if (e.error !== "no-speech" && e.error !== "aborted") {
+            const hint = e.error === "network" ? "Browser speech unreachable. Type below." : `Speech error: ${e.error}`;
+            this.diag.lastError = hint;
+            this._logDiag("STT_ERR", hint);
+            this.setState("ERROR", hint);
+            this._updateDiagnostics("stt_error", hint);
+          } else {
+            this.diag.sttStatus = "IDLE";
+            this.setState(
+              this.wakeWordEnabled ? "WAKE_WORD_LISTENING" : "IDLE",
+              this.wakeWordEnabled ? 'Didn\'t catch that • Say "Hey Maya" + command' : null
+            );
+          }
+          if (this.wakeWordEnabled && window.mayaWakeWord) window.mayaWakeWord.resume(450);
+        };
+
+        rec.onend = () => {
+          clearSilenceTimer();
+          if (this.activeRecognition !== rec) return;
+          this.activeRecognition = null;
           this.diag.sttStatus = "IDLE";
-          this.setState(this.wakeWordEnabled ? "WAKE_WORD_LISTENING" : "IDLE");
-        }
-        if (this.wakeWordEnabled && window.mayaWakeWord) window.mayaWakeWord.resume(450);
-      };
-
-      rec.onend = () => {
-        clearSilenceTimer();
-        this.activeRecognition = null;
-        this.diag.sttStatus = "IDLE";
-        if (tapBtn) tapBtn.textContent = "Speak";
-        if (!this.wakeWordEnabled && window.mayaAudio) window.mayaAudio.releaseMicrophone();
-        const sttMs = this._perf?.recStartAt ? Date.now() - this._perf.recStartAt : null;
-        this._devLog("recognition_stopped", { kind: "command", sttMs });
-        const rawFinal = finalChunks.join(" ").trim();
-        const finalTranscript = rawFinal || (latestInterim.trim().length >= 3 ? latestInterim.trim() : "");
-        if (finalTranscript) {
-          this._devLog("final_transcript_received", { length: finalTranscript.length, isFinalChunk: Boolean(rawFinal) });
-        }
-        if (finalTranscript && !this._isAcousticSelfEcho(finalTranscript)) {
-          this._logDiag("STT_FINAL", `"${finalTranscript}"`);
-          this._dispatchUserQuery(finalTranscript);
-        } else {
-          if (finalTranscript) this._logDiag("ECHO_GUARD", `Ignored acoustic self-echo "${finalTranscript}"`);
-          if (this.wakeWordEnabled && window.mayaWakeWord) {
-            window.mayaWakeWord.resume(500);
-            this.setState("WAKE_WORD_LISTENING");
-          } else {
-            this.setState("IDLE");
+          if (tapBtn) tapBtn.textContent = "Speak";
+          if (!this.wakeWordEnabled && window.mayaAudio) window.mayaAudio.releaseMicrophone();
+          const sttMs = this._perf?.recStartAt ? Date.now() - this._perf.recStartAt : null;
+          this._devLog("recognition_stopped", { kind: "command", sttMs });
+          const rawFinal = finalChunks.join(" ").trim();
+          const finalTranscript = rawFinal || (latestInterim.trim().length >= 3 ? latestInterim.trim() : "");
+          if (finalTranscript) {
+            this._devLog("final_transcript_received", { length: finalTranscript.length, isFinalChunk: Boolean(rawFinal) });
           }
+          if (finalTranscript && !this._isAcousticSelfEcho(finalTranscript)) {
+            this._logDiag("STT_FINAL", `"${finalTranscript}"`);
+            this._dispatchUserQuery(finalTranscript);
+          } else {
+            if (finalTranscript) this._logDiag("ECHO_GUARD", `Ignored acoustic self-echo "${finalTranscript}"`);
+            if (this.wakeWordEnabled && window.mayaWakeWord) {
+              window.mayaWakeWord.resume(500);
+              this.setState(
+                "WAKE_WORD_LISTENING",
+                finalTranscript ? null : 'Didn\'t catch that • Say "Hey Maya" + command'
+              );
+            } else {
+              this.setState("IDLE");
+            }
+          }
+        };
+
+        this.activeRecognition = rec;
+        try {
+          rec.start();
+        } catch (err) {
+          this.activeRecognition = null;
+          if (tapBtn) tapBtn.textContent = "Speak";
+          this.setState("ERROR", "Voice input busy. Tap again or type below.");
+          if (this.wakeWordEnabled && window.mayaWakeWord) window.mayaWakeWord.resume();
         }
       };
 
-      this.activeRecognition = rec;
-      try {
-        rec.start();
-      } catch (err) {
-        this.activeRecognition = null;
-        if (tapBtn) tapBtn.textContent = "Speak";
-        this.setState("ERROR", "Voice input busy. Tap again or type below.");
-        if (this.wakeWordEnabled && window.mayaWakeWord) window.mayaWakeWord.resume();
-      }
+      launchCommandRecognizer();
     } finally {
       this.isStartingCommandRec = false;
     }
@@ -2271,12 +2386,38 @@ class MayaAssistant {
 
       let data = null;
       let firstTokenAt = 0;
+      let streamedText = "";
+      let streamSpokenCursor = 0;
+      let streamVoiceQueue = [];
+      let streamVoiceBusy = false;
+      let earlyVoiceStarted = false;
+      const startEarlyVoiceTurn = () => {
+        if (earlyVoiceStarted) return;
+        earlyVoiceStarted = true;
+        this._streamSpeechReqSeq = reqSeq;
+        this._streamConsumedChars = 0;
+      };
+      const drainEarlyVoiceQueue = async () => {
+        if (streamVoiceBusy) return;
+        streamVoiceBusy = true;
+        try {
+          while (streamVoiceQueue.length > 0 && reqSeq === this._requestSeq) {
+            const segText = streamVoiceQueue.shift();
+            if (!segText) continue;
+            await new Promise((resolve) => {
+              this._speakIncrementalSegment(segText, () => resolve());
+            });
+          }
+        } finally {
+          streamVoiceBusy = false;
+        }
+      };
+
       const contentType = String(res.headers?.get?.("content-type") || "").toLowerCase();
       if (contentType.includes("x-ndjson") && res.body && typeof res.body.getReader === "function") {
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
-        let streamedText = "";
         while (true) {
           const { value, done } = await reader.read();
           if (done) break;
@@ -2304,6 +2445,21 @@ class MayaAssistant {
                     }
                     streamBubbleEl.textContent = streamedText;
                     area.scrollTop = area.scrollHeight;
+                  }
+                  // Pipeline complete sentences to voice immediately instead of waiting for entire generation
+                  if (!streamedText.trim().startsWith("{") && "speechSynthesis" in window) {
+                    const pendingSlice = streamedText.slice(streamSpokenCursor);
+                    const boundaryMatch = pendingSlice.match(/^([\s\S]{18,}?[.!?।])(?:\s|$)/);
+                    if (boundaryMatch && boundaryMatch[1]) {
+                      const sentence = boundaryMatch[1].trim();
+                      streamSpokenCursor += boundaryMatch[0].length;
+                      this._streamConsumedChars = streamSpokenCursor;
+                      if (sentence) {
+                        startEarlyVoiceTurn();
+                        streamVoiceQueue.push(sentence);
+                        void drainEarlyVoiceQueue();
+                      }
+                    }
                   }
                 } else if (evt.type === "done" && evt.data) {
                   data = evt.data;
@@ -2340,7 +2496,18 @@ class MayaAssistant {
         model: data?.engine || "unknown",
       });
       this.diag.aiStatus = data.engine || "DONE";
-      this._handleApiResponse(data, clientReqId);
+      // Wait for any already-started early sentence before finishing remainder so speech never overlaps
+      if (earlyVoiceStarted && streamVoiceBusy) {
+        this._streamSpeechChain = (async () => {
+          while (streamVoiceBusy || streamVoiceQueue.length > 0) {
+            await new Promise((r) => setTimeout(r, 25));
+            if (reqSeq !== this._requestSeq) return;
+          }
+        })();
+      } else {
+        this._streamSpeechChain = null;
+      }
+      this._handleApiResponse(data, clientReqId, reqSeq);
     } catch (err) {
       if (streamBubbleEl && streamBubbleEl.parentNode) {
         streamBubbleEl.parentNode.removeChild(streamBubbleEl);
@@ -2370,7 +2537,8 @@ class MayaAssistant {
     }
   }
 
-  _handleApiResponse(data, clientReqId = "") {
+  _handleApiResponse(data, clientReqId = "", reqSeq = 0) {
+    this._lastVoiceProfile = data?.voice_profile || null;
     const rawSpoken = String(data?.speechOutput ?? data?.spoken_text ?? data?.display_text ?? "").trim();
     const rawDisplay = String(data?.mayaResponse ?? data?.display_text ?? rawSpoken ?? "").trim();
     const intentCode = String(data?.intentResult?.intent || data?.detected_intent || data?.engine || "UNKNOWN");
@@ -2414,7 +2582,17 @@ class MayaAssistant {
       this.speechOutput = isSilent ? "" : (rawSpoken || rawDisplay);
     }
 
-    const spokenEn = isEmptyNonSilent
+    const timerStatusOverride = Array.isArray(data.ui_actions)
+      ? this._resolveTimerStatusAnnouncement(data.ui_actions)
+      : null;
+    if (timerStatusOverride) {
+      this.mayaResponse = timerStatusOverride;
+      this.speechOutput = timerStatusOverride;
+    }
+
+    const spokenEn = timerStatusOverride
+      ? timerStatusOverride
+      : isEmptyNonSilent
       ? "Sorry, Maya received an empty response. Please try asking again."
       : isEchoedBack
       ? "Sorry, I didn't get a clear response for that."
@@ -2485,8 +2663,30 @@ class MayaAssistant {
     }
 
     this.lastSpokenText = this.speechOutput;
-    const allowAutoListen = this.handsFreeEnabled && !data.requires_confirmation && !data.navigate_to;
-    this.speakText(this.speechOutput, spokenEn, allowAutoListen);
+    const allowAutoListen = this.handsFreeEnabled && !data.navigate_to;
+    if (this._streamSpeechChain && reqSeq && this._streamSpeechReqSeq === reqSeq && this._streamConsumedChars > 0) {
+      const remaining = String(this.speechOutput || "").slice(this._streamConsumedChars).trim();
+      const pendingWait = this._streamSpeechChain;
+      this._streamSpeechChain = null;
+      this._streamConsumedChars = 0;
+      pendingWait.then(() => {
+        if (reqSeq !== this._requestSeq) return;
+        if (remaining) {
+          this.speakText(remaining, spokenEn, allowAutoListen, null, {
+            voiceProfile: this._lastVoiceProfile,
+            preserveQueue: true,
+          });
+        } else {
+          this._finishSpeaking(allowAutoListen);
+        }
+      });
+      return;
+    }
+    this._streamSpeechChain = null;
+    this._streamConsumedChars = 0;
+    this.speakText(this.speechOutput, spokenEn, allowAutoListen, null, {
+      voiceProfile: this._lastVoiceProfile,
+    });
   }
 
   _refreshAiModeBadge(aiMode, provider) {
@@ -3038,6 +3238,105 @@ class MayaAssistant {
         if (act.type === "stop_maya" && this.activeRecognition) {
           try { this.activeRecognition.abort(); } catch {}
         }
+      } else if (act.type === "timer_control") {
+        this._handleTimerControl(payload);
+      } else if (act.type === "voice_setting") {
+        this._handleVoiceSetting(payload);
+      }
+    }
+  }
+
+  _pickBestCommandAlternative(resultItem) {
+    const first = (resultItem?.[0]?.transcript || "").trim();
+    const len = Math.min(3, Number(resultItem?.length || 1));
+    if (len <= 1) return first;
+    const domainCueRe =
+      /\b(?:add|delete|remove|consume|used|discard|update|set|open|show|list|pantry|kitchen|cart|shopping|expire|expiring|expired|recipe|rescue|timer|briefing|audit|milk|tomato|tomatoes|rice|bread|egg|eggs|butter|cheese|onion|potato|yes|no|confirm|cancel|pause|resume)\b/i;
+    let best = first;
+    let bestScore = (first.match(new RegExp(domainCueRe.source, "gi")) || []).length;
+    for (let i = 1; i < len; i++) {
+      const alt = (resultItem[i]?.transcript || "").trim();
+      if (!alt) continue;
+      const score = (alt.match(new RegExp(domainCueRe.source, "gi")) || []).length;
+      if (score > bestScore) {
+        best = alt;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
+  _resolveTimerStatusAnnouncement(actions) {
+    const hasStatus = Array.isArray(actions) && actions.some((a) => a?.type === "timer_control" && a?.payload?.action === "timer_status");
+    if (!hasStatus) return null;
+    if (!this.timers || this.timers.length === 0) {
+      return this.currentLanguage === "ta"
+        ? "தற்போது செயலில் உள்ள நேரக்கடிகாரம் எதுவும் இல்லை."
+        : "You have no active cooking timers running right now.";
+    }
+    const parts = this.timers.map((t) => {
+      const mins = Math.floor(t.remaining / 60);
+      const secs = t.remaining % 60;
+      const stateTxt = t.paused ? " (paused)" : "";
+      if (mins > 0 && secs > 0) return `${t.label}${stateTxt} has ${mins} minute${mins === 1 ? "" : "s"} and ${secs} second${secs === 1 ? "" : "s"} left`;
+      if (mins > 0) return `${t.label}${stateTxt} has ${mins} minute${mins === 1 ? "" : "s"} left`;
+      return `${t.label}${stateTxt} has ${secs} second${secs === 1 ? "" : "s"} left`;
+    });
+    return `${parts.join(". ")}.`;
+  }
+
+  _handleTimerControl(payload = {}) {
+    const act = payload.action;
+    if (!act || act === "timer_status") return;
+    if (act === "timer_pause") {
+      this.timers.forEach((t) => { t.paused = true; });
+      this._renderTimers();
+      this._updateTriggerBadge();
+    } else if (act === "timer_resume") {
+      this.timers.forEach((t) => { t.paused = false; });
+      this._renderTimers();
+      this._updateTriggerBadge();
+    } else if (act === "timer_cancel") {
+      this.timers = [];
+      if (this.timerInterval) {
+        clearInterval(this.timerInterval);
+        this.timerInterval = null;
+      }
+      this._renderTimers();
+      this._updateTriggerBadge();
+    } else if (act === "timer_extend") {
+      const addSecs = Math.max(10, Math.round(Number(payload.minutes || 2) * 60));
+      if (this.timers.length > 0) {
+        const latest = this.timers[this.timers.length - 1];
+        latest.remaining += addSecs;
+        this._renderTimers();
+        this._updateTriggerBadge();
+      } else {
+        this.startTimer("Kitchen Timer", addSecs);
+      }
+    }
+  }
+
+  _handleVoiceSetting(payload = {}) {
+    const act = payload.action;
+    if (act === "speed_up" || act === "slow_down" || act === "reset_speed") {
+      const next =
+        act === "reset_speed"
+          ? 1.02
+          : Math.min(1.5, Math.max(0.7, Number((this.speechRate + (act === "speed_up" ? 0.15 : -0.15)).toFixed(2))));
+      this.speechRate = next;
+      localStorage.setItem("maya_rate", String(next));
+      const slider = document.getElementById("mayaRateSlider");
+      const valEl = document.getElementById("mayaRateVal");
+      if (slider) slider.value = String(next);
+      if (valEl) valEl.textContent = `${next.toFixed(2)}x`;
+    } else if (act === "hands_free_on" || act === "hands_free_off") {
+      this.handsFreeEnabled = act === "hands_free_on";
+      localStorage.setItem("maya_hands_free", this.handsFreeEnabled ? "true" : "false");
+      const sw = document.getElementById("mayaHandsFreeSwitch");
+      if (sw) {
+        sw.classList.toggle("is-on", this.handsFreeEnabled);
+        sw.setAttribute("aria-checked", String(this.handsFreeEnabled));
       }
     }
   }
@@ -3143,16 +3442,287 @@ class MayaAssistant {
   // Dual-Engine Speech Synthesis (Neural Cloud TTS -> Web Speech Fallback)
   // ─────────────────────────────────────────────────────────────────────────
 
-  async speakText(text, englishFallbackText = null, autoContinue = false, onComplete = null) {
+  _splitSpeechChunks(text, langHint = "en", voiceProfile = null) {
+    if (voiceProfile && Array.isArray(voiceProfile.chunks) && voiceProfile.chunks.length > 0 && text === (voiceProfile.formattedText || text)) {
+      return voiceProfile.chunks;
+    }
+    const clean = this._formatForNaturalSpeech(text, langHint === "ta" ? "ta" : "en");
+    if (!clean) return [];
+    const prosody = voiceProfile?.prosody || { emotion: "explanation", rate: 1.0, pitch: 1.02 };
+    const sentences = clean.split(/(?<=[.!?।])\s+/).map((s) => s.trim()).filter(Boolean);
+    const out = [];
+    for (let i = 0; i < sentences.length; i++) {
+      const s = sentences[i];
+      if (s.length <= 165) {
+        out.push({
+          index: out.length,
+          text: s,
+          language: /[\u0B80-\u0BFF]/.test(s) ? "ta" : "en",
+          emotion: prosody.emotion || "explanation",
+          rate: Number(prosody.rate || 1.0),
+          pitch: Number(prosody.pitch || 1.02),
+          pauseAfterMs: i === sentences.length - 1 ? 0 : 130,
+        });
+      } else {
+        const clauses = s.split(/(?<=[,;:])\s+/);
+        let buf = "";
+        for (const c of clauses) {
+          if (!buf) buf = c;
+          else if (buf.length + 1 + c.length <= 165) buf += " " + c;
+          else {
+            out.push({
+              index: out.length,
+              text: buf,
+              language: /[\u0B80-\u0BFF]/.test(buf) ? "ta" : "en",
+              emotion: prosody.emotion || "explanation",
+              rate: Number(prosody.rate || 1.0),
+              pitch: Number(prosody.pitch || 1.02),
+              pauseAfterMs: 95,
+            });
+            buf = c;
+          }
+        }
+        if (buf) {
+          out.push({
+            index: out.length,
+            text: buf,
+            language: /[\u0B80-\u0BFF]/.test(buf) ? "ta" : "en",
+            emotion: prosody.emotion || "explanation",
+            rate: Number(prosody.rate || 1.0),
+            pitch: Number(prosody.pitch || 1.02),
+            pauseAfterMs: i === sentences.length - 1 ? 0 : 130,
+          });
+        }
+      }
+    }
+    return out;
+  }
+
+  async _fetchTtsAudioBlob(chunkText, chunkLang, emotion, intent, myGen) {
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    if (controller) this._ttsAbortControllers.add(controller);
+    try {
+      const fetchOpts = {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": this._getCsrf() },
+        body: JSON.stringify({
+          text: chunkText,
+          language: chunkLang || this.currentLanguage,
+          emotion: emotion || "explanation",
+          intent: intent || this.diag.detectedIntent || "",
+        }),
+      };
+      if (controller) fetchOpts.signal = controller.signal;
+      const res = await fetch("/api/maya/tts/stream", fetchOpts);
+      if (myGen !== this._speakGen || !res.ok) return { fallback: true };
+      const ctype = String(res.headers?.get?.("content-type") || "").toLowerCase();
+      if (ctype.includes("application/json")) {
+        const meta = await res.json().catch(() => ({ fallback: true }));
+        if (meta && meta.audio_base64) {
+          return { dataUri: `data:${meta.mime_type || "audio/mpeg"};base64,${meta.audio_base64}`, fallback: false };
+        }
+        return { fallback: true };
+      }
+      const blob = await res.blob();
+      if (myGen !== this._speakGen || !blob || blob.size === 0) return { fallback: true };
+      const url = typeof URL !== "undefined" && typeof URL.createObjectURL === "function" ? URL.createObjectURL(blob) : null;
+      return url ? { blobUrl: url, fallback: false } : { fallback: true };
+    } catch {
+      return { fallback: true };
+    } finally {
+      if (controller) this._ttsAbortControllers.delete(controller);
+    }
+  }
+
+  _playAudioSource(srcUrl, isBlobUrl, rate, myGen) {
+    return new Promise((resolve) => {
+      if (myGen !== this._speakGen || !srcUrl) {
+        if (isBlobUrl && typeof URL !== "undefined" && URL.revokeObjectURL) try { URL.revokeObjectURL(srcUrl); } catch {}
+        resolve(false);
+        return;
+      }
+      const audio = new Audio(srcUrl);
+      audio.volume = this.speechVolume;
+      audio.playbackRate = Math.min(1.25, Math.max(0.85, rate || this.speechRate || 1.0));
+      this.currentAudio = audio;
+      if (isBlobUrl) this._activeAudioBlobUrl = srcUrl;
+      const cleanup = (ok) => {
+        if (this.currentAudio === audio) this.currentAudio = null;
+        if (isBlobUrl && srcUrl && typeof URL !== "undefined" && URL.revokeObjectURL) {
+          try { URL.revokeObjectURL(srcUrl); } catch {}
+          if (this._activeAudioBlobUrl === srcUrl) this._activeAudioBlobUrl = null;
+        }
+        resolve(ok);
+      };
+      audio.onended = () => cleanup(true);
+      audio.onerror = () => cleanup(false);
+      Promise.resolve(audio.play()).catch(() => cleanup(false));
+    });
+  }
+
+  _speakWebSpeechChunk(chunk, englishFallbackText, myGen) {
+    return new Promise((resolve) => {
+      if (myGen !== this._speakGen || !("speechSynthesis" in window)) {
+        resolve();
+        return;
+      }
+      try {
+        if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+      } catch {}
+
+      const voices = window.speechSynthesis.getVoices();
+      const targetLang = chunk.language === "ta" || /[\u0B80-\u0BFF]/.test(chunk.text) ? "ta" : "en";
+      let voice = this._pickBestVoice(voices, targetLang);
+      let rawChunkText = chunk.text;
+      let langToUse = targetLang === "ta" ? "ta-IN" : "en-IN";
+
+      if (targetLang === "ta") {
+        if (!voice) {
+          voice = this._pickBestVoice(voices, "en");
+          if (voice) {
+            langToUse = voice.lang;
+            if (englishFallbackText && chunk.index === 0) rawChunkText = englishFallbackText;
+          }
+        } else {
+          langToUse = voice.lang;
+        }
+      } else if (voice) {
+        langToUse = voice.lang;
+      }
+
+      const textToSpeak = this._formatForNaturalSpeech(rawChunkText, langToUse.startsWith("ta") ? "ta" : "en");
+      if (!textToSpeak) {
+        resolve();
+        return;
+      }
+
+      const utterance = new SpeechSynthesisUtterance(textToSpeak);
+      utterance.lang = langToUse;
+      const emotionRate = Number(chunk.rate || 1.0);
+      const userRate = Number(this.speechRate || 1.02);
+      utterance.rate = Math.min(1.28, Math.max(0.84, Number((emotionRate * userRate).toFixed(2))));
+      utterance.pitch = Math.min(1.18, Math.max(0.92, Number(chunk.pitch || 1.02)));
+      utterance.volume = this.speechVolume;
+      if (voice) utterance.voice = voice;
+      this.selectedVoice = voice || null;
+
+      this._devLog("tts_voice_selected", {
+        voice: voice ? voice.name : "browser_default",
+        lang: langToUse,
+        emotion: chunk.emotion || "explanation",
+        rate: utterance.rate,
+        pitch: utterance.pitch,
+      });
+
+      if (this._ttsWatchdog) clearTimeout(this._ttsWatchdog);
+      if (this._ttsKeepAliveTimer) clearInterval(this._ttsKeepAliveTimer);
+      let doneFlag = false;
+      const done = () => {
+        if (doneFlag) return;
+        doneFlag = true;
+        if (this._ttsWatchdog) { clearTimeout(this._ttsWatchdog); this._ttsWatchdog = null; }
+        if (this._ttsKeepAliveTimer) { clearInterval(this._ttsKeepAliveTimer); this._ttsKeepAliveTimer = null; }
+        this.currentUtterance = null;
+        resolve();
+      };
+
+      utterance.onend = done;
+      utterance.onerror = (ev) => {
+        const errType = String(ev?.error || "");
+        if (errType === "not-allowed") {
+          this._pendingSpeechOnGesture = {
+            text: textToSpeak,
+            lang: langToUse,
+            rate: utterance.rate,
+            pitch: utterance.pitch,
+            voice,
+          };
+          this._updateDiagnostics("tts_gesture", "Click anywhere once so Chrome can play Maya's voice reply.");
+        }
+        if (errType && errType !== "canceled" && errType !== "interrupted") {
+          this._devLog("tts_error", { error: errType });
+        }
+        done();
+      };
+      this.currentUtterance = utterance;
+
+      this._ttsKeepAliveTimer = setInterval(() => {
+        try {
+          if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+          }
+        } catch {}
+      }, 4500);
+
+      const wordCount = Math.max(1, String(textToSpeak).trim().split(/\s+/).length);
+      const maxSpeakMs = Math.max(3500, Math.min(18000, Math.round((wordCount * 520) / Math.max(0.7, utterance.rate))));
+      this._ttsWatchdog = setTimeout(() => {
+        try { window.speechSynthesis.cancel(); } catch {}
+        done();
+      }, maxSpeakMs);
+
+      try {
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        done();
+      }
+    });
+  }
+
+  async _speakIncrementalSegment(sentenceText, onDone) {
+    try {
+      const myGen = this._speakGen;
+      if (window.mayaWakeWord && window.mayaWakeWord.isEnabled && (window.mayaWakeWord.isListening || window.mayaWakeWord.isAborting)) {
+        await window.mayaWakeWord.pauseAndWait("PAUSED_SPEECH", 180);
+      } else if (window.mayaWakeWord && window.mayaWakeWord.isEnabled) {
+        window.mayaWakeWord.pause("PAUSED_SPEECH");
+      }
+      if (myGen !== this._speakGen) {
+        onDone?.();
+        return;
+      }
+      this.setState("MAYA_SPEAKING");
+      this.diag.ttsStatus = "SPEAKING";
+      const tapBtn = document.getElementById("mayaTapSpeakText");
+      if (tapBtn) tapBtn.textContent = "Speaking";
+
+      const chunk = {
+        index: 0,
+        text: sentenceText,
+        language: /[\u0B80-\u0BFF]/.test(sentenceText) ? "ta" : this.currentLanguage,
+        emotion: "explanation",
+        rate: 1.0,
+        pitch: 1.02,
+      };
+      if (!this.privacyMode && this.neuralVoiceEnabled && this.aiCapabilities.tts_available) {
+        const audioRes = await this._fetchTtsAudioBlob(chunk.text, chunk.language, chunk.emotion, this.diag.detectedIntent, myGen);
+        if (!audioRes.fallback && (audioRes.blobUrl || audioRes.dataUri)) {
+          const played = await this._playAudioSource(audioRes.blobUrl || audioRes.dataUri, Boolean(audioRes.blobUrl), this.speechRate, myGen);
+          if (played) {
+            onDone?.();
+            return;
+          }
+        }
+      }
+      await this._speakWebSpeechChunk(chunk, null, myGen);
+      onDone?.();
+    } catch {
+      onDone?.();
+    }
+  }
+
+  async speakText(text, englishFallbackText = null, autoContinue = false, onComplete = null, opts = {}) {
     if (!text) {
       this._onSpeechComplete = onComplete;
       this._finishSpeaking(autoContinue);
       return;
     }
 
+    const preserveQueue = Boolean(opts && opts.preserveQueue);
     const now = Date.now();
     const speakSig = `${this.currentLanguage}:${String(text).trim()}`;
     if (
+      !preserveQueue &&
       this._lastSpeakSig === speakSig &&
       now - this._lastSpeakAt < 1500 &&
       (this.currentAudio || ("speechSynthesis" in window && window.speechSynthesis.speaking))
@@ -3162,9 +3732,10 @@ class MayaAssistant {
     this._lastSpeakSig = speakSig;
     this._lastSpeakAt = now;
     this._lastSpokenAt = now;
-    this.lastSpokenText = String(text).trim();
-
-    this.interruptSpeech(true);
+    if (!preserveQueue) {
+      this.lastSpokenText = String(text).trim();
+      this.interruptSpeech(true);
+    }
     const myGen = ++this._speakGen;
 
     if (this.activeRecognition) {
@@ -3175,7 +3746,7 @@ class MayaAssistant {
     // Echo protection: pause wake-word spotter only if it is actively listening
     if (window.mayaWakeWord && window.mayaWakeWord.isEnabled) {
       if ((window.mayaWakeWord.isListening || window.mayaWakeWord.isAborting) && typeof window.mayaWakeWord.pauseAndWait === "function") {
-        await window.mayaWakeWord.pauseAndWait("PAUSED_SPEECH", 200);
+        await window.mayaWakeWord.pauseAndWait("PAUSED_SPEECH", 180);
       } else {
         window.mayaWakeWord.pause("PAUSED_SPEECH");
       }
@@ -3185,143 +3756,91 @@ class MayaAssistant {
     this._onSpeechComplete = typeof onComplete === "function" ? onComplete : null;
     this.setState("MAYA_SPEAKING");
     this.diag.ttsStatus = "SPEAKING";
-    this._devLog("tts_started", { length: String(text).length, lang: this.currentLanguage });
+    const voiceProfile = opts?.voiceProfile || this._lastVoiceProfile || null;
+    const ttsStartAt = Date.now();
+    this._devLog("tts_started", {
+      length: String(text).length,
+      lang: voiceProfile?.language || this.currentLanguage,
+      emotion: voiceProfile?.emotion || "explanation",
+    });
     const tapBtn = document.getElementById("mayaTapSpeakText");
     if (tapBtn) tapBtn.textContent = "Speaking";
 
-    if (!this.privacyMode && this.neuralVoiceEnabled && this.aiCapabilities.tts_available) {
-      try {
-        this.ttsAbortController = new AbortController();
-        const res = await fetch("/api/maya/tts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-CSRFToken": this._getCsrf() },
-          body: JSON.stringify({ text, language: this.currentLanguage }),
-          signal: this.ttsAbortController.signal,
-        });
+    const chunks = this._splitSpeechChunks(text, this.currentLanguage, voiceProfile);
+    if (chunks.length === 0) {
+      this._finishSpeaking(autoContinue);
+      return;
+    }
+
+    let allowNeural = !this.privacyMode && this.neuralVoiceEnabled && Boolean(this.aiCapabilities.tts_available);
+    let nextPrefetch = allowNeural
+      ? this._fetchTtsAudioBlob(chunks[0].text, chunks[0].language, chunks[0].emotion, this.diag.detectedIntent, myGen)
+      : null;
+
+    for (let i = 0; i < chunks.length; i++) {
+      if (myGen !== this._speakGen) return;
+      const chunk = chunks[i];
+      const currentAudioPromise = nextPrefetch;
+
+      // Pre-fetch chunk i+1 while chunk i plays so transitions have near-zero gap
+      nextPrefetch =
+        allowNeural && i + 1 < chunks.length
+          ? this._fetchTtsAudioBlob(chunks[i + 1].text, chunks[i + 1].language, chunks[i + 1].emotion, this.diag.detectedIntent, myGen)
+          : null;
+
+      let playedNeural = false;
+      if (allowNeural && currentAudioPromise) {
+        const audioRes = await currentAudioPromise;
         if (myGen !== this._speakGen) return;
-        if (res.ok) {
-          const data = await res.json();
-          if (data.audio_base64 && myGen === this._speakGen) {
-            const audio = new Audio(`data:${data.mime_type || "audio/wav"};base64,${data.audio_base64}`);
-            audio.volume = this.speechVolume;
-            audio.playbackRate = this.speechRate;
-            this.currentAudio = audio;
-            audio.onended = () => {
-              this.currentAudio = null;
-              this._finishSpeaking(autoContinue);
-            };
-            audio.onerror = () => {
-              this.currentAudio = null;
-              if (myGen === this._speakGen) {
-                this._speakBrowserFallback(text, englishFallbackText, autoContinue);
-              }
-            };
-            await audio.play();
-            return;
-          }
+        if (i === 0) {
+          this._devLog("tts_ttfa", { ttfaMs: Date.now() - ttsStartAt, provider: audioRes.fallback ? "browser" : "neural_stream" });
         }
-      } catch (err) {
-        this.currentAudio = null;
-        if (err && err.name === "AbortError") return;
-      } finally {
-        this.ttsAbortController = null;
+        if (!audioRes.fallback && (audioRes.blobUrl || audioRes.dataUri)) {
+          playedNeural = await this._playAudioSource(
+            audioRes.blobUrl || audioRes.dataUri,
+            Boolean(audioRes.blobUrl),
+            Number(chunk.rate || 1.0) * Number(this.speechRate || 1.0),
+            myGen
+          );
+        } else {
+          // Disable neural for remaining chunks of this utterance if server fallback triggered
+          allowNeural = false;
+        }
+      }
+
+      if (!playedNeural) {
+        if (myGen !== this._speakGen) return;
+        await this._speakWebSpeechChunk(chunk, englishFallbackText, myGen);
+      }
+
+      if (myGen !== this._speakGen) return;
+      if (chunk.pauseAfterMs > 0 && i < chunks.length - 1) {
+        await new Promise((r) => setTimeout(r, Math.min(180, chunk.pauseAfterMs)));
       }
     }
 
     if (myGen !== this._speakGen) return;
-    this._speakBrowserFallback(text, englishFallbackText, autoContinue);
+    this._finishSpeaking(autoContinue);
   }
 
   _speakBrowserFallback(text, englishFallbackText, autoContinue) {
-    if (!("speechSynthesis" in window)) {
+    // Legacy compatibility helper forwarding into chunked browser speaker
+    const myGen = this._speakGen;
+    const chunks = this._splitSpeechChunks(text, this.currentLanguage, this._lastVoiceProfile);
+    if (chunks.length === 0) {
       this._finishSpeaking(autoContinue);
       return;
     }
-    try {
-      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
-        window.speechSynthesis.cancel();
-      }
-      if (window.speechSynthesis.paused) {
-        window.speechSynthesis.resume();
-      }
-    } catch {}
-
-    const voices = window.speechSynthesis.getVoices();
-    let voice = this._pickBestVoice(voices, this.currentLanguage);
-    let rawTextToSpeak = text;
-    let langToUse = this.currentLanguage === "ta" ? "ta-IN" : "en-US";
-
-    if (this.currentLanguage === "ta") {
-      if (!voice) {
-        voice = this._pickBestVoice(voices, "en");
-        if (voice) {
-          langToUse = voice.lang;
-          rawTextToSpeak = englishFallbackText || text;
+    (async () => {
+      for (let i = 0; i < chunks.length; i++) {
+        if (myGen !== this._speakGen) return;
+        await this._speakWebSpeechChunk(chunks[i], englishFallbackText, myGen);
+        if (chunks[i].pauseAfterMs > 0 && i < chunks.length - 1) {
+          await new Promise((r) => setTimeout(r, Math.min(180, chunks[i].pauseAfterMs)));
         }
-      } else {
-        langToUse = voice.lang;
       }
-    } else if (voice) {
-      langToUse = voice.lang;
-    }
-
-    const textToSpeak = this._formatForNaturalSpeech(rawTextToSpeak, langToUse.startsWith("ta") ? "ta" : "en");
-    const utterance = new SpeechSynthesisUtterance(textToSpeak);
-    utterance.lang = langToUse;
-    utterance.rate = Math.min(1.3, Math.max(0.85, Number(this.speechRate || 1.04)));
-    utterance.volume = this.speechVolume;
-    utterance.pitch = 1.03;
-    if (voice) utterance.voice = voice;
-    this.selectedVoice = voice || null;
-    this._devLog("tts_voice_selected", {
-      voice: voice ? voice.name : "browser_default",
-      lang: langToUse,
-      rate: utterance.rate,
-    });
-
-    if (this._ttsWatchdog) clearTimeout(this._ttsWatchdog);
-    if (this._ttsKeepAliveTimer) clearInterval(this._ttsKeepAliveTimer);
-    let finished = false;
-    const finishOnce = (cont) => {
-      if (finished) return;
-      finished = true;
-      if (this._ttsWatchdog) {
-        clearTimeout(this._ttsWatchdog);
-        this._ttsWatchdog = null;
-      }
-      if (this._ttsKeepAliveTimer) {
-        clearInterval(this._ttsKeepAliveTimer);
-        this._ttsKeepAliveTimer = null;
-      }
-      this.currentUtterance = null;
-      this._finishSpeaking(cont);
-    };
-
-    utterance.onend = () => finishOnce(autoContinue);
-    utterance.onerror = () => finishOnce(false);
-    this.currentUtterance = utterance;
-
-    // Chrome keepalive prevents long-utterance silent stall
-    this._ttsKeepAliveTimer = setInterval(() => {
-      try {
-        if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
-          window.speechSynthesis.resume();
-        }
-      } catch {}
-    }, 4500);
-
-    const wordCount = Math.max(1, String(textToSpeak).trim().split(/\s+/).length);
-    const maxSpeakMs = Math.max(4000, Math.min(25000, Math.round((wordCount * 520) / Math.max(0.7, this.speechRate))));
-    this._ttsWatchdog = setTimeout(() => {
-      try { window.speechSynthesis.cancel(); } catch {}
-      finishOnce(autoContinue);
-    }, maxSpeakMs);
-
-    try {
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      finishOnce(false);
-    }
+      if (myGen === this._speakGen) this._finishSpeaking(autoContinue);
+    })();
   }
 
   _finishSpeaking(autoContinue) {
@@ -3372,6 +3891,8 @@ class MayaAssistant {
   interruptSpeech(silent = false) {
     this._speakGen += 1;
     this._onSpeechComplete = null;
+    this._streamSpeechChain = null;
+    this._streamConsumedChars = 0;
     if (this._ttsWatchdog) {
       clearTimeout(this._ttsWatchdog);
       this._ttsWatchdog = null;
@@ -3383,6 +3904,10 @@ class MayaAssistant {
     if (this._echoResumeTimer) {
       clearTimeout(this._echoResumeTimer);
       this._echoResumeTimer = null;
+    }
+    if (this._ttsAbortControllers && this._ttsAbortControllers.size > 0) {
+      this._ttsAbortControllers.forEach((ctrl) => { try { ctrl.abort(); } catch {} });
+      this._ttsAbortControllers.clear();
     }
     if (this.ttsAbortController) {
       try { this.ttsAbortController.abort(); } catch {}
@@ -3397,7 +3922,11 @@ class MayaAssistant {
       this.currentAudio = null;
       wasSpeaking = true;
     }
-    if ("speechSynthesis" in window && window.speechSynthesis.speaking) {
+    if (this._activeAudioBlobUrl && typeof URL !== "undefined" && URL.revokeObjectURL) {
+      try { URL.revokeObjectURL(this._activeAudioBlobUrl); } catch {}
+      this._activeAudioBlobUrl = null;
+    }
+    if ("speechSynthesis" in window && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
       window.speechSynthesis.cancel();
       this.currentUtterance = null;
       wasSpeaking = true;
@@ -3555,30 +4084,31 @@ class MayaAssistant {
         lineGrad.addColorStop(0.78, dark ? "rgba(251, 113, 133, 0.72)" : "rgba(225, 29, 72, 0.72)");
         lineGrad.addColorStop(1, "rgba(225, 29, 72, 0)");
       } else if (!dark) {
-        lineGrad.addColorStop(0, "rgba(13, 110, 91, 0)");
-        lineGrad.addColorStop(0.22, isHovered ? "rgba(13, 110, 91, 0.88)" : "rgba(13, 110, 91, 0.72)");
-        lineGrad.addColorStop(0.5, isHovered ? "rgba(15, 118, 110, 1)" : "rgba(13, 110, 91, 0.96)");
-        lineGrad.addColorStop(0.78, isHovered ? "rgba(2, 132, 199, 0.86)" : "rgba(15, 118, 110, 0.72)");
-        lineGrad.addColorStop(1, "rgba(13, 110, 91, 0)");
+        lineGrad.addColorStop(0, "rgba(38, 61, 50, 0)");
+        lineGrad.addColorStop(0.22, isHovered ? "rgba(38, 61, 50, 0.90)" : "rgba(38, 61, 50, 0.76)");
+        lineGrad.addColorStop(0.5, isHovered ? "rgba(30, 49, 40, 1)" : "rgba(38, 61, 50, 0.96)");
+        lineGrad.addColorStop(0.78, isHovered ? "rgba(213, 163, 106, 0.85)" : "rgba(77, 135, 109, 0.72)");
+        lineGrad.addColorStop(1, "rgba(38, 61, 50, 0)");
       } else {
-        lineGrad.addColorStop(0, "rgba(20, 184, 166, 0)");
-        lineGrad.addColorStop(0.22, isHovered ? "rgba(20, 184, 166, 0.78)" : "rgba(20, 184, 166, 0.56)");
-        lineGrad.addColorStop(0.5, isHovered ? "rgba(153, 246, 228, 0.98)" : "rgba(94, 234, 212, 0.92)");
-        lineGrad.addColorStop(0.78, isHovered ? "rgba(56, 189, 248, 0.74)" : "rgba(56, 189, 248, 0.52)");
-        lineGrad.addColorStop(1, "rgba(20, 184, 166, 0)");
+        lineGrad.addColorStop(0, "rgba(106, 168, 139, 0)");
+        lineGrad.addColorStop(0.22, isHovered ? "rgba(106, 168, 139, 0.80)" : "rgba(106, 168, 139, 0.58)");
+        lineGrad.addColorStop(0.5, isHovered ? "rgba(242, 239, 231, 0.96)" : "rgba(137, 190, 170, 0.92)");
+        lineGrad.addColorStop(0.78, isHovered ? "rgba(213, 163, 106, 0.78)" : "rgba(213, 163, 106, 0.56)");
+        lineGrad.addColorStop(1, "rgba(106, 168, 139, 0)");
       }
 
       if (isDock) {
         // Calm static flowing ribbon waveform silhouette at rest (matches active ribbon wave)
-        const samples = 56;
-        const energy = isErr ? 0.48 : isHovered ? 1.16 : 0.96;
+        const samples = 64;
+        const energy = isErr ? 0.48 : isHovered ? 1.18 : 0.96;
         const restRibbons = isErr
           ? [
-              { top: dark ? "rgba(251, 113, 133, 0.62)" : "rgba(225, 29, 72, 0.52)", bot: "rgba(225, 29, 72, 0.04)", freq: 1.5, shift: 0.2, height: h * 0.2, skew: 0.16 },
+              { top: dark ? "rgba(251, 113, 133, 0.65)" : "rgba(225, 29, 72, 0.54)", bot: "rgba(225, 29, 72, 0.03)", freq: 1.5, shift: 0.2, height: h * 0.2, skew: 0.16 },
             ]
           : [
-              { top: dark ? "rgba(20, 184, 166, 0.68)" : "rgba(13, 110, 91, 0.44)", bot: dark ? "rgba(13, 110, 91, 0.04)" : "rgba(13, 110, 91, 0.03)", freq: 1.45, shift: 0.4, height: h * 0.24, skew: 0.22 },
-              { top: dark ? "rgba(56, 189, 248, 0.52)" : "rgba(2, 132, 199, 0.34)", bot: "rgba(2, 132, 199, 0.03)", freq: 2.1, shift: 2.3, height: h * 0.18, skew: -0.18 },
+              { top: dark ? "rgba(20, 184, 166, 0.66)" : "rgba(13, 148, 136, 0.50)", bot: dark ? "rgba(20, 184, 166, 0.03)" : "rgba(13, 148, 136, 0.02)", freq: 1.45, shift: 0.4, height: h * 0.24, skew: 0.22 },
+              { top: dark ? "rgba(94, 234, 212, 0.48)" : "rgba(45, 212, 191, 0.34)", bot: "rgba(94, 234, 212, 0.02)", freq: 2.35, shift: 1.4, height: h * 0.19, skew: -0.14 },
+              { top: dark ? "rgba(213, 163, 106, 0.46)" : "rgba(213, 163, 106, 0.34)", bot: "rgba(213, 163, 106, 0.02)", freq: 2.1, shift: 2.6, height: h * 0.15, skew: -0.2 },
             ];
 
         targetCtx.save();
@@ -3632,25 +4162,45 @@ class MayaAssistant {
         targetCtx.lineWidth = 2.2;
         targetCtx.lineCap = "round";
         targetCtx.lineJoin = "round";
-        targetCtx.shadowColor = dark ? "rgba(45, 212, 191, 0.45)" : "rgba(13, 110, 91, 0.22)";
+        targetCtx.shadowColor = dark ? "rgba(45, 212, 191, 0.48)" : "rgba(13, 110, 91, 0.22)";
         targetCtx.shadowBlur = dark ? 8 : 4;
         targetCtx.stroke();
         targetCtx.restore();
       } else {
+        // Resting stage spectrum ticks + luminous center node
+        const tickCount = 32;
+        targetCtx.save();
+        for (let i = 0; i < tickCount; i++) {
+          const p = (i + 0.5) / tickCount;
+          const x = padX + p * spanW;
+          const env = Math.pow(Math.sin(p * Math.PI), 1.7);
+          const barH = (2.5 + env * 7.5) * (isHovered ? 1.25 : 1.0);
+          targetCtx.beginPath();
+          targetCtx.moveTo(x, midY - barH);
+          targetCtx.lineTo(x, midY + barH);
+          targetCtx.strokeStyle = isErr
+            ? `rgba(251, 113, 133, ${(0.18 + env * 0.35).toFixed(2)})`
+            : `rgba(94, 234, 212, ${(0.14 + env * 0.32).toFixed(2)})`;
+          targetCtx.lineWidth = 2.2;
+          targetCtx.lineCap = "round";
+          targetCtx.stroke();
+        }
+        targetCtx.restore();
+
         targetCtx.beginPath();
         targetCtx.moveTo(padX, midY);
         targetCtx.lineTo(w - padX, midY);
         targetCtx.strokeStyle = lineGrad;
-        targetCtx.lineWidth = 1.8;
+        targetCtx.lineWidth = 2.0;
         targetCtx.stroke();
 
         targetCtx.beginPath();
-        targetCtx.arc(w * 0.5, midY, 2.8, 0, Math.PI * 2);
+        targetCtx.arc(w * 0.5, midY, 4.2, 0, Math.PI * 2);
         targetCtx.fillStyle = isErr
-          ? "rgba(251, 113, 133, 0.88)"
+          ? "rgba(251, 113, 133, 0.92)"
           : isHovered
             ? "rgba(94, 234, 212, 0.98)"
-            : "rgba(45, 212, 191, 0.78)";
+            : "rgba(45, 212, 191, 0.85)";
         targetCtx.fill();
       }
     };
@@ -3661,28 +4211,28 @@ class MayaAssistant {
         return;
       }
 
-      const midY = h * 0.52;
+      const midY = h * 0.5;
       targetCtx.clearRect(0, 0, w, h);
 
       const hoverTarget = isDock && this.isTriggerHovered ? 1 : 0;
       if (isDock) triggerHoverSmooth += (hoverTarget - triggerHoverSmooth) * 0.12;
 
-      let targetEnergy = 0.5;
+      let targetEnergy = 0.55;
       let speedMul = 1.0;
       if (this.state === "USER_SPEAKING") {
-        targetEnergy = Math.max(0.84, Math.min(1.52, 0.74 + level * 2.25));
-        speedMul = 2.15;
+        targetEnergy = Math.max(0.88, Math.min(1.58, 0.78 + level * 2.35));
+        speedMul = 2.2;
       } else if (this.state === "MAYA_SPEAKING") {
-        targetEnergy = 1.08 + Math.sin(phase * 2.8) * 0.18;
+        targetEnergy = 1.08 + Math.sin(phase * 2.8) * 0.18 + Math.cos(phase * 4.1) * 0.08;
         speedMul = 1.95;
       } else if (this.state === "PROCESSING") {
-        targetEnergy = 0.9;
-        speedMul = 2.35;
+        targetEnergy = 0.92;
+        speedMul = 2.4;
       } else if (this.state === "WAKE_WORD_LISTENING" || this.state === "ACTIVATED" || this.state === "INITIALIZING") {
-        targetEnergy = this.state === "ACTIVATED" ? 0.92 : 0.58 + triggerHoverSmooth * 0.18;
-        speedMul = this.state === "ACTIVATED" ? 1.85 : 1.3;
+        targetEnergy = this.state === "ACTIVATED" ? 0.98 : 0.62 + triggerHoverSmooth * 0.2;
+        speedMul = this.state === "ACTIVATED" ? 1.9 : 1.32;
       } else if (this.state === "ERROR" || this.state === "INTERRUPTED" || this.state === "PERMISSION_REQUIRED" || this.state === "MIC_UNAVAILABLE") {
-        targetEnergy = 0.36;
+        targetEnergy = 0.38;
         speedMul = 0.75;
       }
 
@@ -3693,39 +4243,38 @@ class MayaAssistant {
       let palettes;
       if (this.state === "PROCESSING") {
         palettes = [
-          { top: "rgba(245, 158, 11, 0.80)", bot: "rgba(217, 119, 6, 0.05)", freq: 1.55, speed: 1.25, shift: 0.0, height: h * 0.28, skew: 0.22 },
-          { top: "rgba(20, 184, 166, 0.68)", bot: "rgba(13, 148, 136, 0.05)", freq: 2.15, speed: -1.15, shift: 1.7, height: h * 0.23, skew: -0.18 },
-          { top: "rgba(56, 189, 248, 0.60)", bot: "rgba(2, 132, 199, 0.04)", freq: 1.9, speed: -1.45, shift: 4.1, height: h * 0.18, skew: -0.14 },
+          { top: "rgba(245, 158, 11, 0.82)", bot: "rgba(213, 163, 106, 0.04)", freq: 1.55, speed: 1.3, shift: 0.0, height: h * 0.28, skew: 0.22 },
+          { top: "rgba(20, 184, 166, 0.66)", bot: "rgba(13, 148, 136, 0.04)", freq: 2.15, speed: -1.15, shift: 1.7, height: h * 0.22, skew: -0.18 },
         ];
       } else if (this.state === "WAKE_WORD_LISTENING" || this.state === "ACTIVATED" || this.state === "INITIALIZING") {
         palettes = [
-          { top: "rgba(56, 189, 248, 0.74)", bot: "rgba(2, 132, 199, 0.05)", freq: 1.65, speed: 1.0, shift: 0.4, height: h * 0.22, skew: 0.16 },
-          { top: "rgba(45, 212, 191, 0.66)", bot: "rgba(13, 148, 136, 0.04)", freq: 2.2, speed: -0.95, shift: 2.3, height: h * 0.17, skew: -0.14 },
+          { top: "rgba(56, 189, 248, 0.72)", bot: "rgba(56, 189, 248, 0.04)", freq: 1.6, speed: 1.0, shift: 0.4, height: h * 0.23, skew: 0.18 },
+          { top: "rgba(20, 184, 166, 0.66)", bot: "rgba(13, 148, 136, 0.04)", freq: 2.25, speed: -0.95, shift: 2.1, height: h * 0.19, skew: -0.14 },
+          { top: "rgba(213, 163, 106, 0.44)", bot: "rgba(213, 163, 106, 0.03)", freq: 2.7, speed: 0.85, shift: 3.4, height: h * 0.14, skew: 0.1 },
         ];
       } else if (this.state === "ERROR" || this.state === "INTERRUPTED" || this.state === "PERMISSION_REQUIRED" || this.state === "MIC_UNAVAILABLE") {
         palettes = [
-          { top: "rgba(251, 113, 133, 0.76)", bot: "rgba(225, 29, 72, 0.05)", freq: 1.4, speed: 0.8, shift: 0.0, height: h * 0.2, skew: 0.15 },
-          { top: "rgba(251, 191, 36, 0.56)", bot: "rgba(245, 158, 11, 0.04)", freq: 2.0, speed: -0.9, shift: 2.1, height: h * 0.16, skew: -0.14 },
+          { top: "rgba(244, 63, 94, 0.76)", bot: "rgba(225, 29, 72, 0.04)", freq: 1.4, speed: 0.8, shift: 0.0, height: h * 0.2, skew: 0.15 },
+          { top: "rgba(213, 163, 106, 0.52)", bot: "rgba(213, 163, 106, 0.04)", freq: 2.0, speed: -0.9, shift: 2.1, height: h * 0.16, skew: -0.14 },
         ];
       } else {
         palettes = [
-          { top: "rgba(20, 184, 166, 0.82)", bot: "rgba(13, 110, 91, 0.05)", freq: 1.45, speed: 0.88, shift: 0.2, height: h * 0.3, skew: 0.25 },
-          { top: "rgba(45, 212, 191, 0.74)", bot: "rgba(13, 148, 136, 0.05)", freq: 2.35, speed: 1.22, shift: 2.8, height: h * 0.24, skew: 0.15 },
-          { top: "rgba(56, 189, 248, 0.66)", bot: "rgba(2, 132, 199, 0.04)", freq: 1.85, speed: -1.28, shift: 4.4, height: h * 0.2, skew: -0.16 },
-          { top: "rgba(251, 191, 36, 0.48)", bot: "rgba(217, 119, 6, 0.04)", freq: 2.05, speed: -0.92, shift: 1.5, height: h * 0.17, skew: -0.2 },
+          { top: "rgba(20, 184, 166, 0.84)", bot: "rgba(13, 148, 136, 0.04)", freq: 1.45, speed: 0.92, shift: 0.2, height: h * 0.30, skew: 0.25 },
+          { top: "rgba(94, 234, 212, 0.68)", bot: "rgba(45, 212, 191, 0.04)", freq: 2.35, speed: 1.24, shift: 2.8, height: h * 0.24, skew: 0.15 },
+          { top: "rgba(213, 163, 106, 0.56)", bot: "rgba(185, 131, 73, 0.03)", freq: 2.05, speed: -0.94, shift: 1.5, height: h * 0.18, skew: -0.2 },
         ];
       }
 
       if (!isDock) {
-        const bed = targetCtx.createRadialGradient(w * 0.5, midY, 4, w * 0.5, midY, w * 0.44);
+        const bed = targetCtx.createRadialGradient(w * 0.5, midY, 4, w * 0.5, midY, w * 0.46);
         bed.addColorStop(
           0,
           this.state === "PROCESSING"
             ? "rgba(245, 158, 11, 0.22)"
-            : this.state === "WAKE_WORD_LISTENING" || this.state === "ACTIVATED" || this.state === "INITIALIZING"
-              ? "rgba(56, 189, 248, 0.20)"
+            : this.state === "WAKE_WORD_LISTENING" || this.state === "INITIALIZING"
+              ? "rgba(56, 189, 248, 0.18)"
               : this.state === "ERROR" || this.state === "INTERRUPTED" || this.state === "PERMISSION_REQUIRED" || this.state === "MIC_UNAVAILABLE"
-                ? "rgba(225, 29, 72, 0.20)"
+                ? "rgba(225, 29, 72, 0.18)"
                 : "rgba(20, 184, 166, 0.24)"
         );
         bed.addColorStop(1, "rgba(0, 0, 0, 0)");
@@ -3737,9 +4286,46 @@ class MayaAssistant {
       targetCtx.save();
       targetCtx.globalCompositeOperation = dark ? "lighter" : "source-over";
 
-      const padX = isDock ? 10 : 14;
+      const padX = isDock ? 10 : 18;
       const spanW = w - padX * 2;
-      const samples = isDock ? 48 : 64;
+      const samples = isDock ? 56 : 76;
+
+      // Symmetric Micro-Equalizer Spectrum Bars behind the Aurora Ribbons on the Voice Stage
+      if (!isDock) {
+        const barCount = 40;
+        const scanPos = ((t * 0.22) % 1 + 1) % 1;
+        for (let b = 0; b < barCount; b++) {
+          const p = (b + 0.5) / barCount;
+          const x = padX + p * spanW;
+          const env = Math.pow(Math.sin(p * Math.PI), 1.55);
+          let binGain = 0.35 + 0.25 * Math.sin(p * Math.PI * 5 + t * 1.4);
+          if (freqData && freqData.length > 0 && this.state === "USER_SPEAKING") {
+            const symP = Math.abs(p - 0.5) * 2;
+            const fIdx = Math.min(freqData.length - 1, Math.floor(symP * (freqData.length * 0.42)));
+            binGain = 0.25 + (freqData[fIdx] / 255.0) * 1.35;
+          } else if (this.state === "MAYA_SPEAKING") {
+            binGain = 0.45 + 0.48 * Math.abs(Math.sin(p * 11 - t * 1.8) * Math.cos(p * 6 + t * 1.1));
+          } else if (this.state === "PROCESSING") {
+            const dist = Math.abs(p - scanPos);
+            binGain = 0.2 + Math.max(0, 1 - dist * 5.2) * 0.95;
+          }
+          const halfBar = Math.max(3, Math.min(h * 0.34, h * 0.14 * env * energy * binGain));
+          targetCtx.beginPath();
+          targetCtx.moveTo(x, midY - halfBar);
+          targetCtx.lineTo(x, midY + halfBar);
+          targetCtx.strokeStyle =
+            this.state === "PROCESSING"
+              ? `rgba(245, 158, 11, ${(0.18 + env * 0.34).toFixed(2)})`
+              : this.state === "ERROR" || this.state === "INTERRUPTED"
+                ? `rgba(251, 113, 133, ${(0.18 + env * 0.32).toFixed(2)})`
+                : b % 4 === 0
+                  ? `rgba(213, 163, 106, ${(0.18 + env * 0.32).toFixed(2)})`
+                  : `rgba(94, 234, 212, ${(0.16 + env * 0.34).toFixed(2)})`;
+          targetCtx.lineWidth = Math.max(2.4, (spanW / barCount) * 0.38);
+          targetCtx.lineCap = "round";
+          targetCtx.stroke();
+        }
+      }
 
       palettes.forEach((ribbon, rIdx) => {
         const up = [];
@@ -3747,11 +4333,11 @@ class MayaAssistant {
         for (let i = 0; i <= samples; i++) {
           const p = i / samples;
           const x = padX + p * spanW;
-          const env = Math.pow(Math.sin(p * Math.PI), 2.05);
+          const env = Math.pow(Math.sin(p * Math.PI), 2.0);
           let audioLift = 1.0;
           if (freqData && freqData.length > 0 && this.state === "USER_SPEAKING") {
             const fIdx = Math.min(freqData.length - 1, Math.floor(p * (freqData.length * 0.38)));
-            audioLift = 1.0 + (freqData[fIdx] / 255.0) * 1.15;
+            audioLift = 1.0 + (freqData[fIdx] / 255.0) * 1.18;
           }
           const hA = Math.sin(p * Math.PI * 2 * ribbon.freq + t * ribbon.speed + ribbon.shift);
           const hB = Math.cos(p * Math.PI * 3.0 - t * ribbon.speed * 0.72 + ribbon.shift * 1.2);
@@ -3794,23 +4380,37 @@ class MayaAssistant {
       }
       const spineGrad = targetCtx.createLinearGradient(padX, midY, w - padX, midY);
       if (dark) {
-        spineGrad.addColorStop(0, "rgba(255,255,255,0)");
-        spineGrad.addColorStop(0.24, "rgba(94,234,212,0.80)");
+        spineGrad.addColorStop(0, "rgba(242,239,231,0)");
+        spineGrad.addColorStop(0.24, "rgba(94,234,212,0.88)");
         spineGrad.addColorStop(0.5, "rgba(255,255,255,0.98)");
-        spineGrad.addColorStop(0.76, "rgba(125,211,252,0.78)");
-        spineGrad.addColorStop(1, "rgba(255,255,255,0)");
+        spineGrad.addColorStop(0.76, "rgba(213,163,106,0.84)");
+        spineGrad.addColorStop(1, "rgba(242,239,231,0)");
       } else {
-        spineGrad.addColorStop(0, "rgba(13,110,91,0)");
-        spineGrad.addColorStop(0.24, "rgba(13,110,91,0.88)");
-        spineGrad.addColorStop(0.5, "rgba(15,118,110,1)");
-        spineGrad.addColorStop(0.76, "rgba(2,132,199,0.86)");
-        spineGrad.addColorStop(1, "rgba(13,110,91,0)");
+        spineGrad.addColorStop(0, "rgba(38,61,50,0)");
+        spineGrad.addColorStop(0.24, "rgba(13,148,136,0.90)");
+        spineGrad.addColorStop(0.5, "rgba(38,61,50,1)");
+        spineGrad.addColorStop(0.76, "rgba(213,163,106,0.86)");
+        spineGrad.addColorStop(1, "rgba(38,61,50,0)");
       }
       targetCtx.strokeStyle = spineGrad;
-      targetCtx.lineWidth = isDock ? 2.1 : 2.1;
-      targetCtx.shadowColor = dark ? "rgba(204, 251, 241, 0.9)" : "rgba(13, 110, 91, 0.35)";
-      targetCtx.shadowBlur = dark ? 9 : 4;
+      targetCtx.lineWidth = isDock ? 2.2 : 2.6;
+      targetCtx.shadowColor = dark ? "rgba(45, 212, 191, 0.55)" : "rgba(13, 148, 136, 0.24)";
+      targetCtx.shadowBlur = dark ? 6 : 3;
       targetCtx.stroke();
+
+      // Crystalline Center Pulse Node on Stage
+      if (!isDock) {
+        const pulseRadius = Math.max(3.5, Math.min(8.5, 4.2 + energy * 2.4));
+        targetCtx.beginPath();
+        targetCtx.arc(w * 0.5, midY, pulseRadius, 0, Math.PI * 2);
+        targetCtx.fillStyle =
+          this.state === "PROCESSING"
+            ? "rgba(252, 211, 77, 0.92)"
+            : this.state === "ERROR" || this.state === "INTERRUPTED"
+              ? "rgba(253, 164, 175, 0.92)"
+              : "rgba(240, 253, 250, 0.95)";
+        targetCtx.fill();
+      }
       targetCtx.restore();
     };
 

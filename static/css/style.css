@@ -131,14 +131,7 @@ button:active:not(:disabled), .btn-action:active:not(:disabled) {
 }
 
 .kitchen-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2.5px;
-  background: var(--card-accent, var(--km-primary));
-  z-index: 2;
+  display: none;
 }
 
 .kitchen-card:hover {
@@ -389,9 +382,9 @@ button:active:not(:disabled), .btn-action:active:not(:disabled) {
 .ripple {
   position: absolute;
   border-radius: 50%;
-  background: rgba(13, 110, 91, 0.2);
+  background: rgba(38, 61, 50, 0.14);
   transform: scale(0);
-  animation: rippleAnim 500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: rippleAnim 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
   pointer-events: none;
 }
 
@@ -405,7 +398,7 @@ button:active:not(:disabled), .btn-action:active:not(:disabled) {
 /* Toast System */
 #toastContainer {
   position: fixed;
-  bottom: 80px;
+  bottom: 124px;
   right: 16px;
   z-index: 99999;
   display: flex;
@@ -416,7 +409,7 @@ button:active:not(:disabled), .btn-action:active:not(:disabled) {
 
 @media (min-width: 768px) {
   #toastContainer {
-    bottom: 24px;
+    bottom: 84px;
     right: 24px;
   }
 }

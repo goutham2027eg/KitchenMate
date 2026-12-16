@@ -19,6 +19,7 @@ import { smartScannerService } from './smartScannerService.js';
 import { searchGroundingService, GroundedSearchMode } from './searchGroundingService.js';
 import { memoryService } from '../ai/memory/memoryService.js';
 import { aiAuditLogger } from '../ai/orchestrator/auditLogger.js';
+import { proactiveEngine } from '../ai/proactive/proactiveEngine.js';
 import { workflowEngine, WorkflowType } from '../ai/workflows/workflowEngine.js';
 import { findMatchingPantryItems, resolveCategorySynonym } from '../utils/foodMatcher.js';
 
@@ -458,7 +459,13 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
       if (!ok) return { error: `Could not discard ${match.name}.` };
       ctx.artifacts.actionsExecuted.push(`Logged Waste: ${match.name}`);
       ctx.artifacts.refreshUi = true;
-      return { discarded: true, item_name: match.name };
+      return {
+        discarded: true,
+        item_name: match.name,
+        discarded_quantity: match.quantity,
+        unit: match.unit,
+        waste_cost: Number(match.cost || 0),
+      };
     },
   },
 
@@ -1702,6 +1709,171 @@ export const MAYA_COMMAND_REGISTRY: Record<string, MayaCommandDescriptor> = {
         ctx.artifacts.pendingPrompt = plan.pending_confirmation_prompt || null;
       }
       return { plan };
+    },
+  },
+
+  get_daily_kitchen_briefing: {
+    id: 'get_daily_kitchen_briefing',
+    description:
+      'Generate a complete spoken daily kitchen briefing covering expiring items, waste risk, top recipe idea, today meal plan, and Smart Cart budget.',
+    permission: 'read',
+    requiredRole: 'member',
+    execute: async (_args, ctx) => {
+      const report = proactiveEngine.analyzeKitchen(ctx.sessionId);
+      const cart = replenishmentService.getBudgetSummary(ctx.sessionId);
+      const pendingCount = getCartItems(ctx.sessionId).filter((c) => c.is_checked === 0).length;
+      const mealPlan = mealPlanService.getMealPlan(ctx.sessionId);
+      const todayIdx = (new Date().getDay() + 6) % 7;
+      const todayPlan = mealPlan?.days?.[todayIdx] || mealPlan?.days?.[0] || null;
+      const urgentNames = report.expiring_urgent.slice(0, 4).map((i) => `${i.name} (${i.badge})`);
+
+      ctx.artifacts.actionsExecuted.push('Compiled Daily Kitchen Briefing');
+      if (report.expiring_urgent.length > 0) {
+        ctx.setLastEntities(report.expiring_urgent.slice(0, 5).map((i) => i.name));
+      }
+      ctx.artifacts.richCard = {
+        type: 'insights',
+        title: 'Daily Kitchen Briefing',
+        kpis: [
+          { label: 'Active Items', value: String(report.active_items_count) },
+          { label: 'Expiring Soon', value: String(report.expiring_urgent.length) },
+          { label: 'Waste Risk', value: `${report.waste_risk_score}%` },
+          { label: 'Cart Pending', value: String(pendingCount) },
+        ],
+      };
+
+      return {
+        active_items: report.active_items_count,
+        urgent_count: report.expiring_urgent.length,
+        expired_count: report.expired_items.length,
+        urgent_names: urgentNames,
+        waste_risk_score: report.waste_risk_score,
+        waste_risk_level: report.waste_risk_level,
+        top_recipe: report.top_recipe_match,
+        today_meals: todayPlan
+          ? {
+              breakfast: todayPlan.breakfast?.title,
+              lunch: todayPlan.lunch?.title,
+              dinner: todayPlan.dinner?.title,
+            }
+          : null,
+        cart_pending_count: pendingCount,
+        cart_total_cost: Math.round(cart.total_cost || 0),
+        budget_limit: cart.budget_limit || 0,
+      };
+    },
+  },
+
+  auto_replenish_cart: {
+    id: 'auto_replenish_cart',
+    description:
+      'Automatically add recommended low-stock or expiring replacement staples into the Smart Cart without duplicating items already in cart.',
+    permission: 'write',
+    requiredRole: 'member',
+    execute: async (args, ctx) => {
+      const limit = Math.max(1, Math.min(10, Number(args.limit || 6) || 6));
+      const lowStock = replenishmentService.getLowStockSuggestions(ctx.sessionId);
+      const expiring = inventoryService.getUseFirstItems(ctx.sessionId).urgent;
+      const existingNames = new Set(getCartItems(ctx.sessionId).map((c) => c.name.toLowerCase().trim()));
+
+      const toAdd: Array<{ name: string; quantity: number; unit: string; category: string; reason: string }> = [];
+      for (const ls of lowStock) {
+        if (toAdd.length >= limit) break;
+        const key = ls.name.toLowerCase().trim();
+        if (!ls.already_in_cart && !existingNames.has(key)) {
+          existingNames.add(key);
+          toAdd.push({
+            name: ls.name,
+            quantity: Number(ls.recommended_quantity || 1) || 1,
+            unit: ls.unit || 'pcs',
+            category: ls.category || 'Pantry',
+            reason: ls.reason || 'Low stock replenishment',
+          });
+        }
+      }
+      for (const ex of expiring) {
+        if (toAdd.length >= limit) break;
+        const key = ex.name.toLowerCase().trim();
+        if (!ex.in_cart && !existingNames.has(key)) {
+          existingNames.add(key);
+          toAdd.push({
+            name: ex.name,
+            quantity: Number(ex.quantity || 1) || 1,
+            unit: ex.unit || 'pcs',
+            category: ex.category || 'Pantry',
+            reason: `Replacement (${ex.badge_text})`,
+          });
+        }
+      }
+
+      const added: any[] = [];
+      for (const item of toAdd) {
+        const res = addCartItem({
+          sessionId: ctx.sessionId,
+          name: item.name,
+          quantity: item.quantity,
+          unit: item.unit,
+          category: item.category,
+          reason: item.reason,
+          origin: 'auto',
+        });
+        if (res && res.id) added.push(res);
+      }
+
+      if (added.length > 0) {
+        ctx.artifacts.actionsExecuted.push(`Auto-Replenished ${added.length} Cart Item(s)`);
+        ctx.artifacts.refreshUi = true;
+        ctx.setLastEntities(added.map((a) => a.name));
+        ctx.artifacts.richCard = {
+          type: 'cart',
+          title: `Auto-Replenished (${added.length})`,
+          items: added.map((a) => ({
+            id: a.id,
+            name: a.name,
+            qty: `${a.quantity} ${a.unit}`,
+            price: a.estimated_price ? `₹${a.estimated_price}` : 'Est.',
+            status: a.reason,
+          })),
+        };
+      }
+      return { added_count: added.length, added };
+    },
+  },
+
+  control_voice_or_timer: {
+    id: 'control_voice_or_timer',
+    description:
+      'Control active Maya cooking timers (status, pause, resume, cancel, extend) or adjust Maya voice playback and hands-free mode.',
+    permission: 'ui_control',
+    requiredRole: 'member',
+    requiredParams: ['action'],
+    validate: (args) => {
+      const allowed = new Set([
+        'timer_status',
+        'timer_pause',
+        'timer_resume',
+        'timer_cancel',
+        'timer_extend',
+        'speed_up',
+        'slow_down',
+        'reset_speed',
+        'hands_free_on',
+        'hands_free_off',
+      ]);
+      if (!allowed.has(String(args.action || '').trim())) {
+        return `Unsupported voice/timer control action '${args.action}'.`;
+      }
+      return null;
+    },
+    execute: async (args, ctx) => {
+      const action = String(args.action).trim();
+      const minutes = args.minutes !== undefined ? Math.max(0.5, Math.min(120, Number(args.minutes) || 1)) : 2;
+      ctx.artifacts.uiActions.push({
+        type: action.startsWith('timer_') ? 'timer_control' : 'voice_setting',
+        payload: { action, minutes },
+      });
+      ctx.artifacts.actionsExecuted.push(`Voice Control: ${action.replace(/_/g, ' ')}`);
+      return { action, minutes };
     },
   },
 };

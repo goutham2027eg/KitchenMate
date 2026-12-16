@@ -797,6 +797,74 @@ test('15. Voice Page Navigation (All 9 Pages + Show Smart Cart Page) vs Informat
   assert.match(infoExp.json.speechOutput, /Farm Milk/i);
 });
 
+test('15. Power Voice Features: compound chaining, pronoun coreference, daily briefing, timer/voice controls, discard, storage & auto-replenish', async () => {
+  const sid = 'maya_power_voice_sess';
+  await api('/api/settings/reset', 'POST', {}, sid);
+
+  // 1. Compound multi-intent voice command: add pantry item + set cooking timer
+  const compoundRes = await api(
+    '/api/maya/chat',
+    'POST',
+    { text: 'Add 2 L Fresh Milk to pantry and set a 5 minute timer for Boiling', language: 'en', privacy_mode: true },
+    sid
+  );
+  assert.equal(compoundRes.status, 200);
+  assert.equal(compoundRes.json.detected_intent, 'COMPOUND_COMMAND');
+  assert.ok(compoundRes.json.timer && compoundRes.json.timer.seconds === 300);
+  assert.match(compoundRes.json.spoken_text, /Fresh Milk/i);
+  assert.match(compoundRes.json.spoken_text, /timer/i);
+
+  // 2. Deep conversational coreference ("How much Fresh Milk do I have?" -> "Add it to my shopping list" -> "How much of it do I have?")
+  const stockQ = await api('/api/maya/chat', 'POST', { text: 'How much Fresh Milk do I have?', language: 'en', privacy_mode: true }, sid);
+  assert.equal(stockQ.status, 200);
+  assert.match(stockQ.json.spoken_text, /2 L.*Fresh Milk/i);
+
+  const addItCart = await api('/api/maya/chat', 'POST', { text: 'Add it to my shopping list', language: 'en', privacy_mode: true }, sid);
+  assert.equal(addItCart.status, 200);
+  assert.equal(addItCart.json.detected_intent, 'CART_ADD');
+  assert.match(addItCart.json.spoken_text, /Fresh Milk/i);
+
+  const howMuchIt = await api('/api/maya/chat', 'POST', { text: 'How much of it do I have?', language: 'en', privacy_mode: true }, sid);
+  assert.equal(howMuchIt.status, 200);
+  assert.match(howMuchIt.json.spoken_text, /2 L.*Fresh Milk/i);
+
+  // 3. Daily Kitchen Briefing
+  const brief = await api('/api/maya/chat', 'POST', { text: 'Give me my daily kitchen briefing', language: 'en', privacy_mode: true }, sid);
+  assert.equal(brief.status, 200);
+  assert.equal(brief.json.detected_intent, 'DAILY_BRIEFING');
+  assert.match(brief.json.spoken_text, /Daily briefing:/i);
+  assert.match(brief.json.spoken_text, /Smart Cart/i);
+
+  // 4. Live Timer & Voice Setting Controls
+  const pauseT = await api('/api/maya/chat', 'POST', { text: 'Pause the timer', language: 'en', privacy_mode: true }, sid);
+  assert.equal(pauseT.status, 200);
+  assert.equal(pauseT.json.detected_intent, 'TIMER_CONTROL');
+  assert.equal(pauseT.json.ui_actions?.[0]?.type, 'timer_control');
+  assert.equal(pauseT.json.ui_actions?.[0]?.payload?.action, 'timer_pause');
+
+  const statusT = await api('/api/maya/chat', 'POST', { text: 'How much time is left on my timer?', language: 'en', privacy_mode: true }, sid);
+  assert.equal(statusT.status, 200);
+  assert.equal(statusT.json.detected_intent, 'TIMER_STATUS');
+  assert.equal(statusT.json.ui_actions?.[0]?.payload?.action, 'timer_status');
+
+  const speedUp = await api('/api/maya/chat', 'POST', { text: 'Speak faster', language: 'en', privacy_mode: true }, sid);
+  assert.equal(speedUp.status, 200);
+  assert.equal(speedUp.json.detected_intent, 'VOICE_SETTING');
+  assert.equal(speedUp.json.ui_actions?.[0]?.payload?.action, 'speed_up');
+
+  // 5. Storage Advice & Discard Waste Logging
+  const storeTip = await api('/api/maya/chat', 'POST', { text: 'How should I store tomatoes?', language: 'en', privacy_mode: true }, sid);
+  assert.equal(storeTip.status, 200);
+  assert.equal(storeTip.json.detected_intent, 'STORAGE_ADVICE');
+  assert.match(storeTip.json.spoken_text, /room temperature/i);
+
+  const discardRes = await api('/api/maya/chat', 'POST', { text: 'Discard Fresh Milk', language: 'en', privacy_mode: true }, sid);
+  assert.equal(discardRes.status, 200);
+  assert.equal(discardRes.json.detected_intent, 'INVENTORY_DISCARD');
+  assert.match(discardRes.json.spoken_text, /Logged 2 L of Fresh Milk as discarded/i);
+});
+
+
 
 
 

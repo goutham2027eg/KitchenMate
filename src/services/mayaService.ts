@@ -7,7 +7,8 @@ import { memoryService } from '../ai/memory/memoryService.js';
 import { proactiveEngine } from '../ai/proactive/proactiveEngine.js';
 import { groqProvider } from '../ai/providers/groqProvider.js';
 import { aiProviderManager } from '../ai/providers/providerManager.js';
-import { ttsManager } from '../ai/providers/ttsManager.js';
+import { ttsManager, TTSSynthesizeOptions, TTSStreamOutput } from '../ai/providers/ttsManager.js';
+import { buildVoiceDirective, VoiceEmotion } from '../ai/voice/voiceExpressionEngine.js';
 import { AIMode, AIProviderName } from '../ai/types.js';
 import { sqliteClient } from '../db/sqliteClient.js';
 import { wrapUntrustedBlock } from '../security/promptGuard.js';
@@ -722,6 +723,40 @@ const MAYA_TOOLS: FunctionDeclaration[] = [
       required: ['items'],
     },
   },
+  {
+    name: 'get_daily_kitchen_briefing',
+    description: 'Generate a complete spoken daily kitchen briefing covering expiring items, waste risk, top recipe idea, today meal plan, and Smart Cart budget.',
+    parameters: { type: Type.OBJECT, properties: {} },
+  },
+  {
+    name: 'auto_replenish_cart',
+    description: 'Automatically add recommended low-stock or expiring replacement staples into the Smart Cart.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: { limit: { type: Type.NUMBER, description: 'Maximum items to add (1-10).' } },
+    },
+  },
+  {
+    name: 'cart_checkout_or_undo',
+    description: 'Move purchased Smart Cart items into pantry (checkout) or undo the last cart action (undo).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: { action: { type: Type.STRING, description: 'checkout or undo' } },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'control_voice_or_timer',
+    description: 'Control active cooking timers (timer_status, timer_pause, timer_resume, timer_cancel, timer_extend) or Maya voice settings (speed_up, slow_down, reset_speed, hands_free_on, hands_free_off).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        action: { type: Type.STRING },
+        minutes: { type: Type.NUMBER },
+      },
+      required: ['action'],
+    },
+  },
 ];
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -829,6 +864,7 @@ class MayaService {
       ai_powered: aiReady,
       model: aiReady ? MAYA_TEXT_MODEL : 'local-fast-engine',
       tts_available: ttsReady,
+      voice_capabilities: ttsManager.getActiveProviderInfo(),
       transcribe_available: Boolean(getGeminiClient()),
       ai_mode_preference: prefs.ai_mode_preference,
       headline,
@@ -896,11 +932,35 @@ class MayaService {
     };
   }
 
-  async synthesizeSpeech(text: string, lang = 'en'): Promise<{ audio_base64: string; mime_type: string; provider?: string } | null> {
-    const clean = cleanForSpeech(text).slice(0, 550);
+  buildVoiceDirectiveForText(text: string, lang = 'en', intent = '', status = 'success', emotion?: VoiceEmotion) {
+    return buildVoiceDirective({
+      text,
+      languageHint: lang,
+      intent,
+      status,
+      explicitEmotion: emotion,
+    });
+  }
+
+  async synthesizeSpeechStream(
+    text: string,
+    opts: TTSSynthesizeOptions = {}
+  ): Promise<TTSStreamOutput | null> {
+    const clean = cleanForSpeech(text).slice(0, 750);
     if (!clean) return null;
     try {
-      return await ttsManager.synthesize(clean, lang);
+      return await ttsManager.synthesizeStream(clean, opts);
+    } catch (err) {
+      console.warn('[Maya TTS Stream] Falling back to browser speech synthesis:', (err as Error)?.message || err);
+      return null;
+    }
+  }
+
+  async synthesizeSpeech(text: string, lang = 'en', opts: { emotion?: VoiceEmotion; intent?: string; status?: string } = {}): Promise<{ audio_base64: string; mime_type: string; provider?: string; emotion?: string; language?: string; ttfa_ms?: number } | null> {
+    const clean = cleanForSpeech(text).slice(0, 750);
+    if (!clean) return null;
+    try {
+      return await ttsManager.synthesize(clean, { language: lang, emotion: opts.emotion, intent: opts.intent, status: opts.status });
     } catch (err) {
       console.warn('[Maya TTS] Falling back to browser speech synthesis:', (err as Error)?.message || err);
       return null;
@@ -1998,6 +2058,49 @@ Capabilities & Rules:
     return ["What's expiring soon?", 'Suggest a rescue recipe', 'Check my cart total'];
   }
 
+  private resolveContextualPronouns(sessionId: string, text: string): string {
+    const ents = mayaContextService.getLastEntities(sessionId);
+    const target = ents[0];
+    if (!target) return text;
+
+    let out = String(text || '');
+    // Replace "its <attr>" when a concrete entity is in memory
+    out = out.replace(/\bits\s+(quantity|qty|price|cost|expiry|expiration|nutrition|health|calories)\b/gi, `${target} $1`);
+    // Replace pronoun targets in common kitchen actions/questions
+    out = out.replace(
+      /\b(delete|remove|consume|consumed|used|ate|finished|discard|rescue|cook\s+with|check|lookup|about|for|of|with|add)\s+(it|that\s+one|that\s+product|that\s+item|this\s+item|that)\b/gi,
+      (_, verb) => `${verb} ${target}`
+    );
+    out = out.replace(/\bwhen\s+does\s+(?:it|that)\s+expire\b/gi, `when does ${target} expire`);
+    out = out.replace(/\bis\s+(?:it|that)\s+(expired|healthy|safe(?:\s+for\s+me)?)\b/gi, (_, attr) => `is ${target} ${attr}`);
+    out = out.replace(/\bhow\s+(?:much|many)\s+(?:of\s+)?(?:it|that)\s+do\s+i\s+have\b/gi, `how much ${target} do i have`);
+    return out;
+  }
+
+  private splitCompoundVoiceClauses(rawText: string): string[] {
+    const trimmed = String(rawText || '').trim();
+    if (!trimmed || trimmed.startsWith('/')) return [trimmed];
+    if (/^remember\b/i.test(trimmed)) return [trimmed];
+
+    const stripped = trimmed
+      .replace(/^(?:hey\s+maya|hey\s+maia|hey\s+miya|hai\s+maya|hi\s+maya|ok\s+maya|maya|maia|ஹே\s*மாயா|ஹை\s*மாயா|மாயா)\s*[,:-]?\s*/i, '')
+      .trim();
+
+    // Never split multi-item batch adds or cart lists unless a second clause explicitly starts with a command verb
+    const parts = stripped
+      .split(/\s*(?:;\s*|,\s*then\s+|\s+and\s+then\s+|\s+then\s+|\s+also\s+|\s+and\s+)\s*/i)
+      .map((p) => p.trim())
+      .filter((p) => p.length >= 3);
+
+    if (parts.length < 2 || parts.length > 3) return [trimmed];
+
+    const clauseVerbRe =
+      /^(?:add|put|remove|delete|consume|consumed|used|ate|discard|throw|update|change|set|start|pause|resume|cancel|stop|open|go|show|list|check|what|which|how|suggest|recommend|cook|switch|turn|scroll|undo|checkout|restock|auto|speak|talk|tell|give|enable|disable)\b/i;
+
+    const allLookLikeCommands = parts.every((p) => clauseVerbRe.test(p));
+    return allLookLikeCommands ? parts : [trimmed];
+  }
+
   /**
    * Deterministic Full-Website Control Engine (Offline / Privacy Mode / Zero-API-Key).
    * Routes all mutations and reads through MAYA_COMMAND_REGISTRY.
@@ -2007,9 +2110,55 @@ Capabilities & Rules:
     rawText: string,
     lang: string,
     pageContext: string,
-    userRole: MayaUserRole
+    userRole: MayaUserRole,
+    allowCompoundSplit = true
   ): Promise<Record<string, any>> {
-    const clean = rawText
+    if (allowCompoundSplit) {
+      const clauses = this.splitCompoundVoiceClauses(rawText);
+      if (clauses.length >= 2) {
+        const subResults: Array<Record<string, any>> = [];
+        for (const clause of clauses) {
+          const res = await this.runLocalSmartEngine(sessionId, clause, lang, pageContext, userRole, false);
+          subResults.push(res);
+          if (res.requires_confirmation || String(res.detected_intent || '').startsWith('SLOT_')) {
+            break;
+          }
+        }
+        const meaningful = subResults.filter((r) => r.detected_intent !== 'HELP');
+        if (meaningful.length >= 2) {
+          const last = subResults[subResults.length - 1];
+          const spokenParts = subResults.map((r) => String(r.spoken_text || '').trim()).filter(Boolean);
+          const mergedSpoken = Array.from(new Set(spokenParts)).join(' ');
+          const mergedActions = Array.from(
+            new Set(subResults.flatMap((r) => (Array.isArray(r.actions_executed) ? r.actions_executed : [])))
+          );
+          const mergedUiActions = subResults.flatMap((r) => (Array.isArray(r.ui_actions) ? r.ui_actions : []));
+          const mergedSuggestions = Array.from(
+            new Set(subResults.flatMap((r) => (Array.isArray(r.suggestions) ? r.suggestions : [])))
+          ).slice(0, 3);
+          const timer = subResults.map((r) => r.timer).find(Boolean) || null;
+          const navTarget = [...subResults].reverse().map((r) => r.navigate_to).find(Boolean) || null;
+          const richCard = [...subResults].reverse().map((r) => r.rich_card).find(Boolean) || null;
+          return {
+            ...last,
+            spoken_text: mergedSpoken,
+            display_text: mergedSpoken,
+            detected_intent: last.requires_confirmation ? last.detected_intent : 'COMPOUND_COMMAND',
+            selected_action: subResults.map((r) => r.selected_action).filter(Boolean).join('+'),
+            actions_executed: mergedActions,
+            ui_actions: mergedUiActions,
+            timer,
+            navigate_to: navTarget,
+            rich_card: richCard,
+            refresh_ui: subResults.some((r) => Boolean(r.refresh_ui)),
+            suggestions: mergedSuggestions.length > 0 ? mergedSuggestions : last.suggestions,
+          };
+        }
+      }
+    }
+
+    const resolvedRawText = this.resolveContextualPronouns(sessionId, rawText);
+    const clean = resolvedRawText
       .toLowerCase()
       .replace(/^(?:hey\s+maya|hey\s+maia|hey\s+miya|hai\s+maya|hi\s+maya|ok\s+maya|maya|maia|ஹே\s*மாயா|ஹை\s*மாயா|மாயா)\s*[,:-]?\s*/i, '')
       .replace(/[?!.]+$/g, '')
@@ -2432,6 +2581,81 @@ Capabilities & Rules:
       );
     }
 
+    // ── Live Timer & Voice Playback Controls ────────────────────────────────
+    if (/\b(?:pause|hold)\s+(?:the\s+|my\s+)?(?:cooking\s+)?timer\b/i.test(clean)) {
+      await runRegisteredCommand('control_voice_or_timer', { action: 'timer_pause' }, cmdCtx);
+      return reply(lang === 'ta' ? 'நேரக்கடிகாரம் இடைநிறுத்தப்பட்டது.' : 'Paused your active timer.', 'TIMER_CONTROL');
+    }
+    if (/\b(?:resume|continue|unpause)\s+(?:the\s+|my\s+)?(?:cooking\s+)?timer\b/i.test(clean)) {
+      await runRegisteredCommand('control_voice_or_timer', { action: 'timer_resume' }, cmdCtx);
+      return reply(lang === 'ta' ? 'நேரக்கடிகாரம் தொடர்கிறது.' : 'Resumed your timer.', 'TIMER_CONTROL');
+    }
+    if (/\b(?:cancel|stop|clear|delete|remove)\s+(?:the\s+|my\s+|all\s+)?(?:cooking\s+)?timers?\b/i.test(clean)) {
+      await runRegisteredCommand('control_voice_or_timer', { action: 'timer_cancel' }, cmdCtx);
+      return reply(lang === 'ta' ? 'நேரக்கடிகாரம் ரத்து செய்யப்பட்டது.' : 'Cancelled your active timer.', 'TIMER_CONTROL');
+    }
+    if (/\b(?:how\s+much\s+time(?:\s+is)?\s+left|time\s+remaining|timer\s+status|check\s+(?:the\s+|my\s+)?timer)\b/i.test(clean)) {
+      await runRegisteredCommand('control_voice_or_timer', { action: 'timer_status' }, cmdCtx);
+      return reply(lang === 'ta' ? 'செயலில் உள்ள நேரக்கடிகாரத்தை சரிபார்க்கிறேன்.' : 'Checking your active timer.', 'TIMER_STATUS');
+    }
+    const extendTimerMatch = clean.match(
+      /\b(?:add|extend)\s+(?:the\s+|my\s+)?(?:timer\s+(?:by\s+)?)?(\d+(?:\.\d+)?)\s*(min|minute|minutes|sec|second|seconds)(?:\s+to\s+(?:the\s+|my\s+)?timer)?\b/i
+    );
+    if (extendTimerMatch) {
+      const val = Number(extendTimerMatch[1]);
+      const mins = extendTimerMatch[2].startsWith('sec') ? val / 60 : val;
+      await runRegisteredCommand('control_voice_or_timer', { action: 'timer_extend', minutes: mins }, cmdCtx);
+      return reply(`Added ${val} ${extendTimerMatch[2].startsWith('sec') ? 'second' : 'minute'}${val === 1 ? '' : 's'} to your timer.`, 'TIMER_CONTROL');
+    }
+
+    if (/\b(?:speak|talk|read)\s+faster\b|\bspeed\s+up\s+(?:your\s+)?voice\b/i.test(clean)) {
+      await runRegisteredCommand('control_voice_or_timer', { action: 'speed_up' }, cmdCtx);
+      return reply('Increased voice speaking speed.', 'VOICE_SETTING');
+    }
+    if (/\b(?:speak|talk|read)\s+slower\b|\bslow\s+down\s+(?:your\s+)?voice\b/i.test(clean)) {
+      await runRegisteredCommand('control_voice_or_timer', { action: 'slow_down' }, cmdCtx);
+      return reply('Slowed down voice speaking speed.', 'VOICE_SETTING');
+    }
+    if (/\b(?:reset|normal)\s+(?:voice|speaking)\s+speed\b/i.test(clean)) {
+      await runRegisteredCommand('control_voice_or_timer', { action: 'reset_speed' }, cmdCtx);
+      return reply('Reset voice speaking speed to normal.', 'VOICE_SETTING');
+    }
+    if (/\b(?:enable|turn\s+on|start)\s+hands[\s-]?free(?:\s+mode)?\b/i.test(clean)) {
+      await runRegisteredCommand('control_voice_or_timer', { action: 'hands_free_on' }, cmdCtx);
+      return reply('Hands-free follow-up listening is now enabled.', 'VOICE_SETTING');
+    }
+    if (/\b(?:disable|turn\s+off|stop)\s+hands[\s-]?free(?:\s+mode)?\b/i.test(clean)) {
+      await runRegisteredCommand('control_voice_or_timer', { action: 'hands_free_off' }, cmdCtx);
+      return reply('Hands-free follow-up listening is now disabled.', 'VOICE_SETTING');
+    }
+
+    // ── Daily Morning / Evening Kitchen Briefing ────────────────────────────
+    if (
+      clean === '/briefing' ||
+      /\b(?:daily|morning|evening|full|today(?:'s)?|my)\s+(?:kitchen\s+)?briefing\b|\bwhat\s+should\s+i\s+focus\s+on\s+today\b/i.test(clean)
+    ) {
+      const b = await runRegisteredCommand('get_daily_kitchen_briefing', {}, cmdCtx);
+      const urgentTxt =
+        b.urgent_count > 0
+          ? `${b.urgent_count} item${b.urgent_count > 1 ? 's' : ''} expiring soon (${b.urgent_names.slice(0, 3).join(', ')})`
+          : '0 urgent expiries';
+      const mealTxt = b.today_meals?.dinner
+        ? ` Today's meal plan includes ${b.today_meals.breakfast} and ${b.today_meals.dinner}.`
+        : '';
+      const recipeTxt = b.top_recipe ? ` Top rescue dish: ${b.top_recipe.title}.` : '';
+      const enMsg = `Daily briefing: ${b.active_items} active pantry items, ${urgentTxt}, ${b.waste_risk_score}% waste risk, and ${b.cart_pending_count} items in Smart Cart totaling ₹${b.cart_total_cost}.${recipeTxt}${mealTxt}`;
+      return reply(
+        lang === 'ta'
+          ? `தினசரி சுருக்கம்: ${b.active_items} பொருட்கள் உள்ளன, ${b.urgent_count} விரைவில் காலாவதியாகின்றன, கார்ட்டில் ${b.cart_pending_count} பொருட்கள் (₹${b.cart_total_cost}).`
+          : enMsg,
+        'DAILY_BRIEFING',
+        {
+          spoken_text_en: enMsg,
+          suggestions: ['Show expiring soon', '/rescue', 'Show my cart'],
+        }
+      );
+    }
+
     // ── Timer ───────────────────────────────────────────────────────────────
     const timerMatch =
       clean.match(
@@ -2832,6 +3056,37 @@ Capabilities & Rules:
       );
     }
 
+    if (/\b(?:auto[\s-]?replenish|restock\s+(?:my\s+)?low\s*stock|add\s+low\s*stock\s+to\s+cart)\b/i.test(clean)) {
+      const res = await runRegisteredCommand('auto_replenish_cart', {}, cmdCtx);
+      if (!res.added_count) {
+        return reply(
+          'Your Smart Cart already covers all current low-stock and expiring replacement suggestions.',
+          'CART_AUTO_REPLENISH'
+        );
+      }
+      const names = res.added.slice(0, 5).map((a: any) => `${a.quantity} ${a.unit} ${a.name}`).join(', ');
+      return reply(
+        `Auto-replenished ${res.added_count} item${res.added_count > 1 ? 's' : ''} to your Smart Cart: ${names}.`,
+        'CART_AUTO_REPLENISH',
+        { suggestions: ['Show my cart', 'Open Cart page'] }
+      );
+    }
+
+    if (/\badd\s+(?:the\s+)?missing\s+ingredients?\b/i.test(clean) && !/\bto\s+(?:my\s+)?(?:pantry|kitchen)\b/i.test(clean)) {
+      const lastRec = mayaContextService.getLastRecipe(sessionId);
+      const missing: string[] = Array.isArray(lastRec?.missing_items) ? lastRec.missing_items : [];
+      if (missing.length > 0) {
+        const res = await runRegisteredCommand(
+          'add_to_cart',
+          { items: missing.map((m) => ({ name: m, quantity: 1, unit: 'pack' })) },
+          cmdCtx
+        );
+        if (res.error) return reply(res.error, 'CART_ADD_ERROR');
+        return reply(`Added missing ingredients to your shopping list: ${missing.join(', ')}.`, 'CART_ADD');
+      }
+      return reply('No recent recipe missing ingredients found. Ask for a recipe first, or name the items to add.', 'CART_ADD_CLARIFY');
+    }
+
     const budgetMatch = clean.match(
       /(?:set|update|change)\s+(?:my\s+)?(?:grocery\s+|cart\s+)?budget\s+(?:to\s+)?(?:₹|rs\.?|rupees?\s*)?(\d+(?:\.\d+)?)/i
     );
@@ -3067,6 +3322,59 @@ Capabilities & Rules:
           : `Consumed ${res.consumed_quantity} ${res.unit} of ${res.item_name}. Remaining: ${res.remaining_quantity} ${res.unit}.`,
         'INVENTORY_CONSUME'
       );
+    }
+
+    const discardMatch = !isQuestionSentence
+      ? clean.match(/\b(?:discard|threw\s+away|throw\s+away|tossed|spoiled|rotten|wasted)\s+(?:the\s+|my\s+)?(.+)/i) ||
+        clean.match(/\bmark\s+(.+?)\s+as\s+(?:discarded|spoiled|wasted)\b/i)
+      : null;
+    if (discardMatch) {
+      const cleanedDiscard = discardMatch[1].replace(/\b(in my pantry|from pantry|today)\b/gi, '').trim();
+      const parsedDiscard = extractQuantityUnitName(cleanedDiscard);
+      const target = parsedDiscard.name || cleanedDiscard;
+      const res = await runRegisteredCommand(
+        'discard_pantry_item',
+        { name: target, quantity: parsedDiscard.qty ?? undefined, reason: 'expired' },
+        cmdCtx
+      );
+      return reply(
+        res.error
+          ? res.error
+          : `Logged ${res.discarded_quantity} ${res.unit} of ${res.item_name} as discarded (waste cost ₹${Number(res.waste_cost || 0).toFixed(0)}).`,
+        'INVENTORY_DISCARD'
+      );
+    }
+
+    const storageAdviceMatch = clean.match(
+      /\b(?:how\s+(?:should\s+i|do\s+i|to)\s+(?:store|keep\s+fresh|preserve)|best\s+way\s+to\s+store|how\s+long\s+(?:does|do)\s+(?:the\s+)?(.+?)\s+(?:last|stay\s+fresh))\s*(.+)?$/i
+    );
+    if (storageAdviceMatch) {
+      const rawFood = (storageAdviceMatch[1] || storageAdviceMatch[2] || '')
+        .replace(/\b(?:last|stay\s+fresh|fresh|in\s+fridge|at\s+home)\b/gi, '')
+        .trim();
+      if (rawFood) {
+        const norm = normalizeFoodText(rawFood) || rawFood;
+        const lowerFood = norm.toLowerCase();
+        const pantryMatches = findMatchingPantryItems(inventoryService.getInventory(sessionId, null, 'active'), rawFood);
+        const pantryNote = pantryMatches[0]?.expiry_date
+          ? ` Your pantry batch expires ${pantryMatches[0].badge_text}.`
+          : '';
+        let tip = `Store ${titleCase(norm)} in a cool, dry, airtight container away from direct sunlight and moisture.`;
+        if (/(milk|curd|yogurt|paneer|cheese|butter|cream)/.test(lowerFood)) {
+          tip = `Keep ${titleCase(norm)} refrigerated at 2°C to 4°C on a middle shelf rather than the fridge door; use within 3 to 5 days after opening.`;
+        } else if (/(tomato|potato|onion|garlic|banana)/.test(lowerFood)) {
+          tip = `Keep ${titleCase(norm)} at cool room temperature with good airflow away from moisture; avoid refrigerating whole tomatoes, onions, or potatoes unless cut.`;
+        } else if (/(spinach|coriander|lettuce|herb|greens|leaf|broccoli|carrot|cucumber)/.test(lowerFood)) {
+          tip = `Wrap ${titleCase(norm)} loosely in a dry paper towel inside a breathable container in the crisper drawer to prevent excess moisture.`;
+        } else if (/(bread|bun|pastry|roti)/.test(lowerFood)) {
+          tip = `Store ${titleCase(norm)} sealed at room temperature for up to 3 days, or freeze slices in an airtight bag for up to 2 months.`;
+        } else if (/(rice|flour|atta|dal|lentil|sugar|spice|oat)/.test(lowerFood)) {
+          tip = `Store ${titleCase(norm)} in an airtight glass or food-grade container in a cool, dark cupboard to prevent moisture and pantry pests.`;
+        }
+        return reply(`${tip}${pantryNote}`, 'STORAGE_ADVICE', {
+          entities: [titleCase(norm)],
+        });
+      }
     }
 
     const sortMatch = clean.match(/\bsort\s+(?:products?|pantry|items?)\s+(?:by\s+)?(expiry|name|price|cost)\b/i);

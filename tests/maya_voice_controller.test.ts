@@ -527,5 +527,345 @@ test('08. Ollama provider avoids double tool catalog injection and sets keep_ali
   assert.equal(hits, 1);
 });
 
+test('09. VoiceExpressionEngine handles Tamil, English, Tanglish, Emotions, and SSML code-switching cleanly', async () => {
+  const {
+    buildVoiceDirective,
+    buildAzureSsml,
+    detectEmotionProfile,
+    splitBilingualSegments,
+  } = await import('../src/ai/voice/voiceExpressionEngine.js');
+
+  const greet = detectEmotionProfile('Hello! How can I help you today?', 'GREETING', 'success');
+  assert.equal(greet.emotion, 'greeting');
+
+  const warn = detectEmotionProfile('Fresh Dairy Milk expires today in your pantry.', 'EXPIRY_QUERY', 'success');
+  assert.equal(warn.emotion, 'warning');
+  assert.ok(warn.rate < 1.0);
+
+  const rec = detectEmotionProfile('I recommend making Tomato Dal Curry in 15 mins.', 'RECIPES', 'success');
+  assert.equal(rec.emotion, 'recommendation');
+
+  const err = detectEmotionProfile("Sorry, I couldn't connect right now.", 'ERROR', 'error');
+  assert.equal(err.emotion, 'error');
+
+  // Mixed Tamil + English preserves product name segment inline in SSML
+  const mixedText = 'உங்கள் சமையலறையில் Fresh Dairy Milk இன்று காலாவதியாகிறது. மேலும் Tomato Rice சமைக்கலாம்!';
+  const directive = buildVoiceDirective({ text: mixedText, languageHint: 'ta', intent: 'EXPIRY_QUERY' });
+  assert.equal(directive.language, 'ta-en');
+  assert.equal(directive.emotion, 'warning');
+  assert.equal(directive.chunks.length, 2);
+
+  const segments = splitBilingualSegments('உங்கள் சமையலறையில் Fresh Dairy Milk உள்ளது.', 'ta');
+  assert.ok(segments.some((s) => s.language === 'ta-IN'));
+  assert.ok(segments.some((s) => s.language === 'en-IN' && s.text.includes('Fresh Dairy Milk')));
+
+  const ssml = buildAzureSsml({ text: mixedText, languageHint: 'ta', emotion: 'warning' });
+  assert.match(ssml, /ta-IN-PallaviNeural/);
+  assert.match(ssml, /<lang xml:lang="en-IN">Fresh Dairy Milk<\/lang>/);
+
+  // Tanglish detection preserves user wording without rewriting it
+  const tanglishDir = buildVoiceDirective({ text: 'Fridge la 2 L milk irukku, ₹110 value.', languageHint: 'ta', intent: 'INVENTORY_LIST' });
+  assert.equal(tanglishDir.language, 'ta-en');
+  assert.match(tanglishDir.formattedText, /2 liters/);
+  assert.match(tanglishDir.formattedText, /110 rupees/);
+});
+
+test('10. Frontend chunked speech pipelines long responses, switches EN/TA per chunk, and interrupts cleanly mid-speech', async () => {
+  const h = createVoiceHarness({ permissionState: 'granted', signedIn: true, uid: 'user_stream_tts' });
+  h.fireDOMContentLoaded();
+  await new Promise((r) => setTimeout(r, 40));
+
+  const m = h.sandbox.maya;
+  const longMixed = 'உங்கள் சமையலறையில் 2 பொருட்கள் உள்ளன. Fresh Dairy Milk expires today. Please use it first!';
+  m.speakText(longMixed, null, false);
+
+  await new Promise((r) => setTimeout(r, 45));
+  assert.ok(h.spokenUtterances.length >= 1);
+  // First chunk contains Tamil script and routes to Tamil voice
+  assert.equal(h.spokenUtterances[0].lang, 'ta-IN');
+
+  // Interrupt mid-playback before remaining chunks complete
+  m.interruptSpeech(false);
+  const countAtInterrupt = h.spokenUtterances.length;
+  await new Promise((r) => setTimeout(r, 120));
+  assert.equal(h.spokenUtterances.length, countAtInterrupt);
+});
+
+test('11. TTS Manager falls back cleanly across failing neural providers and /api/maya/tts/stream returns JSON fallback when keys unset', async () => {
+  const { ttsManager } = await import('../src/ai/providers/ttsManager.js');
+  const prevAzureKey = process.env.AZURE_SPEECH_KEY;
+  const prevAzureReg = process.env.AZURE_SPEECH_REGION;
+  const origFetch = globalThis.fetch;
+
+  try {
+    process.env.AZURE_SPEECH_KEY = 'dummy_key';
+    process.env.AZURE_SPEECH_REGION = 'centralindia';
+    globalThis.fetch = async () => new Response('upstream error', { status: 503 }) as any;
+
+    const failedStream = await ttsManager.synthesizeStream('Hello kitchen', { language: 'en', timeoutMs: 2000 });
+    assert.equal(failedStream, null);
+
+    // Succeeding Azure mock stream returns binary MPEG stream + emotion headers
+    globalThis.fetch = async () =>
+      new Response(new Uint8Array([0x49, 0x44, 0x33, 0x04]), {
+        status: 200,
+        headers: { 'Content-Type': 'audio/mpeg' },
+      }) as any;
+
+    const okStream = await ttsManager.synthesizeStream('உங்கள் கார்ட் தயார்.', {
+      language: 'ta',
+      intent: 'NAVIGATE_PAGE',
+    });
+    assert.ok(okStream);
+    assert.equal(okStream.provider, 'azure_neural');
+    assert.equal(okStream.language, 'ta');
+    assert.equal(okStream.emotion, 'success');
+    const reader = okStream.stream.getReader();
+    const first = await reader.read();
+    assert.equal(first.done, false);
+    assert.ok(first.value && first.value.byteLength === 4);
+  } finally {
+    globalThis.fetch = origFetch;
+    if (prevAzureKey === undefined) delete process.env.AZURE_SPEECH_KEY;
+    else process.env.AZURE_SPEECH_KEY = prevAzureKey;
+    if (prevAzureReg === undefined) delete process.env.AZURE_SPEECH_REGION;
+    else process.env.AZURE_SPEECH_REGION = prevAzureReg;
+  }
+});
+
+test('12. static/js/app.js executes cleanly when readyState!=loading, skips AbortError toasts, invalidates PJAX cache, and handles ViewTransition errors', async () => {
+  const appSrc = fs.readFileSync(path.join(projectRoot, 'static/js/app.js'), 'utf-8');
+  const vmCalls: Array<{ url: string; headers: any }> = [];
+  const toastsShown: string[] = [];
+  const docElAttrs = new Map<string, string>();
+  const storageMap = new Map<string, string>();
+  let appliedViewTransitionDom = false;
+
+  const makeMockEl = (id = ''): any => ({
+    id,
+    className: '',
+    dataset: {},
+    style: {},
+    children: [],
+    classList: {
+      add() {},
+      remove() {},
+      contains: () => false,
+      toggle() {},
+    },
+    setAttribute() {},
+    removeAttribute() {},
+    getAttribute: () => (id === 'csrfMeta' ? 'csrf_tok_123' : null),
+    addEventListener() {},
+    removeEventListener() {},
+    appendChild() {},
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    closest: () => null,
+  });
+
+  const mainEl = makeMockEl('kmMainContent');
+  const sb: any = {
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    addEventListener() {},
+    removeEventListener() {},
+    requestAnimationFrame: (fn: any) => setTimeout(() => fn(16), 0),
+    performance: { now: () => Date.now() },
+    matchMedia: () => ({ matches: false }),
+    localStorage: {
+      getItem: (k: string) => storageMap.get(k) || null,
+      setItem: (k: string, v: string) => storageMap.set(k, v),
+    },
+    location: { origin: 'http://localhost:5000', pathname: '/kitchen', href: 'http://localhost:5000/kitchen', search: '' },
+    history: { pushState() {} },
+    scrollTo() {},
+    CustomEvent: class { constructor(public type: string, public detail?: any) {} },
+    URL,
+    URLSearchParams,
+    Headers,
+    Request,
+    DOMParser: class {
+      parseFromString() {
+        return {
+          title: 'Smart Cart — Kitchen Mate',
+          body: { getAttribute: () => 'cart' },
+          getElementById: (id: string) => (id === 'kmMainContent' ? makeMockEl('kmMainContent') : null),
+          querySelector: () => null,
+          querySelectorAll: () => [],
+        };
+      }
+    },
+    document: {
+      readyState: 'complete',
+      title: 'Kitchen',
+      documentElement: {
+        setAttribute: (k: string, v: string) => docElAttrs.set(k, v),
+        getAttribute: (k: string) => docElAttrs.get(k) || null,
+        removeAttribute: (k: string) => docElAttrs.delete(k),
+        classList: { toggle() {}, add() {}, remove() {} },
+      },
+      body: { classList: { add() {}, remove() {} }, appendChild() {}, setAttribute() {} },
+      addEventListener() {},
+      dispatchEvent() {},
+      createElement: (tag: string) => makeMockEl(tag),
+      getElementById: (id: string) => (id === 'kmMainContent' ? mainEl : null),
+      querySelector: (sel: string) => (sel.includes('csrf-token') ? { getAttribute: () => 'csrf_tok_123', setAttribute() {} } : null),
+      querySelectorAll: () => [],
+      startViewTransition(cb: () => void) {
+        cb();
+        appliedViewTransitionDom = true;
+        return { finished: Promise.reject(new DOMException('Skipped', 'AbortError')) };
+      },
+    },
+    fetch: async (url: string, opts: any = {}) => {
+      if (url === '/api/abort-me') {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      if (String(url).endsWith('/cart')) {
+        return { ok: true, text: async () => '<html><body><main id="kmMainContent">Cart</main></body></html>' };
+      }
+      vmCalls.push({ url: String(url), headers: opts.headers });
+      return { ok: true, json: async () => ({ count: 2 }) };
+    },
+  };
+  sb.window = sb;
+  vm.createContext(sb);
+  vm.runInContext(appSrc, sb);
+
+  // Override showToast after boot to observe calls cleanly
+  sb.showToast = (msg: string) => { toastsShown.push(msg); };
+  assert.equal(sb.__kmAppInitialized, true);
+
+  // Seed PJAX cache and confirm AbortError fetch neither throws a toast nor crashes
+  sb.kmSmoothRouter.cache.set('http://localhost:5000/cart', { html: 'cached', ts: Date.now() });
+  await assert.rejects(() => sb.fetch('/api/abort-me'), { name: 'AbortError' });
+  assert.equal(toastsShown.length, 0);
+
+  // POST automatically attaches X-CSRFToken and invalidates stale PJAX cache
+  await sb.fetch('/api/items', { method: 'POST', body: '{}' });
+  assert.equal(vmCalls[vmCalls.length - 1].headers['X-CSRFToken'], 'csrf_tok_123');
+  assert.equal(sb.kmSmoothRouter.cache.size, 0);
+
+  // Cross-origin SDK requests (e.g. Firebase Auth) must NEVER receive X-CSRFToken
+  await sb.fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  assert.equal(vmCalls[vmCalls.length - 1].headers?.['X-CSRFToken'], undefined);
+
+  // Rejected ViewTransition does not crash soft navigation
+  await sb.kmSmoothRouter.navigate('/cart', true);
+  assert.equal(appliedViewTransitionDom, true);
+  assert.equal(sb.kmSmoothRouter.isNavigating, false);
+});
+
+test('13. Hey Maya handles Chrome punctuation, self-recovers from transient mic denial, and retries aborted command startup', async () => {
+  // 1. Denied on initial load -> must NOT overwrite saved localStorage preference to false, and self-recovers when granted
+  const h = createVoiceHarness({ permissionState: 'denied', signedIn: true, uid: 'user_recover' });
+  h.fireDOMContentLoaded();
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(h.sandbox.maya.state, 'PERMISSION_REQUIRED');
+  assert.notEqual(h.sandbox.localStorage.getItem('maya_ww_enabled'), 'false');
+
+  h.setPermission('granted');
+  h.sandbox.mayaAudio._emit('onPermissionChange', 'granted');
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(h.sandbox.maya.state, 'WAKE_WORD_LISTENING');
+  assert.equal(h.sandbox.mayaWakeWord.isListening, true);
+
+  // 2. Period/punctuation + Indian-English phonetic wake variants match cleanly
+  assert.ok(h.sandbox.mayaWakeWord._matchWakePhrase('Hey Maya.'));
+  assert.equal(
+    h.sandbox.mayaWakeWord._matchWakePhrase('Hey, Maya. What expires today?')?.trailingCommand,
+    'what expires today'
+  );
+  assert.ok(h.sandbox.mayaWakeWord._matchWakePhrase('Hey Mia.'));
+  assert.ok(h.sandbox.mayaWakeWord._matchWakePhrase('Hey Mayer'));
+  assert.ok(h.sandbox.mayaWakeWord._matchWakePhrase('ஹே மாயா.'));
+
+  // 3. Two-step "Hey Maya." -> command recognizer startup "aborted" collision retries once and executes command
+  const wakeRec = h.recInstances[h.recInstances.length - 1];
+  wakeRec.onresult?.({
+    resultIndex: 0,
+    results: [Object.assign([{ transcript: 'Hey Maya.' }], { isFinal: true })],
+  });
+  await new Promise((r) => setTimeout(r, 140));
+  assert.equal(h.sandbox.maya.state, 'USER_SPEAKING');
+  const firstCmdRec = h.recInstances[h.recInstances.length - 1];
+  const countBeforeAbort = h.recInstances.length;
+  firstCmdRec.onerror?.({ error: 'aborted' });
+  await new Promise((r) => setTimeout(r, 270));
+  assert.equal(h.recInstances.length, countBeforeAbort + 1);
+  const retriedCmdRec = h.recInstances[h.recInstances.length - 1];
+  retriedCmdRec.onresult?.({
+    resultIndex: 0,
+    results: [Object.assign([{ transcript: 'show my kitchen inventory' }], { isFinal: true })],
+  });
+  retriedCmdRec.onend?.();
+  await new Promise((r) => setTimeout(r, 120));
+  const chatReqs = h.fetchCalls.filter((f) => f.url === '/api/maya/chat' || f.url === '/api/maya/chat/stream');
+  assert.equal(chatReqs.length, 1);
+  assert.equal(chatReqs[0].body.text, 'show my kitchen inventory');
+});
+
+test('14. Power Voice UX: multi-alternative STT scoring, live timer voice controls, voice speed controls, and hands-free confirmation follow-up', async () => {
+  const h = createVoiceHarness({ permissionState: 'granted', signedIn: true, uid: 'user_power_ux' });
+  h.fireDOMContentLoaded();
+  await new Promise((r) => setTimeout(r, 40));
+  const m = h.sandbox.maya;
+  m.openWindow();
+
+  // 1. Multi-alternative command scoring picks kitchen-relevant alternative over noisy alt 0
+  const picked = m._pickBestCommandAlternative({
+    0: { transcript: 'at to l milk' },
+    1: { transcript: 'add 2 L milk to pantry' },
+    length: 2,
+  });
+  assert.equal(picked, 'add 2 L milk to pantry');
+
+  // 2. Live timer voice controls: start -> pause -> extend -> status announcement -> cancel
+  m.startTimer('Pasta', 120);
+  assert.equal(m.timers.length, 1);
+  m._handleTimerControl({ action: 'timer_pause' });
+  assert.equal(m.timers[0].paused, true);
+  m._handleTimerControl({ action: 'timer_resume' });
+  assert.equal(m.timers[0].paused, false);
+  m._handleTimerControl({ action: 'timer_extend', minutes: 2 });
+  assert.equal(m.timers[0].remaining, 240);
+  const statusMsg = m._resolveTimerStatusAnnouncement([{ type: 'timer_control', payload: { action: 'timer_status' } }]);
+  assert.match(statusMsg || '', /Pasta.*4 minutes left/i);
+  m._handleTimerControl({ action: 'timer_cancel' });
+  assert.equal(m.timers.length, 0);
+
+  // 3. Voice settings UI control (speed_up, slow_down, reset_speed, hands_free_off/on)
+  const initialRate = m.speechRate;
+  m._handleVoiceSetting({ action: 'speed_up' });
+  assert.ok(m.speechRate > initialRate);
+  m._handleVoiceSetting({ action: 'reset_speed' });
+  assert.equal(m.speechRate, 1.02);
+  m._handleVoiceSetting({ action: 'hands_free_off' });
+  assert.equal(m.handsFreeEnabled, false);
+  m._handleVoiceSetting({ action: 'hands_free_on' });
+  assert.equal(m.handsFreeEnabled, true);
+
+  // 4. Hands-free auto-listen triggers after requires_confirmation prompt so user can reply "Yes" by voice
+  m._handleApiResponse({
+    spoken_text: 'Should I add 2 L of Milk to your pantry?',
+    display_text: 'Should I add 2 L of Milk to your pantry?',
+    requires_confirmation: true,
+    detected_intent: 'SLOT_CONFIRM',
+    language: 'en',
+  });
+  await new Promise((r) => setTimeout(r, 460));
+  assert.equal(m.state, 'USER_SPEAKING');
+});
+
+
+
+
 
 

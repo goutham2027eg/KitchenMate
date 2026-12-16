@@ -11,7 +11,7 @@ aside {
 
 [data-theme="dark"] aside,
 html.dark aside {
-  background: #0F1215;
+  background: var(--km-surface);
   border-right: 1px solid var(--km-border);
 }
 
@@ -47,7 +47,7 @@ nav.md\:hidden.fixed.bottom-0 {
 [data-theme="dark"] nav.md\:hidden.fixed.bottom-0,
 html.dark header.md\:hidden,
 html.dark nav.md\:hidden.fixed.bottom-0 {
-  background: #0F1215;
+  background: var(--km-surface);
   border-color: var(--km-border);
 }
 
@@ -246,33 +246,11 @@ body {
 }
 
 .km-global-bg-overlay {
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(rgba(17, 20, 19, 0.055) 1px, transparent 1px);
-  background-size: 24px 24px;
-  opacity: 0.45;
-}
-
-[data-theme="dark"] .km-global-bg-overlay,
-html.dark .km-global-bg-overlay {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
-  background-size: 24px 24px;
-  opacity: 0.38;
+  display: none;
 }
 
 .km-global-bg-sunlight {
-  position: absolute;
-  top: -20%;
-  right: -10%;
-  width: 55vw;
-  height: 55vh;
-  background: radial-gradient(circle, rgba(13, 110, 91, 0.055) 0%, transparent 65%);
-  pointer-events: none;
-}
-
-[data-theme="dark"] .km-global-bg-sunlight,
-html.dark .km-global-bg-sunlight {
-  background: radial-gradient(circle, rgba(20, 184, 166, 0.065) 0%, transparent 68%);
+  display: none;
 }
 
 #kmMainContent {
@@ -383,12 +361,53 @@ html.dark .km-global-bg-sunlight {
 
 [data-theme="dark"] .lak-btn-primary,
 html.dark .lak-btn-primary {
-  background: #0D9488;
+  background: #3C6E58;
   color: #FFFFFF !important;
 }
 [data-theme="dark"] .lak-btn-primary:hover,
 html.dark .lak-btn-primary:hover {
-  background: #14B8A6;
+  background: #4D876D;
+}
+
+/* Editorial Pantry Table & View Toggle */
+.km-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  background: var(--km-surface);
+  border: 1px solid var(--km-border);
+  border-radius: var(--km-radius-xl);
+  box-shadow: var(--km-shadow-sm);
+}
+.km-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.8125rem;
+}
+.km-table thead th {
+  padding: 0.75rem 1rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--km-text-muted);
+  background: var(--km-surface-2);
+  border-bottom: 1px solid var(--km-border);
+  white-space: nowrap;
+}
+.km-table tbody tr {
+  border-bottom: 1px solid var(--km-border-light);
+  transition: background-color 0.14s ease;
+}
+.km-table tbody tr:last-child {
+  border-bottom: none;
+}
+.km-table tbody tr:hover {
+  background: var(--km-bg);
+}
+.km-table td {
+  padding: 0.75rem 1rem;
+  vertical-align: middle;
 }
 
 .lak-btn-secondary {

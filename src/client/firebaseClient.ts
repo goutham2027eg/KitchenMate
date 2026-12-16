@@ -947,8 +947,14 @@ function formatGoogleAuthError(err: any): { silent?: boolean; message: string } 
     };
   }
   if (code === 'auth/unauthorized-domain') {
+    if (window.location.hostname === '127.0.0.1' || window.location.hostname === '0.0.0.0') {
+      const targetUrl = `http://localhost${window.location.port ? `:${window.location.port}` : ''}${window.location.pathname}`;
+      return {
+        message: `Use ${targetUrl} instead of ${window.location.hostname} for Google Sign-In (Firebase authorizes "localhost" by default).`,
+      };
+    }
     return {
-      message: `Domain "${window.location.hostname}" is not authorized in Firebase Auth. Add it under Firebase Console -> Authentication -> Authorized domains, or use the official App URL.`,
+      message: `Domain "${window.location.hostname}" is not authorized in Firebase Auth. Add it under Firebase Console -> Authentication -> Authorized domains, or use http://localhost${window.location.port ? `:${window.location.port}` : ''}.`,
     };
   }
   if (code === 'auth/operation-not-supported-in-this-environment' || code === 'auth/web-storage-unsupported') {
@@ -968,6 +974,16 @@ function formatGoogleAuthError(err: any): { silent?: boolean; message: string } 
 }
 
 async function signInWithGoogle(): Promise<void> {
+  if (window.location.hostname === '127.0.0.1' || window.location.hostname === '0.0.0.0') {
+    try {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.hostname = 'localhost';
+      nextUrl.searchParams.set('km_signin', '1');
+      notifyToast('Switching to localhost for Google Sign-In...', 'info');
+      window.location.replace(nextUrl.toString());
+      return;
+    } catch {}
+  }
   if (state.signingIn) return;
   state.signingIn = true;
   state.authError = null;
@@ -1213,7 +1229,16 @@ window.addEventListener('km:page-loaded', () => {
 
 document.addEventListener('DOMContentLoaded', () => {
   updateAuthUI();
-  if ((window as any).__kmPendingGoogleSignIn) {
+  let autoSignInFromLocalhostSwitch = false;
+  try {
+    const curUrl = new URL(window.location.href);
+    if (curUrl.searchParams.get('km_signin') === '1') {
+      curUrl.searchParams.delete('km_signin');
+      window.history.replaceState({}, document.title, curUrl.pathname + curUrl.search + curUrl.hash);
+      autoSignInFromLocalhostSwitch = true;
+    }
+  } catch {}
+  if ((window as any).__kmPendingGoogleSignIn || autoSignInFromLocalhostSwitch) {
     (window as any).__kmPendingGoogleSignIn = false;
     void signInWithGoogle();
   }

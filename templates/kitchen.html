@@ -148,7 +148,11 @@
           <button type="button" data-urgency="expired" class="km-urg-btn px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors">Expired</button>
           <button type="button" data-urgency="nodate" class="km-urg-btn px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors">No Expiry Date</button>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <div class="inline-flex items-center gap-0.5 p-1 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)]" role="group" aria-label="Inventory view mode">
+            <button type="button" id="viewModeCardsBtn" onclick="window.setInventoryViewMode('cards')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--km-surface)] text-[var(--km-text)] shadow-xs transition-colors" aria-pressed="true">Cards</button>
+            <button type="button" id="viewModeTableBtn" onclick="window.setInventoryViewMode('table')" class="px-2.5 py-1 rounded-lg text-xs font-medium text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors" aria-pressed="false">Table</button>
+          </div>
           <label for="inventorySortSelect" class="text-[11px] font-semibold text-[var(--km-text-muted)]">Sort:</label>
           <select id="inventorySortSelect" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--km-surface)] border border-[var(--km-border)] text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
             <option value="expiry">Expiry Soonest</option>
@@ -162,6 +166,23 @@
       <!-- Inventory Cards Grid -->
       <div id="inventoryGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <!-- Dynamically loaded via JS -->
+      </div>
+
+      <!-- Practical Editorial Inventory Table View -->
+      <div id="inventoryTableWrap" class="hidden km-table-wrap">
+        <table class="km-table" aria-label="Pantry inventory table">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Category</th>
+              <th>Quantity</th>
+              <th>Expiry</th>
+              <th>Value</th>
+              <th class="text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="inventoryTableBody"></tbody>
+        </table>
       </div>
 
       <!-- Clean Atelier Empty State -->
@@ -244,9 +265,9 @@
 
 <!-- AI Product Lookup & Complete Scan / Receipt OCR Modal -->
 <div id="addFoodModal" role="dialog" aria-modal="true" aria-label="Pantry Manager and Smart Scanner"
-  class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+  class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45">
   <div
-    class="bg-[var(--km-surface)] border border-[var(--km-border)] rounded-3xl max-w-2xl w-full p-6 md:p-7 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+    class="bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl max-w-2xl w-full p-6 md:p-7 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
     <div class="flex items-center justify-between border-b border-[var(--km-border-light)] pb-3">
       <div>
         <h3 class="font-extrabold text-lg text-[var(--km-text)] font-display">Pantry Manager &amp; Smart Scanner</h3>
@@ -875,8 +896,8 @@
 </div>
 
 <!-- Edit Pantry Item Modal -->
-<div id="editFoodModal" role="dialog" aria-modal="true" aria-label="Edit Pantry Item" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-  <div class="bg-[var(--km-surface)] border border-[var(--km-border)] rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+<div id="editFoodModal" role="dialog" aria-modal="true" aria-label="Edit Pantry Item" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45">
+  <div class="bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
     <div class="flex items-center justify-between border-b border-[var(--km-border-light)] pb-3">
       <div>
         <h3 class="font-display font-extrabold text-lg text-[var(--km-text)]">Edit Pantry Item</h3>
@@ -1054,8 +1075,43 @@
     } catch (e) { }
   }
 
+  window.activeInventoryView = localStorage.getItem('km_inventory_view') === 'table' ? 'table' : 'cards';
+
+  window.setInventoryViewMode = function (mode) {
+    window.activeInventoryView = mode === 'table' ? 'table' : 'cards';
+    localStorage.setItem('km_inventory_view', window.activeInventoryView);
+    const cBtn = document.getElementById('viewModeCardsBtn');
+    const tBtn = document.getElementById('viewModeTableBtn');
+    if (cBtn && tBtn) {
+      const isTable = window.activeInventoryView === 'table';
+      cBtn.setAttribute('aria-pressed', String(!isTable));
+      tBtn.setAttribute('aria-pressed', String(isTable));
+      cBtn.className = !isTable
+        ? 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--km-surface)] text-[var(--km-text)] shadow-xs transition-colors'
+        : 'px-2.5 py-1 rounded-lg text-xs font-medium text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors';
+      tBtn.className = isTable
+        ? 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--km-surface)] text-[var(--km-text)] shadow-xs transition-colors'
+        : 'px-2.5 py-1 rounded-lg text-xs font-medium text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors';
+    }
+    renderInventory();
+  };
+
+  function getCategoryBannerImage(category) {
+    const cat = (category || '').toLowerCase();
+    if (cat.includes('fruit')) return '/static/img/food_fruits.jpg';
+    if (cat.includes('produce') || cat.includes('veg')) return '/static/img/atelier_fresh_harvest.jpg';
+    if (cat.includes('dairy')) return '/static/img/food_dairy.jpg';
+    if (cat.includes('grain') || cat.includes('rice') || cat.includes('pantry')) return '/static/img/food_grains.jpg';
+    if (cat.includes('bakery') || cat.includes('bread')) return '/static/img/canva_pantry_showcase.webp';
+    if (cat.includes('spice')) return '/static/img/atelier_pantry_hero.jpg';
+    if (cat.includes('snack') || cat.includes('beverage')) return '/static/img/canva_fresh_produce.webp';
+    return '/static/img/atelier_pantry_hero.jpg';
+  }
+
   function renderInventory() {
     const grid = document.getElementById('inventoryGrid');
+    const tableWrap = document.getElementById('inventoryTableWrap');
+    const tableBody = document.getElementById('inventoryTableBody');
     const empty = document.getElementById('inventoryEmptyState');
     const searchVal = (document.getElementById('inventorySearchInput')?.value || '').toLowerCase();
 
@@ -1084,12 +1140,68 @@
     });
 
     if (filtered.length === 0) {
-      grid.innerHTML = '';
+      if (grid) grid.innerHTML = '';
+      if (tableBody) tableBody.innerHTML = '';
+      if (grid) grid.classList.add('hidden');
+      if (tableWrap) tableWrap.classList.add('hidden');
       empty.classList.remove('hidden');
       return;
     }
 
     empty.classList.add('hidden');
+    const isTable = window.activeInventoryView === 'table' && tableWrap && tableBody;
+    if (grid) grid.classList.toggle('hidden', Boolean(isTable));
+    if (tableWrap) tableWrap.classList.toggle('hidden', !isTable);
+
+    if (isTable) {
+      grid.innerHTML = '';
+      tableBody.innerHTML = filtered.map((item) => {
+        const badgeClass = item.urgency === 'danger' ? 'lak-badge-rose' : (item.urgency === 'warning' ? 'lak-badge-amber' : 'lak-badge-emerald');
+        const safeName = window.escapeHtml(item.name || '');
+        const safeNameJs = (item.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const expiryDisplay = item.expiry_date ? window.escapeHtml(item.expiry_date) : 'No date';
+        const valStr = item.cost > 0 ? `₹${item.current_value !== undefined ? item.current_value : item.cost}` : '—';
+        return `
+          <tr id="inventory-row-${item.id}">
+            <td>
+              <div class="flex items-center gap-3 min-w-[160px]">
+                <img src="${getCategoryBannerImage(item.category)}" alt="${window.escapeHtml(item.category || 'Food')}" loading="lazy" class="w-10 h-10 rounded-lg object-cover border border-[var(--km-border)] shrink-0">
+                <div class="min-w-0">
+                  <div class="font-semibold text-[var(--km-text)] truncate">${safeName}</div>
+                  ${(item.brand || item.package_size) ? `<div class="text-[11px] text-[var(--km-text-muted)] truncate">${[item.brand, item.package_size].filter(Boolean).map(v => window.escapeHtml(v)).join(' · ')}</div>` : ''}
+                </div>
+              </div>
+            </td>
+            <td class="text-xs text-[var(--km-text-muted)]">${window.escapeHtml(item.category || 'General')}</td>
+            <td>
+              <span class="inline-flex items-center gap-1 bg-[var(--km-surface-2)] border border-[var(--km-border)] rounded-lg px-1.5 py-0.5 text-xs">
+                <button type="button" onclick="adjustInventoryQty(${item.id}, -1)" class="px-1 font-bold hover:text-[var(--km-primary)]" aria-label="Decrease quantity">&minus;</button>
+                <span class="font-mono tabular-nums font-bold text-[var(--km-text)]">${item.quantity} ${window.escapeHtml(item.unit || 'pcs')}</span>
+                <button type="button" onclick="adjustInventoryQty(${item.id}, 1)" class="px-1 font-bold hover:text-[var(--km-primary)]" aria-label="Increase quantity">+</button>
+              </span>
+            </td>
+            <td>
+              <div class="flex flex-col items-start gap-1">
+                <span class="lak-badge ${badgeClass}">${window.escapeHtml(item.badge_text || 'Active')}</span>
+                <span class="text-[11px] font-mono tabular-nums text-[var(--km-text-muted)]">${expiryDisplay}</span>
+              </div>
+            </td>
+            <td class="font-mono tabular-nums font-semibold text-[var(--km-primary)]">${valStr}</td>
+            <td class="text-right whitespace-nowrap">
+              <div class="inline-flex items-center gap-1">
+                <button type="button" onclick="consumeItem(${item.id}, event)" class="px-2 py-1 rounded-lg bg-[var(--km-safe-bg)] text-[var(--km-safe)] font-semibold text-[11px] hover:opacity-85">Used</button>
+                ${item.in_cart ? `<a href="/cart" class="px-2 py-1 rounded-lg bg-[var(--km-surface-2)] text-[var(--km-primary)] font-semibold text-[11px]">In Cart</a>` : `<button type="button" onclick="quickAddToCart(${item.id}, '${safeNameJs}', ${item.quantity}, '${window.escapeHtml(item.unit || 'pcs')}', '${window.escapeHtml(item.category || 'General')}')" class="px-2 py-1 rounded-lg bg-[var(--km-surface-2)] text-[var(--km-text)] font-semibold text-[11px] border border-[var(--km-border)]">+Cart</button>`}
+                <button type="button" onclick="openEditFoodModal(${item.id})" class="p-1.5 text-[var(--km-text-muted)] hover:text-[var(--km-primary)]" aria-label="Edit Item"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>
+                <button type="button" onclick="deleteInventoryItem(${item.id})" class="p-1.5 text-[var(--km-text-muted)] hover:text-[var(--km-danger)]" aria-label="Delete Item"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+      return;
+    }
+
+    if (tableBody) tableBody.innerHTML = '';
     grid.innerHTML = '';
 
     filtered.forEach((item, index) => {
@@ -1110,25 +1222,16 @@
         else lifeRemainingPct = 25;
       }
 
-      function getCategoryBannerImage(category) {
-        const cat = (category || '').toLowerCase();
-        if (cat.includes('produce') || cat.includes('veg')) return '/static/img/atelier_fresh_harvest.jpg';
-        if (cat.includes('fruit')) return '/static/img/food_fruits.jpg';
-        if (cat.includes('dairy')) return '/static/img/food_dairy.jpg';
-        if (cat.includes('pantry') || cat.includes('grain') || cat.includes('rice') || cat.includes('spice')) return '/static/img/atelier_pantry_hero.jpg';
-        return '/static/img/atelier_pantry_hero.jpg';
-      }
-
       const safeName = window.escapeHtml(item.name || '');
       const safeNameJs = (item.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-      const statusHairline = item.urgency === 'danger' ? 'bg-rose-500' : (item.urgency === 'warning' ? 'bg-amber-500' : 'bg-[var(--km-primary)]');
+      const statusHairline = item.urgency === 'danger' ? 'bg-[var(--km-danger)]' : (item.urgency === 'warning' ? 'bg-[var(--km-accent)]' : 'bg-[var(--km-primary)]');
 
       card.innerHTML = `
         <div>
           <div class="h-1 w-full ${statusHairline}"></div>
           <!-- Clean Framed Thumbnail Header -->
           <div class="relative h-28 overflow-hidden bg-[var(--km-surface-2)] border-b border-[var(--km-border-light)]">
-            <img src="${getCategoryBannerImage(item.category)}" alt="${window.escapeHtml(item.category || 'Food')}" loading="lazy" class="w-full h-full object-cover hover:scale-105 transition-transform duration-500">
+            <img src="${getCategoryBannerImage(item.category)}" alt="${window.escapeHtml(item.category || 'Food')}" loading="lazy" class="w-full h-full object-cover">
 
             <div class="absolute top-2.5 right-2.5 flex items-center gap-1.5 flex-wrap justify-end">
               ${item.in_cart ? `
@@ -1175,7 +1278,7 @@
 
             <!-- Freshness Timeline Bar -->
             <div class="w-full h-1.5 bg-[var(--km-surface-2)] rounded-full overflow-hidden mt-1">
-              <div class="h-full ${item.urgency === 'danger' ? 'bg-rose-500' : (item.urgency === 'warning' ? 'bg-amber-500' : 'bg-emerald-500')} rounded-full transition-all duration-700" style="width: ${lifeRemainingPct}%;"></div>
+              <div class="h-full ${statusHairline} rounded-full transition-all duration-700" style="width: ${lifeRemainingPct}%;"></div>
             </div>
           </div>
         </div>
@@ -1437,15 +1540,7 @@
         renderInventory();
       });
     }
-
-    window.addEventListener('scroll', () => {
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      const bannerBg = document.querySelector('.hero-banner-bg');
-      if (bannerBg) {
-        const scrolled = window.scrollY;
-        bannerBg.style.transform = `translateY(${scrolled * 0.25}px)`;
-      }
-    }, { passive: true });
+    if (window.setInventoryViewMode) window.setInventoryViewMode(window.activeInventoryView || 'cards');
   }
 
   document.addEventListener('DOMContentLoaded', initKitchenPage);
