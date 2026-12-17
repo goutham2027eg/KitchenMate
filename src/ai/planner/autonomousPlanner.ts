@@ -2,15 +2,120 @@ import crypto from 'crypto';
 import { sqliteClient } from '../../db/sqliteClient.js';
 import { sanitizeUntrustedInput } from '../../security/promptGuard.js';
 import { inventoryService } from '../../services/inventoryService.js';
-import {
-  listCommandMetadata,
-  MayaCommandContext,
-  MayaTurnArtifacts,
-  MayaUserRole,
-  runRegisteredCommand,
-} from '../../services/mayaCommandRegistry.js';
-import { getCartItems } from '../../services/replenishmentService.js';
+import { insightsService } from '../../services/insightsService.js';
+import { mealPlanService } from '../../services/mealPlanService.js';
+import { recipeService } from '../../services/recipeService.js';
+import { addCartItem, getCartItems, replenishmentService } from '../../services/replenishmentService.js';
 import { store } from '../../store.js';
+
+export type PlannerUserRole = 'owner' | 'member' | 'guest';
+
+const PLANNER_COMMAND_META: ReadonlyMap<string, { permission: 'read' | 'write' | 'sensitive' }> = new Map([
+  ['get_pantry_inventory', { permission: 'read' }],
+  ['get_expiring_and_use_first', { permission: 'read' }],
+  ['get_rescue_surplus', { permission: 'read' }],
+  ['get_recipes_or_rescue', { permission: 'read' }],
+  ['get_food_waste_analytics', { permission: 'read' }],
+  ['get_shopping_recommendations', { permission: 'read' }],
+  ['add_to_cart', { permission: 'write' }],
+  ['get_smart_cart', { permission: 'read' }],
+  ['get_price_and_insights', { permission: 'read' }],
+  ['get_meal_plan', { permission: 'read' }],
+  ['clear_shopping_cart', { permission: 'sensitive' }],
+  ['delete_inventory_item', { permission: 'sensitive' }],
+]);
+
+async function executePlannerCommand(
+  commandId: string,
+  args: Record<string, any>,
+  sessionId: string
+): Promise<any> {
+  switch (commandId) {
+    case 'get_pantry_inventory': {
+      const rawStatus = String(args?.status || 'active');
+      const status = (['active', 'consumed', 'discarded'].includes(rawStatus)
+        ? rawStatus
+        : 'active') as 'active' | 'consumed' | 'discarded';
+      const items = inventoryService.getInventory(sessionId, null, status);
+      return { count: items.length, items };
+    }
+    case 'get_expiring_and_use_first': {
+      const uf = inventoryService.getUseFirstItems(sessionId);
+      const urgent = Array.isArray(uf.urgent) ? uf.urgent : [];
+      const expired = Array.isArray(uf.expired) ? uf.expired : [];
+      return {
+        urgent,
+        expired,
+        chosen_count: urgent.length,
+        chosen_names: urgent.map((i: any) => i.name),
+        urgent_count: urgent.length,
+        expired_count: expired.length,
+      };
+    }
+    case 'get_rescue_surplus': {
+      const active = inventoryService.getInventory(sessionId, null, 'active');
+      const suitable = active.filter(
+        (i: any) => i.status !== 'expired' && i.days_left !== null && i.days_left !== undefined && i.days_left <= 3
+      );
+      return { suitable_count: suitable.length, suitable_items: suitable };
+    }
+    case 'get_recipes_or_rescue': {
+      const matched = recipeService.matchRecipesForUser(sessionId);
+      return { top_recipes: matched.slice(0, 5) };
+    }
+    case 'get_food_waste_analytics': {
+      const insights = insightsService.getInsights(sessionId, 'all');
+      return {
+        waste_count: insights.kpis.waste_count,
+        waste_cost: insights.kpis.waste_cost,
+        food_saved_count: insights.kpis.food_saved_count,
+        efficiency_pct: insights.kpis.efficiency_pct,
+      };
+    }
+    case 'get_shopping_recommendations': {
+      const recommendations = replenishmentService.getLowStockSuggestions(sessionId);
+      return { recommended_count: recommendations.length, recommendations };
+    }
+    case 'add_to_cart': {
+      const rawItems = Array.isArray(args?.items) ? args.items : [];
+      const added: any[] = [];
+      for (const entry of rawItems) {
+        const name = String(entry?.name || '').trim();
+        if (!name) continue;
+        added.push(
+          addCartItem({
+            sessionId,
+            name,
+            quantity: Number(entry?.quantity || 1) || 1,
+            unit: String(entry?.unit || 'pack'),
+            origin: 'autonomous_plan',
+          })
+        );
+      }
+      return { added_count: added.length, added };
+    }
+    case 'get_smart_cart': {
+      const items = getCartItems(sessionId);
+      const budget = replenishmentService.getBudgetSummary(sessionId);
+      return { items_count: items.length, items, budget };
+    }
+    case 'get_price_and_insights': {
+      const insights = insightsService.getInsights(sessionId, 'all');
+      return {
+        ...insights,
+        spending: { current_month_spending: insights.cart_budget?.summary?.total_cost ?? 0 },
+      };
+    }
+    case 'get_meal_plan': {
+      const plan = mealPlanService.getMealPlan(sessionId);
+      const todayIdx = (new Date().getDay() + 6) % 7;
+      const today = Array.isArray(plan?.days) ? plan.days[todayIdx] || plan.days[0] : null;
+      return { plan, today };
+    }
+    default:
+      return { error: `Unsupported planner command '${commandId}'.` };
+  }
+}
 import { notificationEventService } from '../../notifications/NotificationEventService.js';
 import { memoryService } from '../memory/memoryService.js';
 import { aiAuditLogger } from '../orchestrator/auditLogger.js';
@@ -82,14 +187,13 @@ export interface PlanValidationResult {
 
 /**
  * Validates an autonomous plan:
- * - Every commandId must be registered in MAYA_COMMAND_REGISTRY
+ * - Every commandId must be registered in PLANNER_COMMAND_META
  * - No unsupported or unknown dependencies
  * - Acyclic dependency graph (DAG topological sort with priority ordering)
  * - Within execution budget limits
  */
 export function validateAutonomousPlan(plan: Pick<AutonomousPlan, 'steps' | 'budget'>): PlanValidationResult {
   const errors: string[] = [];
-  const registryMap = new Map(listCommandMetadata().map((m) => [m.id, m]));
 
   if (!Array.isArray(plan.steps) || plan.steps.length === 0) {
     return { valid: false, errors: ['Plan must contain at least one step.'], orderedStepIds: [] };
@@ -109,7 +213,7 @@ export function validateAutonomousPlan(plan: Pick<AutonomousPlan, 'steps' | 'bud
     }
     stepMap.set(step.id, step);
 
-    const meta = registryMap.get(step.commandId);
+    const meta = PLANNER_COMMAND_META.get(step.commandId);
     if (!meta) {
       errors.push(`Unsupported command '${step.commandId}' in step '${step.id}'.`);
     } else if (meta.permission === 'sensitive') {
@@ -433,32 +537,6 @@ function buildStepsForGoal(goalType: AutonomousGoalType): AutonomousPlanStep[] {
   ];
 }
 
-function createSilentCommandContext(sessionId: string, userRole: MayaUserRole = 'member'): MayaCommandContext {
-  const artifacts: MayaTurnArtifacts = {
-    actionsExecuted: [],
-    selectedActionIds: [],
-    richCard: null,
-    navigateTo: null,
-    uiActions: [],
-    timer: null,
-    refreshUi: false,
-    requiresConfirmation: false,
-    pendingPrompt: null,
-    suggestions: [],
-  };
-  return {
-    sessionId,
-    userRole,
-    lang: 'en',
-    pageContext: '/kitchen',
-    artifacts,
-    setLastEntities: () => {},
-    setLastListItems: () => {},
-    setLastRecipe: () => {},
-    setPendingAction: () => {},
-  };
-}
-
 class AutonomousPlanner {
   private plans = new Map<string, AutonomousPlan>();
 
@@ -587,7 +665,7 @@ class AutonomousPlanner {
     sessionId: string;
     goal: string;
     goalType?: AutonomousGoalType;
-    userRole?: MayaUserRole;
+    userRole?: PlannerUserRole;
     startPaused?: boolean;
     budget?: Partial<Pick<AutonomousPlanBudget, 'maxSteps' | 'maxDurationMs' | 'maxWrites'>>;
   }): Promise<AutonomousPlan> {
@@ -741,7 +819,7 @@ class AutonomousPlanner {
 
   private async executeAvailableSteps(
     plan: AutonomousPlan,
-    userRole: MayaUserRole,
+    _userRole: PlannerUserRole,
     approvedWriteStep: boolean
   ): Promise<void> {
     if (['COMPLETED', 'CANCELLED', 'FAILED'].includes(plan.state)) return;
@@ -751,7 +829,6 @@ class AutonomousPlanner {
     plan.pending_approval_step_id = undefined;
     plan.pending_confirmation_prompt = undefined;
 
-    const cmdCtx = createSilentCommandContext(plan.session_id, userRole);
     const stepOutputs = new Map<string, any>();
 
     for (const step of plan.steps) {
@@ -831,11 +908,7 @@ class AutonomousPlanner {
       step.status = 'running';
       step.startedAt = new Date().toISOString();
 
-      const stepCmdCtx: MayaCommandContext = {
-        ...cmdCtx,
-        idempotencyKey: step.permission === 'write' ? `${plan.id}:${step.id}` : undefined,
-      };
-      const res = await runRegisteredCommand(step.commandId, step.args, stepCmdCtx);
+      const res = await executePlannerCommand(step.commandId, step.args, plan.session_id);
       step.durationMs = Date.now() - tStep;
       step.completedAt = new Date().toISOString();
       plan.budget.stepsExecuted += 1;
@@ -902,14 +975,14 @@ class AutonomousPlanner {
       }
       void notificationEventService.emitEvent({
         sessionId: plan.session_id,
-        category: 'maya',
-        eventType: 'maya.plan_completed',
+        category: 'inventory',
+        eventType: 'planner.plan_completed',
         priority: 'normal',
-        title: `Maya completed: ${plan.goal}`,
+        title: `Kitchen plan completed: ${plan.goal}`,
         message: plan.result_summary || plan.verification_summary || 'Autonomous kitchen plan completed.',
         actionLabel: 'View Kitchen',
         actionUrl: '/kitchen',
-        dedupeKey: `maya_plan_done:${plan.id}`,
+        dedupeKey: `kitchen_plan_done:${plan.id}`,
       });
     }
 
@@ -934,7 +1007,7 @@ class AutonomousPlanner {
   async resumePlan(
     sessionId: string,
     planId: string,
-    userRole: MayaUserRole = 'member'
+    userRole: PlannerUserRole = 'member'
   ): Promise<{ ok: boolean; error?: string; status?: number; plan?: AutonomousPlan }> {
     const plan = this.getPlan(sessionId, planId);
     if (!plan) return { ok: false, error: 'Plan not found for your session.', status: 404 };
@@ -949,7 +1022,7 @@ class AutonomousPlanner {
     sessionId: string,
     planId: string,
     decision: 'yes' | 'no',
-    userRole: MayaUserRole = 'member'
+    userRole: PlannerUserRole = 'member'
   ): Promise<{ ok: boolean; error?: string; status?: number; plan?: AutonomousPlan }> {
     const plan = this.getPlan(sessionId, planId);
     if (!plan) return { ok: false, error: 'Plan not found for your session.', status: 404 };

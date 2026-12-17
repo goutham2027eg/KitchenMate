@@ -1,0 +1,518 @@
+{% extends "base.html" %}
+
+{% block title %}Kitchen Mate Maya — Real-Time Voice AI Companion{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+  <!-- ========================================================= -->
+  <!-- 1. TOP HERO BANNER: AI KITCHEN INTELLIGENCE — MAYA GREETING -->
+  <!-- ========================================================= -->
+  <div class="relative overflow-hidden rounded-3xl border border-amber-500/30 shadow-2xl bg-stone-950 p-6 sm:p-8 lg:p-10"
+       style="min-height: 280px;">
+
+    <!-- Background Kitchen Photography with Simmering Pot & Jars -->
+    <div class="absolute inset-0 z-0 bg-cover bg-center pointer-events-none"
+         style="background-image: url('/static/img/hero_cooking.jpg'); filter: saturate(1.15);"></div>
+
+    <!-- Directional Cinematic Gradient: Darker on left for crisp typography, subtle on right -->
+    <div class="absolute inset-0 z-0 pointer-events-none"
+         style="background: linear-gradient(90deg, rgba(12, 10, 8, 0.96) 0%, rgba(16, 13, 10, 0.92) 38%, rgba(20, 16, 12, 0.72) 65%, rgba(20, 16, 12, 0.35) 100%);"></div>
+
+    <div class="relative z-10 w-full flex flex-col md:flex-row items-center justify-between gap-6 lg:gap-10">
+
+      <!-- Left Column: Branding, Greeting Headline, Subtitle & Badges -->
+      <div class="flex-1 max-w-2xl space-y-3.5 text-left">
+
+        <!-- Top Pill Badge: AI KITCHEN INTELLIGENCE — LIVE -->
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-extrabold tracking-wider uppercase bg-stone-950/85 border border-amber-500/50 text-amber-400 shadow-sm">
+          <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <svg class="w-3.5 h-3.5 text-amber-400" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/>
+          </svg>
+          <span>AI Kitchen Intelligence &mdash; Live</span>
+        </div>
+
+        <!-- Headline: Hi! I'm maya + Waving Vector -->
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-3xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight leading-none">
+            Hi! I'm <span class="text-amber-400 lowercase">{{ user.buddy_name or 'maya' }}</span>
+          </h1>
+          <svg class="w-8 h-8 sm:w-10 sm:h-10 text-amber-300 inline-block animate-bounce" style="animation-duration: 2.5s;" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M10.5 4.5a1.5 1.5 0 0 1 3 0v6.75a.75.75 0 0 0 1.5 0v-4.5a1.5 1.5 0 0 1 3 0v4.5a.75.75 0 0 0 1.5 0v-2.25a1.5 1.5 0 0 1 3 0v6a8.25 8.25 0 0 1-16.5 0v-6a1.5 1.5 0 0 1 3 0v3.75a.75.75 0 0 0 1.5 0V4.5z"/>
+          </svg>
+        </div>
+
+        <!-- Subtitle -->
+        <p class="text-stone-300 text-xs sm:text-sm font-medium leading-relaxed max-w-xl">
+          Your smart cooking companion. Ask me anything &mdash; recipes, substitutions, what to cook with expiring items!
+        </p>
+
+        <!-- Status Badges: Pantry Connected & Voice Ready -->
+        <div class="flex items-center gap-3 pt-1 flex-wrap">
+          <!-- Pantry Connected Badge -->
+          <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-950/80 border border-emerald-500/50 text-emerald-300 shadow-sm">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span>Pantry Connected</span>
+          </div>
+
+          <!-- Voice Ready Badge (Clickable to open Maya Companion) -->
+          <button onclick="window.jarvisOrb?.openPanel()" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold bg-indigo-950/80 hover:bg-indigo-900/90 border border-indigo-500/50 hover:border-indigo-400 text-indigo-300 hover:text-white shadow-sm transition-all cursor-pointer group" title="Open Maya Voice Assistant">
+            <svg class="w-3.5 h-3.5 text-indigo-300 group-hover:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" x2="12" y1="19" y2="22"/>
+            </svg>
+            <span>Voice Ready</span>
+          </button>
+        </div>
+
+      </div>
+
+      <!-- Right Column: Circular Avatar with Glowing Amber Ring & Overlay Badge -->
+      <div class="relative flex-shrink-0 flex items-center justify-center my-2 md:my-0">
+        
+        <!-- Ambient Radial Glow behind Avatar -->
+        <div class="absolute inset-0 rounded-full bg-amber-500/20 blur-2xl transform scale-110 pointer-events-none"></div>
+
+        <!-- Avatar Circle with Glowing Amber Border -->
+        <div class="relative w-44 h-44 sm:w-52 sm:h-52 lg:w-56 lg:h-56 rounded-full overflow-hidden border-4 border-amber-400 shadow-[0_0_40px_rgba(245,158,11,0.45)] flex-shrink-0 bg-stone-900">
+          <img src="{% if user.buddy_gender == 'boy' %}/static/img/ravi.jpg{% else %}/static/img/maya.jpg{% endif %}"
+               alt="{{ user.buddy_name or 'Maya' }}"
+               class="w-full h-full object-cover">
+        </div>
+
+        <!-- Overlapping Overlay Badge: maya 3D AI / Kitchen Intelligence -->
+        <div onclick="window.jarvisOrb?.openPanel()"
+             class="absolute -bottom-2 -left-2 sm:-left-4 px-3 py-1.5 rounded-2xl bg-stone-950/95 border border-stone-800 hover:border-amber-500/60 shadow-2xl flex items-center gap-2.5 backdrop-blur-xl transition-all cursor-pointer group"
+             title="Open Maya Companion">
+          <div class="w-7 h-7 rounded-full overflow-hidden border border-amber-400 flex-shrink-0">
+            <img src="{% if user.buddy_gender == 'boy' %}/static/img/ravi.jpg{% else %}/static/img/maya.jpg{% endif %}"
+                 alt="Thumbnail"
+                 class="w-full h-full object-cover">
+          </div>
+          <div class="text-left">
+            <div class="flex items-center gap-1.5 leading-none">
+              <span class="text-xs font-bold text-white lowercase">{{ user.buddy_name or 'maya' }}</span>
+              <span class="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold bg-amber-500/20 text-amber-400 border border-amber-500/30">3D AI</span>
+            </div>
+            <div class="text-[10px] text-amber-400/90 font-semibold mt-0.5">Kitchen Intelligence</div>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 2. QUICK ACTIONS & ASSISTANT CONTROLS BAR                 -->
+  <!-- ========================================================= -->
+  <div class="flex items-center justify-end gap-2 p-2.5 rounded-2xl bg-stone-900/80 border border-stone-800/80 backdrop-blur-xl shadow-md">
+    <button onclick="window.jarvisOrb?.openPanel()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-all flex items-center gap-1.5" title="Open Maya Voice Assistant">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+      <span>Maya Assistant</span>
+    </button>
+
+    <button onclick="toggleSection('textModeDrawer')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-700/80 transition-all flex items-center gap-1.5" title="Toggle typed text chat">
+      <span>Chat Mode</span>
+    </button>
+
+    <button onclick="toggleSection('complaintsDrawer')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-700/80 transition-all flex items-center gap-1.5" title="Kitchen appliance maintenance">
+      <span id="topComplaintsCountBadge">Issues</span>
+    </button>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 3. PRIMARY DASHBOARD: KITCHEN INTELLIGENCE & CARDS        -->
+  <!-- ========================================================= -->
+  <div class="space-y-6">
+
+    <!-- Contextual Freshness Alert Banner & Quick Shortcuts -->
+    <div class="p-4 rounded-3xl bg-stone-900/90 border border-stone-800 backdrop-blur-md shadow-md space-y-3">
+      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-stone-800/80">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-950/80 text-rose-300 border border-rose-800/50">Urgent</span>
+          <span class="text-xs font-bold text-white">Freshness Alert:</span>
+          <span class="text-xs text-stone-300">Tomatoes and Spinach expire within 2-3 days.</span>
+        </div>
+        <a href="/food-rescue" class="text-xs font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1 flex-shrink-0">
+          Rescue Ingredients &rsaquo;
+        </a>
+      </div>
+
+      <!-- Quick Shortcut Action Chips -->
+      <div class="flex items-center justify-between flex-wrap gap-2 text-xs">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-stone-400 font-medium text-[11px]">Shortcuts:</span>
+          <a href="/kitchen" class="px-3 py-1.5 rounded-xl bg-stone-950 hover:bg-stone-800 border border-stone-800 text-stone-300 hover:text-white transition-colors">
+            Pantry Stock
+          </a>
+          <a href="/recipes" class="px-3 py-1.5 rounded-xl bg-stone-950 hover:bg-stone-800 border border-stone-800 text-stone-300 hover:text-white transition-colors">
+            Recipes
+          </a>
+          <a href="/food-rescue" class="px-3 py-1.5 rounded-xl bg-stone-950 hover:bg-stone-800 border border-stone-800 text-stone-300 hover:text-white transition-colors">
+            Food Rescue
+          </a>
+          <a href="/insights" class="px-3 py-1.5 rounded-xl bg-stone-950 hover:bg-stone-800 border border-stone-800 text-stone-300 hover:text-white transition-colors">
+            Waste Insights
+          </a>
+        </div>
+
+        <div class="text-[11px] text-stone-400">
+          Voice Assistant: <strong class="text-amber-300">Right-side floating panel</strong>
+        </div>
+      </div>
+    </div>
+
+    <!-- ----------------------------------------------------- -->
+    <!-- 3 KITCHEN CARDS (FULL WIDTH 3-COLUMN GRID)            -->
+    <!-- ----------------------------------------------------- -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+      <!-- CARD 1: YOUR PANTRY (8 Items with Urgency Badges) -->
+      <div class="p-4 rounded-3xl bg-stone-900/80 border border-stone-800 backdrop-blur-md shadow-md flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between pb-3 border-b border-stone-800">
+            <div class="flex items-center gap-2">
+              <span class="text-sm">🍱</span>
+              <h4 class="font-extrabold text-xs text-white uppercase tracking-wider">Your Pantry</h4>
+            </div>
+            <span id="hudPantryCountBadge" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-stone-800 text-stone-300 border border-stone-700">8 Items</span>
+          </div>
+
+          <!-- Urgent Pantry Items List -->
+          <div id="hudPantryItemsList" class="divide-y divide-stone-800/60 mt-2 space-y-1 text-xs">
+            <div class="py-1.5 flex items-center justify-between">
+              <div class="flex items-center gap-2 text-stone-200 font-semibold">
+                <span>🍅</span> <span>Tomatoes</span>
+              </div>
+              <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-rose-950/70 text-rose-400 border border-rose-800/40">2 days left</span>
+            </div>
+            <div class="py-1.5 flex items-center justify-between">
+              <div class="flex items-center gap-2 text-stone-200 font-semibold">
+                <span>🥬</span> <span>Spinach</span>
+              </div>
+              <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-950/70 text-amber-400 border border-amber-800/40">3 days left</span>
+            </div>
+            <div class="py-1.5 flex items-center justify-between">
+              <div class="flex items-center gap-2 text-stone-200 font-semibold">
+                <span>🧀</span> <span>Paneer</span>
+              </div>
+              <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-950/70 text-amber-400 border border-amber-800/40">5 days left</span>
+            </div>
+            <div class="py-1.5 flex items-center justify-between">
+              <div class="flex items-center gap-2 text-stone-200 font-semibold">
+                <span>🧅</span> <span>Onions</span>
+              </div>
+              <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-950/70 text-emerald-400 border border-emerald-800/40">7 days left</span>
+            </div>
+            <div class="py-1.5 flex items-center justify-between">
+              <div class="flex items-center gap-2 text-stone-200 font-semibold">
+                <span>🍚</span> <span>Rice</span>
+              </div>
+              <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-950/70 text-emerald-400 border border-emerald-800/40">12 days left</span>
+            </div>
+            <div class="py-1.5 flex items-center justify-between">
+              <div class="flex items-center gap-2 text-stone-200 font-semibold">
+                <span>🥣</span> <span>Moong Dal</span>
+              </div>
+              <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-950/70 text-emerald-400 border border-emerald-800/40">15 days left</span>
+            </div>
+          </div>
+        </div>
+
+        <a href="/kitchen" class="mt-3 pt-2 text-center text-xs font-bold text-amber-400 hover:text-amber-300 block border-t border-stone-800">
+          View All Ingredients &rsaquo;
+        </a>
+      </div>
+
+      <!-- CARD 2: TOP PICK RECIPE SUGGESTION (Vegetable Kurma) -->
+      <div class="p-4 rounded-3xl bg-stone-900/80 border border-stone-800 backdrop-blur-md shadow-md flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between pb-2">
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-amber-500 text-stone-950">TOP PICK</span>
+            <span class="text-[11px] text-stone-400 font-medium">Recipe Suggestion</span>
+          </div>
+
+          <div class="relative rounded-2xl overflow-hidden my-2 h-28 border border-stone-800">
+            <img src="/static/img/hero_cooking.jpg" alt="Vegetable Kurma" class="w-full h-full object-cover">
+            <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent"></div>
+            <span class="absolute bottom-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950/90 text-emerald-300 border border-emerald-500/40">Vegetarian</span>
+          </div>
+
+          <h4 class="font-extrabold text-sm text-white mt-1">Vegetable Kurma</h4>
+          <p class="text-[11px] text-stone-400 mt-1 line-clamp-2 leading-relaxed">
+            A comforting South Indian curry with fresh vegetables, coconut gravy, and aromatic spices.
+          </p>
+
+          <div class="flex items-center gap-3 mt-2 text-[10px] text-stone-300 font-semibold">
+            <span>⏱️ 30 mins</span>
+            <span>⚡ Easy</span>
+            <span class="text-amber-400">★ 4.8 (124)</span>
+          </div>
+        </div>
+
+        <a href="/recipes" class="mt-3 w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-xs text-center transition-all shadow-md block">
+          View Recipe &rsaquo;
+        </a>
+      </div>
+
+      <!-- CARD 3: KITCHEN AT A GLANCE (4 Metrics + Freshness Tip) -->
+      <div class="p-4 rounded-3xl bg-stone-900/80 border border-stone-800 backdrop-blur-md shadow-md flex flex-col justify-between">
+        <div>
+          <div class="flex items-center gap-2 pb-3 border-b border-stone-800">
+            <span class="text-sm">🏠</span>
+            <h4 class="font-extrabold text-xs text-white uppercase tracking-wider">Kitchen at a glance</h4>
+          </div>
+
+          <!-- 2x2 Grid of Metrics -->
+          <div class="grid grid-cols-2 gap-2 mt-3">
+            <div class="p-2.5 rounded-2xl bg-stone-950/70 border border-stone-800/80">
+              <div class="text-[10px] text-stone-400 font-medium">Fresh Ingredients</div>
+              <div class="text-base font-extrabold text-white mt-0.5" id="glanceFreshCount">8 <span class="text-[10px] text-stone-400 font-normal">items</span></div>
+            </div>
+
+            <div class="p-2.5 rounded-2xl bg-stone-950/70 border border-stone-800/80">
+              <div class="text-[10px] text-stone-400 font-medium">Expiring Soon</div>
+              <div class="text-base font-extrabold text-rose-400 mt-0.5" id="glanceExpiringCount">3 <span class="text-[10px] text-stone-400 font-normal">items</span></div>
+            </div>
+
+            <div class="p-2.5 rounded-2xl bg-stone-950/70 border border-stone-800/80">
+              <div class="text-[10px] text-stone-400 font-medium">Meals Possible</div>
+              <div class="text-base font-extrabold text-emerald-400 mt-0.5" id="glanceMealsCount">12 <span class="text-[10px] text-stone-400 font-normal">recipes</span></div>
+            </div>
+
+            <div class="p-2.5 rounded-2xl bg-stone-950/70 border border-stone-800/80">
+              <div class="text-[10px] text-stone-400 font-medium">Food Waste Risk</div>
+              <div class="text-base font-extrabold text-emerald-400 mt-0.5" id="glanceWasteRisk">Low</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dynamic Freshness Tip Banner -->
+        <div class="mt-3 p-2 rounded-2xl bg-amber-950/40 border border-amber-500/30 text-[10px] text-amber-300 font-medium leading-relaxed">
+          💡 <strong>Tip:</strong> Use spinach within 2 days for optimal taste and nutrition.
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 3. COLLAPSIBLE TEXT CHAT DRAWER & CONVERSATION HISTORY    -->
+  <!-- ========================================================= -->
+  <div id="textModeDrawer" class="hidden rounded-3xl border border-stone-800 bg-stone-900/95 backdrop-blur-xl shadow-xl overflow-hidden">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-stone-800 bg-stone-950/60">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-full overflow-hidden border-2 border-amber-400">
+          <img src="{% if user.buddy_gender == 'boy' %}/static/img/ravi.jpg{% else %}/static/img/maya.jpg{% endif %}" alt="Maya" class="w-full h-full object-cover">
+        </div>
+        <div>
+          <div class="font-extrabold text-sm text-white">{{ user.buddy_name or 'Maya' }} Text Mode</div>
+          <div class="text-[11px] text-stone-400">Type recipe queries or kitchen instructions</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="clearChatHistory()" class="text-xs font-medium px-3 py-1.5 rounded-xl hover:bg-rose-950/30 text-stone-400 hover:text-rose-400 transition-colors">🗑️ Clear</button>
+        <button onclick="toggleSection('textModeDrawer')" class="text-xs font-bold px-2 py-1 rounded-lg bg-stone-800 text-stone-400 hover:text-white">✕</button>
+      </div>
+    </div>
+
+    <!-- Chat Messages Waterfall -->
+    <div id="chatMessages" class="space-y-4 px-5 py-4 max-h-80 overflow-y-auto">
+      <div class="flex items-end gap-3 justify-start">
+        <div class="w-7 h-7 rounded-full overflow-hidden border border-amber-300 flex-shrink-0">
+          <img src="{% if user.buddy_gender == 'boy' %}/static/img/ravi.jpg{% else %}/static/img/maya.jpg{% endif %}" alt="Avatar" class="w-full h-full object-cover">
+        </div>
+        <div class="p-3 rounded-2xl bg-stone-800/90 text-stone-200 text-xs leading-relaxed max-w-lg border border-stone-700/60">
+          Vanakkam! I'm <strong>{{ user.buddy_name or 'Maya' }}</strong>. Ask me what to cook, find substitutions, or manage ingredients!
+        </div>
+      </div>
+    </div>
+
+    <!-- Chat Input Form -->
+    <div class="p-4 border-t border-stone-800 bg-stone-950/80">
+      <div class="flex items-center gap-3">
+        <input type="text" id="chatTextInput" placeholder="Ask Maya about recipes, ingredients, substitutions..."
+               class="flex-1 px-4 py-3 rounded-2xl text-xs bg-stone-900 border border-stone-700 text-white placeholder-stone-500 focus:outline-none focus:border-amber-500">
+        <button id="chatSendBtn" class="px-5 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-xs shadow-md">
+          Send ✈️
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 4. COLLAPSIBLE KITCHEN APPLIANCE MAINTENANCE ISSUES DRAWER -->
+  <!-- ========================================================= -->
+  <div id="complaintsDrawer" class="hidden rounded-3xl border border-stone-800 bg-stone-900/95 backdrop-blur-xl p-5 shadow-xl space-y-4">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <span class="text-lg">🛠️</span>
+        <div>
+          <h4 class="font-extrabold text-sm text-white">Kitchen Appliance Issues & Maintenance</h4>
+          <p class="text-xs text-stone-400">Logged via voice or typed commands (verified database storage)</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="complaintCountBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-950/80 text-amber-300 border border-amber-500/30">0 Logged</span>
+        <button onclick="loadComplaintsList()" class="text-xs px-2.5 py-1 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold transition-all">🔄 Refresh</button>
+        <button onclick="toggleSection('complaintsDrawer')" class="text-xs font-bold px-2 py-1 rounded-lg bg-stone-800 text-stone-400 hover:text-white">✕</button>
+      </div>
+    </div>
+
+    <div id="complaintsListContainer" class="space-y-2 max-h-56 overflow-y-auto">
+      <div class="text-xs text-stone-400 italic py-2 text-center">No active kitchen appliance issues. Say "Add a complaint: refrigerator is noisy" to log an issue!</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ========================================================= -->
+<!-- 6. HUD DASHBOARD SCRIPTS & STATE SYNCHRONIZATION          -->
+<!-- ========================================================= -->
+<script>
+// Toggle collapsible sections
+function toggleSection(sectionId) {
+  const el = document.getElementById(sectionId);
+  if (el) {
+    el.classList.toggle('hidden');
+  }
+}
+
+// Change voice preset
+function changeVoicePreset(preset) {
+  localStorage.setItem('maya_voice_preset_choice', preset);
+  if (window.showToast) {
+    window.showToast(`Voice switched to: ${preset}`, 'info');
+  }
+}
+
+// Load pantry items dynamically into HUD Card
+async function loadHudPantryItems() {
+  try {
+    const res = await fetch('/api/inventory');
+    if (res.ok) {
+      const items = await res.json();
+      const listContainer = document.getElementById('hudPantryItemsList');
+      const badge = document.getElementById('hudPantryCountBadge');
+      const glanceFresh = document.getElementById('glanceFreshCount');
+
+      if (badge && Array.isArray(items)) {
+        badge.textContent = `${items.length} Items`;
+      }
+      if (glanceFresh && Array.isArray(items)) {
+        glanceFresh.innerHTML = `${items.length} <span class="text-[10px] text-stone-400 font-normal">items</span>`;
+      }
+
+      if (listContainer && Array.isArray(items) && items.length > 0) {
+        // Take top 6 items
+        const topItems = items.slice(0, 6);
+        listContainer.innerHTML = topItems.map(item => {
+          const days = item.days_left !== undefined ? item.days_left : 5;
+          let badgeClass = 'bg-emerald-950/70 text-emerald-400 border-emerald-800/40';
+          if (days <= 2) badgeClass = 'bg-rose-950/70 text-rose-400 border-rose-800/40';
+          else if (days <= 4) badgeClass = 'bg-amber-950/70 text-amber-400 border-amber-800/40';
+
+          return `
+            <div class="py-1.5 flex items-center justify-between">
+              <div class="flex items-center gap-2 text-stone-200 font-semibold truncate">
+                <span>🥬</span> <span class="truncate">${item.name}</span>
+              </div>
+              <span class="text-[10px] px-2 py-0.5 rounded-full font-bold border ${badgeClass} flex-shrink-0 ml-2">
+                ${days} days left
+              </span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+  } catch (e) {
+    console.debug('HUD pantry loader notice:', e);
+  }
+}
+
+// Load complaints list from database
+async function loadComplaintsList() {
+  const container = document.getElementById('complaintsListContainer');
+  const badge = document.getElementById('complaintCountBadge');
+  const topBadge = document.getElementById('topComplaintsCountBadge');
+  if (!container) return;
+
+  try {
+    const res = await fetch('/api/complaints');
+    if (res.ok) {
+      const data = await res.json();
+      const complaints = data.complaints || [];
+      if (badge) badge.textContent = `${complaints.length} Logged`;
+      if (topBadge) topBadge.textContent = `${complaints.length} Issues`;
+
+      if (complaints.length === 0) {
+        container.innerHTML = `<div class="text-xs text-stone-400 italic py-3 text-center">No active kitchen appliance issues. Say "Add a complaint: refrigerator is noisy" to log an issue!</div>`;
+        return;
+      }
+
+      container.innerHTML = complaints.map(c => {
+        const isResolved = c.status === 'resolved';
+        return `
+          <div class="p-3 rounded-2xl border ${isResolved ? 'bg-stone-900/40 border-stone-800 opacity-60' : 'bg-stone-900/80 border-amber-500/30'} flex items-center justify-between gap-3 text-xs transition-all">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="text-base">${isResolved ? '✅' : '⚠️'}</span>
+              <div class="min-w-0">
+                <div class="font-extrabold text-white truncate">
+                  ${c.appliance || 'Kitchen Appliance'}
+                  <span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${isResolved ? 'bg-emerald-950 text-emerald-300' : 'bg-rose-950 text-rose-300'}">
+                    ${c.status || 'open'}
+                  </span>
+                </div>
+                <div class="text-[11px] text-stone-300 mt-0.5 truncate">"${c.complaint_text}"</div>
+              </div>
+            </div>
+            ${!isResolved ? `
+              <button onclick="resolveComplaint(${c.id})" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] shadow-sm transition-all flex-shrink-0">
+                Mark Resolved ✓
+              </button>
+            ` : `
+              <span class="text-[10px] text-stone-400 italic">Resolved</span>
+            `}
+          </div>
+        `;
+      }).join('');
+    }
+  } catch (e) {
+    console.debug('Complaints load notice:', e);
+  }
+}
+
+async function resolveComplaint(id) {
+  try {
+    const res = await fetch(`/api/complaints/${id}/resolve`, { method: 'POST' });
+    if (res.ok) {
+      if (window.showToast) window.showToast(`Complaint #${id} resolved ✨`, 'success');
+      loadComplaintsList();
+    }
+  } catch (e) {}
+}
+
+window.loadComplaintsList = loadComplaintsList;
+window.resolveComplaint = resolveComplaint;
+window.addEventListener('jarvis-action-event', (e) => {
+  if (e.detail?.action === 'complaint_added' || e.detail?.action === 'refresh_complaints') {
+    loadComplaintsList();
+  }
+});
+
+// Initialise HUD
+document.addEventListener('DOMContentLoaded', () => {
+  loadHudPantryItems();
+  loadComplaintsList();
+});
+document.addEventListener('km:pageloaded', () => {
+  loadHudPantryItems();
+  loadComplaintsList();
+});
+window.addEventListener('km:inventory-updated', loadHudPantryItems);
+</script>
+{% endblock %}

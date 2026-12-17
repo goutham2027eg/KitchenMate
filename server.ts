@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import crypto from 'crypto';
+import http from 'http';
 import path from 'path';
 import express, { NextFunction, Request, Response } from 'express';
 import cookieParser from 'cookie-parser';
@@ -27,9 +28,6 @@ import {
   productLookupService,
   visionService,
 } from './src/services/productLookupService.js';
-import { mayaContextService, mayaService } from './src/services/mayaService.js';
-import { getGeminiClient } from './src/geminiClient.js';
-import { attachMayaLiveWebSocket, issueLiveSessionTicket } from './src/ai/live/mayaLiveBridge.js';
 import { mealPlanService } from './src/services/mealPlanService.js';
 import { sqliteClient } from './src/db/sqliteClient.js';
 import { verifyFirebaseIdToken } from './src/security/firebaseTokenVerifier.js';
@@ -67,6 +65,12 @@ import { notificationPushService } from './src/notifications/NotificationPushSer
 import { notificationEmailService } from './src/notifications/NotificationEmailService.js';
 import { notificationQueue } from './src/notifications/NotificationQueue.js';
 import { notificationScheduler } from './src/notifications/NotificationScheduler.js';
+import {
+  attachVoiceWebSocketProxy,
+  mountInternalBridgeRoutes,
+  mountVoiceProxyRoutes,
+  startVoiceBackendProcess,
+} from './src/voiceBridge.js';
 
 // Ensure versioned SQLite AI tables/migrations are initialized cleanly
 sqliteClient.getDb();
@@ -78,6 +82,9 @@ app.set('trust proxy', 1);
 app.use(express.json({ limit: '20mb' }));
 app.use(express.urlencoded({ extended: true, limit: '20mb' }));
 app.use(cookieParser());
+
+// Internal loop-back bridge for the preserved Python Maya Voice Backend
+mountInternalBridgeRoutes(app);
 
 // Configure Nunjucks to render existing Jinja2-style templates cleanly
 const templatesDir = path.join(process.cwd(), 'templates');
@@ -144,7 +151,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://apis.google.com https://accounts.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; media-src 'self' blob: data:; connect-src 'self' ws: wss: https://*.googleapis.com https://apis.google.com https://accounts.google.com https://www.gstatic.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com wss://*.firestore.googleapis.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com https://*.google.com; frame-ancestors 'self' https://aistudio.google.com https://*.google.com https://*.usercontent.goog;"
+    "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://apis.google.com https://accounts.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; media-src 'self' blob: data:; connect-src 'self' ws: wss: https://*.googleapis.com https://apis.google.com https://accounts.google.com https://www.gstatic.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com wss://*.firestore.googleapis.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com https://*.google.com; frame-ancestors 'self' https://aistudio.google.com https://*.google.com https://*.usercontent.goog;"
   );
   if (isHttps) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -287,9 +294,11 @@ app.use(async (req: Request, res: Response, next: NextFunction) => {
 app.use('/api', validateBrowserCsrf);
 app.use('/api', apiRateLimiter);
 app.use('/api/auth', authRateLimiter);
-app.use('/api/maya', aiRateLimiter);
 app.use('/api/ai', aiRateLimiter);
 app.use('/api/scan', scanRateLimiter);
+
+// Proxy Maya Voice, JARVIS Actions, Chat, Complaints, and Local AI status to preserved Python backend
+mountVoiceProxyRoutes(app);
 
 // ───────────────────────────────────────────────────────────────────────────
 // HEALTH CHECK & FRONTEND PAGE ROUTES
@@ -307,6 +316,24 @@ app.get('/health', (_req, res) => {
 app.get(['/', '/kitchen'], (req, res) => {
   const user = store.ensureUserSession(req.kmSessionId);
   res.render('kitchen.html', { active_page: 'kitchen', user });
+});
+
+app.get('/assistant', (req, res) => {
+  const user = store.ensureUserSession(req.kmSessionId);
+  res.render('assistant.html', { active_page: 'assistant', user });
+});
+
+app.get('/recipes', (req, res) => {
+  const user = store.ensureUserSession(req.kmSessionId);
+  res.render('food_rescue.html', { active_page: 'food_rescue', user });
+});
+
+app.get('/recipe/:recipeId', (_req, res) => {
+  res.redirect('/food-rescue');
+});
+
+app.get('/scan', (_req, res) => {
+  res.redirect('/kitchen');
 });
 
 app.get('/use-first', (req, res) => {
@@ -2135,6 +2162,12 @@ app.post('/api/settings', (req, res) => {
   if (data.language !== undefined) user.language = String(data.language).trim();
   if (data.diet_mode !== undefined) user.diet_mode = String(data.diet_mode).trim();
   if (data.skill_level !== undefined) user.skill_level = String(data.skill_level).trim();
+  if (data.buddy_name !== undefined && String(data.buddy_name).trim()) {
+    user.buddy_name = String(data.buddy_name).trim().slice(0, 40);
+  }
+  if (data.buddy_gender !== undefined && ['girl', 'boy'].includes(String(data.buddy_gender).trim().toLowerCase())) {
+    user.buddy_gender = String(data.buddy_gender).trim().toLowerCase();
+  }
   if (Array.isArray(data.allergies)) user.allergies = data.allergies.map(String);
   if (data.daily_calorie_target !== undefined) {
     const cal = Number(data.daily_calorie_target);
@@ -2468,329 +2501,6 @@ app.get('/api/events', (req, res) => {
 
 app.get('/api/expiry/alerts', (req, res) => {
   res.json(inventoryService.getActiveExpiryAlerts(req.kmSessionId));
-});
-
-// ───────────────────────────────────────────────────────────────────────────
-// 10. MAYA AI 3.0 VOICE & CHAT API
-// ───────────────────────────────────────────────────────────────────────────
-
-app.get('/api/maya/status', (req, res) => {
-  const sessionId = req.kmSessionId;
-  const pending = mayaContextService.getPendingAction(sessionId);
-  const briefing = mayaService.getKitchenBriefing(sessionId, String(req.query.lang || 'en'));
-  const prefs = memoryService.getAiPreferences(sessionId);
-  res.json({
-    status: 'ready',
-    name: 'Maya AI 3.0',
-    version: '3.0.0',
-    architecture: 'maya-4.0-unified',
-    ai_mode_preference: prefs.ai_mode_preference,
-    session_id: sessionId,
-    ai_powered: briefing.ai_powered,
-    tts_available: briefing.tts_available,
-    voice_capabilities: briefing.voice_capabilities,
-    transcribe_available: briefing.transcribe_available,
-    live_available: briefing.live_available,
-    urgent_count: briefing.urgent_count,
-    languages: [
-      { code: 'en', name: 'English', locale: 'en-US' },
-      { code: 'ta', name: 'தமிழ் (Tamil)', locale: 'ta-IN' },
-    ],
-    wake_word: 'Hey Maya',
-    wake_phrases: ['Hey Maya', 'Maya'],
-    request_timeout_ms: Math.max(45_000, getOllamaConfig().timeoutMs + 15_000),
-    commands_count: mayaService.getCommandRegistryMetadata().length,
-    has_pending_confirmation: Boolean(pending),
-    pending_prompt: pending ? pending.prompt : null,
-  });
-});
-
-app.get('/api/maya/commands', (_req, res) => {
-  res.json({ commands: mayaService.getCommandRegistryMetadata() });
-});
-
-app.get('/api/maya/briefing', (req, res) => {
-  const lang = String(req.query.lang || 'en');
-  res.json(mayaService.getKitchenBriefing(req.kmSessionId, lang));
-});
-
-app.post('/api/maya/chat', async (req, res) => {
-  const text = String(req.body?.text || '').trim();
-  const language = String(req.body?.language || 'en');
-  const pageContext = String(req.body?.page_context || '/kitchen').slice(0, 120);
-  const image = req.body?.image ? String(req.body.image) : null;
-  const privacyMode = Boolean(req.body?.privacy_mode);
-
-  if (!text && !image) {
-    res.status(400).json({ error: 'Empty utterance or image' });
-    return;
-  }
-  if (image && image.length > 20_000_000) {
-    res.status(400).json({ error: 'Image payload too large (max 15MB)' });
-    return;
-  }
-
-  try {
-    const result = await mayaService.processQuery(req.kmSessionId, text, language, {
-      pageContext,
-      imageBase64: image,
-      privacyMode,
-    });
-    res.json(result);
-  } catch (err) {
-    console.error('[Maya Chat] Unhandled error:', err);
-    res.status(500).json({ error: 'Failed to process Maya command' });
-  }
-});
-
-app.post('/api/maya/chat/stream', async (req, res) => {
-  const text = String(req.body?.text || '').trim();
-  const language = String(req.body?.language || 'en');
-  const pageContext = String(req.body?.page_context || '/kitchen').slice(0, 120);
-  const image = req.body?.image ? String(req.body.image) : null;
-  const privacyMode = Boolean(req.body?.privacy_mode);
-
-  if (!text && !image) {
-    res.status(400).json({ error: 'Empty utterance or image' });
-    return;
-  }
-  if (image && image.length > 20_000_000) {
-    res.status(400).json({ error: 'Image payload too large (max 15MB)' });
-    return;
-  }
-
-  res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-cache, no-transform');
-  res.setHeader('X-Accel-Buffering', 'no');
-  res.flushHeaders?.();
-
-  let clientAborted = false;
-  res.on('close', () => {
-    if (!res.writableFinished) {
-      clientAborted = true;
-    }
-  });
-
-  try {
-    const result = await mayaService.processQuery(req.kmSessionId, text, language, {
-      pageContext,
-      imageBase64: image,
-      privacyMode,
-      onToken: (delta: string) => {
-        if (!clientAborted && !res.writableEnded && delta) {
-          res.write(JSON.stringify({ type: 'token', delta }) + '\n');
-        }
-      },
-    });
-    if (!res.writableEnded) {
-      if (!clientAborted) {
-        res.write(JSON.stringify({ type: 'done', data: result }) + '\n');
-      }
-      res.end();
-    }
-  } catch (err) {
-    console.error('[Maya Chat Stream] Unhandled error:', err);
-    if (!res.writableEnded) {
-      if (!clientAborted) {
-        res.write(JSON.stringify({ type: 'error', error: 'Failed to process Maya command' }) + '\n');
-      }
-      res.end();
-    }
-  }
-});
-
-app.post('/api/maya/tts', async (req, res) => {
-  if (req.body?.privacy_mode) {
-    res.json({ fallback: true, privacy_mode: true });
-    return;
-  }
-  const text = String(req.body?.text || '').trim();
-  const language = String(req.body?.language || 'en');
-  const emotion = req.body?.emotion ? String(req.body.emotion) : undefined;
-  const intent = req.body?.intent ? String(req.body.intent) : undefined;
-  if (!text) {
-    res.status(400).json({ error: 'Text is required for speech synthesis' });
-    return;
-  }
-  const voiceProfile = mayaService.buildVoiceDirectiveForText(text, language, intent || '', 'success', emotion as any);
-  const audio = await mayaService.synthesizeSpeech(text, language, { emotion: emotion as any, intent });
-  if (!audio) {
-    res.json({ fallback: true, voice_profile: voiceProfile });
-    return;
-  }
-  res.json({ ...audio, voice_profile: voiceProfile });
-});
-
-app.post('/api/maya/tts/stream', async (req, res) => {
-  const text = String(req.body?.text || '').trim();
-  const language = String(req.body?.language || 'en');
-  const emotion = req.body?.emotion ? String(req.body.emotion) : undefined;
-  const intent = req.body?.intent ? String(req.body.intent) : undefined;
-  const voiceProfile = text ? mayaService.buildVoiceDirectiveForText(text, language, intent || '', 'success', emotion as any) : null;
-
-  if (req.body?.privacy_mode) {
-    res.json({ fallback: true, privacy_mode: true, voice_profile: voiceProfile });
-    return;
-  }
-  if (!text) {
-    res.status(400).json({ error: 'Text is required for speech synthesis' });
-    return;
-  }
-
-  let aborted = false;
-  res.on('close', () => {
-    if (!res.writableFinished) aborted = true;
-  });
-
-  const streamed = await mayaService.synthesizeSpeechStream(text, {
-    language,
-    emotion: emotion as any,
-    intent,
-  });
-  if (!streamed) {
-    if (!res.writableEnded) {
-      res.json({ fallback: true, voice_profile: voiceProfile });
-    }
-    return;
-  }
-
-  res.setHeader('Content-Type', streamed.mime_type || 'audio/mpeg');
-  res.setHeader('Cache-Control', 'no-cache, no-transform');
-  res.setHeader('X-TTS-Provider', streamed.provider);
-  res.setHeader('X-TTS-Emotion', streamed.emotion);
-  res.setHeader('X-TTS-Language', streamed.language);
-  res.setHeader('X-TTS-TTFA-Ms', String(streamed.ttfa_ms));
-
-  const reader = streamed.stream.getReader();
-  try {
-    while (!aborted) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (value && value.byteLength > 0 && !res.writableEnded) {
-        res.write(Buffer.from(value));
-      }
-    }
-  } catch {
-    // Graceful termination if client aborted audio mid-playback
-  } finally {
-    try { await reader.cancel(); } catch {}
-    if (!res.writableEnded) res.end();
-  }
-});
-
-app.post('/api/maya/transcribe', async (req, res) => {
-  if (req.body?.privacy_mode) {
-    res.status(403).json({ error: 'Studio cloud transcription is disabled in Voice Privacy Mode.' });
-    return;
-  }
-  const audio = String(req.body?.audio || '').trim();
-  const mimeType = String(req.body?.mime_type || 'audio/webm').trim();
-  const language = String(req.body?.language || 'en');
-  if (!audio) {
-    res.status(400).json({ error: 'Audio data is required' });
-    return;
-  }
-  if (audio.length > 15_000_000) {
-    res.status(400).json({ error: 'Audio recording too large' });
-    return;
-  }
-  try {
-    const transcript = await mayaService.transcribeAudio(audio, mimeType, language);
-    res.json({ text: transcript });
-  } catch (err) {
-    console.warn('[Maya Transcribe] Error:', (err as Error)?.message || err);
-    res.status(503).json({ error: 'Studio transcription unavailable; please use browser mic or text.' });
-  }
-});
-
-app.post('/api/maya/confirm', async (req, res) => {
-  const decision = String(req.body?.decision ?? '').trim().toLowerCase();
-  if (decision !== 'yes' && decision !== 'no') {
-    res.status(400).json({ error: "Explicit decision ('yes' or 'no') is required." });
-    return;
-  }
-  const hasPending = Boolean(mayaContextService.getPendingAction(req.kmSessionId));
-  if (!hasPending) {
-    res.status(404).json({ error: 'No pending Maya confirmation found or it has expired.' });
-    return;
-  }
-  const language = String(req.body?.language || 'en');
-  const privacyMode = Boolean(req.body?.privacy_mode);
-  const result = await mayaService.processQuery(req.kmSessionId, decision, language, { privacyMode });
-  res.json(result);
-});
-
-app.post('/api/maya/clear', (req, res) => {
-  mayaContextService.clearContext(req.kmSessionId);
-  res.json({ success: true, message: 'Conversation context cleared' });
-});
-
-app.post('/api/maya/stop', (req, res) => {
-  const sessionId = req.kmSessionId;
-  const activePlans = autonomousPlanner
-    .listPlans(sessionId)
-    .filter((p) => ['RUNNING', 'PAUSED', 'WAITING_FOR_CONFIRMATION'].includes(p.state));
-  let cancelledPlans = 0;
-  for (const plan of activePlans) {
-    const cancelled = autonomousPlanner.cancelPlan(sessionId, plan.id);
-    if (cancelled) cancelledPlans += 1;
-  }
-
-  const activeWorkflows = workflowEngine
-    .listForSession(sessionId)
-    .filter((w) => ['RUNNING', 'WAITING_FOR_CONFIRMATION'].includes(w.state));
-  let cancelledWorkflows = 0;
-  for (const wf of activeWorkflows) {
-    if (workflowEngine.cancelWorkflow(sessionId, wf.id)) cancelledWorkflows += 1;
-  }
-
-  const hadPending = Boolean(mayaContextService.getPendingAction(sessionId));
-  mayaContextService.clearPendingAction(sessionId);
-  mayaContextService.setPendingSlot(sessionId, null);
-
-  aiAuditLogger.logToolExecution({
-    sessionId,
-    toolName: 'maya_global_stop',
-    args: { cancelledPlans, cancelledWorkflows, hadPending },
-    status: 'CANCELLED',
-    provider: 'deterministic',
-    aiMode: 'offline_deterministic',
-    durationMs: 0,
-  });
-
-  res.json({
-    success: true,
-    cancelled_plans: cancelledPlans,
-    cancelled_workflows: cancelledWorkflows,
-    cleared_pending_confirmation: hadPending,
-    message: 'Stopped Maya speech, pending confirmations, and active autonomous tasks.',
-  });
-});
-
-app.post('/api/maya/live-ticket', (req, res) => {
-  const sessionId = req.kmSessionId;
-  const prefs = memoryService.getAiPreferences(sessionId);
-  if (prefs.privacy_mode || req.body?.privacy_mode) {
-    res.status(403).json({ error: 'Gemini Live voice call is disabled in Voice Privacy Mode.' });
-    return;
-  }
-  const liveReady = Boolean(getGeminiClient());
-  if (!liveReady) {
-    res.status(503).json({ error: 'Gemini Live requires GEMINI_API_KEY configured on the server.', live_available: false });
-    return;
-  }
-  const lang = String(req.body?.language || 'en').slice(0, 12);
-  const pageContext = String(req.body?.page_context || '/kitchen').slice(0, 120);
-  const ticket = issueLiveSessionTicket(sessionId, lang, pageContext);
-  res.json({
-    ticket,
-    live_available: true,
-    ws_path: '/ws/maya-live',
-  });
-});
-
-app.get('/api/maya/history', (req, res) => {
-  res.json({ history: mayaContextService.getHistory(req.kmSessionId) });
 });
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -3199,7 +2909,7 @@ app.post('/api/notifications/test', notifTestRateLimiter, async (req, res) => {
 
   const outcome = await notificationEventService.emitEvent({
     sessionId,
-    category: 'maya',
+    category: 'inventory',
     eventType: 'notification.test',
     priority: 'critical',
     title: 'Kitchen Mate Notification Test',
@@ -3295,8 +3005,11 @@ export { app };
 
 const PORT = Number(process.env.PORT) || 3000;
 if (process.env.KM_NO_LISTEN !== '1') {
-  const server = app.listen(PORT, '0.0.0.0', () => {
+  const httpServer = http.createServer(app);
+  attachVoiceWebSocketProxy(httpServer);
+  httpServer.listen(PORT, '0.0.0.0', () => {
     notificationScheduler.start();
+    startVoiceBackendProcess(PORT).catch(() => {});
     console.log(`Kitchen Mate v2 running at http://localhost:${PORT}`);
     if (getOllamaConfig().enabled) {
       import('./src/ai/providers/ollamaProvider.js')
@@ -3304,5 +3017,4 @@ if (process.env.KM_NO_LISTEN !== '1') {
         .catch(() => {});
     }
   });
-  attachMayaLiveWebSocket(server);
 }

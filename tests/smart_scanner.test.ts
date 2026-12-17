@@ -11,7 +11,6 @@ const { inventoryService } = await import('../src/services/inventoryService.js')
 const { smartScannerService, validateUploadedImage, SmartScannerError } = await import(
   '../src/services/smartScannerService.js'
 );
-const { mayaService } = await import('../src/services/mayaService.js');
 
 /**
  * Generates a real valid binary PNG buffer of arbitrary width/height (with valid signature, IHDR, IDAT, IEND & CRC32)
@@ -647,91 +646,4 @@ test('SCAN-06. Reliability: handles AI timeout (504), malformed JSON (502), and 
   assert.equal(providerErrJson.code, 'AI_UNAVAILABLE');
 
   smartScannerService.setVisionTestHook(null);
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 4. MAYA AI INTEGRATION TESTS (PHASE 7)
-// ─────────────────────────────────────────────────────────────────────────────
-
-test('SCAN-07. Maya AI accurately answers all 5 scanner awareness queries using real authorized inventory data', async () => {
-  const sid = 'maya_scanner_insights_session';
-  store.resetSession(sid);
-  store.ensureUserSession(sid);
-
-  // Save scanned items via smartScannerService (real persistence flow)
-  smartScannerService.confirmScannedProducts({
-    sessionId: sid,
-    mode: 'bulk_image',
-    submissionId: 'sub_maya_phase7_01',
-    items: [
-      {
-        client_key: 'm1',
-        name: 'Complan',
-        brand: 'Complan',
-        category: 'Health Drink Mix',
-        package_size: '500g',
-        quantity: 1,
-        unit: 'pack',
-        expiry_date: todayDateStr(2), // Expiring soon!
-      },
-      {
-        client_key: 'm2',
-        name: 'Toor Dal',
-        brand: 'Tata Sampann',
-        category: 'Staples',
-        package_size: '1kg',
-        quantity: 1,
-        unit: 'pack',
-        expiry_date: null, // Needs expiry date!
-      },
-      {
-        client_key: 'm3',
-        name: 'Toor Dal',
-        brand: 'Tata Sampann',
-        category: 'Staples',
-        package_size: '1kg',
-        quantity: 1,
-        unit: 'pack',
-        expiry_date: null, // Duplicate of m2 + needs expiry date!
-        duplicate_action: 'add_separate',
-      },
-    ],
-  });
-
-  const askMaya = async (text: string) => {
-    const r = await fetch(`${baseUrl}/api/maya/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: `km_session_id=${sid}` },
-      body: JSON.stringify({ text, language: 'en', privacy_mode: true }),
-    });
-    assert.equal(r.status, 200);
-    return (await r.json()) as any;
-  };
-
-  // 1. "What products did I scan today?"
-  const q1 = await askMaya('What products did I scan today?');
-  assert.equal(q1.detected_intent, 'SCANNER_TODAY');
-  assert.match(q1.display_text, /scanned 3 products today/i);
-  assert.match(q1.display_text, /Complan/i);
-
-  // 2. "How many products were added?"
-  const q2 = await askMaya('How many products were added?');
-  assert.equal(q2.detected_intent, 'SCANNER_ADDED_COUNT');
-  assert.match(q2.display_text, /3 products were added/i);
-
-  // 3. "Which scanned products expire soon?"
-  const q3 = await askMaya('Which scanned products expire soon?');
-  assert.equal(q3.detected_intent, 'SCANNER_EXPIRING_SOON');
-  assert.match(q3.display_text, /Complan/i);
-
-  // 4. "Show products that need expiry dates"
-  const q4 = await askMaya('Show products that need expiry dates');
-  assert.equal(q4.detected_intent, 'SCANNER_NEEDS_EXPIRY');
-  assert.match(q4.display_text, /Toor Dal/i);
-
-  // 5. "Find possible duplicate products"
-  const q5 = await askMaya('Find possible duplicate products');
-  assert.equal(q5.detected_intent, 'SCANNER_DUPLICATES');
-  assert.match(q5.display_text, /Toor Dal/i);
-  assert.match(q5.display_text, /2 entries/i);
 });

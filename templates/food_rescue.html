@@ -756,7 +756,7 @@
 
   window.exitCookingMode = function() {
     stopCookTimer();
-    window.speechSynthesis?.cancel?.();
+    window.mayaVoice?.cancelSpeech?.();
     window.closeModal('cookingModeModal');
   };
 
@@ -811,11 +811,10 @@
 
   window.readCurrentCookStep = function() {
     const text = document.getElementById('cookModeInstruction')?.textContent;
-    if (!text || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.rate = 0.96;
-    window.speechSynthesis.speak(u);
+    if (!text) return;
+    if (window.mayaVoice?.speak) {
+      window.mayaVoice.speak(text, { fullSpeech: true });
+    }
   };
 
   window.finishCookingMode = async function() {

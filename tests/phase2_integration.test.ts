@@ -212,9 +212,9 @@ test('P2-02. Workflows 7-9: Smart Shopping List Deduplication + Explicit Purchas
   assert.ok('available_items' in recipes.json[0] && 'missing_items' in recipes.json[0]);
 });
 
-test('P2-03. Workflows 10-12: Unified Maya AI + Authorization Isolation + SQLite Restart Persistence', async () => {
-  const sidA = 'p2_maya_user_a';
-  const sidB = 'p2_maya_user_b';
+test('P2-03. Workflows 11-12: Authorization Isolation + SQLite Restart Persistence', async () => {
+  const sidA = 'p2_km_user_a';
+  const sidB = 'p2_km_user_b';
   store.resetSession(sidA);
   store.resetSession(sidB);
   store.ensureUserSession(sidA);
@@ -238,54 +238,10 @@ test('P2-03. Workflows 10-12: Unified Maya AI + Authorization Isolation + SQLite
     expiryDate: todayDateStr(2),
   });
 
-  // 10. Ask Maya for inventory, expiring soon, use first, food suitable for rescue, what to buy
-  const qInv = await reqJson('/api/maya/chat', 'POST', { text: 'What products are in my inventory?', privacy_mode: true }, sidA);
-  assert.equal(qInv.status, 200);
-  assert.match(qInv.json.display_text, /A2 Cow Milk/i);
-  assert.ok(!qInv.json.display_text.includes('Secret Almond Milk B'));
+  const updRes = await reqJson(`/api/inventory/${inventoryService.getInventory(sidA)[0].id}`, 'PUT', { quantity: 1 }, sidA);
+  assert.equal(updRes.status, 200);
 
-  const qExp = await reqJson('/api/maya/chat', 'POST', { text: 'Which products expire soon?', privacy_mode: true }, sidA);
-  assert.equal(qExp.status, 200);
-  assert.match(qExp.json.display_text, /A2 Cow Milk/i);
-
-  const qUf = await reqJson('/api/maya/chat', 'POST', { text: 'What should I use first?', privacy_mode: true }, sidA);
-  assert.equal(qUf.status, 200);
-  assert.match(qUf.json.display_text, /A2 Cow Milk/i);
-
-  const qRescue = await reqJson('/api/maya/chat', 'POST', { text: 'Show food suitable for rescue.', privacy_mode: true }, sidA);
-  assert.equal(qRescue.status, 200);
-  assert.match(qRescue.json.display_text, /A2 Cow Milk/i);
-
-  const qCook = await reqJson('/api/maya/chat', 'POST', { text: 'What can I cook with available ingredients?', privacy_mode: true }, sidA);
-  assert.equal(qCook.status, 200);
-  assert.ok(qCook.json.display_text.length > 10);
-
-  // Make milk low stock via update action & verify "What products should I buy?"
-  const qUpdDirect = await reqJson('/api/maya/chat', 'POST', { text: 'Update A2 Cow Milk quantity to 1 L', privacy_mode: true }, sidA);
-  assert.equal(qUpdDirect.status, 200);
-  assert.match(qUpdDirect.json.display_text, /1 L/i);
-
-  const qBuy = await reqJson('/api/maya/chat', 'POST', { text: 'What products should I buy?', privacy_mode: true }, sidA);
-  assert.equal(qBuy.status, 200);
-  assert.match(qBuy.json.display_text, /A2 Cow Milk/i);
-
-  // 11. Ambiguous commands ask clarification instead of fabricating or adding placeholder junk
-  const ambigUpdate = await reqJson('/api/maya/chat', 'POST', { text: 'Update product quantity.', privacy_mode: true }, sidA);
-  assert.equal(ambigUpdate.status, 200);
-  assert.match(ambigUpdate.json.display_text, /Which product quantity/i);
-
-  const ambigCart = await reqJson('/api/maya/chat', 'POST', { text: 'Add ingredients to my shopping list.', privacy_mode: true }, sidA);
-  assert.equal(ambigCart.status, 200);
-  assert.match(ambigCart.json.display_text, /Which ingredients/i);
-
-  // Ambiguous add to inventory asks product name instead of adding literal "a product to my inventory"
-  const ambigAdd = await reqJson('/api/maya/chat', 'POST', { text: 'Add a product to my inventory.', privacy_mode: true }, sidA);
-  assert.equal(ambigAdd.status, 200);
-  assert.match(ambigAdd.json.display_text, /Which product/i);
-  const badItems = inventoryService.getInventory(sidA).filter((i) => i.name.toLowerCase().includes('inventory'));
-  assert.equal(badItems.length, 0);
-
-  // 12. Unauthorized user B cannot modify or view user A's item by ID
+  // Unauthorized user B cannot modify or view user A's item by ID
   const userAMilkId = inventoryService.getInventory(sidA).find((i) => i.name === 'A2 Cow Milk')!.id;
   const unauthDel = await reqJson(`/api/inventory/${userAMilkId}`, 'DELETE', undefined, sidB);
   assert.equal(unauthDel.status, 404);

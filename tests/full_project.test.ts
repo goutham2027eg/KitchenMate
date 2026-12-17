@@ -88,9 +88,9 @@ test('QA-01. Healthcheck, favicon & all 9 HTML pages render cleanly without temp
     assert.equal(r.status, 200, `Expected 200 for ${page}`);
     assert.ok(r.text.includes('<!DOCTYPE html>') || r.text.includes('<html'), `HTML root missing on ${page}`);
     assert.ok(!r.text.includes('Template render error'), `Nunjucks render error on ${page}`);
-    assert.ok(r.text.includes('/static/js/maya.js'), `maya.js script missing on ${page}`);
-    assert.ok(r.text.includes('/static/js/maya_wakeword.js'), `maya_wakeword.js script missing on ${page}`);
-    assert.ok(r.text.includes('/static/css/maya.css'), `maya.css link missing on ${page}`);
+    assert.ok(!r.text.includes('/static/js/maya.js'), `maya.js should not be included on ${page}`);
+    assert.ok(!r.text.includes('/static/js/maya_wakeword.js'), `maya_wakeword.js should not be included on ${page}`);
+    assert.ok(!r.text.includes('/static/css/maya.css'), `maya.css should not be included on ${page}`);
   }
 });
 

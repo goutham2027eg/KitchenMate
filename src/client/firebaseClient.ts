@@ -1012,9 +1012,6 @@ async function signInWithGoogle(): Promise<void> {
 
 async function signOutUser(): Promise<void> {
   try {
-    try {
-      (window as any).maya?.handleAuthLogout?.();
-    } catch {}
     clearRealtimeListeners();
     state.idToken = null;
     state.sessionEstablished = false;
@@ -1070,9 +1067,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
         response.ok &&
         !url.includes('/api/auth/') &&
         !url.includes('/api/cloud/') &&
-        !url.includes('/api/search/grounded') &&
-        !url.includes('/api/maya/tts') &&
-        !url.includes('/api/maya/transcribe');
+        !url.includes('/api/search/grounded');
       if (shouldSync) scheduleCloudSync();
     } catch {
       // non-fatal observer
@@ -1090,9 +1085,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       isSameOriginApi &&
       !url.includes('/api/auth/') &&
       !url.includes('/api/cloud/') &&
-      !url.includes('/api/search/grounded') &&
-      !url.includes('/api/maya/tts') &&
-      !url.includes('/api/maya/transcribe');
+      !url.includes('/api/search/grounded');
 
     if (shouldSync && state.user) {
       scheduleCloudSync();

@@ -1,5 +1,4 @@
 import { AIChatOptions, AIChatResult } from '../types.js';
-import { buildToolPromptCatalog, extractNormalizedToolCalls } from '../orchestrator/toolCallAdapter.js';
 
 function normalizeOllamaBaseUrl(rawUrl?: string): string {
   const candidate = String(rawUrl || 'http://127.0.0.1:11434').trim();
@@ -19,7 +18,7 @@ function normalizeOllamaTimeoutMs(rawVal?: string): number {
 
 function logOllamaDebug(event: string, data: Record<string, unknown>) {
   if (process.env.NODE_ENV === 'production' || process.env.KM_NO_LISTEN === '1') return;
-  console.debug(`[MayaPipeline:Ollama] ${event}`, data);
+  console.debug(`[AI:Ollama] ${event}`, data);
 }
 
 export function getOllamaConfig() {
@@ -164,17 +163,8 @@ export const ollamaProvider = {
 
   _buildChatMessages(opts: AIChatOptions): Array<{ role: string; content: string }> {
     const messages: Array<{ role: string; content: string }> = [];
-    const systemParts: string[] = [];
-    if (opts.systemInstruction) systemParts.push(opts.systemInstruction);
-    if (
-      opts.tools &&
-      opts.tools.length > 0 &&
-      !opts.systemInstruction?.includes('Approved Kitchen Mate tools')
-    ) {
-      systemParts.push(buildToolPromptCatalog());
-    }
-    if (systemParts.length > 0) {
-      messages.push({ role: 'system', content: systemParts.join('\n\n') });
+    if (opts.systemInstruction) {
+      messages.push({ role: 'system', content: opts.systemInstruction });
     }
     for (const m of opts.messages.slice(-8)) {
       if (m.role !== 'system') {
@@ -248,11 +238,9 @@ export const ollamaProvider = {
       }
 
       const data = (await res.json()) as any;
-      const rawText = String(data?.message?.content || data?.response || '').trim();
-      const normalized = extractNormalizedToolCalls(rawText);
-      const replyText = normalized.usedStructuredEnvelope ? (normalized.cleanReplyText || '') : rawText;
+      const replyText = String(data?.message?.content || data?.response || '').trim();
 
-      if (!replyText && normalized.toolCalls.length === 0) {
+      if (!replyText) {
         logOllamaDebug('empty_response', { model: resolvedModel, durationMs: Date.now() - t0 });
         throw new Error(`Ollama (${resolvedModel}) returned an empty response`);
       }
@@ -268,7 +256,7 @@ export const ollamaProvider = {
         evalTokens: metrics.evalTokens,
         tokensPerSec: metrics.tokensPerSec,
         replyLength: replyText.length,
-        toolCalls: normalized.toolCalls.length,
+        toolCalls: 0,
       });
 
       return {
@@ -276,7 +264,7 @@ export const ollamaProvider = {
         mode: 'local_ollama',
         model: resolvedModel,
         text: replyText,
-        toolCalls: normalized.toolCalls,
+        toolCalls: [],
         latencyMs: Date.now() - t0,
         fallbackUsed: false,
         metrics,
@@ -375,10 +363,8 @@ export const ollamaProvider = {
         }
       }
 
-      const rawText = fullText.trim();
-      const normalized = extractNormalizedToolCalls(rawText);
-      const replyText = normalized.usedStructuredEnvelope ? (normalized.cleanReplyText || '') : rawText;
-      if (!replyText && normalized.toolCalls.length === 0) {
+      const replyText = fullText.trim();
+      if (!replyText) {
         throw new Error(`Ollama (${resolvedModel}) returned an empty stream`);
       }
 
@@ -398,7 +384,7 @@ export const ollamaProvider = {
         mode: 'local_ollama',
         model: resolvedModel,
         text: replyText,
-        toolCalls: normalized.toolCalls,
+        toolCalls: [],
         latencyMs: Date.now() - t0,
         fallbackUsed: false,
         metrics,

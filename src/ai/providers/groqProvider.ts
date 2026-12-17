@@ -1,5 +1,4 @@
 import { AIChatOptions, AIChatResult, AIToolCall } from '../types.js';
-import { buildToolPromptCatalog, extractNormalizedToolCalls } from '../orchestrator/toolCallAdapter.js';
 
 export function getGroqModelName(): string {
   return process.env.GROQ_MODEL?.trim() || 'llama-3.3-70b-versatile';
@@ -25,13 +24,8 @@ export const groqProvider = {
 
     try {
       const messages: Array<{ role: string; content: string }> = [];
-      const systemParts: string[] = [];
-      if (opts.systemInstruction) systemParts.push(opts.systemInstruction);
-      if (opts.tools && opts.tools.length > 0) {
-        systemParts.push(buildToolPromptCatalog());
-      }
-      if (systemParts.length > 0) {
-        messages.push({ role: 'system', content: systemParts.join('\n\n') });
+      if (opts.systemInstruction) {
+        messages.push({ role: 'system', content: opts.systemInstruction });
       }
       for (const m of opts.messages.slice(-10)) {
         if (m.role !== 'system') {
@@ -87,13 +81,12 @@ export const groqProvider = {
           })
         : [];
 
-      const normalized = extractNormalizedToolCalls(rawText, nativeToolCalls);
       return {
         provider: 'groq',
         mode: 'online_cloud',
         model,
-        text: normalized.usedStructuredEnvelope ? (normalized.cleanReplyText || '') : rawText,
-        toolCalls: normalized.toolCalls,
+        text: rawText,
+        toolCalls: nativeToolCalls,
         latencyMs: Date.now() - t0,
         fallbackUsed: false,
       };

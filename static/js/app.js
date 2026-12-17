@@ -939,6 +939,7 @@ window.kmSmoothRouter = {
       '/settings': 'Settings',
       '/notifications': 'Notifications',
       '/notifications/settings': 'Notification Settings',
+      '/assistant': 'Maya Assistant',
     };
     const breadcrumbEl = document.getElementById('kmTopPageTitle');
     if (breadcrumbEl) {
@@ -1318,7 +1319,6 @@ window.kmCommandPalette = {
               action: () => this.runGroundedWebSearch('How long can cooked rice and fresh paneer be safely stored in the refrigerator?', 'safety'),
             },
           ]),
-      { group: 'Quick Actions', title: 'Open Maya AI Voice Assistant', subtitle: 'Ask Maya to add items, check expiry, or search the web', action: () => (window.maya?.openWindow ? window.maya.openWindow() : window.maya?.openPanel?.()) },
       { group: 'Quick Actions', title: 'Generate 7-Day Meal Plan', subtitle: 'Plan meals around expiring pantry items', url: '/meal-planner' },
       { group: 'Quick Actions', title: 'Switch Theme (Light / Dark)', subtitle: 'Toggle Kitchen Mate appearance', action: () => document.getElementById('themeToggleBtn')?.click() },
     ].filter(a => !query || a.group === 'Live Google Search' || a.title.toLowerCase().includes(query.toLowerCase()) || a.subtitle.toLowerCase().includes(query.toLowerCase()));

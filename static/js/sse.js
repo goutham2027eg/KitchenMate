@@ -120,6 +120,12 @@ class SSEClient {
         };
 
         window.showToast?.(data.message, data.type || 'warning', action);
+
+        const beaconMsg = data.status === 'today'
+          ? `🚨 ${data.item_name} expires today!`
+          : (data.status === 'expired' ? `🚨 ${data.item_name} expired!` : `⚠️ ${data.item_name} expires soon`);
+        window.jarvisOrb?.showContextAlert?.(beaconMsg, data.action_label || 'View', data.action_url || '/use-first');
+        window.jarvisCompanion3D?.showContextAlert?.(beaconMsg, data.action_label || 'View', data.action_url || '/use-first');
       });
 
       this.eventSource.addEventListener('notification.new', (e) => {
@@ -146,6 +152,15 @@ class SSEClient {
       this.eventSource.addEventListener('settings.updated', (e) => {
         const payload = JSON.parse(e.data);
         window.dispatchEvent(new CustomEvent('kitchen:settings_updated', { detail: payload.data }));
+      });
+
+      this.eventSource.addEventListener('jarvis_action', (e) => {
+        try {
+          const payload = JSON.parse(e.data);
+          window.dispatchEvent(new CustomEvent('jarvis-action-event', { detail: payload.data || payload }));
+        } catch (err) {
+          console.error('Error handling jarvis_action SSE:', err);
+        }
       });
 
       this.eventSource.addEventListener('cart.item_added', (e) => {
@@ -220,6 +235,11 @@ class SSEClient {
             };
             setTimeout(() => {
               window.showToast?.(topAlert.message, topAlert.type || 'danger', action);
+              const beaconMsg = topAlert.status === 'today'
+                ? `🚨 ${topAlert.item_name} expires today!`
+                : (topAlert.status === 'expired' ? `🚨 ${topAlert.item_name} expired!` : `⚠️ ${topAlert.item_name} expires soon`);
+              window.jarvisOrb?.showContextAlert?.(beaconMsg, topAlert.action_label || 'Cook Now', topAlert.action_url || '/food-rescue');
+              window.jarvisCompanion3D?.showContextAlert?.(beaconMsg, topAlert.action_label || 'Cook Now', topAlert.action_url || '/food-rescue');
             }, 600);
           }
         }

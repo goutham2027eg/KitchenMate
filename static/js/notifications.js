@@ -8,7 +8,7 @@
     food_rescue: 'Food Rescue',
     shopping: 'Shopping',
     recipes: 'Recipes',
-    maya: 'Maya AI',
+    maya: 'Smart Kitchen',
     inventory: 'Inventory',
     security: 'Security',
   };

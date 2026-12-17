@@ -93,9 +93,9 @@ const CATEGORY_META: Record<
     defaultPath: '/food-rescue',
   },
   maya: {
-    badge: 'Maya AI',
+    badge: 'Smart Kitchen',
     accent: '#14B8A6',
-    heading: 'Maya Kitchen Assistant',
+    heading: 'Smart Kitchen Alerts',
     defaultActionLabel: 'Open Kitchen Mate',
     defaultPath: '/kitchen',
   },

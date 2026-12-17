@@ -245,13 +245,8 @@
   };
 
   window.startMealCookTimer = function(title, minutes) {
-    if (window.maya && typeof window.maya.startTimer === 'function') {
-      window.maya.startTimer(title, Math.max(1, Number(minutes) || 15) * 60);
-      window.maya.openPanel?.();
-      window.showToast?.(`Started ${minutes}m cooking timer for ${title}`, 'success');
-    } else {
-      window.showToast?.(`Prep time: ${minutes} minutes for ${title}`, 'info');
-    }
+    const mins = Math.max(1, Number(minutes) || 15);
+    window.showToast?.(`Prep timer note: ${mins} minutes for ${title}`, 'info');
   };
 
   function renderMealPlan() {
@@ -336,7 +331,7 @@
                 ${slot.cooked ? 'Cooked' : 'Mark Cooked'}
               </button>
               <div class="flex items-center gap-1.5">
-                <button type="button" onclick="window.startMealCookTimer('${safeTitle.replace(/'/g, "\\'")}', ${slot.prep_minutes || 20})" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[var(--km-surface-2)] border border-[var(--km-border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)]" title="Start Maya cooking timer">
+                <button type="button" onclick="window.startMealCookTimer('${safeTitle.replace(/'/g, "\\'")}', ${slot.prep_minutes || 20})" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[var(--km-surface-2)] border border-[var(--km-border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)]" title="View prep time">
                   Timer
                 </button>
                 <button type="button" onclick="window.openEditMealModal(${idx}, '${mt}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[var(--km-surface-2)] border border-[var(--km-border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)]">

@@ -204,6 +204,7 @@
         <label for="prefLanguage" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Voice & UI Language</label>
         <select id="prefLanguage" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-semibold text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
           <option value="en" {% if (user.language or 'en') == 'en' %}selected{% endif %}>English</option>
+          <option value="tanglish" {% if user.language == 'tanglish' %}selected{% endif %}>Tanglish (Tamil + English)</option>
           <option value="ta" {% if user.language == 'ta' %}selected{% endif %}>தமிழ் (Tamil)</option>
         </select>
       </div>
@@ -230,12 +231,151 @@
     </button>
   </div>
 
+  <!-- 3.5 Maya Voice Personality, Full App Control & Local LLM -->
+  <div class="lak-panel p-6 md:p-8 space-y-6">
+    <div class="flex items-center justify-between flex-wrap gap-2">
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-full overflow-hidden border-2 border-amber-400 shadow-sm shrink-0">
+          <img src="{% if user.buddy_gender == 'boy' %}/static/img/ravi.jpg{% else %}/static/img/maya.jpg{% endif %}" alt="{{ user.buddy_name or 'Maya' }}" class="w-full h-full object-cover">
+        </div>
+        <div>
+          <h3 class="font-extrabold text-lg text-[var(--km-text)] font-display">{{ user.buddy_name or 'Maya' }} Voice Personality &amp; Full App Control</h3>
+          <p class="text-xs text-[var(--km-text-muted)]">Exact 3-layer TTS pipeline, natural Tanglish cadence, browser voice selection, and JARVIS control.</p>
+        </div>
+      </div>
+      <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+        3-Layer TTS Pipeline
+      </span>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div>
+        <label for="voiceBuddyGender" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Companion Persona</label>
+        <select id="voiceBuddyGender" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-semibold text-[var(--km-text)]">
+          <option value="girl" {% if (user.buddy_gender or 'girl') == 'girl' %}selected{% endif %}>Maya (Chennai Girl)</option>
+          <option value="boy" {% if user.buddy_gender == 'boy' %}selected{% endif %}>Ravi (Bangalore Boy)</option>
+        </select>
+      </div>
+      <div>
+        <label for="voiceBuddyName" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Companion Name</label>
+        <input id="voiceBuddyName" type="text" value="{{ user.buddy_name or 'Maya' }}" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-semibold text-[var(--km-text)]">
+      </div>
+      <div>
+        <label for="voicePresetSelect" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Voice Preset</label>
+        <select id="voicePresetSelect" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-semibold text-[var(--km-text)]">
+          <option value="maya_young">Maya — Young (20, Chennai Girl)</option>
+          <option value="maya_warm">Maya — Warm &amp; Friendly</option>
+          <option value="maya_local">Maya — Free Local Voice</option>
+          <option value="maya_gemini">Maya — Gemini Natural (Aoede)</option>
+          <option value="ravi_young">Ravi — Young (20, Bangalore Boy)</option>
+          <option value="ravi_casual">Ravi — Casual &amp; Witty</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="space-y-2 p-4 rounded-2xl bg-[var(--km-surface-2)] border border-[var(--km-border)]">
+        <div class="flex items-center justify-between text-xs font-bold text-[var(--km-text)]">
+          <span class="uppercase">Speaking Speed</span>
+          <span id="voiceSpeedVal" class="text-amber-600 dark:text-amber-400 font-extrabold">1.00x</span>
+        </div>
+        <input type="range" id="voiceSpeedSlider" min="0.8" max="1.2" step="0.05" value="1.0"
+               class="w-full accent-amber-500 cursor-pointer"
+               oninput="document.getElementById('voiceSpeedVal').textContent = parseFloat(this.value).toFixed(2) + 'x'">
+      </div>
+      <div class="space-y-2 p-4 rounded-2xl bg-[var(--km-surface-2)] border border-[var(--km-border)]">
+        <div class="text-xs font-bold text-[var(--km-text)] uppercase">Voice Pitch</div>
+        <div class="grid grid-cols-3 gap-2 text-xs font-bold">
+          <label class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-[var(--km-border)] bg-[var(--km-surface)] cursor-pointer">
+            <input type="radio" name="voicePitchRadio" value="low"><span>Low</span>
+          </label>
+          <label class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-[var(--km-border)] bg-[var(--km-surface)] cursor-pointer">
+            <input type="radio" name="voicePitchRadio" value="mid" checked><span>Mid</span>
+          </label>
+          <label class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-[var(--km-border)] bg-[var(--km-surface)] cursor-pointer">
+            <input type="radio" name="voicePitchRadio" value="high"><span>High</span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3 text-xs">
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <div>
+          <span class="font-bold text-amber-700 dark:text-amber-300">Selected Natural Voice: </span>
+          <span id="detectedVoiceName" class="font-bold text-[var(--km-text)]">Detecting browser voices...</span>
+        </div>
+        <span id="detectedVoiceBadgeTag" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">Free Web Speech API</span>
+      </div>
+      <select id="speechVoiceSelect" class="w-full px-3 py-2 rounded-xl bg-[var(--km-surface)] border border-amber-500/30 text-xs font-semibold text-[var(--km-text)]">
+        <option value="">Auto-detected best feminine natural voice</option>
+      </select>
+      <div class="flex items-center gap-3">
+        <button id="testVoiceBtn" type="button" onclick="testVoicePreview()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 font-extrabold text-xs shadow-sm transition-all">
+          <span id="testVoiceIcon">🔊</span>
+          <span id="testVoiceText">Test Maya Voice</span>
+        </button>
+        <span id="testVoiceStatus" class="text-xs text-[var(--km-text-muted)] font-medium"></span>
+      </div>
+    </div>
+
+    <div class="space-y-3 pt-2 border-t border-[var(--km-border)]">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <label class="flex items-center gap-2.5 p-3 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] cursor-pointer">
+          <input type="radio" name="jarvisModeRadio" value="full-control" checked>
+          <div><div class="font-bold text-[var(--km-text)]">Full Control</div><div class="text-[10px] text-[var(--km-text-muted)]">Voice + App actions</div></div>
+        </label>
+        <label class="flex items-center gap-2.5 p-3 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] cursor-pointer">
+          <input type="radio" name="jarvisModeRadio" value="voice-only">
+          <div><div class="font-bold text-[var(--km-text)]">Voice Only</div><div class="text-[10px] text-[var(--km-text-muted)]">No UI mutations</div></div>
+        </label>
+        <label class="flex items-center gap-2.5 p-3 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] cursor-pointer">
+          <input type="radio" name="jarvisModeRadio" value="off">
+          <div><div class="font-bold text-[var(--km-text)]">Disabled</div><div class="text-[10px] text-[var(--km-text-muted)]">Hide floating orb</div></div>
+        </label>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] cursor-pointer"><input type="checkbox" value="pantry" class="jarvis-group-cb" checked><span>Pantry</span></label>
+        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] cursor-pointer"><input type="checkbox" value="recipes" class="jarvis-group-cb" checked><span>Recipes</span></label>
+        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] cursor-pointer"><input type="checkbox" value="navigation" class="jarvis-group-cb" checked><span>Navigation</span></label>
+        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] cursor-pointer"><input type="checkbox" value="complaints" class="jarvis-group-cb" checked><span>Complaints</span></label>
+        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] cursor-pointer"><input type="checkbox" value="health" class="jarvis-group-cb" checked><span>Health</span></label>
+        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] cursor-pointer"><input type="checkbox" value="products" class="jarvis-group-cb" checked><span>Products</span></label>
+        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] cursor-pointer"><input type="checkbox" value="settings" class="jarvis-group-cb" checked><span>Settings</span></label>
+        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] cursor-pointer"><input type="checkbox" value="cart" class="jarvis-group-cb" checked><span>Smart Cart</span></label>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div>
+          <label for="jarvisDestructiveConfirm" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Delete Confirmation</label>
+          <select id="jarvisDestructiveConfirm" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] font-semibold text-[var(--km-text)]">
+            <option value="always_ask">Always ask ("Are you sure?")</option>
+            <option value="session">Ask once per session</option>
+            <option value="never">Never ask</option>
+          </select>
+        </div>
+        <div>
+          <label for="activeAiModelSelect" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Local Ollama Model (<span id="ollamaStatusText">Checking...</span>)</label>
+          <select id="activeAiModelSelect" onchange="switchLocalModel(this.value)" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] font-semibold text-[var(--km-text)]">
+            <option value="qwen2.5:3b">qwen2.5:3b (Default)</option>
+            <option value="llama3.2:latest">llama3.2:latest</option>
+          </select>
+        </div>
+      </div>
+
+      <button type="button" onclick="saveVoiceAndJarvisSettings()" class="w-full py-2.5 rounded-xl lak-btn-secondary justify-center font-bold text-xs">
+        Save Voice &amp; Maya Control Settings
+      </button>
+    </div>
+  </div>
+
   <!-- 4. Personal AI Memory & Hybrid AI Status -->
   <div class="lak-panel p-6 md:p-8 space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div>
-        <h3 class="font-extrabold text-lg text-[var(--km-text)] font-display">Maya Personal AI Memory & Engine Mode</h3>
-        <p class="text-xs text-[var(--km-text-muted)]">Review, edit, or delete what Maya remembers for your session. Stored strictly isolated from other users.</p>
+        <h3 class="font-extrabold text-lg text-[var(--km-text)] font-display">Personal AI Memory & Engine Mode</h3>
+        <p class="text-xs text-[var(--km-text-muted)]">Review, edit, or delete saved AI preferences for your session. Stored strictly isolated from other users.</p>
       </div>
       <span id="settingsAiHealthBadge" class="px-3 py-1 rounded-md text-xs font-bold bg-[var(--km-info-bg)] text-[var(--km-info)] border border-[var(--km-border)]">Checking AI engine...</span>
     </div>
@@ -333,8 +473,10 @@
         })
       });
 
+      await saveVoiceAndJarvisSettings(true);
+
       if (hpRes.ok) {
-        window.showToast('Settings, Nutrition Targets & Health Profile saved.', 'success');
+        window.showToast('Settings, Voice Personality & Health Profile saved.', 'success');
       }
     } catch(e) {
       window.showToast('Error saving settings', 'danger');
@@ -426,13 +568,165 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     loadHealthProfile();
+    loadVoiceAndJarvisSettings();
   });
   document.addEventListener('km:pageloaded', () => {
     if (document.querySelector('input[name="healthDietRadio"]')) {
       loadHealthProfile();
       loadPersonalMemoryAndAiHealth();
+      loadVoiceAndJarvisSettings();
     }
   });
+
+  function updateVoiceDiagnosticDisplay() {
+    if (!window.mayaVoice || typeof window.mayaVoice.getSelectedVoiceInfo !== 'function') return;
+    const info = window.mayaVoice.getSelectedVoiceInfo();
+    const nameEl = document.getElementById('detectedVoiceName');
+    const badgeTag = document.getElementById('detectedVoiceBadgeTag');
+    if (nameEl) {
+      if (!info.supported) {
+        nameEl.textContent = 'Web Speech API not supported in this browser';
+      } else {
+        nameEl.textContent = `${info.voiceName} (${info.lang})`;
+        if (badgeTag) {
+          badgeTag.textContent = info.isFemale ? 'Natural Female Voice' : 'System Voice';
+        }
+      }
+    }
+  }
+
+  async function testVoicePreview() {
+    const icon = document.getElementById('testVoiceIcon');
+    const text = document.getElementById('testVoiceText');
+    const status = document.getElementById('testVoiceStatus');
+    const speed = parseFloat(document.getElementById('voiceSpeedSlider')?.value || '0.95');
+    const pitchVal = document.querySelector('input[name="voicePitchRadio"]:checked')?.value || 'mid';
+    const pitch = pitchVal === 'high' ? 1.15 : (pitchVal === 'low' ? 0.95 : 1.05);
+
+    if (window.mayaVoice) {
+      window.mayaVoice.setRate?.(speed);
+      window.mayaVoice.setPitch?.(pitch);
+    }
+    const sampleText = "Vanakkam! I'm Maya, your Kitchen Mate companion. I can help you check inventory, track expiry, and cook delicious meals hands-free!";
+    if (icon) icon.textContent = '🔊';
+    if (text) text.textContent = 'Speaking...';
+    if (status) status.textContent = 'Playing Maya natural voice...';
+    try {
+      if (window.mayaVoice) {
+        await window.mayaVoice.speak(sampleText, { rate: speed, pitch });
+      }
+    } finally {
+      if (icon) icon.textContent = '🔊';
+      if (text) text.textContent = 'Test Maya Voice';
+      if (status) status.textContent = '';
+      updateVoiceDiagnosticDisplay();
+    }
+  }
+
+  async function loadVoiceAndJarvisSettings() {
+    try {
+      const [vRes, jRes, sRes] = await Promise.all([
+        fetch('/api/voice/settings'),
+        fetch('/api/jarvis/preferences'),
+        fetch('/api/system/health'),
+      ]);
+      if (vRes.ok) {
+        const vData = await vRes.json();
+        const vs = vData.settings || {};
+        const sel = document.getElementById('voicePresetSelect');
+        if (sel && vs.voice_preset) sel.value = vs.voice_preset;
+        const sld = document.getElementById('voiceSpeedSlider');
+        if (sld && vs.voice_speed) {
+          sld.value = vs.voice_speed;
+          const spdVal = document.getElementById('voiceSpeedVal');
+          if (spdVal) spdVal.textContent = parseFloat(vs.voice_speed).toFixed(2) + 'x';
+        }
+        if (vs.voice_pitch) {
+          const pr = document.querySelector(`input[name="voicePitchRadio"][value="${vs.voice_pitch}"]`);
+          if (pr) pr.checked = true;
+        }
+      }
+      if (jRes.ok) {
+        const jData = await jRes.json();
+        const pref = jData.preferences || {};
+        const mr = document.querySelector(`input[name="jarvisModeRadio"][value="${pref.jarvis_mode}"]`);
+        if (mr) mr.checked = true;
+        const groups = pref.allowed_tool_groups || [];
+        document.querySelectorAll('.jarvis-group-cb').forEach(cb => {
+          cb.checked = groups.includes(cb.value);
+        });
+        const ds = document.getElementById('jarvisDestructiveConfirm');
+        if (ds && pref.destructive_confirm_level) ds.value = pref.destructive_confirm_level;
+      }
+      if (sRes.ok) {
+        const sData = await sRes.json();
+        const txt = document.getElementById('ollamaStatusText');
+        const sel = document.getElementById('activeAiModelSelect');
+        if (sData.ollama) {
+          if (txt) txt.textContent = sData.ollama.online ? 'Connected' : 'Offline';
+          if (sel && Array.isArray(sData.ollama.installed_models) && sData.ollama.installed_models.length > 0) {
+            const activeModel = sData.ollama.active_model;
+            sel.innerHTML = sData.ollama.installed_models.map(m => `<option value="${m}" ${m === activeModel ? 'selected' : ''}>${m}</option>`).join('');
+          }
+        }
+      }
+      setTimeout(updateVoiceDiagnosticDisplay, 250);
+    } catch {}
+  }
+
+  async function saveVoiceAndJarvisSettings(silent = false) {
+    try {
+      const buddy_gender = document.getElementById('voiceBuddyGender')?.value || 'girl';
+      const buddy_name = document.getElementById('voiceBuddyName')?.value?.trim() || (buddy_gender === 'boy' ? 'Ravi' : 'Maya');
+      await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ buddy_gender, buddy_name }),
+      });
+
+      const voice_preset = document.getElementById('voicePresetSelect')?.value || 'maya_young';
+      const voice_speed = parseFloat(document.getElementById('voiceSpeedSlider')?.value || '1.0');
+      const voice_pitch = document.querySelector('input[name="voicePitchRadio"]:checked')?.value || 'mid';
+      await fetch('/api/voice/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          voice_preset,
+          voice_speed,
+          voice_pitch,
+          voice_provider: voice_preset.includes('maya') || voice_preset.includes('ravi') ? 'cartesia' : 'google',
+        }),
+      });
+
+      const jarvis_mode = document.querySelector('input[name="jarvisModeRadio"]:checked')?.value || 'full-control';
+      const allowed_tool_groups = [];
+      document.querySelectorAll('.jarvis-group-cb:checked').forEach(cb => allowed_tool_groups.push(cb.value));
+      const destructive_confirm_level = document.getElementById('jarvisDestructiveConfirm')?.value || 'always_ask';
+      await fetch('/api/jarvis/preferences', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jarvis_mode, allowed_tool_groups, destructive_confirm_level }),
+      });
+
+      if (!silent) {
+        window.showToast?.('Voice & Maya Control settings saved.', 'success');
+      }
+    } catch {
+      if (!silent) window.showToast?.('Failed to save voice settings', 'error');
+    }
+  }
+
+  async function switchLocalModel(modelName) {
+    if (!modelName) return;
+    try {
+      const res = await fetch('/api/ai/select-model', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: modelName }),
+      });
+      if (res.ok) window.showToast?.(`AI model switched to: ${modelName}`, 'success');
+    } catch {}
+  }
 
 
   async function exportUserData() {

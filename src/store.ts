@@ -14,6 +14,8 @@ export interface UserProfile {
   email?: string;
   email_verified?: boolean;
   display_name?: string;
+  buddy_name?: string;
+  buddy_gender?: string;
   theme: string;
   language: string;
   allergies: string[];
@@ -255,6 +257,8 @@ class InMemoryStore {
       isNew = true;
       user = {
         session_id: sessionId,
+        buddy_name: 'Maya',
+        buddy_gender: 'girl',
         theme: 'dark',
         language: 'en',
         allergies: [],
@@ -270,6 +274,8 @@ class InMemoryStore {
     }
     if (user.expiry_warning_days === undefined) user.expiry_warning_days = 3;
     if (user.low_stock_threshold === undefined) user.low_stock_threshold = 1;
+    if (!user.buddy_name) user.buddy_name = 'Maya';
+    if (!user.buddy_gender) user.buddy_gender = 'girl';
 
     if (!this.cartSettings.has(sessionId)) {
       this.cartSettings.set(sessionId, {
@@ -476,6 +482,8 @@ class InMemoryStore {
 
     const user = this.users.get(sessionId);
     if (user) {
+      user.buddy_name = 'Maya';
+      user.buddy_gender = 'girl';
       user.theme = 'light';
       user.language = 'en';
       user.allergies = [];

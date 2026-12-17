@@ -252,24 +252,24 @@ class NotificationScheduler {
         if (cartRes.emitted) emittedCount += 1;
       }
 
-      // 5. Maya AI proactive alert digest (respecting Maya permissions)
+      // 5. Smart Kitchen proactive alert digest (respecting AI permissions)
       const perms = proactiveEngine.getPermissions(sid);
       if (perms.allowProactiveAlerts) {
         const report = proactiveEngine.analyzeKitchen(sid);
         if (report.waste_risk_level === 'high' && report.proactive_alerts.length > 0) {
-          const mayaRes = await notificationEventService.emitEvent({
+          const alertRes = await notificationEventService.emitEvent({
             sessionId: sid,
             category: 'maya',
-            eventType: 'maya.proactive_waste_alert',
+            eventType: 'kitchen.proactive_waste_alert',
             priority: 'high',
-            title: `Maya AI: Elevated waste risk (${report.waste_risk_score}/100)`,
+            title: `Kitchen Alert: Elevated waste risk (${report.waste_risk_score}/100)`,
             message: report.proactive_alerts[0].detail,
             actionLabel: 'Open Use First',
             actionUrl: '/use-first',
-            dedupeKey: `maya_waste_risk:${todayKey}`,
+            dedupeKey: `kitchen_waste_risk:${todayKey}`,
             dedupeWindowMinutes: 24 * 60,
           });
-          if (mayaRes.emitted) emittedCount += 1;
+          if (alertRes.emitted) emittedCount += 1;
         }
       }
 
