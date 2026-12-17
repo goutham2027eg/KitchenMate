@@ -314,10 +314,17 @@ test('NTF-05. Email unconfigured honesty, validation, retry on failure, HTML esc
   assert.equal(okEmail.status, 200);
 
   // When unconfigured, test email reports skipped_unconfigured (never fakes sent!)
-  notificationEmailService.setTestTransport(null);
-  const uncfgTest = await reqJson('/api/notifications/test', 'POST', { channel: 'email' }, sid);
-  assert.equal(uncfgTest.status, 200);
-  assert.equal(uncfgTest.json.delivery_results[0].status, 'skipped_unconfigured');
+  const prevEmailProvider = process.env.EMAIL_PROVIDER;
+  process.env.EMAIL_PROVIDER = 'none';
+  try {
+    notificationEmailService.setTestTransport(null);
+    const uncfgTest = await reqJson('/api/notifications/test', 'POST', { channel: 'email' }, sid);
+    assert.equal(uncfgTest.status, 200);
+    assert.equal(uncfgTest.json.delivery_results[0].status, 'skipped_unconfigured');
+  } finally {
+    if (prevEmailProvider === undefined) delete process.env.EMAIL_PROVIDER;
+    else process.env.EMAIL_PROVIDER = prevEmailProvider;
+  }
 
   // Inject transport that fails transiently once, then succeeds on retry
   let calls = 0;

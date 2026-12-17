@@ -509,7 +509,7 @@
           emailProvNote.textContent = `Transactional email delivery active via ${emailProv.provider.toUpperCase()}.`;
           emailProvNote.className = 'text-xs text-emerald-700 dark:text-emerald-300';
         } else {
-          emailProvNote.textContent = emailProv.reason || 'Email provider not configured on server yet (set RESEND_API_KEY or SMTP_HOST).';
+          emailProvNote.textContent = emailProv.reason || 'Email provider not configured on server yet (set EMAIL_PROVIDER=mailpit and SMTP_HOST=127.0.0.1).';
           emailProvNote.className = 'text-xs text-amber-700 dark:text-amber-300';
         }
       }

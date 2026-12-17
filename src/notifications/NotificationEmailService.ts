@@ -1,4 +1,10 @@
-import nodemailer from 'nodemailer';
+import {
+  escapeEmailHtml,
+  getEmailConfig,
+  sanitizeEmailHeader,
+} from '../email/emailConfig.js';
+import { classifySmtpError } from '../email/emailRetry.js';
+import { emailTransportManager, TestEmailTransportFn } from '../email/emailTransport.js';
 import {
   isValidEmailAddress,
   notificationPreferenceService,
@@ -16,34 +22,15 @@ export interface EmailMessagePayload {
 
 export interface EmailProviderStatus {
   configured: boolean;
-  provider: 'resend' | 'smtp' | 'test' | 'none';
+  provider: 'mailpit' | 'smtp' | 'postfix' | 'test' | 'none';
   from: string;
   reason?: string;
 }
 
-export type TestEmailTransport = (
-  msg: EmailMessagePayload
-) => Promise<{ messageId?: string }>;
-
-function escapeHtml(raw: unknown): string {
-  return String(raw ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function sanitizeHeader(raw: unknown, maxLen = 200): string {
-  return String(raw ?? '')
-    .replace(/[\r\n]+/g, ' ')
-    .trim()
-    .slice(0, maxLen);
-}
+export type TestEmailTransport = TestEmailTransportFn;
 
 function getAppBaseUrl(): string {
-  const base = (process.env.APP_BASE_URL || 'http://localhost:3000').trim();
-  return base.replace(/\/+$/, '');
+  return getEmailConfig().appBaseUrl;
 }
 
 const CATEGORY_META: Record<
@@ -109,67 +96,20 @@ const CATEGORY_META: Record<
 };
 
 class NotificationEmailService {
-  private testTransport: TestEmailTransport | null = null;
-
   setTestTransport(fn: TestEmailTransport | null) {
-    if (process.env.KM_NO_LISTEN !== '1') {
-      throw new Error('Test email transport can only be set when KM_NO_LISTEN=1');
-    }
-    this.testTransport = fn;
+    emailTransportManager.setTestTransport(fn);
   }
 
   getProviderStatus(): EmailProviderStatus {
-    const from = sanitizeHeader(
-      process.env.EMAIL_FROM || 'Kitchen Mate <notifications@kitchenmate.app>',
-      160
-    );
-
-    if (this.testTransport) {
-      return { configured: true, provider: 'test', from };
+    const cfg = getEmailConfig();
+    if (emailTransportManager.hasTestTransport()) {
+      return { configured: true, provider: 'test', from: cfg.from };
     }
-
-    const explicit = (process.env.EMAIL_PROVIDER || '').trim().toLowerCase();
-    const resendKey = (process.env.RESEND_API_KEY || '').trim();
-    const smtpHost = (process.env.SMTP_HOST || '').trim();
-
-    if (explicit === 'none') {
-      return {
-        configured: false,
-        provider: 'none',
-        from,
-        reason: 'EMAIL_PROVIDER is set to none.',
-      };
-    }
-
-    if (explicit === 'resend' || (!explicit && resendKey)) {
-      if (!resendKey) {
-        return {
-          configured: false,
-          provider: 'none',
-          from,
-          reason: 'EMAIL_PROVIDER=resend requires RESEND_API_KEY.',
-        };
-      }
-      return { configured: true, provider: 'resend', from };
-    }
-
-    if (explicit === 'smtp' || (!explicit && smtpHost)) {
-      if (!smtpHost) {
-        return {
-          configured: false,
-          provider: 'none',
-          from,
-          reason: 'EMAIL_PROVIDER=smtp requires SMTP_HOST.',
-        };
-      }
-      return { configured: true, provider: 'smtp', from };
-    }
-
     return {
-      configured: false,
-      provider: 'none',
-      from,
-      reason: 'No transactional email provider configured (set RESEND_API_KEY or SMTP_HOST).',
+      configured: cfg.configured,
+      provider: cfg.provider,
+      from: cfg.from,
+      reason: cfg.reason,
     };
   }
 
@@ -183,12 +123,12 @@ class NotificationEmailService {
     const relPath = n.action_url && n.action_url.startsWith('/') ? n.action_url : meta.defaultPath;
     const actionUrl = `${baseUrl}${relPath}`;
     const actionLabel = n.action_label || meta.defaultActionLabel;
-    const subject = sanitizeHeader(`[Kitchen Mate] ${n.title}`, 180);
+    const subject = sanitizeEmailHeader(`[Kitchen Mate] ${n.title}`, 180);
 
     const unsubHtml =
       n.category === 'security' || !params.unsubscribeUrl
         ? `<p style="margin:12px 0 0;font-size:12px;color:#64748B;">This is a mandatory account security notification from Kitchen Mate.</p>`
-        : `<p style="margin:12px 0 0;font-size:12px;color:#64748B;">Don't want ${escapeHtml(meta.badge.toLowerCase())} emails? <a href="${escapeHtml(params.unsubscribeUrl)}" style="color:#0D9488;text-decoration:underline;">Unsubscribe in one click</a> or <a href="${escapeHtml(baseUrl)}/notifications/settings" style="color:#0D9488;text-decoration:underline;">manage notification preferences</a>.</p>`;
+        : `<p style="margin:12px 0 0;font-size:12px;color:#64748B;">Don't want ${escapeEmailHtml(meta.badge.toLowerCase())} emails? <a href="${escapeEmailHtml(params.unsubscribeUrl)}" style="color:#0D9488;text-decoration:underline;">Unsubscribe in one click</a> or <a href="${escapeEmailHtml(baseUrl)}/notifications/settings" style="color:#0D9488;text-decoration:underline;">manage notification preferences</a>.</p>`;
 
     const html = `<!DOCTYPE html>
 <html lang="en">
@@ -201,20 +141,20 @@ class NotificationEmailService {
           <tr>
             <td style="background-color:#0F172A;padding:20px 28px;border-bottom:3px solid ${meta.accent};">
               <div style="font-size:12px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#5EEAD4;">Kitchen Mate</div>
-              <div style="font-size:19px;font-weight:700;color:#F8FAFC;margin-top:4px;">${escapeHtml(meta.heading)}</div>
+              <div style="font-size:19px;font-weight:700;color:#F8FAFC;margin-top:4px;">${escapeEmailHtml(meta.heading)}</div>
             </td>
           </tr>
           <tr>
             <td style="padding:28px;">
-              <div style="display:inline-block;padding:4px 10px;border-radius:6px;background-color:#F0FDFA;border:1px solid #99F6E4;color:#0F766E;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;">${escapeHtml(meta.badge)} · ${escapeHtml(n.priority.toUpperCase())}</div>
-              <h1 style="margin:14px 0 10px;font-size:20px;line-height:1.35;color:#0F172A;">${escapeHtml(n.title)}</h1>
-              <p style="margin:0 0 22px;font-size:15px;line-height:1.6;color:#334155;">${escapeHtml(n.message)}</p>
-              <a href="${escapeHtml(actionUrl)}" style="display:inline-block;padding:12px 22px;border-radius:10px;background-color:#0D9488;color:#FFFFFF;font-size:14px;font-weight:700;text-decoration:none;">${escapeHtml(actionLabel)}</a>
+              <div style="display:inline-block;padding:4px 10px;border-radius:6px;background-color:#F0FDFA;border:1px solid #99F6E4;color:#0F766E;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;">${escapeEmailHtml(meta.badge)} · ${escapeEmailHtml(n.priority.toUpperCase())}</div>
+              <h1 style="margin:14px 0 10px;font-size:20px;line-height:1.35;color:#0F172A;">${escapeEmailHtml(n.title)}</h1>
+              <p style="margin:0 0 22px;font-size:15px;line-height:1.6;color:#334155;">${escapeEmailHtml(n.message)}</p>
+              <a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;padding:12px 22px;border-radius:10px;background-color:#0D9488;color:#FFFFFF;font-size:14px;font-weight:700;text-decoration:none;">${escapeEmailHtml(actionLabel)}</a>
             </td>
           </tr>
           <tr>
             <td style="padding:18px 28px;background-color:#F8FAFC;border-top:1px solid #E2E8F0;">
-              <p style="margin:0;font-size:12px;color:#475569;">Sent by Kitchen Mate Smart Pantry &amp; Food Safety Engine.</p>
+              <p style="margin:0;font-size:12px;color:#475569;">Sent by Kitchen Mate Local Email Infrastructure.</p>
               ${unsubHtml}
             </td>
           </tr>
@@ -247,7 +187,7 @@ class NotificationEmailService {
     unsubscribeUrl: string;
   }): { subject: string; html: string; text: string } {
     const baseUrl = getAppBaseUrl();
-    const subject = sanitizeHeader(
+    const subject = sanitizeEmailHeader(
       `[Kitchen Mate] Your Daily Kitchen Digest (${params.items.length} update${params.items.length === 1 ? '' : 's'})`,
       180
     );
@@ -259,10 +199,10 @@ class NotificationEmailService {
         return `
         <tr>
           <td style="padding:14px 0;border-bottom:1px solid #E2E8F0;">
-            <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:${meta.accent};">${escapeHtml(meta.badge)}</div>
-            <div style="font-size:15px;font-weight:700;color:#0F172A;margin:4px 0;">${escapeHtml(it.title)}</div>
-            <div style="font-size:13.5px;color:#475569;line-height:1.5;">${escapeHtml(it.message)}</div>
-            <div style="margin-top:8px;"><a href="${escapeHtml(href)}" style="font-size:12.5px;font-weight:700;color:#0D9488;text-decoration:none;">${escapeHtml(it.action_label || meta.defaultActionLabel)} →</a></div>
+            <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:${meta.accent};">${escapeEmailHtml(meta.badge)}</div>
+            <div style="font-size:15px;font-weight:700;color:#0F172A;margin:4px 0;">${escapeEmailHtml(it.title)}</div>
+            <div style="font-size:13.5px;color:#475569;line-height:1.5;">${escapeEmailHtml(it.message)}</div>
+            <div style="margin-top:8px;"><a href="${escapeEmailHtml(href)}" style="font-size:12.5px;font-weight:700;color:#0D9488;text-decoration:none;">${escapeEmailHtml(it.action_label || meta.defaultActionLabel)} →</a></div>
           </td>
         </tr>`;
       })
@@ -286,13 +226,13 @@ class NotificationEmailService {
             <td style="padding:18px 28px;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">${rowsHtml}</table>
               <div style="margin-top:20px;">
-                <a href="${escapeHtml(baseUrl)}/notifications" style="display:inline-block;padding:11px 20px;border-radius:10px;background-color:#0D9488;color:#FFFFFF;font-size:13.5px;font-weight:700;text-decoration:none;">Open Notification Center</a>
+                <a href="${escapeEmailHtml(baseUrl)}/notifications" style="display:inline-block;padding:11px 20px;border-radius:10px;background-color:#0D9488;color:#FFFFFF;font-size:13.5px;font-weight:700;text-decoration:none;">Open Notification Center</a>
               </div>
             </td>
           </tr>
           <tr>
             <td style="padding:16px 28px;background-color:#F8FAFC;border-top:1px solid #E2E8F0;font-size:12px;color:#64748B;">
-              <a href="${escapeHtml(params.unsubscribeUrl)}" style="color:#0D9488;">Unsubscribe</a> · <a href="${escapeHtml(baseUrl)}/notifications/settings" style="color:#0D9488;">Notification Settings</a>
+              <a href="${escapeEmailHtml(params.unsubscribeUrl)}" style="color:#0D9488;">Unsubscribe</a> · <a href="${escapeEmailHtml(baseUrl)}/notifications/settings" style="color:#0D9488;">Notification Settings</a>
             </td>
           </tr>
         </table>
@@ -347,8 +287,9 @@ class NotificationEmailService {
       };
     }
 
+    const transport = emailTransportManager.resolveTransport();
     const status = this.getProviderStatus();
-    if (!status.configured) {
+    if (!status.configured || !transport) {
       return {
         ok: false,
         status: 'skipped_unconfigured',
@@ -393,109 +334,25 @@ class NotificationEmailService {
     };
 
     try {
-      if (this.testTransport) {
-        const res = await this.testTransport(message);
-        return {
-          ok: true,
-          status: 'sent',
-          provider: 'test',
-          providerMessageId: res?.messageId || `test_${Date.now()}`,
-          recipient,
-          retryable: false,
-        };
-      }
-
-      if (status.provider === 'resend') {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 10_000);
-        try {
-          const resp = await fetch('https://api.resend.com/emails', {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              from: message.from,
-              to: [message.to],
-              subject: message.subject,
-              html: message.html,
-              text: message.text,
-              headers: message.headers,
-            }),
-            signal: controller.signal,
-          });
-          const body = (await resp.json().catch(() => ({}))) as Record<string, any>;
-          if (!resp.ok) {
-            const retryable = resp.status === 429 || resp.status >= 500;
-            return {
-              ok: false,
-              status: retryable ? 'retrying' : 'failed',
-              provider: 'resend',
-              recipient,
-              retryable,
-              errorCode: `RESEND_HTTP_${resp.status}`,
-              errorMessage: sanitizeHeader(body?.message || body?.error || `HTTP ${resp.status}`, 240),
-            };
-          }
-          return {
-            ok: true,
-            status: 'sent',
-            provider: 'resend',
-            providerMessageId: body?.id ? String(body.id) : null,
-            recipient,
-            retryable: false,
-          };
-        } finally {
-          clearTimeout(timer);
-        }
-      }
-
-      // SMTP via Nodemailer
-      const port = Number(process.env.SMTP_PORT || 587) || 587;
-      const secure = process.env.SMTP_SECURE === 'true' || port === 465;
-      const user = (process.env.SMTP_USER || '').trim();
-      const pass = (process.env.SMTP_PASS || '').trim();
-
-      const transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST,
-        port,
-        secure,
-        auth: user && pass ? { user, pass } : undefined,
-        connectionTimeout: 8000,
-        greetingTimeout: 8000,
-        socketTimeout: 10000,
-      });
-
-      const info = await transporter.sendMail({
-        from: message.from,
-        to: message.to,
-        subject: message.subject,
-        html: message.html,
-        text: message.text,
-        headers: message.headers,
-      });
-
+      const sentInfo = await transport.sendMail(message);
       return {
         ok: true,
         status: 'sent',
-        provider: 'smtp',
-        providerMessageId: info.messageId || null,
+        provider: sentInfo.provider,
+        providerMessageId: sentInfo.messageId || null,
         recipient,
         retryable: false,
       };
     } catch (err: any) {
-      const code = String(err?.code || err?.responseCode || 'EMAIL_SEND_ERROR');
-      const responseCode = Number(err?.responseCode || 0);
-      const nonRetryableSmtp = responseCode >= 500 && responseCode < 600 && responseCode !== 503;
+      const classified = classifySmtpError(err);
       return {
         ok: false,
-        status: nonRetryableSmtp ? 'failed' : 'retrying',
+        status: classified.status,
         provider: status.provider,
         recipient,
-        retryable: !nonRetryableSmtp,
-        errorCode: code,
-        errorMessage: sanitizeHeader(err?.message || 'Email delivery error', 240),
+        retryable: classified.retryable,
+        errorCode: classified.errorCode,
+        errorMessage: classified.errorMessage,
       };
     }
   }

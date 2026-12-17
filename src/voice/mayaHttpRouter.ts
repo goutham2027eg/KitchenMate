@@ -3,6 +3,7 @@ import { Router, Request, Response } from 'express';
 import express from 'express';
 import { getGeminiApiKey, MAYA_LIVE_MODEL, MAYA_TEXT_MODEL, MAYA_TTS_MODEL } from '../geminiClient.js';
 import { store } from '../store.js';
+import { getOllamaConfig, ollamaProvider } from '../ai/providers/ollamaProvider.js';
 import { inventoryService } from '../services/inventoryService.js';
 import {
   analyzeVisionSnapshot,
@@ -464,24 +465,41 @@ export function createNativeMayaRouter(): Router {
   });
 
   // ── Diagnostics ────────────────────────────────────────────────────────────
-  router.get('/api/system/health', (req: Request, res: Response) => {
+  router.get('/api/system/health', async (req: Request, res: Response) => {
     const sid = getSessionId(req);
     const freeMemMb = Math.round(os.freemem() / (1024 * 1024));
     const totalMemMb = Math.round(os.totalmem() / (1024 * 1024));
-    const activeModel = getGeminiApiKey() ? MAYA_TEXT_MODEL : 'offline-deterministic';
+    const ollamaCfg = getOllamaConfig();
+    let ollamaOnline = false;
+    let ollamaModels: string[] = [];
+    if (ollamaCfg.enabled && process.env.KM_NO_LISTEN !== '1') {
+      try {
+        const resolved = await ollamaProvider.resolveModel(false);
+        ollamaModels = resolved.installedModels || [];
+        ollamaOnline = ollamaModels.length > 0;
+      } catch {
+        ollamaOnline = false;
+      }
+    }
+    const activeModel = getGeminiApiKey()
+      ? MAYA_TEXT_MODEL
+      : ollamaOnline
+      ? ollamaCfg.model
+      : 'offline-deterministic';
     res.json({
       status: 'ok',
       ai_engine: {
         available: true,
         active_model: activeModel,
         live_model: MAYA_LIVE_MODEL,
+        provider: getGeminiApiKey() ? 'gemini' : ollamaOnline ? 'ollama' : 'deterministic',
         free_ram_mb: freeMemMb,
         total_ram_mb: totalMemMb,
       },
       ollama: {
-        online: false,
+        online: ollamaOnline,
         active_model: activeModel,
-        installed_models: [MAYA_TEXT_MODEL, MAYA_LIVE_MODEL, MAYA_TTS_MODEL],
+        installed_models: ollamaModels.length ? ollamaModels : [MAYA_TEXT_MODEL, MAYA_LIVE_MODEL, MAYA_TTS_MODEL],
         free_ram_mb: freeMemMb,
       },
       hardware: {

@@ -62,6 +62,9 @@ class MayaVoiceEngine {
     this.liveWs = null;
     this.fastWs = null;
     this.fastWsSeq = 0;
+    this.pendingWsRequests = new Map();
+    this.neuralTtsAvailable = null;
+    this.fallbackCancelled = false;
     this.liveSupported = false;
     this.conversationMessages = [];
     this.interimUserText = '';
@@ -584,7 +587,7 @@ class MayaVoiceEngine {
         // 1. Real-Time Barge-In & Smart Self-Echo Filter while SPEAKING or THINKING:
         if (this.state === this.STATES.SPEAKING || this.state === this.STATES.THINKING || this.state === this.STATES.REASONING) {
           const stopCandidate = candidate.toLowerCase();
-          if (/(?:\b(?:maya\s+)?(?:stop(?:\s+talking|\s+speaking|\s+listening)?|be\s+quiet|silence|shut\s+up|pause|wait|hold\s+on|cancel|pesadha|pesatha|enough)\b)/i.test(stopCandidate)) {
+          if (/(?:(?:^|\s)(?:maya\s+)?(?:stop(?:\s+talking|\s+speaking|\s+listening)?|be\s+quiet|silence|shut\s+up|pause|wait|hold\s+on|cancel|pesadha|pesatha|podhum|niruthu|enough)(?:\s|$|[!?.])|நிறுத்து|நிறுத்துங்க|போதும்|பேசாதே|பேசாத|வேண்டாம்|இடைநிறுத்து)/i.test(stopCandidate)) {
             if (/(?:stop\s+listening|exit\s+hands-?free|end\s+conversation|kelkatha)/i.test(stopCandidate)) {
               this.endContinuous();
             } else {
@@ -697,6 +700,7 @@ class MayaVoiceEngine {
     clearTimeout(this.silenceTimer);
     clearTimeout(this.restartDebounceTimer);
     if (this.isFallbackRecording && this.fallbackRecorder && this.fallbackRecorder.state !== 'inactive') {
+      this.fallbackCancelled = true;
       try { this.fallbackRecorder.stop(); } catch (e) {}
     }
     if (!this.recognition) return;
@@ -747,6 +751,7 @@ class MayaVoiceEngine {
     let vadRaf = null;
     try {
       this.isFallbackRecording = true;
+      this.fallbackCancelled = false;
       this.setState(this.STATES.LISTENING, { message: 'Studio Mic listening (auto-sends when done)...' });
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       this.fallbackMicStream = stream;
@@ -818,8 +823,11 @@ class MayaVoiceEngine {
         this.fallbackMicStream = null;
         this.fallbackRecorder = null;
 
-        if (!chunks.length) {
-          this.setState(this.STATES.IDLE);
+        if (this.fallbackCancelled || !chunks.length) {
+          this.fallbackCancelled = false;
+          if (!this.isContinuous && !this.isPaused) {
+            this.setState(this.STATES.IDLE);
+          }
           return;
         }
         const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
@@ -995,26 +1003,26 @@ class MayaVoiceEngine {
       }
     }
 
-    // 2. Local Voice Interruption & Mode Controls
+    // 2. Local Voice Interruption & Mode Controls (English, Tanglish & Tamil)
     if (/^(?:stop\s+listening|exit\s+hands-?free(?:\s+mode)?|end\s+conversation|kelkatha)[.!?]*$/i.test(cleanLower)) {
       this.endContinuous();
       return;
     }
 
-    if (/^(?:stop\s+speaking|stop|be\s+quiet|shut\s+up|silence|enough|pesadha|pesatha)[.!?]*$/i.test(cleanLower)) {
+    if (/^(?:stop(?:\s+speaking|\s+talking)?|be\s+quiet|shut\s+up|silence|enough|hold\s+on|cancel|pesadha|pesatha|podhum|niruthu|நிறுத்து|நிறுத்துங்க|போதும்|பேசாதே|பேசாத|வேண்டாம்)[.!?]*$/i.test(cleanLower)) {
       this.interrupt();
       return;
     }
 
-    if (/^(?:pause\s+listening|pause|kekuratha\s+niruthu)[.!?]*$/i.test(cleanLower)) {
+    if (/^(?:pause\s+listening|pause|kekuratha\s+niruthu|இடைநிறுத்து)[.!?]*$/i.test(cleanLower)) {
       this.pauseListening();
-      void this.speak("Listening paused.");
+      void this.speak(/[\u0B80-\u0BFF]/.test(cleanLower) ? "கவனிப்பதை நிறுத்திவிட்டேன்." : "Listening paused.");
       return;
     }
 
-    if (/^(?:resume\s+listening|resume|marupadiyum\s+kelu)[.!?]*$/i.test(cleanLower)) {
+    if (/^(?:resume\s+listening|resume|marupadiyum\s+kelu|தொடங்கு|தொடரு|மீண்டும்\s+கேள்)[.!?]*$/i.test(cleanLower)) {
       this.resumeListening();
-      void this.speak("Listening resumed.");
+      void this.speak(/[\u0B80-\u0BFF]/.test(cleanLower) ? "மீண்டும் கவனிக்கிறேன்." : "Listening resumed.");
       return;
     }
 
@@ -1240,6 +1248,19 @@ class MayaVoiceEngine {
       };
       ws.onclose = () => {
         if (this.fastWs === ws) this.fastWs = null;
+        for (const [id, entry] of this.pendingWsRequests.entries()) {
+          clearTimeout(entry.timer);
+          entry.resolve(null);
+          this.pendingWsRequests.delete(id);
+        }
+      };
+      ws.onerror = () => {
+        if (this.fastWs === ws) this.fastWs = null;
+        for (const [id, entry] of this.pendingWsRequests.entries()) {
+          clearTimeout(entry.timer);
+          entry.resolve(null);
+          this.pendingWsRequests.delete(id);
+        }
       };
       this.fastWs = ws;
       return ws;
@@ -1256,7 +1277,7 @@ class MayaVoiceEngine {
       const timer = setTimeout(() => {
         this.pendingWsRequests.delete(reqId);
         resolve(null);
-      }, 6500);
+      }, 3000);
       this.pendingWsRequests.set(reqId, { resolve, timer });
       try {
         ws.send(JSON.stringify({
@@ -1284,6 +1305,7 @@ class MayaVoiceEngine {
         const csrfToken = window.csrfToken || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
         const res = await fetch('/api/voice/interact', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: {
             'Content-Type': 'application/json',
             'X-CSRFToken': csrfToken
@@ -1392,17 +1414,31 @@ class MayaVoiceEngine {
       .trim();
   }
 
+  formatSpeechProsody(text) {
+    if (!text) return '';
+    return String(text)
+      .replace(/₹\s*(\d+(?:\.\d+)?)/g, '$1 rupees')
+      .replace(/\b(\d+(?:\.\d+)?)\s*kgs?\b/gi, '$1 kilograms')
+      .replace(/\b(\d+(?:\.\d+)?)\s*(?:gms?|g)\b/gi, '$1 grams')
+      .replace(/\b(\d+(?:\.\d+)?)\s*(?:ltrs?|litres?|l)\b/gi, '$1 litres')
+      .replace(/\b(\d+(?:\.\d+)?)\s*pcs?\b/gi, '$1 pieces')
+      .replace(/<=\s*(\d+)/g, '$1 or fewer')
+      .replace(/\s*[—;]\s*/g, ', ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   cleanTextForSpeech(text) {
     if (!text || typeof text !== 'string') return '';
-    const cleaned = this.cleanText(text);
-    if (cleaned.length <= 220) return cleaned;
+    const cleaned = this.formatSpeechProsody(this.cleanText(text));
+    if (cleaned.length <= 240) return cleaned;
 
     // Natural spoken summary for lengthy recipes or multi-point records
     const sentences = cleaned.match(/[^.!?]+[.!?]+/g);
     if (sentences && sentences.length > 0) {
       let summary = '';
       for (const s of sentences) {
-        if ((summary + s).length <= 220) {
+        if ((summary + s).length <= 240) {
           summary += s + ' ';
         } else {
           break;
@@ -1412,7 +1448,7 @@ class MayaVoiceEngine {
         return summary.trim();
       }
     }
-    return cleaned.slice(0, 180).replace(/\s+\S*$/, '') + '. Full details displayed on your screen.';
+    return cleaned.slice(0, 200).replace(/\s+\S*$/, '') + '. Full details are on your screen.';
   }
 
   ensureTtsAudioContext() {
@@ -1466,6 +1502,10 @@ class MayaVoiceEngine {
     const cacheKey = `${options.preset || 'default'}:${spokenText}`;
 
     const playDecodedBuffer = (audioBuffer, providerLabel) => new Promise((resolve) => {
+      if (requestId !== this.speechRequestId) {
+        resolve({ success: false, reason: 'cancelled' });
+        return;
+      }
       const ctx = this.ensureTtsAudioContext();
       if (!ctx) {
         resolve(false);
@@ -1485,6 +1525,10 @@ class MayaVoiceEngine {
         done = true;
         this.ttsCurrentSource = null;
         this.broadcastAudioLevel(0);
+        if (requestId !== this.speechRequestId) {
+          resolve({ success: false, reason: 'cancelled' });
+          return;
+        }
         if (this.state === this.STATES.SPEAKING) {
           this.resumeOrIdle();
         }
@@ -1495,19 +1539,22 @@ class MayaVoiceEngine {
       src.onended = finishNeural;
       this.setState(this.STATES.SPEAKING, { message: `Maya: "${spokenText.slice(0, 48)}..."` });
       window.dispatchEvent(new CustomEvent('maya:speech-start', { detail: { text: spokenText, provider: providerLabel } }));
-      this.startAnalyserRmsLoop(analyser, () => !done && this.ttsCurrentSource === src);
+      this.startAnalyserRmsLoop(analyser, () => !done && this.ttsCurrentSource === src && requestId === this.speechRequestId);
       src.start(0);
     });
 
     // 0. Zero-latency hit on memory cache
     if (this.neuralAudioCache.has(cacheKey)) {
       const played = await playDecodedBuffer(this.neuralAudioCache.get(cacheKey), 'gemini-neural-cache');
-      if (played) return played;
+      if (played && played.success) return played;
+      if (requestId !== this.speechRequestId) return { success: false, reason: 'cancelled' };
     }
 
-    // 1. In Fast Mode, short UI/control phrases (< 120 chars) speak IMMEDIATELY (<15ms) via local OS voice without blocking on TTS network fetch
+    // 1. Skip network TTS fetch automatically when server lacks cloud TTS keys (<15ms browser female voice)
     const useNeuralNetworkFetch =
-      !options.browserOnly && (options.forceNeural || this.ttsMode === 'neural' || spokenText.length > 120);
+      !options.browserOnly &&
+      this.neuralTtsAvailable !== false &&
+      (options.forceNeural || this.ttsMode === 'neural' || spokenText.length > 120);
 
     if (useNeuralNetworkFetch) {
       try {
@@ -1530,6 +1577,7 @@ class MayaVoiceEngine {
 
         const ct = (res.headers.get('content-type') || '').toLowerCase();
         if (res.ok && ct.startsWith('audio/')) {
+          this.neuralTtsAvailable = true;
           const arrayBuf = await res.arrayBuffer();
           if (requestId !== this.speechRequestId) {
             return { success: false, reason: 'aborted' };
@@ -1537,11 +1585,19 @@ class MayaVoiceEngine {
           const ctx = this.ensureTtsAudioContext();
           if (ctx) {
             const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+            if (requestId !== this.speechRequestId) {
+              return { success: false, reason: 'aborted' };
+            }
             if (this.neuralAudioCache.size > 40) {
               this.neuralAudioCache.delete(this.neuralAudioCache.keys().next().value);
             }
             this.neuralAudioCache.set(cacheKey, decoded);
             return await playDecodedBuffer(decoded, 'gemini-neural-tts');
+          }
+        } else if (res.ok && ct.includes('json')) {
+          const fallbackMeta = await res.json().catch(() => null);
+          if (fallbackMeta?.reason === 'provider_unavailable') {
+            this.neuralTtsAvailable = false;
           }
         }
       } catch (err) {
@@ -1592,6 +1648,10 @@ class MayaVoiceEngine {
         clearInterval(pulseTimer);
         this.currentUtterance = null;
         this.broadcastAudioLevel(0);
+        if (requestId !== this.speechRequestId) {
+          resolve({ success: false, reason: 'cancelled' });
+          return;
+        }
         if (this.state === this.STATES.SPEAKING) {
           if (this.isContinuous && !this.isPaused) {
             this.setState(this.STATES.LISTENING, { message: 'Listening... Speak anytime' });
@@ -1953,13 +2013,29 @@ class MayaVoiceEngine {
 
   interrupt() {
     console.debug('[MayaVoice] Barge-in interruption triggered.');
+    clearTimeout(this.silenceTimer);
+    this.fallbackCancelled = true;
     this.activeTurnId++; // Invalidate current turn so pending responses are discarded
+    if (this.pendingWsRequests) {
+      for (const [id, entry] of this.pendingWsRequests.entries()) {
+        clearTimeout(entry.timer);
+        entry.resolve(null);
+        this.pendingWsRequests.delete(id);
+      }
+    }
+    if (this.fastWs && this.fastWs.readyState === WebSocket.OPEN) {
+      try { this.fastWs.send(JSON.stringify({ type: 'interrupt' })); } catch (e) {}
+    }
+    if (this.liveWs && this.liveWs.readyState === WebSocket.OPEN) {
+      try { this.liveWs.send(JSON.stringify({ type: 'interrupt' })); } catch (e) {}
+    }
     if (this.activeAbortController) {
       try { this.activeAbortController.abort(); } catch(e) {}
       this.activeAbortController = null;
     }
     this.cancelSpeech();
     this.lastSpokenText = '';
+    this.emitConversationInterim('');
     window.dispatchEvent(new CustomEvent('maya:interrupted'));
 
     if (this.isLiveDuplex) {
@@ -1988,6 +2064,15 @@ class MayaVoiceEngine {
   // =========================================================
 
   cleanup() {
+    clearTimeout(this.silenceTimer);
+    clearTimeout(this.restartDebounceTimer);
+    if (this.pendingWsRequests) {
+      for (const [id, entry] of this.pendingWsRequests.entries()) {
+        clearTimeout(entry.timer);
+        entry.resolve(null);
+        this.pendingWsRequests.delete(id);
+      }
+    }
     this.stopLiveDuplex();
     if (this.fastWs) {
       try { this.fastWs.close(); } catch (e) {}

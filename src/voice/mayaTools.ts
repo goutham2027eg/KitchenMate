@@ -1478,6 +1478,7 @@ export async function executeMayaTool(
         };
       }
       const preview = items.slice(0, 6).map((i) => `${i.name} (${i.quantity} ${i.unit})`).join(', ');
+      setLastReferencedItem(sessionId, items[0].name);
       return {
         success: true,
         message: `You have ${items.length} item${items.length === 1 ? '' : 's'} in your pantry: ${preview}${items.length > 6 ? `, plus ${items.length - 6} more` : ''}.`,

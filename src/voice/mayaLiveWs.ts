@@ -13,6 +13,7 @@ export function handleNativeVoiceWebSocket(clientWs: WebSocket, sessionId: strin
   let liveSession: any = null;
   let connectingLive = false;
   let closed = false;
+  let activeTurnGeneration = 0;
 
   const safeSend = (payload: any) => {
     if (clientWs.readyState === 1) {
@@ -215,8 +216,20 @@ export function handleNativeVoiceWebSocket(clientWs: WebSocket, sessionId: strin
         return;
       }
 
+      if (type === 'cancel_turn' || type === 'interrupt' || type === 'barge_in') {
+        activeTurnGeneration += 1;
+        if (liveSession) {
+          try {
+            liveSession.sendClientContent({ turnComplete: false });
+          } catch {}
+        }
+        safeSend({ type: 'interrupted', reason: 'client_interrupt' });
+        return;
+      }
+
       if (type === 'text' && msg.text) {
         const cleanText = String(msg.text).trim();
+        const turnGen = ++activeTurnGeneration;
         if (liveSession && !msg.deep) {
           liveSession.sendClientContent({
             turns: [{ role: 'user', parts: [{ text: cleanText }] }],
@@ -229,6 +242,9 @@ export function handleNativeVoiceWebSocket(clientWs: WebSocket, sessionId: strin
             currentPage: msg.page || '/assistant',
             deep: Boolean(msg.deep),
           });
+          if (closed || turnGen !== activeTurnGeneration) {
+            return;
+          }
           safeSend({
             type: 'assistant_reply',
             ...(msg.request_id !== undefined ? { request_id: msg.request_id } : {}),

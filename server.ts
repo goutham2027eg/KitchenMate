@@ -65,8 +65,12 @@ import { notificationPushService } from './src/notifications/NotificationPushSer
 import { notificationEmailService } from './src/notifications/NotificationEmailService.js';
 import { notificationQueue } from './src/notifications/NotificationQueue.js';
 import { notificationScheduler } from './src/notifications/NotificationScheduler.js';
+import { emailQueue } from './src/email/emailQueue.js';
+import { emailService } from './src/email/emailService.js';
+import { isValidEmailAddress } from './src/notifications/NotificationPreferenceService.js';
 import {
   attachVoiceWebSocketProxy,
+  getInternalSecret,
   mountInternalBridgeRoutes,
   mountVoiceProxyRoutes,
   startVoiceBackendProcess,
@@ -778,6 +782,28 @@ app.post('/api/food-rescue/rescue', (req, res) => {
     });
     return;
   }
+
+  const rescuePrefs = notificationPreferenceService.ensurePreferences(sessionId);
+  if (
+    rescuePrefs.email &&
+    rescuePrefs.email_enabled &&
+    !rescuePrefs.email_unsubscribed &&
+    rescuePrefs.categories?.food_rescue?.email
+  ) {
+    void emailService
+      .sendFoodRescueEmail({
+        sessionId,
+        email: rescuePrefs.email,
+        itemName: result.item?.name || 'Kitchen Item',
+        quantity: Number(result.rescued_quantity || 1),
+        unit: result.item?.unit || 'unit',
+        rescueType,
+        expiryDate: result.item?.expiry_date || null,
+        dedupeKey: `rescue:${itemId}:${rescueType}`,
+      })
+      .catch(() => {});
+  }
+
   res.json({
     success: true,
     ...result,
@@ -1175,6 +1201,27 @@ app.post('/api/cart/checkout-to-pantry', (req, res) => {
   eventManager.broadcastToSession(sessionId, 'cart.updated', { action: 'checkout_to_pantry', moved_count: moved.length, budget });
   eventManager.broadcastToSession(sessionId, 'inventory.updated', { action: 'cart_restocked', count: moved.length });
 
+  const orderPrefs = notificationPreferenceService.ensurePreferences(sessionId);
+  if (orderPrefs.email && orderPrefs.email_enabled && !orderPrefs.email_unsubscribed) {
+    const orderId = `KM-${Date.now().toString(36).toUpperCase()}`;
+    const totalCost = moved.reduce((acc, it) => acc + Number(it.cost || 0), 0);
+    void emailService
+      .sendOrderConfirmationEmail({
+        sessionId,
+        email: orderPrefs.email,
+        orderId,
+        storeName,
+        items: moved.map((it) => ({
+          name: it.name,
+          quantity: Number(it.quantity || 1),
+          unit: it.unit || 'pcs',
+          cost: Number(it.cost || 0),
+        })),
+        totalCost,
+      })
+      .catch(() => {});
+  }
+
   res.status(201).json({
     success: true,
     moved_count: moved.length,
@@ -1503,6 +1550,7 @@ app.post('/api/auth/session', async (req, res) => {
     maxAge: AUTH_SESSION_TTL_MS,
   });
 
+  const hadEmailBeforeLogin = Boolean(store.users.get(targetSessionId)?.email);
   const user = store.ensureUserSession(targetSessionId, (sid) => {
     inventoryService.seedDemoPantryItems(sid);
   });
@@ -1521,6 +1569,16 @@ app.post('/api/auth/session', async (req, res) => {
     email: verifiedUser.email ?? user.email ?? null,
     emailVerified: Boolean(verifiedUser.emailVerified),
   });
+
+  if (!hadEmailBeforeLogin && verifiedUser.email) {
+    void emailService
+      .sendWelcomeEmail({
+        sessionId: targetSessionId,
+        email: verifiedUser.email,
+        displayName: verifiedUser.name || user.display_name,
+      })
+      .catch(() => {});
+  }
 
   if (switched) {
     void notificationEventService.emitEvent({
@@ -2991,6 +3049,195 @@ app.get('/api/notifications/queue/status', (req, res) => {
   res.json(notificationQueue.getSessionQueueSummary(req.kmSessionId));
 });
 
+// ───────────────────────────────────────────────────────────────────────────
+// LOCAL EMAIL INFRASTRUCTURE (OTP, PASSWORD RESET, PROTECTED HEALTH & TEST)
+// ───────────────────────────────────────────────────────────────────────────
+
+function requireLocalOrInternalEmailAccess(req: Request, res: Response, next: NextFunction) {
+  const internalSecret = getInternalSecret();
+  const providedSecret = String(req.headers['x-km-internal-secret'] || '').trim();
+  if (providedSecret && internalSecret) {
+    const a = Buffer.from(providedSecret);
+    const b = Buffer.from(internalSecret);
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+      next();
+      return;
+    }
+  }
+
+  const forwarded = Boolean(
+    req.headers['x-forwarded-for'] || req.headers['x-forwarded-host'] || req.headers.forwarded
+  );
+  const remoteIp = String(req.socket?.remoteAddress || req.ip || '').trim();
+  const isLoopback =
+    remoteIp === '127.0.0.1' ||
+    remoteIp === '::1' ||
+    remoteIp === '::ffff:127.0.0.1' ||
+    remoteIp.startsWith('127.');
+
+  if (isLoopback && !forwarded) {
+    next();
+    return;
+  }
+
+  res.status(403).json({
+    error: 'Email diagnostic and test endpoints are restricted to local or internal access.',
+  });
+}
+
+app.post('/api/auth/email/otp/send', async (req, res) => {
+  const sessionId = req.kmSessionId;
+  const prefs = notificationPreferenceService.ensurePreferences(sessionId);
+  const email = String(req.body?.email || prefs.email || '').trim().toLowerCase();
+  if (!isValidEmailAddress(email)) {
+    res.status(400).json({ error: 'Valid email address is required for OTP verification.' });
+    return;
+  }
+  const result = await emailService.requestOtpVerification({
+    sessionId,
+    email,
+    purposeLabel: req.body?.purpose_label ? String(req.body.purpose_label).slice(0, 60) : undefined,
+    immediate: true,
+  });
+  if (!result.ok) {
+    res.status(400).json({ error: result.error || 'Failed to issue OTP verification.' });
+    return;
+  }
+  res.json({
+    success: true,
+    expires_at: result.expiresAt,
+    delivery_status: result.outcome?.delivery?.status || (result.outcome?.queued ? 'queued' : 'unknown'),
+    provider: result.outcome?.delivery?.provider || emailService.getConfigSummary().provider,
+  });
+});
+
+app.post('/api/auth/email/otp/verify', (req, res) => {
+  const sessionId = req.kmSessionId;
+  const prefs = notificationPreferenceService.ensurePreferences(sessionId);
+  const email = String(req.body?.email || prefs.email || '').trim().toLowerCase();
+  const code = String(req.body?.code || '').trim();
+  const result = emailService.verifyOtpCode({ sessionId, email, code });
+  if (!result.ok) {
+    res.status(400).json({ error: result.error || 'Invalid or expired OTP code.' });
+    return;
+  }
+  res.json({ success: true, verified: true, email });
+});
+
+app.post('/api/auth/email/password-reset/request', async (req, res) => {
+  const sessionId = req.kmSessionId;
+  const prefs = notificationPreferenceService.ensurePreferences(sessionId);
+  const email = String(req.body?.email || prefs.email || '').trim().toLowerCase();
+  if (!isValidEmailAddress(email)) {
+    res.status(400).json({ error: 'Valid email address is required.' });
+    return;
+  }
+  const result = await emailService.requestPasswordReset({
+    sessionId,
+    email,
+    immediate: true,
+  });
+  if (!result.ok) {
+    res.status(400).json({ error: result.error || 'Failed to dispatch password reset verification.' });
+    return;
+  }
+  res.json({
+    success: true,
+    expires_at: result.expiresAt,
+    delivery_status: result.outcome?.delivery?.status || 'queued',
+  });
+});
+
+app.post('/api/auth/email/password-reset/verify', async (req, res) => {
+  const sessionId = req.kmSessionId;
+  const prefs = notificationPreferenceService.ensurePreferences(sessionId);
+  const email = String(req.body?.email || prefs.email || '').trim().toLowerCase();
+  const code = String(req.body?.code || '').trim();
+  const result = await emailService.verifyPasswordResetToken({ sessionId, email, code });
+  if (!result.ok) {
+    res.status(400).json({ error: result.error || 'Invalid or expired password reset code.' });
+    return;
+  }
+  res.json({ success: true, reset_verified: true, email });
+});
+
+app.get('/api/email/health', requireLocalOrInternalEmailAccess, async (_req, res) => {
+  const health = await emailService.checkHealth();
+  res.json(health);
+});
+
+app.get('/api/email/logs', requireLocalOrInternalEmailAccess, (req, res) => {
+  const sessionId = req.kmSessionId;
+  res.json({
+    config: emailService.getConfigSummary(),
+    queue: emailService.getQueueSummary(sessionId),
+    logs: emailService.getRecentLogs(sessionId, 30),
+  });
+});
+
+app.post('/api/email/test', requireLocalOrInternalEmailAccess, notifTestRateLimiter, async (req, res) => {
+  const sessionId = req.kmSessionId;
+  const prefs = notificationPreferenceService.ensurePreferences(sessionId);
+  const recipient = String(req.body?.to || prefs.email || 'test@kitchenmate.local').trim().toLowerCase();
+  if (!isValidEmailAddress(recipient)) {
+    res.status(400).json({ error: 'Valid recipient email address is required.' });
+    return;
+  }
+  const tpl = String(req.body?.template || 'welcome').toLowerCase();
+  let outcome;
+
+  if (tpl === 'otp') {
+    const r = await emailService.requestOtpVerification({ sessionId, email: recipient, immediate: true });
+    outcome = r.outcome;
+  } else if (tpl === 'password_reset') {
+    const r = await emailService.requestPasswordReset({ sessionId, email: recipient, immediate: true });
+    outcome = r.outcome;
+  } else if (tpl === 'order_confirmation') {
+    outcome = await emailService.sendOrderConfirmationEmail({
+      sessionId,
+      email: recipient,
+      orderId: `TEST-${Date.now().toString(36).toUpperCase()}`,
+      storeName: 'Local Test Market',
+      items: [{ name: 'Organic Milk', quantity: 2, unit: 'L', cost: 140 }],
+      totalCost: 140,
+      immediate: true,
+    });
+  } else if (tpl === 'food_rescue') {
+    outcome = await emailService.sendFoodRescueEmail({
+      sessionId,
+      email: recipient,
+      itemName: 'Fresh Spinach',
+      quantity: 1,
+      unit: 'bunch',
+      rescueType: 'cooked',
+      dedupeKey: `test_rescue_${Date.now()}`,
+      immediate: true,
+    });
+  } else if (tpl === 'security') {
+    outcome = await emailService.sendSecurityAlertEmail({
+      sessionId,
+      email: recipient,
+      eventTitle: 'Security Diagnostics Test',
+      detail: 'Verifying mandatory local security email delivery via Kitchen Mate.',
+      immediate: true,
+    });
+  } else {
+    outcome = await emailService.sendWelcomeEmail({
+      sessionId,
+      email: recipient,
+      displayName: 'Kitchen Mate Tester',
+      immediate: true,
+    });
+  }
+
+  res.json({
+    success: Boolean(outcome?.delivery?.ok),
+    template: tpl,
+    config: emailService.getConfigSummary(),
+    outcome,
+  });
+});
+
 // 404 fallback renders Kitchen page
 app.use((req, res) => {
   if (req.path.startsWith('/api/')) {
@@ -3013,6 +3260,7 @@ if (process.env.KM_NO_LISTEN !== '1') {
   attachVoiceWebSocketProxy(httpServer);
   httpServer.listen(PORT, '0.0.0.0', () => {
     notificationScheduler.start();
+    emailQueue.start();
     startVoiceBackendProcess(PORT).catch((err) => {
       console.warn('[MayaVoice] Voice backend startup skipped:', err?.message || err);
     });

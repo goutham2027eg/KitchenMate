@@ -1,0 +1,45 @@
+services:
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: kitchenmate-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  kitchenmate:
+    build: .
+    container_name: kitchenmate-app
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    depends_on:
+      mailpit:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "5000"
+      DATABASE_PATH: /app/data/kitchenmate.db
+      APP_BASE_URL: http://localhost:5000
+      EMAIL_PROVIDER: mailpit
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_SECURE: "false"
+      SMTP_USER: ""
+      SMTP_PASS: ""
+      EMAIL_FROM: "Kitchen Mate <noreply@kitchenmate.local>"
+      MAILPIT_API_URL: http://mailpit:8025
+      LOCAL_LLM_ENABLED: "false"
+    volumes:
+      - kitchenmate_data:/app/data
+
+volumes:
+  kitchenmate_data:

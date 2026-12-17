@@ -411,4 +411,90 @@ test('MAYA-05. Super-Engine compound execution, briefing, allergen substitutes, 
   assert.equal(wsReply.intent, 'CART_LIST');
 });
 
+test('MAYA-06. Multi-turn conversational context, Tamil stop/milk queries, pronoun follow-ups, and WS turn cancellation', async () => {
+  const initRes = await fetch(`${baseUrl}/api/inventory`);
+  const cookie = (initRes.headers.get('set-cookie') || '').split(';')[0];
+
+  // Ensure Fresh Dairy Milk exists in this session
+  await reqJson('/api/voice/interact', 'POST', { query: 'add 1 l Fresh Dairy Milk expiring today' }, cookie);
+
+  // 1. Natural greeting
+  const greet = await reqJson('/api/voice/interact', 'POST', { query: 'Hey Maya.' }, cookie);
+  assert.equal(greet.status, 200);
+  assert.equal(greet.json.intent, 'GREETING');
+  assert.ok(greet.json.response.length > 5);
+
+  // 2. Natural products available query
+  const products = await reqJson('/api/voice/interact', 'POST', { query: 'What products are available?' }, cookie);
+  assert.equal(products.status, 200);
+  assert.equal(products.json.intent, 'QUERY_INVENTORY');
+  assert.ok(products.json.response.toLowerCase().includes('milk'));
+
+  // 3. Stop interruption
+  const stopEng = await reqJson('/api/voice/interact', 'POST', { query: 'Stop!' }, cookie);
+  assert.equal(stopEng.status, 200);
+  assert.equal(stopEng.json.intent, 'VOICE_CONTROL');
+  assert.equal(stopEng.json.ui_event?.command, 'stop_speaking');
+
+  // 4. Context follow-up: "Okay, tell me about the milk"
+  const milkInfo = await reqJson('/api/voice/interact', 'POST', { query: 'Okay, tell me about the milk' }, cookie);
+  assert.equal(milkInfo.status, 200);
+  assert.equal(milkInfo.json.intent, 'ITEM_DETAILS');
+  assert.ok(milkInfo.json.response.toLowerCase().includes('milk'));
+
+  // 5. Implicit pronoun/elliptical follow-up: "How much is left?" (must NOT trigger PRICE_CHECK for "left")
+  const leftRes = await reqJson('/api/voice/interact', 'POST', { query: 'How much is left?' }, cookie);
+  assert.equal(leftRes.status, 200);
+  assert.equal(leftRes.json.intent, 'ITEM_FOLLOWUP');
+  assert.ok(leftRes.json.response.toLowerCase().includes('milk'));
+
+  // 6. Pronoun resolution in cart add: "Add it to cart" -> adds Fresh Dairy Milk, never "It"
+  const addIt = await reqJson('/api/voice/interact', 'POST', { query: 'Add it to cart' }, cookie);
+  assert.equal(addIt.status, 200);
+  assert.equal(addIt.json.intent, 'SHOPPING_ADD');
+  assert.ok(addIt.json.response.toLowerCase().includes('milk'));
+  assert.ok(!addIt.json.response.toLowerCase().includes('pcs it'));
+
+  // 7. Tamil Stop + Tamil Milk inquiry + Pause/Resume
+  const stopTa = await reqJson('/api/voice/interact', 'POST', { query: 'நிறுத்து' }, cookie);
+  assert.equal(stopTa.status, 200);
+  assert.equal(stopTa.json.intent, 'VOICE_CONTROL');
+  assert.equal(stopTa.json.ui_event?.command, 'stop_speaking');
+
+  const milkTa = await reqJson('/api/voice/interact', 'POST', { query: 'பாலைப் பற்றி சொல்லு' }, cookie);
+  assert.equal(milkTa.status, 200);
+  assert.equal(milkTa.json.intent, 'ITEM_DETAILS');
+  assert.ok(milkTa.json.response.toLowerCase().includes('milk'));
+
+  const pauseRes = await reqJson('/api/voice/interact', 'POST', { query: 'pause' }, cookie);
+  assert.equal(pauseRes.json.ui_event?.command, 'pause_listening');
+  const resumeRes = await reqJson('/api/voice/interact', 'POST', { query: 'resume' }, cookie);
+  assert.equal(resumeRes.json.ui_event?.command, 'resume_listening');
+
+  // 8. WebSocket turn cancellation on interrupt
+  const wsUrl = baseUrl.replace(/^http/, 'ws') + '/ws/voice';
+  const interruptedMsg = await new Promise<any>((resolve, reject) => {
+    const ws = new WebSocket(wsUrl, { headers: { Cookie: cookie } });
+    const timer = setTimeout(() => {
+      ws.close();
+      reject(new Error('WS interrupt timed out'));
+    }, 5000);
+    ws.on('message', (buf) => {
+      const msg = JSON.parse(buf.toString());
+      if (msg.type === 'connection_ready') {
+        ws.send(JSON.stringify({ type: 'interrupt' }));
+      } else if (msg.type === 'interrupted') {
+        clearTimeout(timer);
+        ws.close();
+        resolve(msg);
+      }
+    });
+    ws.on('error', (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+  });
+  assert.equal(interruptedMsg.type, 'interrupted');
+});
+
 
