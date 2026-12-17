@@ -1,7 +1,8 @@
 import crypto from 'crypto';
+import fs from 'fs';
 import http from 'http';
 import path from 'path';
-import { ChildProcess, spawn } from 'child_process';
+import { ChildProcess, spawn, spawnSync } from 'child_process';
 import type { Express, Request, Response } from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
 
@@ -19,10 +20,14 @@ import {
   replenishmentService,
 } from './services/replenishmentService.js';
 import { verifySignedSessionCookie } from './security/sessionAuth.js';
+import { createNativeMayaRouter } from './voice/mayaHttpRouter.js';
+import { handleNativeVoiceWebSocket } from './voice/mayaLiveWs.js';
 
 const DEFAULT_INTERNAL_SECRET = crypto.randomBytes(24).toString('hex');
 let voiceChildProcess: ChildProcess | null = null;
 let cleanupBound = false;
+let lastBackendCheck = { url: '', checkedAt: 0, alive: false };
+const nativeMayaRouter = createNativeMayaRouter();
 
 export function getInternalSecret(): string {
   return (process.env.KM_INTERNAL_SECRET || '').trim() || DEFAULT_INTERNAL_SECRET;
@@ -403,67 +408,101 @@ export function mountInternalBridgeRoutes(app: Express): void {
   });
 }
 
-function proxyToVoiceBackend(req: Request, res: Response): void {
-  const targetBase = new URL(getVoiceBackendUrl());
-  const headers: Record<string, string | string[]> = {};
+async function isVoiceBackendListeningCached(timeoutMs = 200): Promise<boolean> {
+  const url = getVoiceBackendUrl();
+  const now = Date.now();
+  if (lastBackendCheck.url === url && now - lastBackendCheck.checkedAt < 3000) {
+    return lastBackendCheck.alive;
+  }
+  const alive = await isVoiceBackendListening(timeoutMs);
+  lastBackendCheck = { url, checkedAt: now, alive };
+  return alive;
+}
 
-  for (const [k, v] of Object.entries(req.headers)) {
-    if (!v) continue;
-    const lower = k.toLowerCase();
-    if (lower === 'host' || lower === 'connection' || lower === 'content-length') continue;
-    headers[k] = v;
+function dispatchNative(req: Request, res: Response, next: () => void): void {
+  const prevUrl = req.url;
+  req.url = req.originalUrl || `${req.baseUrl || ''}${prevUrl}`;
+  nativeMayaRouter(req, res, () => {
+    req.url = prevUrl;
+    next();
+  });
+}
+
+function proxyToVoiceBackend(req: Request, res: Response, next: () => void): void {
+  if (process.env.KM_FORCE_NATIVE_VOICE === '1') {
+    dispatchNative(req, res, next);
+    return;
   }
 
-  headers['x-km-session-id'] = req.kmSessionId || 'km_default_session';
-  headers['x-km-internal-secret'] = getInternalSecret();
+  isVoiceBackendListeningCached(200)
+    .then((alive) => {
+      if (!alive) {
+        dispatchNative(req, res, next);
+        return;
+      }
 
-  const contentType = String(req.headers['content-type'] || '').toLowerCase();
-  const hasJsonBody =
-    ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) &&
-    contentType.includes('application/json') &&
-    req.body !== undefined;
-  const bodyBuf = hasJsonBody ? Buffer.from(JSON.stringify(req.body), 'utf-8') : null;
-  if (bodyBuf) {
-    headers['content-length'] = String(bodyBuf.length);
-  }
+      const targetBase = new URL(getVoiceBackendUrl());
+      const headers: Record<string, string | string[]> = {};
 
-  const upstreamReq = http.request(
-    {
-      protocol: targetBase.protocol,
-      hostname: targetBase.hostname,
-      port: Number(targetBase.port) || 5055,
-      method: req.method,
-      path: req.originalUrl,
-      headers,
-    },
-    (upstreamRes) => {
-      res.status(upstreamRes.statusCode || 502);
-      for (const [k, v] of Object.entries(upstreamRes.headers)) {
+      for (const [k, v] of Object.entries(req.headers)) {
         if (!v) continue;
         const lower = k.toLowerCase();
-        if (lower === 'set-cookie' || lower === 'transfer-encoding') continue;
-        res.setHeader(k, v);
+        if (lower === 'host' || lower === 'connection' || lower === 'content-length') continue;
+        headers[k] = v;
       }
-      upstreamRes.pipe(res);
-    }
-  );
 
-  upstreamReq.on('error', (err) => {
-    if (!res.headersSent) {
-      res.status(503).json({
-        error: 'Maya voice backend is starting or unavailable',
-        detail: err.message,
+      headers['x-km-session-id'] = req.kmSessionId || 'km_default_session';
+      headers['x-km-internal-secret'] = getInternalSecret();
+
+      const contentType = String(req.headers['content-type'] || '').toLowerCase();
+      const hasJsonBody =
+        ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) &&
+        contentType.includes('application/json') &&
+        req.body !== undefined;
+      const bodyBuf = hasJsonBody ? Buffer.from(JSON.stringify(req.body), 'utf-8') : null;
+      if (bodyBuf) {
+        headers['content-length'] = String(bodyBuf.length);
+      }
+
+      const upstreamReq = http.request(
+        {
+          protocol: targetBase.protocol,
+          hostname: targetBase.hostname,
+          port: Number(targetBase.port) || 5055,
+          method: req.method,
+          path: req.originalUrl,
+          headers,
+        },
+        (upstreamRes) => {
+          res.status(upstreamRes.statusCode || 502);
+          for (const [k, v] of Object.entries(upstreamRes.headers)) {
+            if (!v) continue;
+            const lower = k.toLowerCase();
+            if (lower === 'set-cookie' || lower === 'transfer-encoding') continue;
+            res.setHeader(k, v);
+          }
+          upstreamRes.pipe(res);
+        }
+      );
+
+      upstreamReq.on('error', () => {
+        lastBackendCheck = { url: getVoiceBackendUrl(), checkedAt: Date.now(), alive: false };
+        if (!res.headersSent) {
+          dispatchNative(req, res, next);
+        }
       });
-    }
-  });
 
-  if (bodyBuf) {
-    upstreamReq.end(bodyBuf);
-  } else if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
-    req.pipe(upstreamReq);
-  } else {
-    upstreamReq.end();
-  }
+      if (bodyBuf) {
+        upstreamReq.end(bodyBuf);
+      } else if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+        req.pipe(upstreamReq);
+      } else {
+        upstreamReq.end();
+      }
+    })
+    .catch(() => {
+      dispatchNative(req, res, next);
+    });
 }
 
 export function mountVoiceProxyRoutes(app: Express): void {
@@ -505,7 +544,15 @@ export function attachVoiceWebSocketProxy(server: http.Server): void {
     const verified = verifySignedSessionCookie(cookies.km_session_id);
     const sessionId = verified.sessionId;
 
-    wss.handleUpgrade(req, socket, head, (clientWs) => {
+    wss.handleUpgrade(req, socket, head, async (clientWs) => {
+      const usePython =
+        process.env.KM_FORCE_NATIVE_VOICE !== '1' && (await isVoiceBackendListeningCached(200));
+
+      if (!usePython) {
+        handleNativeVoiceWebSocket(clientWs, sessionId);
+        return;
+      }
+
       const wsTarget = getVoiceBackendUrl().replace(/^http/, 'ws');
       const upstreamUrl = `${wsTarget}/ws/voice?session_id=${encodeURIComponent(sessionId)}`;
       const upstreamWs = new WebSocket(upstreamUrl, {
@@ -516,6 +563,7 @@ export function attachVoiceWebSocketProxy(server: http.Server): void {
       });
 
       const pendingClientMsgs: Array<{ data: any; isBinary: boolean }> = [];
+      let switchedToNative = false;
 
       upstreamWs.on('open', () => {
         while (pendingClientMsgs.length > 0 && upstreamWs.readyState === WebSocket.OPEN) {
@@ -525,12 +573,13 @@ export function attachVoiceWebSocketProxy(server: http.Server): void {
       });
 
       upstreamWs.on('message', (data, isBinary) => {
-        if (clientWs.readyState === WebSocket.OPEN) {
+        if (!switchedToNative && clientWs.readyState === WebSocket.OPEN) {
           clientWs.send(data, { binary: isBinary });
         }
       });
 
       clientWs.on('message', (data, isBinary) => {
+        if (switchedToNative) return;
         if (upstreamWs.readyState === WebSocket.OPEN) {
           upstreamWs.send(data, { binary: isBinary });
         } else if (upstreamWs.readyState === WebSocket.CONNECTING) {
@@ -539,6 +588,7 @@ export function attachVoiceWebSocketProxy(server: http.Server): void {
       });
 
       const closeBoth = () => {
+        if (switchedToNative) return;
         try {
           if (clientWs.readyState === WebSocket.OPEN || clientWs.readyState === WebSocket.CONNECTING) {
             clientWs.close();
@@ -551,23 +601,56 @@ export function attachVoiceWebSocketProxy(server: http.Server): void {
         } catch {}
       };
 
+      upstreamWs.on('error', () => {
+        if (upstreamWs.readyState !== WebSocket.OPEN && !switchedToNative) {
+          switchedToNative = true;
+          lastBackendCheck = { url: getVoiceBackendUrl(), checkedAt: Date.now(), alive: false };
+          handleNativeVoiceWebSocket(clientWs, sessionId);
+        } else {
+          closeBoth();
+        }
+      });
       upstreamWs.on('close', closeBoth);
-      upstreamWs.on('error', closeBoth);
       clientWs.on('close', closeBoth);
       clientWs.on('error', closeBoth);
     });
   });
 }
 
-async function isVoiceBackendListening(): Promise<boolean> {
+async function isVoiceBackendListening(timeoutMs = 700): Promise<boolean> {
   try {
     const res = await fetch(`${getVoiceBackendUrl()}/health`, {
-      signal: AbortSignal.timeout(700),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     return res.ok;
   } catch {
     return false;
   }
+}
+
+function resolvePythonBinary(): string | null {
+  const candidates = [
+    process.env.PYTHON_BIN,
+    path.join(process.cwd(), '.venv', 'bin', 'python'),
+    path.join(process.cwd(), 'voice_backend', '.venv', 'bin', 'python'),
+    'python3',
+    'python',
+  ].filter((v): v is string => Boolean(v && v.trim()));
+
+  for (const bin of candidates) {
+    try {
+      const check = spawnSync(bin, ['-c', 'import flask, flask_sock'], {
+        stdio: 'ignore',
+        timeout: 2500,
+      });
+      if (!check.error && check.status === 0) {
+        return bin;
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+  return null;
 }
 
 export async function startVoiceBackendProcess(appPort: number): Promise<void> {
@@ -576,11 +659,21 @@ export async function startVoiceBackendProcess(appPort: number): Promise<void> {
   if (await isVoiceBackendListening()) return;
 
   const voiceEntry = path.join(process.cwd(), 'voice_backend', 'voice_server.py');
-  const pythonBin = process.env.PYTHON_BIN || 'python';
+  if (!fs.existsSync(voiceEntry)) {
+    console.warn('[MayaVoice] voice_server.py not found; skipping Python voice backend.');
+    return;
+  }
+
+  const pythonBin = resolvePythonBinary();
+  if (!pythonBin) {
+    console.warn('[MayaVoice] Python runtime with flask/flask_sock unavailable; skipping Python voice backend.');
+    return;
+  }
+
   const targetUrl = new URL(getVoiceBackendUrl());
   const voicePort = targetUrl.port || '5055';
 
-  voiceChildProcess = spawn(pythonBin, [voiceEntry], {
+  const child = spawn(pythonBin, [voiceEntry], {
     cwd: path.join(process.cwd(), 'voice_backend'),
     env: {
       ...process.env,
@@ -593,11 +686,29 @@ export async function startVoiceBackendProcess(appPort: number): Promise<void> {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
-  voiceChildProcess.stdout?.on('data', (buf) => {
+  voiceChildProcess = child;
+
+  child.on('error', (err) => {
+    console.warn(`[MayaVoice] Failed to start Python voice backend (${pythonBin}): ${err.message}`);
+    if (voiceChildProcess === child) {
+      voiceChildProcess = null;
+    }
+  });
+
+  child.on('exit', (code) => {
+    if (code !== null && code !== 0) {
+      console.warn(`[MayaVoice] Python voice backend exited with code ${code}`);
+    }
+    if (voiceChildProcess === child) {
+      voiceChildProcess = null;
+    }
+  });
+
+  child.stdout?.on('data', (buf) => {
     const msg = buf.toString().trim();
     if (msg) console.log(msg);
   });
-  voiceChildProcess.stderr?.on('data', (buf) => {
+  child.stderr?.on('data', (buf) => {
     const msg = buf.toString().trim();
     if (msg && !msg.includes('WARNING: This is a development server')) {
       console.error(`[MayaVoice] ${msg}`);

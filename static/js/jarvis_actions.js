@@ -10,11 +10,16 @@ class JarvisActionHandler {
     }
 
     init() {
+        this._lastReportedPage = null;
         // Listen to custom DOM events or hook into existing SSE EventSource
         window.addEventListener('jarvis-action-event', (e) => {
             if (e.detail) {
                 this.handleAction(e.detail);
             }
+        });
+
+        window.addEventListener('km:pageloaded', () => {
+            this.reportCurrentPage();
         });
 
         // Inform backend of current page on load
@@ -26,6 +31,8 @@ class JarvisActionHandler {
 
     reportCurrentPage() {
         const path = window.location.pathname;
+        if (this._lastReportedPage === path) return;
+        this._lastReportedPage = path;
         fetch('/api/jarvis/page-context', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -35,6 +42,10 @@ class JarvisActionHandler {
 
     handleAction(eventData) {
         if (!eventData) return;
+        if (Array.isArray(eventData)) {
+            eventData.forEach((ev) => this.handleAction(ev));
+            return;
+        }
         const actionType = eventData.action || eventData.type;
         if (!actionType) return;
 
@@ -63,6 +74,8 @@ class JarvisActionHandler {
                 break;
 
             case 'refresh_shopping':
+                window.dispatchEvent(new CustomEvent('cart-updated'));
+                window.updateNavCartBadge?.();
                 this.showToast(eventData.toast || 'Shopping list updated 🛒', 'success');
                 break;
 
@@ -79,6 +92,37 @@ class JarvisActionHandler {
                 this.closeModal(eventData.payload?.modal_id || eventData.modal_id);
                 break;
 
+            case 'scroll_to_section':
+                this.scrollToSection(eventData.section_id || eventData.payload?.section_id);
+                break;
+
+            case 'scroll_direction': {
+                const dir = String(eventData.direction || 'down').toLowerCase();
+                const scroller = document.getElementById('kmMainContent') || window;
+                const delta = dir === 'up' ? -480 : dir === 'down' ? 480 : (dir.includes('top') ? -99999 : 99999);
+                if (scroller === window) window.scrollBy({ top: delta, behavior: 'smooth' });
+                else scroller.scrollBy({ top: delta, behavior: 'smooth' });
+                break;
+            }
+
+            case 'search_query': {
+                if (window.kmCommandPalette) {
+                    window.kmCommandPalette.open();
+                    const inp = document.getElementById('kmCmdInput');
+                    const q = String(eventData.query || '').trim();
+                    if (inp && q) {
+                        inp.value = q;
+                        inp.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                }
+                break;
+            }
+
+            case 'mark_notifications_read':
+                window.kmNotifications?.markAllRead?.();
+                this.showToast('Notifications marked read', 'success');
+                break;
+
             case 'set_timer':
                 this.startTimer(eventData.minutes || eventData.payload?.minutes || 5, eventData.label || eventData.payload?.label);
                 break;
@@ -89,6 +133,21 @@ class JarvisActionHandler {
 
             case 'theme_toggled':
                 this.toggleTheme(eventData.mode || eventData.payload?.mode);
+                break;
+
+            case 'set_language':
+                window.jarvisOrb?.setLanguage?.(eventData.language || 'en-IN');
+                this.showToast('Language updated', 'success');
+                break;
+
+            case 'trigger_export':
+                this.triggerExport();
+                break;
+
+            case 'voice_control':
+                if (eventData.command === 'stop_speaking') window.mayaVoice?.interrupt?.();
+                else if (eventData.command === 'pause_listening') window.mayaVoice?.pauseListening?.();
+                else if (eventData.command === 'resume_listening') window.mayaVoice?.resumeListening?.();
                 break;
 
             case 'show_toast':
@@ -104,10 +163,12 @@ class JarvisActionHandler {
 
     navigate(url) {
         if (!url) return;
-        this.showToast(`Navigating to ${url}...`, 'info');
-        setTimeout(() => {
+        this._lastReportedPage = url;
+        if (window.kmSmoothRouter && typeof window.kmSmoothRouter.navigate === 'function') {
+            window.kmSmoothRouter.navigate(url, true);
+        } else {
             window.location.href = url;
-        }, 300);
+        }
     }
 
     openModal(modalId, payload) {

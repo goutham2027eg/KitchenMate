@@ -29,7 +29,9 @@ class MayaVoiceEngine {
       LISTENING: 'LISTENING',
       THINKING: 'THINKING',
       PROCESSING: 'THINKING', // alias for backward compatibility
+      REASONING: 'REASONING',
       SPEAKING: 'SPEAKING',
+      LIVE: 'LIVE',
       INTERRUPTING: 'INTERRUPTING',
       PAUSED: 'PAUSED',
       ERROR: 'ERROR'
@@ -37,6 +39,10 @@ class MayaVoiceEngine {
     this.state = this.STATES.IDLE;
     this.activeTurnId = 0;
     this.activeAbortController = null;
+    this.deepMode = localStorage.getItem('maya_deep_mode') === 'true';
+    this.autoVoiceEnabled = localStorage.getItem('maya_auto_voice') !== 'false';
+    this.ttsMode = localStorage.getItem('maya_tts_mode') || 'fast'; // 'fast' (<15ms OS voice for snappy control) | 'neural' (850ms raced Gemini TTS)
+    this.neuralAudioCache = new Map();
 
     // 2. Microphone & Audio Concurrency Ownership
     this.recognition = null;
@@ -50,6 +56,31 @@ class MayaVoiceEngine {
     this.lastProcessedText = '';
     this.lastProcessedTime = 0;
     this.turnCount = 0;
+
+    // 2b. Live Duplex WebSocket, Fast Command WS & Neural Audio Telemetry
+    this.isLiveDuplex = false;
+    this.liveWs = null;
+    this.fastWs = null;
+    this.fastWsSeq = 0;
+    this.liveSupported = false;
+    this.conversationMessages = [];
+    this.interimUserText = '';
+    this.lastSpokenText = '';
+    this.lastSpokenAt = 0;
+    this.liveMicStream = null;
+    this.liveAudioCtx = null;
+    this.liveProcessor = null;
+    this.liveSource = null;
+    this.ttsAudioCtx = null;
+    this.ttsCurrentSource = null;
+    this.ttsAbortController = null;
+    this.nextPlayTime = 0;
+    this.activeAudioNodes = new Set();
+    this.rmsAnimationId = null;
+    this.isFallbackRecording = false;
+    this.fallbackRecorder = null;
+    this.fallbackMicStream = null;
+    this.firstGestureArmed = false;
 
     // 3. Browser Speech Synthesis Engine
     this.synthesis = ('speechSynthesis' in window) ? window.speechSynthesis : null;
@@ -235,6 +266,10 @@ class MayaVoiceEngine {
         return "Listening for 'Maya'...";
       case this.STATES.LISTENING:
         return this.userSettings.lang.startsWith('ta') ? 'Listening... தமிழில் பேசுங்கள்' : 'Listening... Speak now';
+      case this.STATES.LIVE:
+        return 'Live Duplex connected. Speak or share camera anytime.';
+      case this.STATES.REASONING:
+        return 'Deep Reasoning & Web Grounding...';
       case this.STATES.THINKING:
       case this.STATES.PROCESSING:
         return 'Thinking & processing action...';
@@ -253,6 +288,8 @@ class MayaVoiceEngine {
 
   mapToOrbState(st) {
     switch (st) {
+      case this.STATES.LIVE: return 'live';
+      case this.STATES.REASONING: return 'reasoning';
       case this.STATES.LISTENING: return 'listening';
       case this.STATES.THINKING:
       case this.STATES.PROCESSING: return 'thinking';
@@ -261,6 +298,38 @@ class MayaVoiceEngine {
       case this.STATES.PAUSED: return 'idle';
       case this.STATES.ERROR: return 'error';
       default: return 'idle';
+    }
+  }
+
+  broadcastAudioLevel(level) {
+    const safe = Math.max(0, Math.min(1, Number(level) || 0));
+    window.dispatchEvent(new CustomEvent('maya:audio-level', { detail: { level: safe } }));
+  }
+
+  toggleDeepMode() {
+    this.deepMode = !this.deepMode;
+    localStorage.setItem('maya_deep_mode', this.deepMode ? 'true' : 'false');
+    window.showToast?.(
+      this.deepMode
+        ? '🧠 Deep Reasoning Mode ON (High thinking + Live Web Grounding)'
+        : '⚡ Fast Hybrid Mode ON (Ultra-low latency)',
+      'info'
+    );
+    window.dispatchEvent(new CustomEvent('maya:state-change', {
+      detail: {
+        state: this.state.toLowerCase(),
+        rawState: this.state,
+        deepMode: this.deepMode,
+      }
+    }));
+  }
+
+  navigateSmoothly(url) {
+    if (!url) return;
+    if (window.kmSmoothRouter && typeof window.kmSmoothRouter.navigate === 'function') {
+      window.kmSmoothRouter.navigate(url, true);
+    } else {
+      window.location.href = url;
     }
   }
 
@@ -395,11 +464,11 @@ class MayaVoiceEngine {
 
     // 4. Main Mic Button & Labels
     if (this.dom.mainMicBtn) {
-      this.dom.mainMicBtn.classList.remove('state-idle', 'state-listening', 'state-thinking', 'state-speaking', 'state-paused', 'state-error');
+      this.dom.mainMicBtn.classList.remove('state-idle', 'state-listening', 'state-thinking', 'state-reasoning', 'state-live', 'state-speaking', 'state-paused', 'state-error');
       this.dom.mainMicBtn.classList.add(`state-${orbState}`);
     }
     if (this.dom.charAvatar) {
-      this.dom.charAvatar.classList.remove('character-idle', 'character-listening', 'character-thinking', 'character-speaking');
+      this.dom.charAvatar.classList.remove('character-idle', 'character-listening', 'character-thinking', 'character-reasoning', 'character-live', 'character-speaking');
       this.dom.charAvatar.classList.add(`character-${orbState}`);
     }
     if (this.dom.micStateLabel) {
@@ -510,12 +579,12 @@ class MayaVoiceEngine {
         }
 
         const candidate = (finalText || interimText).trim();
+        if (!candidate) return;
 
-        // 1. Voice Barge-In Interruption Detection while SPEAKING or THINKING:
-        if (this.state === this.STATES.SPEAKING || this.state === this.STATES.THINKING) {
+        // 1. Real-Time Barge-In & Smart Self-Echo Filter while SPEAKING or THINKING:
+        if (this.state === this.STATES.SPEAKING || this.state === this.STATES.THINKING || this.state === this.STATES.REASONING) {
           const stopCandidate = candidate.toLowerCase();
-          // Check for explicit stop / quiet / silence / end hands-free phrases
-          if (/(?:\b(?:maya\s+)?(?:stop(?:\s+talking|\s+speaking|\s+listening)?|be\s+quiet|silence|shut\s+up|pause|cancel|pesadha|pesatha|enough)\b)/i.test(stopCandidate)) {
+          if (/(?:\b(?:maya\s+)?(?:stop(?:\s+talking|\s+speaking|\s+listening)?|be\s+quiet|silence|shut\s+up|pause|wait|hold\s+on|cancel|pesadha|pesatha|enough)\b)/i.test(stopCandidate)) {
             if (/(?:stop\s+listening|exit\s+hands-?free|end\s+conversation|kelkatha)/i.test(stopCandidate)) {
               this.endContinuous();
             } else {
@@ -523,27 +592,46 @@ class MayaVoiceEngine {
             }
             return;
           }
-          // Echo Protection: Ignore non-stop speech to prevent Maya from echoing herself
+          // Ignore speaker echo matching Maya's current speech; otherwise allow conversational barge-in
+          if (this.isSelfEcho(candidate)) {
+            return;
+          }
+          const wordCount = candidate.split(/\s+/).filter(Boolean).length;
+          if (this.state === this.STATES.SPEAKING && (finalText.trim().length > 0 || wordCount >= 3)) {
+            this.cancelSpeech();
+            if (finalText.trim().length > 0) {
+              clearTimeout(this.silenceTimer);
+              this.processInput(finalText.trim());
+            } else {
+              clearTimeout(this.silenceTimer);
+              this.silenceTimer = setTimeout(() => {
+                if (candidate.trim().length >= 3) this.processInput(candidate.trim());
+              }, 260);
+            }
+          }
           return;
         }
 
-        if (candidate) {
-          this.updateTranscript(`"${candidate}"`);
+        this.updateTranscript(`"${candidate}"`);
+        if (interimText.trim()) {
+          this.emitConversationInterim(interimText.trim());
         }
 
-        // Fast End-of-speech heuristic (Sub-150ms instant turn response)
+        // Instant End-of-speech execution (0ms on final transcript, smart pause detection on interim)
         if (finalText.trim().length > 0) {
           clearTimeout(this.silenceTimer);
-          this.silenceTimer = setTimeout(() => {
-            this.processInput(finalText.trim());
-          }, 120);
+          this.emitConversationInterim('');
+          this.processInput(finalText.trim());
         } else if (interimText.trim().length >= 3) {
           clearTimeout(this.silenceTimer);
+          const words = interimText.trim().split(/\s+/).length;
+          const waitMs = words >= 3 ? 260 : 420;
           this.silenceTimer = setTimeout(() => {
-            if (this.state === this.STATES.LISTENING && interimText.trim().length >= 3) {
+            if ((this.state === this.STATES.LISTENING || this.isContinuous) && interimText.trim().length >= 3) {
+              this.emitConversationInterim('');
               this.processInput(interimText.trim());
             }
-          }, 600);
+          }, waitMs);
         }
       };
 
@@ -554,9 +642,10 @@ class MayaVoiceEngine {
           this.setState(this.STATES.ERROR, { message: 'Microphone blocked. Please allow mic access in your browser.' });
           window.showToast?.('Microphone blocked. Allow microphone in browser address bar.', 'warning');
         } else if (event.error === 'network') {
-          this.setState(this.STATES.ERROR, { message: 'Speech network unavailable. You can type commands below.' });
+          this.stopListening();
+          this.recordAndTranscribeFallback();
         } else if (event.error === 'no-speech') {
-          // Normal during ambient silence; will auto-restart if continuous
+          // Normal during ambient silence; will auto-restart immediately if continuous
         } else {
           if (!this.isContinuous) {
             this.setState(this.STATES.IDLE);
@@ -568,15 +657,15 @@ class MayaVoiceEngine {
         this.isMicActive = false;
         this.isStartingRecognition = false;
 
-        // Auto-restart loop if continuous mode is enabled and not speaking/thinking/paused
-        if (this.isContinuous && !this.isPaused && this.state !== this.STATES.SPEAKING && this.state !== this.STATES.THINKING) {
+        // Keep recognition alive continuously during hands-free calls so turns flow in real time
+        if (this.isContinuous && !this.isPaused && !this.isLiveDuplex) {
           clearTimeout(this.restartDebounceTimer);
           this.restartDebounceTimer = setTimeout(() => {
-            if (this.isContinuous && !this.isPaused && this.state !== this.STATES.SPEAKING && this.state !== this.STATES.THINKING) {
+            if (this.isContinuous && !this.isPaused && !this.isLiveDuplex) {
               this.startListening();
             }
-          }, 300);
-        } else if (!this.isContinuous && this.state !== this.STATES.SPEAKING && this.state !== this.STATES.THINKING) {
+          }, 50);
+        } else if (!this.isContinuous && this.state !== this.STATES.SPEAKING && this.state !== this.STATES.THINKING && this.state !== this.STATES.REASONING) {
           this.setState(this.STATES.IDLE);
         }
       };
@@ -586,7 +675,12 @@ class MayaVoiceEngine {
   }
 
   startListening() {
-    if (!this.recognition || this.isMicActive || this.isStartingRecognition) return;
+    if (this.isLiveDuplex) return;
+    if (!this.recognition) {
+      this.recordAndTranscribeFallback();
+      return;
+    }
+    if (this.isMicActive || this.isStartingRecognition) return;
     if (this.state === this.STATES.SPEAKING) {
       this.stopSpeaking();
     }
@@ -602,6 +696,9 @@ class MayaVoiceEngine {
   stopListening() {
     clearTimeout(this.silenceTimer);
     clearTimeout(this.restartDebounceTimer);
+    if (this.isFallbackRecording && this.fallbackRecorder && this.fallbackRecorder.state !== 'inactive') {
+      try { this.fallbackRecorder.stop(); } catch (e) {}
+    }
     if (!this.recognition) return;
 
     try {
@@ -611,9 +708,19 @@ class MayaVoiceEngine {
   }
 
   handleMicButtonClick() {
+    if (this.isLiveDuplex) {
+      this.stopLiveDuplex();
+      return;
+    }
+
     // If speaking or thinking, interrupt immediately (barge-in)
-    if (this.state === this.STATES.SPEAKING || this.state === this.STATES.THINKING) {
+    if (this.state === this.STATES.SPEAKING || this.state === this.STATES.THINKING || this.state === this.STATES.REASONING) {
       this.interrupt();
+      return;
+    }
+
+    if (this.isFallbackRecording) {
+      this.stopListening();
       return;
     }
 
@@ -630,23 +737,139 @@ class MayaVoiceEngine {
     }
   }
 
+  async recordAndTranscribeFallback() {
+    if (this.isFallbackRecording || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      this.setState(this.STATES.ERROR, { message: 'Speech recognition unavailable. Use text box or upload audio.' });
+      return;
+    }
+
+    let vadCtx = null;
+    let vadRaf = null;
+    try {
+      this.isFallbackRecording = true;
+      this.setState(this.STATES.LISTENING, { message: 'Studio Mic listening (auto-sends when done)...' });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      this.fallbackMicStream = stream;
+      const recorder = new MediaRecorder(stream);
+      this.fallbackRecorder = recorder;
+      const chunks = [];
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+
+      const maxStopTimer = setTimeout(() => {
+        if (recorder.state !== 'inactive') {
+          try { recorder.stop(); } catch (e) {}
+        }
+      }, 5000);
+
+      // Voice Activity Detection (VAD) stops cleanly ~550ms after speech finishes instead of waiting full timeout
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          vadCtx = new AC();
+          const src = vadCtx.createMediaStreamSource(stream);
+          const analyser = vadCtx.createAnalyser();
+          analyser.fftSize = 256;
+          src.connect(analyser);
+          const buf = new Uint8Array(analyser.frequencyBinCount);
+          const startedAt = performance.now();
+          let heardSpeech = false;
+          let silenceSince = 0;
+
+          const checkVad = () => {
+            if (!this.isFallbackRecording || recorder.state === 'inactive') {
+              this.broadcastAudioLevel(0);
+              return;
+            }
+            analyser.getByteTimeDomainData(buf);
+            let sum = 0;
+            for (let i = 0; i < buf.length; i++) {
+              const v = (buf[i] - 128) / 128;
+              sum += v * v;
+            }
+            const rms = Math.sqrt(sum / buf.length);
+            this.broadcastAudioLevel(Math.min(1, rms * 4.0));
+            const now = performance.now();
+            if (rms > 0.04) {
+              heardSpeech = true;
+              silenceSince = 0;
+            } else if (heardSpeech && (now - startedAt) > 650) {
+              if (!silenceSince) silenceSince = now;
+              else if ((now - silenceSince) > 550) {
+                try { recorder.stop(); } catch (e) {}
+                return;
+              }
+            }
+            vadRaf = requestAnimationFrame(checkVad);
+          };
+          checkVad();
+        }
+      } catch (e) {}
+
+      recorder.onstop = async () => {
+        clearTimeout(maxStopTimer);
+        if (vadRaf) cancelAnimationFrame(vadRaf);
+        if (vadCtx) { try { vadCtx.close(); } catch (e) {} }
+        this.broadcastAudioLevel(0);
+        this.isFallbackRecording = false;
+        stream.getTracks().forEach((t) => t.stop());
+        this.fallbackMicStream = null;
+        this.fallbackRecorder = null;
+
+        if (!chunks.length) {
+          this.setState(this.STATES.IDLE);
+          return;
+        }
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+        const fd = new FormData();
+        fd.append('audio', blob, 'voice.webm');
+        this.setState(this.STATES.THINKING, { message: 'Transcribing speech...' });
+        try {
+          const res = await fetch(`/api/voice/transcribe?lang=${encodeURIComponent(this.userSettings.lang || 'en-IN')}`, {
+            method: 'POST',
+            body: fd,
+          });
+          const data = await res.json();
+          if (data.text && data.text.trim().length > 1) {
+            await this.processInput(data.text.trim());
+          } else {
+            this.setState(this.STATES.IDLE, { message: 'Did not catch that. Please try again.' });
+          }
+        } catch (err) {
+          this.setState(this.STATES.ERROR, { message: 'Transcription failed. Please type your command.' });
+        }
+      };
+
+      recorder.start();
+    } catch (e) {
+      this.isFallbackRecording = false;
+      this.setState(this.STATES.ERROR, { message: 'Microphone access denied.' });
+    }
+  }
+
   // =========================================================
   // Hands-Free Continuous Mode Controls
   // =========================================================
 
-  startContinuous() {
+  startContinuous(options = {}) {
     this.isContinuous = true;
     this.isPaused = false;
     sessionStorage.setItem('maya_continuous_active', 'true');
-    this.updateTranscript('Hands-free mode active. Speak anytime!');
+    sessionStorage.removeItem('maya_manual_stop');
+    this.updateTranscript('Hands-free voice control active across all pages!');
     this.startListening();
-    window.showToast?.('🎙️ Maya Hands-Free Mode Started! Speak anytime.', 'success');
+    if (!options.silent) {
+      window.showToast?.('🎙️ Maya Full Voice Control Active!', 'success');
+    }
   }
 
   endContinuous() {
     this.isContinuous = false;
     this.isPaused = false;
     sessionStorage.removeItem('maya_continuous_active');
+    sessionStorage.setItem('maya_manual_stop', '1');
     this.stopSpeaking();
     this.stopListening();
     this.setState(this.STATES.IDLE);
@@ -686,6 +909,36 @@ class MayaVoiceEngine {
   // Phase 3 — Deterministic Local Intent Engine
   // =========================================================
 
+  isSelfEcho(candidate) {
+    if (!this.lastSpokenText) return false;
+    if ((Date.now() - this.lastSpokenAt) > 12000 && this.state !== this.STATES.SPEAKING) return false;
+    const candTokens = String(candidate || '').toLowerCase().replace(/[^a-z0-9\u0B80-\u0BFF\s]/g, ' ').split(/\s+/).filter(Boolean);
+    const spokenSet = new Set(String(this.lastSpokenText || '').toLowerCase().replace(/[^a-z0-9\u0B80-\u0BFF\s]/g, ' ').split(/\s+/).filter(Boolean));
+    if (!candTokens.length || !spokenSet.size) return false;
+    let hits = 0;
+    for (const t of candTokens) {
+      if (spokenSet.has(t)) hits++;
+    }
+    return (hits / candTokens.length) >= 0.55;
+  }
+
+  emitConversationInterim(text) {
+    this.interimUserText = text || '';
+    window.dispatchEvent(new CustomEvent('maya:conversation-interim', { detail: { text: this.interimUserText } }));
+  }
+
+  appendConversationTurn(role, text) {
+    const clean = String(text || '').trim();
+    if (!clean) return;
+    this.conversationMessages.push({ role, text: clean, at: Date.now() });
+    if (this.conversationMessages.length > 24) {
+      this.conversationMessages.splice(0, this.conversationMessages.length - 24);
+    }
+    window.dispatchEvent(new CustomEvent('maya:conversation-update', {
+      detail: { messages: this.conversationMessages, latest: { role, text: clean } }
+    }));
+  }
+
   /**
    * Evaluates text locally first (English & Tanglish).
    * Executes confirmed actions via authorized endpoints and speaks results.
@@ -695,8 +948,8 @@ class MayaVoiceEngine {
     const text = rawText.trim();
     const now = Date.now();
 
-    // Prevent duplicate firing within 1.5 seconds
-    if (text.toLowerCase() === this.lastProcessedText.toLowerCase() && (now - this.lastProcessedTime) < 1500) {
+    // Prevent duplicate firing within 1.2 seconds
+    if (text.toLowerCase() === this.lastProcessedText.toLowerCase() && (now - this.lastProcessedTime) < 1200) {
       return;
     }
     this.lastProcessedText = text;
@@ -711,9 +964,13 @@ class MayaVoiceEngine {
     }
     this.activeAbortController = new AbortController();
 
-    this.stopListening();
-    this.setState(this.STATES.THINKING);
+    // Keep continuous mic open in hands-free mode for zero-delay barge-in; stop only for single-shot PTT
+    if (!this.isContinuous) {
+      this.stopListening();
+    }
+    this.setState(this.deepMode ? this.STATES.REASONING : this.STATES.THINKING);
     this.updateTranscript(`"${text}"`);
+    this.appendConversationTurn('user', text);
 
     // Clean text and test local intent patterns
     const cleanLower = text.toLowerCase()
@@ -738,76 +995,158 @@ class MayaVoiceEngine {
       }
     }
 
-    // 2. Local Voice Interruption & Hands-Free Exit Controls
-    if (/^(?:stop\s+listening|exit\s+hands-?free(?:\s+mode)?|end\s+conversation|kelkatha)$/i.test(cleanLower)) {
+    // 2. Local Voice Interruption & Mode Controls
+    if (/^(?:stop\s+listening|exit\s+hands-?free(?:\s+mode)?|end\s+conversation|kelkatha)[.!?]*$/i.test(cleanLower)) {
       this.endContinuous();
       return;
     }
 
-    if (/^(?:stop\s+speaking|stop|be\s+quiet|shut\s+up|silence|enough|pesadha|pesatha)$/i.test(cleanLower)) {
+    if (/^(?:stop\s+speaking|stop|be\s+quiet|shut\s+up|silence|enough|pesadha|pesatha)[.!?]*$/i.test(cleanLower)) {
       this.interrupt();
       return;
     }
 
-    if (/^(?:pause\s+listening|pause|kekuratha\s+niruthu)$/i.test(cleanLower)) {
+    if (/^(?:pause\s+listening|pause|kekuratha\s+niruthu)[.!?]*$/i.test(cleanLower)) {
       this.pauseListening();
-      await this.speak("Listening paused.");
+      void this.speak("Listening paused.");
       return;
     }
 
-    if (/^(?:resume\s+listening|resume|marupadiyum\s+kelu)$/i.test(cleanLower)) {
+    if (/^(?:resume\s+listening|resume|marupadiyum\s+kelu)[.!?]*$/i.test(cleanLower)) {
       this.resumeListening();
-      await this.speak("Listening resumed.");
+      void this.speak("Listening resumed.");
       return;
     }
 
-    // 3. Navigation Commands (English & Tanglish)
-    if (/^(?:open|go\s+to|show)?\s*(?:the\s+|my\s+|en\s+)?(?:inventory|pantry|kitchen|stock)$/i.test(cleanLower) ||
-        /^(?:en\s+)?(?:inventory|pantry|kitchen)\s*(?:-ku\s+po|open\s+pannu|thora|kaattu)$/i.test(cleanLower)) {
-      await this.speak("Opening your pantry.");
-      window.location.href = '/kitchen';
-      return;
+    // 3. Instant 0ms Full-App Voice Control (Navigate FIRST, speak concurrently without blocking!)
+    const stripped = cleanLower.replace(/[.!?]+$/g, '').trim();
+    const ROUTE_ALIASES = [
+      [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+|en\s+)?(?:inventory|pantry|kitchen|stock)$|^(?:en\s+)?(?:inventory|pantry|kitchen)\s*(?:-?ku\s+po|open\s+pannu|thora|kaattu)$/i, '/kitchen', 'Opening your pantry.'],
+      [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+)?(?:use[\s-]?first|expiring(?:\s+items)?)$/i, '/use-first', 'Opening Use First.'],
+      [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+)?(?:food[\s-]?rescue|rescue)$/i, '/food-rescue', 'Opening Food Rescue.'],
+      [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+)?(?:recipes?|cooking)$/i, '/recipes', 'Opening recipes.'],
+      [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+)?(?:cart|shopping(?:\s+list)?)$/i, '/cart', 'Opening Smart Cart.'],
+      [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+)?(?:meal[\s-]?plan(?:ner)?|meals)$/i, '/meal-planner', 'Opening Meal Planner.'],
+      [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+)?(?:price[\s-]?intelligence|prices?)$/i, '/price-intelligence', 'Opening Price Intelligence.'],
+      [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+)?(?:insights?|analytics|waste\s+stats)$/i, '/insights', 'Opening Kitchen Insights.'],
+      [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+)?(?:notifications?|alerts?)$/i, '/notifications', 'Opening notifications.'],
+      [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+)?settings$/i, '/settings', 'Opening settings.'],
+      [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+)?(?:assistant|voice\s+hub|maya\s+hub)$/i, '/assistant', 'Opening Maya Hub.'],
+      [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+|en\s+)?(?:dashboard|home)$|^(?:dashboard|home)\s*(?:-?ku\s+po|open\s+pannu)$/i, '/', 'Opening dashboard.'],
+    ];
+
+    for (const [rx, targetUrl, spoken] of ROUTE_ALIASES) {
+      if (rx.test(stripped)) {
+        this.navigateSmoothly(targetUrl);
+        this.updateTranscript(spoken);
+        void this.speak(spoken);
+        if (turnId === this.activeTurnId) this.resumeOrIdle();
+        return;
+      }
     }
 
-    if (/^(?:open|go\s+to|show)?\s*(?:the\s+|my\s+|en\s+)?(?:dashboard|home|assistant)$/i.test(cleanLower) ||
-        /^(?:dashboard|home)\s*(?:-ku\s+po|open\s+pannu)$/i.test(cleanLower)) {
-      await this.speak("Opening dashboard.");
-      window.location.href = '/';
-      return;
-    }
-
-    if (/^(?:go\s+back|back|previous\s+screen|pinnaadi\s+po|back\s+po)$/i.test(cleanLower)) {
-      await this.speak("Going back.");
+    if (/^(?:go\s+back|back|previous\s+screen|pinnaadi\s+po|back\s+po)$/i.test(stripped)) {
       window.history.back();
+      void this.speak("Going back.");
+      if (turnId === this.activeTurnId) this.resumeOrIdle();
       return;
     }
 
-    if (/^(?:show\s+items\s+expiring\s+today|what\s+expires\s+today|expiring\s+today)$/i.test(cleanLower) ||
-        /^(?:inniku|innaiku|indru)\s+expire\s+aagura\s+items(?:\s+kaattu)?$/i.test(cleanLower)) {
+    // Instant scroll / search / modal / theme / notifications voice UI control
+    if (/^scroll\s+(down|up|to\s+top|top|to\s+bottom|bottom)$/i.test(stripped)) {
+      const m = stripped.match(/^scroll\s+(down|up|to\s+top|top|to\s+bottom|bottom)$/i);
+      const dir = m ? m[1].toLowerCase() : 'down';
+      const scroller = document.getElementById('kmMainContent') || window;
+      const delta = dir === 'up' ? -480 : dir === 'down' ? 480 : (dir.includes('top') ? -99999 : 99999);
+      if (scroller === window) window.scrollBy({ top: delta, behavior: 'smooth' });
+      else scroller.scrollBy({ top: delta, behavior: 'smooth' });
+      void this.speak(`Scrolling ${dir.replace('to ', '')}.`);
+      if (turnId === this.activeTurnId) this.resumeOrIdle();
+      return;
+    }
+
+    const searchMatch = stripped.match(/^(?:open\s+search|search(?:\s+for)?\s+(.+))$/i);
+    if (searchMatch && !/recipe|web|google/i.test(stripped)) {
+      if (window.kmCommandPalette) {
+        window.kmCommandPalette.open();
+        const inp = document.getElementById('kmCmdInput');
+        if (inp && searchMatch[1]) {
+          inp.value = searchMatch[1].trim();
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      }
+      void this.speak(searchMatch[1] ? `Searching for ${searchMatch[1]}.` : 'Search open.');
+      if (turnId === this.activeTurnId) this.resumeOrIdle();
+      return;
+    }
+
+    if (/^(?:mark\s+all\s+(?:notifications\s+)?read|clear\s+notifications)$/i.test(stripped)) {
+      window.kmNotifications?.markAllRead?.();
+      void this.speak('Marked all notifications read.');
+      if (turnId === this.activeTurnId) this.resumeOrIdle();
+      return;
+    }
+
+    if (/^(?:close(?:\s+modal|\s+panel)?|dismiss)$/i.test(stripped)) {
+      window.jarvisActions?.closeModal?.();
+      window.jarvisOrb?.closePanel?.();
+      if (turnId === this.activeTurnId) this.resumeOrIdle();
+      return;
+    }
+
+    if (/^(?:start\s+live|live\s+(?:mode|duplex)(?:\s+on)?)$/i.test(stripped)) {
+      this.startLiveDuplex();
+      return;
+    }
+
+    if (/^(?:stop\s+live|live\s+(?:mode|duplex)\s+off)$/i.test(stripped)) {
+      this.stopLiveDuplex();
+      return;
+    }
+
+    if (/^(?:deep\s+(?:mode|reasoning)\s+(on|off))$/i.test(stripped)) {
+      const wantOn = /on$/i.test(stripped);
+      if (this.deepMode !== wantOn) this.toggleDeepMode();
+      void this.speak(`Deep reasoning ${wantOn ? 'enabled' : 'disabled'}.`);
+      if (turnId === this.activeTurnId) this.resumeOrIdle();
+      return;
+    }
+
+    if (/^(?:open\s+(?:food\s+)?scanner|scan\s+(?:product|item|food))$/i.test(stripped)) {
+      if (window.location.pathname !== '/kitchen') this.navigateSmoothly('/kitchen');
+      setTimeout(() => document.getElementById('openScannerBtn')?.click?.(), 80);
+      void this.speak('Opening smart scanner.');
+      if (turnId === this.activeTurnId) this.resumeOrIdle();
+      return;
+    }
+
+    if (/^(?:show\s+items\s+expiring\s+today|what\s+expires\s+today|expiring\s+today)$/i.test(stripped) ||
+        /^(?:inniku|innaiku|indru)\s+expire\s+aagura\s+items(?:\s+kaattu)?$/i.test(stripped)) {
       await this.handleExpiringItemsLocal();
       return;
     }
 
-    if (/^(?:find\s+recipes\s+using\s+(?:my\s+)?(?:available\s+)?ingredients|suggest\s+recipes|what\s+can\s+i\s+cook)$/i.test(cleanLower) ||
-        /^(?:irukura|irukkura)\s+ingredients\s+vechu\s+recipe\s+(?:sollu|kaattu)$/i.test(cleanLower) ||
-        /^(?:innaiku\s+enna\s+samaikkalaam|enna\s+samaikkalaam)$/i.test(cleanLower)) {
+    if (/^(?:find\s+recipes\s+using\s+(?:my\s+)?(?:available\s+)?ingredients|suggest\s+recipes|what\s+can\s+i\s+cook)$/i.test(stripped) ||
+        /^(?:irukura|irukkura)\s+ingredients\s+vechu\s+recipe\s+(?:sollu|kaattu)$/i.test(stripped) ||
+        /^(?:innaiku\s+enna\s+samaikkalaam|enna\s+samaikkalaam)$/i.test(stripped)) {
       await this.handleRecipeDiscoveryLocal();
       return;
     }
 
-    const shopMatch = cleanLower.match(/^(?:add\s+)?(.+?)\s+to\s+(?:my\s+)?(?:shopping(?:\s+list)?|cart)$/i) ||
-                      cleanLower.match(/^(.+?)\s+(?:shopping(?:\s+list)?-la|cart-la)\s+(?:podu|serthu)$/i);
+    const shopMatch = stripped.match(/^(?:add\s+)?(.+?)\s+to\s+(?:my\s+)?(?:shopping(?:\s+list)?|cart)$/i) ||
+                      stripped.match(/^(.+?)\s+(?:shopping(?:\s+list)?-la|cart-la)\s+(?:podu|serthu)$/i);
     if (shopMatch) {
       const itemName = shopMatch[1].trim();
       await this.executeAuthorizedAction('add_to_replenishment_cart', { name: itemName, quantity: 1, unit: 'pcs' }, `Added ${itemName} to your shopping list.`);
       return;
     }
 
-    // 4. Server Intent & Local LLM Engine Dispatch (/api/voice/interact)
+    // 4. Fast WebSocket / Server Super-Engine Dispatch
     await this.callServerInteract(text);
   }
 
   async handleExpiringItemsLocal() {
+    this.navigateSmoothly('/use-first');
     try {
       const res = await fetch('/api/use-first');
       if (res.ok) {
@@ -815,21 +1154,23 @@ class MayaVoiceEngine {
         const urgent = data.urgent ? [...(data.urgent || []), ...(data.expired || [])] : (Array.isArray(data) ? data : []);
         if (urgent.length > 0) {
           const names = urgent.slice(0, 3).map(i => i.name).join(', ');
-          const reply = `You have ${urgent.length} urgent items expiring: ${names}. Opening Use First page.`;
-          await this.speak(reply);
-          window.location.href = '/use-first';
+          const reply = `You have ${urgent.length} urgent items expiring: ${names}.`;
+          this.updateTranscript(reply);
+          void this.speak(reply);
+          this.resumeOrIdle();
           return;
         }
       }
     } catch (e) {}
 
-    await this.speak("All items in your pantry are fresh and safe!");
+    void this.speak("All items in your pantry are fresh and safe!");
     this.resumeOrIdle();
   }
 
   async handleRecipeDiscoveryLocal() {
-    await this.speak("Checking your ingredients and opening recipes.");
-    window.location.href = '/recipes';
+    this.navigateSmoothly('/recipes');
+    void this.speak("Opening recipes matched to your ingredients.");
+    this.resumeOrIdle();
   }
 
   async executeAuthorizedAction(toolName, args, successMessage) {
@@ -876,53 +1217,124 @@ class MayaVoiceEngine {
     }
   }
 
+  ensureFastWs() {
+    if (this.fastWs && (this.fastWs.readyState === WebSocket.OPEN || this.fastWs.readyState === WebSocket.CONNECTING)) {
+      return this.fastWs;
+    }
+    try {
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${proto}//${window.location.host}/ws/voice`);
+      ws.onmessage = (ev) => {
+        let msg = null;
+        try { msg = JSON.parse(ev.data); } catch { return; }
+        if (msg?.type === 'connection_ready') {
+          this.liveSupported = Boolean(msg.live_supported);
+          return;
+        }
+        if (msg?.type === 'assistant_reply' && msg.request_id && this.pendingWsRequests.has(msg.request_id)) {
+          const entry = this.pendingWsRequests.get(msg.request_id);
+          this.pendingWsRequests.delete(msg.request_id);
+          clearTimeout(entry.timer);
+          entry.resolve(msg);
+        }
+      };
+      ws.onclose = () => {
+        if (this.fastWs === ws) this.fastWs = null;
+      };
+      this.fastWs = ws;
+      return ws;
+    } catch {
+      return null;
+    }
+  }
+
+  sendViaFastWs(query, currentPage, deep) {
+    const ws = this.ensureFastWs();
+    if (!ws || ws.readyState !== WebSocket.OPEN) return Promise.resolve(null);
+    const reqId = ++this.fastWsSeq;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.pendingWsRequests.delete(reqId);
+        resolve(null);
+      }, 6500);
+      this.pendingWsRequests.set(reqId, { resolve, timer });
+      try {
+        ws.send(JSON.stringify({
+          type: 'text',
+          request_id: reqId,
+          text: query,
+          page: currentPage,
+          deep: Boolean(deep),
+        }));
+      } catch {
+        clearTimeout(timer);
+        this.pendingWsRequests.delete(reqId);
+        resolve(null);
+      }
+    });
+  }
+
   async callServerInteract(query) {
     const turnId = this.activeTurnId;
     const turnStartTime = performance.now();
     try {
-      const csrfToken = window.csrfToken || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-      const res = await fetch('/api/voice/interact', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRFToken': csrfToken
-        },
-        body: JSON.stringify({ query: query, current_page: window.location.pathname }),
-        signal: this.activeAbortController?.signal
-      });
+      let data = await this.sendViaFastWs(query, window.location.pathname, this.deepMode);
+
+      if (!data) {
+        const csrfToken = window.csrfToken || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const res = await fetch('/api/voice/interact', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': csrfToken
+          },
+          body: JSON.stringify({
+            query: query,
+            current_page: window.location.pathname,
+            deep: this.deepMode
+          }),
+          signal: this.activeAbortController?.signal
+        });
+        if (!res.ok) {
+          if (turnId === this.activeTurnId) {
+            await this.speak("Sorry, I had trouble processing that command.");
+          }
+          return;
+        }
+        data = await res.json();
+      }
 
       if (turnId !== this.activeTurnId) {
         console.debug('[MayaVoice] Turn invalidated during request. Discarding output.');
         return;
       }
 
-      if (res.ok) {
-        const data = await res.json();
-        const latencyMs = Math.round(performance.now() - turnStartTime);
-        this.broadcastLatency(latencyMs);
+      const latencyMs = Math.round(performance.now() - turnStartTime);
+      this.broadcastLatency(latencyMs);
 
-        const reply = data.response || data.reply || "Done";
-        this.updateTranscript(reply);
+      const reply = data.response || data.reply || "Done";
+      this.updateTranscript(reply);
+      this.appendConversationTurn('assistant', reply);
 
-        if (data.ui_event) {
-          window.dispatchEvent(new CustomEvent('jarvis-action-event', { detail: data.ui_event }));
-        }
+      // Dispatch UI actions IMMEDIATELY without waiting for TTS audio to finish
+      if (Array.isArray(data.ui_actions) && data.ui_actions.length && window.jarvisActions) {
+        window.jarvisActions.handleAction(data.ui_actions);
+      } else if (data.ui_event) {
+        window.dispatchEvent(new CustomEvent('jarvis-action-event', { detail: data.ui_event }));
+      }
 
-        // Render Live Actions Timeline & Confirmation Cards
-        if (data.live_actions && window.jarvisActions) {
-          window.jarvisActions.renderLiveActions(data.live_actions, data.confirmation);
-        }
+      if (data.rich_card || (Array.isArray(data.sources) && data.sources.length) || data.live_actions) {
+        window.dispatchEvent(new CustomEvent('maya:rich-result', { detail: data }));
+      }
 
-        // Update Spoken Query Card & Spoken Assistant Response Card
-        this.updateDialogueCards(query, reply);
+      if (data.live_actions && window.jarvisActions) {
+        window.jarvisActions.renderLiveActions(data.live_actions, data.confirmation);
+      }
 
-        if (turnId === this.activeTurnId) {
-          await this.speak(reply);
-        }
-      } else {
-        if (turnId === this.activeTurnId) {
-          await this.speak("Sorry, I had trouble processing that command.");
-        }
+      this.updateDialogueCards(query, reply);
+
+      if (turnId === this.activeTurnId) {
+        await this.speak(reply, { alreadyAppended: true });
       }
     } catch (e) {
       if (e.name === 'AbortError') {
@@ -933,7 +1345,7 @@ class MayaVoiceEngine {
         await this.speak("I am having trouble connecting right now.");
       }
     } finally {
-      if (turnId === this.activeTurnId && this.state !== this.STATES.SPEAKING) {
+      if (turnId === this.activeTurnId && this.state !== this.STATES.SPEAKING && !this.isLiveDuplex) {
         this.resumeOrIdle();
       }
     }
@@ -942,19 +1354,21 @@ class MayaVoiceEngine {
   broadcastLatency(latencyMs) {
     const latEl = document.getElementById('mayaTelemetryLatency');
     if (latEl) {
-      latEl.textContent = `Latency: ${(latencyMs / 1000).toFixed(2)}s`;
+      latEl.textContent = `Latency: ${latencyMs < 1000 ? latencyMs + 'ms' : (latencyMs / 1000).toFixed(2) + 's'}`;
     }
     window.dispatchEvent(new CustomEvent('maya:latency', { detail: { latencyMs: latencyMs } }));
   }
 
   resumeOrIdle() {
+    if (this.isLiveDuplex) {
+      this.setState(this.STATES.LIVE);
+      return;
+    }
     if (this.isContinuous && !this.isPaused) {
-      setTimeout(() => {
-        if (this.isContinuous && !this.isPaused && this.state !== this.STATES.SPEAKING) {
-          this.setState(this.STATES.LISTENING);
-          this.startListening();
-        }
-      }, 100);
+      this.setState(this.STATES.LISTENING);
+      if (!this.isMicActive) {
+        this.startListening();
+      }
     } else if (this.isPaused) {
       this.setState(this.STATES.PAUSED);
     } else {
@@ -1001,20 +1415,150 @@ class MayaVoiceEngine {
     return cleaned.slice(0, 180).replace(/\s+\S*$/, '') + '. Full details displayed on your screen.';
   }
 
-  speak(text, options = {}) {
-    return new Promise((resolve) => {
-      const spokenText = options.fullSpeech ? this.cleanText(text) : this.cleanTextForSpeech(text);
-      if (!spokenText) {
-        resolve({ success: true, reason: 'empty_text' });
+  ensureTtsAudioContext() {
+    if (!this.ttsAudioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ttsAudioCtx = new AC();
+    }
+    if (this.ttsAudioCtx && this.ttsAudioCtx.state === 'suspended') {
+      this.ttsAudioCtx.resume().catch(() => {});
+    }
+    return this.ttsAudioCtx;
+  }
+
+  startAnalyserRmsLoop(analyser, activeCheck) {
+    if (this.rmsAnimationId) cancelAnimationFrame(this.rmsAnimationId);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    const tick = () => {
+      if (!activeCheck()) {
+        this.broadcastAudioLevel(0);
+        this.rmsAnimationId = null;
         return;
       }
+      analyser.getByteTimeDomainData(data);
+      let sum = 0;
+      for (let i = 0; i < data.length; i++) {
+        const v = (data[i] - 128) / 128;
+        sum += v * v;
+      }
+      const rms = Math.min(1, Math.sqrt(sum / data.length) * 3.2);
+      this.broadcastAudioLevel(rms);
+      this.rmsAnimationId = requestAnimationFrame(tick);
+    };
+    tick();
+  }
 
-      // Concurrency guard: stop existing speech before new turn
-      this.cancelSpeech();
-      const requestId = ++this.speechRequestId;
+  async speak(text, options = {}) {
+    const spokenText = options.fullSpeech ? this.cleanText(text) : this.cleanTextForSpeech(text);
+    if (!spokenText) {
+      return { success: true, reason: 'empty_text' };
+    }
 
+    if (!options.alreadyAppended) {
+      this.appendConversationTurn('assistant', text);
+    }
+    this.lastSpokenText = spokenText;
+    this.lastSpokenAt = Date.now();
+
+    // Concurrency guard: stop existing speech before new turn
+    this.cancelSpeech();
+    const requestId = ++this.speechRequestId;
+    const cacheKey = `${options.preset || 'default'}:${spokenText}`;
+
+    const playDecodedBuffer = (audioBuffer, providerLabel) => new Promise((resolve) => {
+      const ctx = this.ensureTtsAudioContext();
+      if (!ctx) {
+        resolve(false);
+        return;
+      }
+      let done = false;
+      const src = ctx.createBufferSource();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      src.buffer = audioBuffer;
+      src.connect(analyser);
+      analyser.connect(ctx.destination);
+      this.ttsCurrentSource = src;
+
+      const finishNeural = () => {
+        if (done) return;
+        done = true;
+        this.ttsCurrentSource = null;
+        this.broadcastAudioLevel(0);
+        if (this.state === this.STATES.SPEAKING) {
+          this.resumeOrIdle();
+        }
+        window.dispatchEvent(new CustomEvent('maya:speech-end'));
+        resolve({ success: true, provider: providerLabel });
+      };
+
+      src.onended = finishNeural;
+      this.setState(this.STATES.SPEAKING, { message: `Maya: "${spokenText.slice(0, 48)}..."` });
+      window.dispatchEvent(new CustomEvent('maya:speech-start', { detail: { text: spokenText, provider: providerLabel } }));
+      this.startAnalyserRmsLoop(analyser, () => !done && this.ttsCurrentSource === src);
+      src.start(0);
+    });
+
+    // 0. Zero-latency hit on memory cache
+    if (this.neuralAudioCache.has(cacheKey)) {
+      const played = await playDecodedBuffer(this.neuralAudioCache.get(cacheKey), 'gemini-neural-cache');
+      if (played) return played;
+    }
+
+    // 1. In Fast Mode, short UI/control phrases (< 120 chars) speak IMMEDIATELY (<15ms) via local OS voice without blocking on TTS network fetch
+    const useNeuralNetworkFetch =
+      !options.browserOnly && (options.forceNeural || this.ttsMode === 'neural' || spokenText.length > 120);
+
+    if (useNeuralNetworkFetch) {
+      try {
+        this.ttsAbortController = new AbortController();
+        const raceTimer = setTimeout(() => {
+          try { this.ttsAbortController?.abort(); } catch (e) {}
+        }, 850);
+
+        const res = await fetch('/api/voice/synthesize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: spokenText, preset: options.preset }),
+          signal: this.ttsAbortController.signal,
+        });
+        clearTimeout(raceTimer);
+
+        if (requestId !== this.speechRequestId) {
+          return { success: false, reason: 'aborted' };
+        }
+
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (res.ok && ct.startsWith('audio/')) {
+          const arrayBuf = await res.arrayBuffer();
+          if (requestId !== this.speechRequestId) {
+            return { success: false, reason: 'aborted' };
+          }
+          const ctx = this.ensureTtsAudioContext();
+          if (ctx) {
+            const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+            if (this.neuralAudioCache.size > 40) {
+              this.neuralAudioCache.delete(this.neuralAudioCache.keys().next().value);
+            }
+            this.neuralAudioCache.set(cacheKey, decoded);
+            return await playDecodedBuffer(decoded, 'gemini-neural-tts');
+          }
+        }
+      } catch (err) {
+        if (requestId !== this.speechRequestId) {
+          return { success: false, reason: 'aborted' };
+        }
+        // On 850ms timeout or error, seamlessly fall straight through to instant browser SpeechSynthesis!
+      }
+    }
+
+    // 2. Clean Browser SpeechSynthesis Fallback
+    return new Promise((resolve) => {
+      if (requestId !== this.speechRequestId) {
+        resolve({ success: false, reason: 'aborted' });
+        return;
+      }
       if (!this.synthesis) {
-        // Fallback to on-screen text if synthesis unavailable
         this.updateTranscript(spokenText);
         resolve({ success: false, reason: 'unsupported' });
         return;
@@ -1039,12 +1583,15 @@ class MayaVoiceEngine {
 
       let finished = false;
       let safetyTimer = null;
+      let pulseTimer = null;
 
       const finish = () => {
         if (finished) return;
         finished = true;
         clearTimeout(safetyTimer);
+        clearInterval(pulseTimer);
         this.currentUtterance = null;
+        this.broadcastAudioLevel(0);
         if (this.state === this.STATES.SPEAKING) {
           if (this.isContinuous && !this.isPaused) {
             this.setState(this.STATES.LISTENING, { message: 'Listening... Speak anytime' });
@@ -1062,14 +1609,18 @@ class MayaVoiceEngine {
       utterance.onstart = () => {
         this.setState(this.STATES.SPEAKING, { message: `Maya is speaking: "${spokenText.slice(0, 45)}..."` });
         window.dispatchEvent(new CustomEvent('maya:speech-start', { detail: { text: spokenText, provider: 'browser' } }));
-        // Chromium GC stall safety timer
+        let step = 0;
+        pulseTimer = setInterval(() => {
+          step += 0.35;
+          this.broadcastAudioLevel(0.28 + Math.abs(Math.sin(step)) * 0.45);
+        }, 60);
         const words = spokenText.split(/\s+/).length;
         const dur = Math.max(2500, Math.min(25000, (words / 2.0) * 1000 + 2000));
         safetyTimer = setTimeout(finish, dur);
       };
 
       utterance.onend = finish;
-      utterance.onerror = (e) => {
+      utterance.onerror = () => {
         clearTimeout(safetyTimer);
         finish();
       };
@@ -1082,8 +1633,308 @@ class MayaVoiceEngine {
     });
   }
 
+  clearLivePlaybackQueue() {
+    this.nextPlayTime = 0;
+    this.activeAudioNodes.forEach((node) => {
+      try { node.stop(); } catch (e) {}
+    });
+    this.activeAudioNodes.clear();
+    this.broadcastAudioLevel(0);
+  }
+
+  scheduleLivePcmAudio(base64Pcm, sampleRate = 24000) {
+    try {
+      const ctx = this.ensureTtsAudioContext();
+      if (!ctx) return;
+
+      const bin = atob(base64Pcm);
+      const len = bin.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+
+      const int16 = new Int16Array(bytes.buffer);
+      const float32 = new Float32Array(int16.length);
+      let peak = 0;
+      for (let i = 0; i < int16.length; i++) {
+        const s = int16[i] / 32768;
+        float32[i] = s;
+        const abs = Math.abs(s);
+        if (abs > peak) peak = abs;
+      }
+      this.broadcastAudioLevel(Math.min(1, peak * 1.4));
+
+      const buffer = ctx.createBuffer(1, float32.length, sampleRate);
+      buffer.copyToChannel(float32, 0);
+
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(ctx.destination);
+
+      const now = ctx.currentTime;
+      if (this.nextPlayTime < now) this.nextPlayTime = now + 0.02;
+      src.start(this.nextPlayTime);
+      this.nextPlayTime += buffer.duration;
+
+      this.activeAudioNodes.add(src);
+      src.onended = () => {
+        this.activeAudioNodes.delete(src);
+        if (this.activeAudioNodes.size === 0) {
+          this.broadcastAudioLevel(0);
+        }
+      };
+    } catch (e) {}
+  }
+
+  async startLiveDuplex() {
+    if (this.isLiveDuplex) return;
+    if (!navigator.mediaDevices?.getUserMedia) {
+      window.showToast?.('Live microphone requires a modern browser over HTTPS or localhost.', 'warning');
+      return;
+    }
+
+    this.stopListening();
+    this.cancelSpeech();
+
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${proto}//${window.location.host}/ws/voice`);
+    this.liveWs = ws;
+    this.isLiveDuplex = true;
+    this.setState(this.STATES.LIVE, { message: 'Connecting Live Duplex voice...' });
+
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: 'start_live', deep: this.deepMode }));
+    };
+
+    ws.onmessage = async (event) => {
+      let msg = {};
+      try { msg = JSON.parse(event.data); } catch { return; }
+
+      if (msg.type === 'live_unavailable') {
+        window.showToast?.('Live Duplex needs a Gemini key — switching to Hands-Free Hybrid Voice!', 'info');
+        this.stopLiveDuplex();
+        this.startContinuous();
+        return;
+      }
+
+      if (msg.type === 'live_ready') {
+        this.setState(this.STATES.LIVE, { message: 'Live Duplex active — speak anytime!' });
+        await this.startLiveMicCapture();
+        return;
+      }
+
+      if (msg.type === 'audio' && msg.data) {
+        this.scheduleLivePcmAudio(msg.data, 24000);
+        return;
+      }
+
+      if (msg.type === 'interrupted') {
+        this.clearLivePlaybackQueue();
+        return;
+      }
+
+      if (msg.type === 'input_transcript' && msg.text) {
+        this.updateDialogueCards(msg.text, null);
+        return;
+      }
+
+      if (msg.type === 'output_transcript' && msg.text) {
+        this.updateDialogueCards(null, msg.text);
+        return;
+      }
+
+      if (msg.type === 'ui_event' && msg.ui_event) {
+        if (window.jarvisActions) window.jarvisActions.handleAction(msg.ui_event);
+        else window.dispatchEvent(new CustomEvent('jarvis-action-event', { detail: msg.ui_event }));
+        return;
+      }
+
+      if (msg.type === 'tool_result' && msg.result) {
+        if (msg.result.rich_card) {
+          window.dispatchEvent(new CustomEvent('maya:rich-result', { detail: msg.result }));
+        }
+        return;
+      }
+
+      if (msg.type === 'live_error' && msg.error) {
+        window.showToast?.(`Live error: ${msg.error}`, 'warning');
+      }
+
+      if (msg.type === 'live_closed' && this.isLiveDuplex) {
+        this.stopLiveDuplex();
+      }
+    };
+
+    ws.onerror = () => {
+      if (this.isLiveDuplex) {
+        this.stopLiveDuplex();
+      }
+    };
+  }
+
+  async startLiveMicCapture() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        }
+      });
+      this.liveMicStream = stream;
+
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const audioCtx = new AC({ sampleRate: 16000 });
+      this.liveAudioCtx = audioCtx;
+      const source = audioCtx.createMediaStreamSource(stream);
+      this.liveSource = source;
+
+      const processor = audioCtx.createScriptProcessor(2048, 1, 1);
+      this.liveProcessor = processor;
+
+      processor.onaudioprocess = (ev) => {
+        if (!this.isLiveDuplex || !this.liveWs || this.liveWs.readyState !== WebSocket.OPEN) return;
+        const input = ev.inputBuffer.getChannelData(0);
+        const targetRate = 16000;
+        const ratio = audioCtx.sampleRate / targetRate;
+        const outLen = Math.floor(input.length / ratio);
+        const int16 = new Int16Array(outLen);
+        let peak = 0;
+
+        for (let i = 0; i < outLen; i++) {
+          const s = Math.max(-1, Math.min(1, input[Math.floor(i * ratio)] || 0));
+          int16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+          const abs = Math.abs(s);
+          if (abs > peak) peak = abs;
+        }
+
+        if (this.activeAudioNodes.size === 0) {
+          this.broadcastAudioLevel(Math.min(1, peak * 1.8));
+        }
+
+        const bytes = new Uint8Array(int16.buffer);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        this.liveWs.send(JSON.stringify({
+          type: 'audio',
+          data: btoa(bin),
+          mimeType: 'audio/pcm;rate=16000',
+        }));
+      };
+
+      source.connect(processor);
+      processor.connect(audioCtx.destination);
+    } catch (err) {
+      window.showToast?.('Could not access microphone for Live Duplex.', 'warning');
+      this.stopLiveDuplex();
+    }
+  }
+
+  stopLiveDuplex() {
+    this.isLiveDuplex = false;
+    this.clearLivePlaybackQueue();
+    if (this.liveProcessor) {
+      try { this.liveProcessor.disconnect(); } catch (e) {}
+      this.liveProcessor = null;
+    }
+    if (this.liveSource) {
+      try { this.liveSource.disconnect(); } catch (e) {}
+      this.liveSource = null;
+    }
+    if (this.liveAudioCtx) {
+      try { this.liveAudioCtx.close(); } catch (e) {}
+      this.liveAudioCtx = null;
+    }
+    if (this.liveMicStream) {
+      this.liveMicStream.getTracks().forEach((t) => t.stop());
+      this.liveMicStream = null;
+    }
+    if (this.liveWs) {
+      try {
+        if (this.liveWs.readyState === WebSocket.OPEN) {
+          this.liveWs.send(JSON.stringify({ type: 'stop_live' }));
+        }
+        this.liveWs.close();
+      } catch (e) {}
+      this.liveWs = null;
+    }
+    if (this.state === this.STATES.LIVE) {
+      this.setState(this.STATES.IDLE);
+    }
+  }
+
+  toggleLiveDuplex() {
+    if (this.isLiveDuplex) this.stopLiveDuplex();
+    else this.startLiveDuplex();
+  }
+
+  async analyzeImageFile(file) {
+    if (!file) return;
+    try {
+      this.setState(this.STATES.REASONING, { message: 'Analyzing kitchen photo with Maya Vision...' });
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+
+      const base64 = await new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 1024;
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const jpeg = canvas.toDataURL('image/jpeg', 0.85);
+          resolve(jpeg.replace(/^data:[^;]+;base64,/, ''));
+        };
+        img.onerror = () => resolve(String(dataUrl).replace(/^data:[^;]+;base64,/, ''));
+        img.src = String(dataUrl);
+      });
+
+      if (this.isLiveDuplex && this.liveWs && this.liveWs.readyState === WebSocket.OPEN) {
+        this.liveWs.send(JSON.stringify({ type: 'video', data: base64, mimeType: 'image/jpeg' }));
+        this.liveWs.send(JSON.stringify({ type: 'text', text: 'What did I just show you in my kitchen camera?' }));
+        window.showToast?.('📸 Sent photo to active Live Maya stream!', 'success');
+        this.setState(this.STATES.LIVE);
+        return;
+      }
+
+      const res = await fetch('/api/voice/vision', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          image_base64: base64,
+          mime_type: 'image/jpeg',
+          prompt: 'Identify these kitchen ingredients, groceries, or dish and tell me freshness & recipe options.',
+        }),
+      });
+      const data = await res.json();
+      const reply = data.response || data.error || 'Finished analyzing image.';
+      this.updateTranscript(reply);
+      window.dispatchEvent(new CustomEvent('maya:rich-result', { detail: data }));
+      await this.speak(reply);
+    } catch (e) {
+      this.setState(this.STATES.IDLE);
+      window.showToast?.('Could not analyze photo.', 'warning');
+    }
+  }
+
   cancelSpeech() {
     this.speechRequestId++;
+    if (this.ttsAbortController) {
+      try { this.ttsAbortController.abort(); } catch (e) {}
+      this.ttsAbortController = null;
+    }
+    if (this.ttsCurrentSource) {
+      try { this.ttsCurrentSource.stop(); } catch (e) {}
+      this.ttsCurrentSource = null;
+    }
+    this.clearLivePlaybackQueue();
     if (this.synthesis) {
       try {
         this.synthesis.cancel();
@@ -1097,6 +1948,7 @@ class MayaVoiceEngine {
       } catch (e) {}
       this.currentAudio = null;
     }
+    this.broadcastAudioLevel(0);
   }
 
   interrupt() {
@@ -1107,19 +1959,19 @@ class MayaVoiceEngine {
       this.activeAbortController = null;
     }
     this.cancelSpeech();
-    this.setState(this.STATES.INTERRUPTING, { message: 'Maya stopped / interrupted' });
+    this.lastSpokenText = '';
     window.dispatchEvent(new CustomEvent('maya:interrupted'));
 
-    setTimeout(() => {
-      if (this.isContinuous && !this.isPaused) {
-        this.setState(this.STATES.LISTENING, { message: 'Listening... Speak anytime' });
-        this.startListening();
-      } else if (this.isPaused) {
-        this.setState(this.STATES.PAUSED);
-      } else {
-        this.setState(this.STATES.IDLE);
-      }
-    }, 200);
+    if (this.isLiveDuplex) {
+      this.setState(this.STATES.LIVE, { message: 'Live Duplex active — speak anytime!' });
+    } else if (this.isContinuous && !this.isPaused) {
+      this.setState(this.STATES.LISTENING, { message: 'Listening... Speak anytime' });
+      if (!this.isMicActive) this.startListening();
+    } else if (this.isPaused) {
+      this.setState(this.STATES.PAUSED);
+    } else {
+      this.setState(this.STATES.IDLE);
+    }
   }
 
   // Alias for backward compatibility
@@ -1132,23 +1984,88 @@ class MayaVoiceEngine {
   }
 
   // =========================================================
-  // Resource Cleanup on Page Navigation
+  // Resource Cleanup & SPA Route Lifecycle
   // =========================================================
 
   cleanup() {
+    this.stopLiveDuplex();
+    if (this.fastWs) {
+      try { this.fastWs.close(); } catch (e) {}
+      this.fastWs = null;
+    }
     this.cancelSpeech();
     this.stopListening();
     this.recognition = null;
+  }
+
+  async enableAutoVoiceOnEntry() {
+    if (!this.autoVoiceEnabled || sessionStorage.getItem('maya_manual_stop') === '1') {
+      return;
+    }
+    if (sessionStorage.getItem('maya_continuous_active') === 'true') {
+      this.startContinuous({ silent: true });
+      return;
+    }
+
+    // If microphone permission is already granted, activate full hands-free voice immediately on entry!
+    try {
+      if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+        const perm = await navigator.permissions.query({ name: 'microphone' });
+        if (perm.state === 'granted') {
+          this.startContinuous({ silent: true });
+          return;
+        }
+        if (perm.state === 'denied') {
+          return;
+        }
+      }
+    } catch (e) {}
+
+    // Otherwise arm a one-time gesture activator so the user's first tap starts full hands-free control cleanly
+    if (!this.firstGestureArmed) {
+      this.firstGestureArmed = true;
+      const activateOnGesture = (ev) => {
+        if (sessionStorage.getItem('maya_manual_stop') === '1' || this.isContinuous || this.isLiveDuplex) {
+          window.removeEventListener('pointerdown', activateOnGesture, true);
+          return;
+        }
+        const tag = (ev.target?.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        window.removeEventListener('pointerdown', activateOnGesture, true);
+        this.startContinuous({ silent: true });
+      };
+      window.addEventListener('pointerdown', activateOnGesture, { capture: true, passive: true });
+    }
   }
 
   bindWindowEvents() {
     window.addEventListener('beforeunload', () => this.cleanup());
     window.addEventListener('pagehide', () => this.cleanup());
 
-    // Restore continuous session if previously active
-    if (sessionStorage.getItem('maya_continuous_active') === 'true') {
-      setTimeout(() => this.startContinuous(), 500);
-    }
+    // Keep persistent fast WS connection warm
+    this.ensureFastWs();
+
+    // Global shortcut: Ctrl+Shift+M or Alt+M toggles voice immediately from anywhere
+    window.addEventListener('keydown', (e) => {
+      if ((e.altKey && e.key.toLowerCase() === 'm') || (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'm')) {
+        e.preventDefault();
+        if (!this.isContinuous) this.startContinuous();
+        else this.handleMicButtonClick();
+      }
+    });
+
+    // Keep voice & Live Duplex persistent across SPA transitions while re-binding page DOM controls
+    window.addEventListener('km:pageloaded', () => {
+      this.initDOM();
+      this.populateSettingsVoices();
+      this.syncUI(this.state, this.getDefaultStateMessage(this.state), {});
+      if (this.isLiveDuplex && this.liveWs && this.liveWs.readyState === WebSocket.OPEN) {
+        this.liveWs.send(JSON.stringify({ type: 'context_update', page: window.location.pathname }));
+      }
+    });
+
+    // Auto-activate full hands-free voice control on app entry
+    setTimeout(() => this.enableAutoVoiceOnEntry(), 180);
   }
 }
 

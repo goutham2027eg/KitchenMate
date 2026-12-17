@@ -3006,10 +3006,16 @@ export { app };
 const PORT = Number(process.env.PORT) || 3000;
 if (process.env.KM_NO_LISTEN !== '1') {
   const httpServer = http.createServer(app);
+  httpServer.on('error', (err: NodeJS.ErrnoException) => {
+    console.error(`[KitchenMate] Failed to listen on port ${PORT}:`, err.message);
+    process.exit(1);
+  });
   attachVoiceWebSocketProxy(httpServer);
   httpServer.listen(PORT, '0.0.0.0', () => {
     notificationScheduler.start();
-    startVoiceBackendProcess(PORT).catch(() => {});
+    startVoiceBackendProcess(PORT).catch((err) => {
+      console.warn('[MayaVoice] Voice backend startup skipped:', err?.message || err);
+    });
     console.log(`Kitchen Mate v2 running at http://localhost:${PORT}`);
     if (getOllamaConfig().enabled) {
       import('./src/ai/providers/ollamaProvider.js')

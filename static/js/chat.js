@@ -122,8 +122,54 @@ class ChatManager {
   }
 
   formatContent(text) {
-    // Basic markdown conversion for bolding
-    return text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+    const escaped = String(text || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    return escaped.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+  }
+
+  safeHttpUrl(raw) {
+    try {
+      const u = new URL(String(raw || ''), window.location.origin);
+      if (u.protocol === 'http:' || u.protocol === 'https:') return u.href;
+    } catch {}
+    return '';
+  }
+
+  appendSourcesAndCards(aiBubble, payload) {
+    if (!aiBubble) return;
+    const sources = Array.isArray(payload.sources) ? payload.sources : [];
+    const card = payload.rich_card;
+    let extra = '';
+
+    if (card && Array.isArray(card.items) && card.items.length) {
+      extra += `<div class="mt-2 pt-2 border-t border-amber-500/20 space-y-1">
+        <div class="text-[10px] font-bold uppercase text-amber-400">${this.formatContent(card.title || 'Summary')}</div>`;
+      for (const it of card.items.slice(0, 5)) {
+        extra += `<div class="flex items-center justify-between text-xs bg-stone-900/50 rounded-lg px-2 py-1">
+          <span>${this.formatContent(it.title)}</span>
+          ${it.badge ? `<span class="text-[10px] font-bold text-amber-300">${this.formatContent(it.badge)}</span>` : ''}
+        </div>`;
+      }
+      extra += '</div>';
+    }
+
+    if (sources.length) {
+      extra += '<div class="mt-2 pt-2 border-t border-stone-700/40 flex flex-wrap gap-1.5">';
+      for (const s of sources.slice(0, 4)) {
+        const href = this.safeHttpUrl(s.uri);
+        if (!href) continue;
+        const safeHref = href.replace(/"/g, '&quot;');
+        extra += `<a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 rounded-full bg-cyan-950/60 border border-cyan-500/40 text-cyan-200 text-[10px] hover:underline">${this.formatContent(s.title || 'Source')}</a>`;
+      }
+      extra += '</div>';
+    }
+
+    if (extra) {
+      aiBubble.insertAdjacentHTML('beforeend', extra);
+      this.scrollToBottom();
+    }
   }
 
   scrollToBottom() {
@@ -137,26 +183,31 @@ class ChatManager {
 
     this.appendMessage('user', messageText);
 
-    // Set companion state to processing
     if (window.jarvisCompanion3D) {
-      window.jarvisCompanion3D.setState('processing');
+      window.jarvisCompanion3D.setState(window.mayaVoice?.deepMode ? 'reasoning' : 'processing');
     }
     if (window.jarvis?.controller) {
-      window.jarvis.controller.setState('thinking');
+      window.jarvis.controller.setState(window.mayaVoice?.deepMode ? 'reasoning' : 'thinking');
     }
     if (window.voiceManager) {
       window.voiceManager.setVisualState('thinking');
     }
 
-    // Create placeholder AI bubble with typing dots
-    const aiBubble = this.appendMessage('assistant', '<span class="inline-flex items-center gap-1 py-1"><span class="w-2 h-2 rounded-full bg-amber-500 animate-bounce"></span><span class="w-2 h-2 rounded-full bg-amber-500 animate-bounce" style="animation-delay:150ms"></span><span class="w-2 h-2 rounded-full bg-amber-500 animate-bounce" style="animation-delay:300ms"></span></span>');
+    const aiBubble = this.appendMessage(
+      'assistant',
+      '<span class="inline-flex items-center gap-1 py-1"><span class="w-2 h-2 rounded-full bg-amber-500 animate-bounce"></span><span class="w-2 h-2 rounded-full bg-amber-500 animate-bounce" style="animation-delay:150ms"></span><span class="w-2 h-2 rounded-full bg-amber-500 animate-bounce" style="animation-delay:300ms"></span></span>'
+    );
     this.isStreaming = true;
 
     try {
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: messageText })
+        body: JSON.stringify({
+          message: messageText,
+          deep: Boolean(window.mayaVoice?.deepMode),
+          current_page: window.location.pathname,
+        }),
       });
 
       if (!response.ok) {
@@ -191,20 +242,23 @@ class ChatManager {
                 }
               }
               if (payload.done) {
-                if (window.jarvisCompanion3D) {
-                  window.jarvisCompanion3D.setState('done');
+                if (payload.full_text && !accumulatedText) {
+                  accumulatedText = payload.full_text;
+                  if (aiBubble) aiBubble.innerHTML = this.formatContent(accumulatedText);
                 }
-                if (window.jarvis?.controller) {
-                  window.jarvis.controller.setState('done');
+                this.appendSourcesAndCards(aiBubble, payload);
+                if (Array.isArray(payload.ui_actions) && window.jarvisActions) {
+                  window.jarvisActions.handleAction(payload.ui_actions);
+                } else if (payload.ui_event && window.jarvisActions) {
+                  window.jarvisActions.handleAction(payload.ui_event);
                 }
-                // Trigger speech output if requested
+                if (window.jarvisCompanion3D) window.jarvisCompanion3D.setState('done');
+                if (window.jarvis?.controller) window.jarvis.controller.setState('done');
                 if (window.voiceManager && accumulatedText) {
                   window.voiceManager.speak(accumulatedText);
                 }
               }
-            } catch (e) {
-              // Ignore partial JSON chunks
-            }
+            } catch (e) {}
           }
         }
       }

@@ -4,11 +4,13 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ChildProcess, spawn } from 'node:child_process';
+import { ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { WebSocket } from 'ws';
 
 process.env.KM_NO_LISTEN = '1';
 process.env.KM_INTERNAL_SECRET = 'test_maya_bridge_secret_xyz';
+const ORIGINAL_GEMINI_KEY = process.env.GEMINI_API_KEY || '';
+process.env.GEMINI_API_KEY = '';
 
 const tmpVoiceDb = path.join(os.tmpdir(), `maya_voice_test_${Date.now()}.db`);
 process.env.VOICE_DB_PATH = tmpVoiceDb;
@@ -66,29 +68,46 @@ test.before(async () => {
     });
   });
 
-  voiceProc = spawn('python', ['voice_server.py'], {
-    cwd: path.join(process.cwd(), 'voice_backend'),
-    env: {
-      ...process.env,
-      PYTHONIOENCODING: 'utf-8',
-      VOICE_BACKEND_HOST: '127.0.0.1',
-      VOICE_BACKEND_PORT: String(VOICE_PORT),
-      KM_BRIDGE_URL: baseUrl,
-      KM_INTERNAL_SECRET: process.env.KM_INTERNAL_SECRET,
-      VOICE_DB_PATH: tmpVoiceDb,
-      GEMINI_API_KEY: '',
-      GROQ_API_KEY: '',
-      CARTESIA_API_KEY: '',
-      GOOGLE_TTS_API_KEY: '',
-      LOCAL_LLM_ENABLED: 'false',
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  let pythonBin: string | null = null;
+  for (const bin of ['python3', 'python']) {
+    try {
+      const chk = spawnSync(bin, ['-c', 'import flask, flask_sock'], { stdio: 'ignore', timeout: 2500 });
+      if (!chk.error && chk.status === 0) {
+        pythonBin = bin;
+        break;
+      }
+    } catch {}
+  }
 
-  await waitForVoiceHealth(process.env.VOICE_BACKEND_URL!);
+  if (pythonBin && process.env.KM_FORCE_NATIVE_VOICE !== '1') {
+    voiceProc = spawn(pythonBin, ['voice_server.py'], {
+      cwd: path.join(process.cwd(), 'voice_backend'),
+      env: {
+        ...process.env,
+        PYTHONIOENCODING: 'utf-8',
+        VOICE_BACKEND_HOST: '127.0.0.1',
+        VOICE_BACKEND_PORT: String(VOICE_PORT),
+        KM_BRIDGE_URL: baseUrl,
+        KM_INTERNAL_SECRET: process.env.KM_INTERNAL_SECRET,
+        VOICE_DB_PATH: tmpVoiceDb,
+        GEMINI_API_KEY: '',
+        GROQ_API_KEY: '',
+        CARTESIA_API_KEY: '',
+        GOOGLE_TTS_API_KEY: '',
+        LOCAL_LLM_ENABLED: 'false',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    await waitForVoiceHealth(process.env.VOICE_BACKEND_URL!);
+  } else {
+    process.env.KM_FORCE_NATIVE_VOICE = '1';
+  }
 });
 
 test.after(async () => {
+  if (ORIGINAL_GEMINI_KEY) {
+    process.env.GEMINI_API_KEY = ORIGINAL_GEMINI_KEY;
+  }
   if (voiceProc && voiceProc.exitCode === null) {
     voiceProc.kill();
     await new Promise((r) => setTimeout(r, 250));
@@ -243,7 +262,7 @@ test('MAYA-03. English & Tanglish commands execute against live Kitchen Mate inv
   });
   assert.equal(chatRes.status, 200);
   const sseBody = await chatRes.text();
-  assert.ok(sseBody.includes('"done": true'), 'Expected SSE completion token from /api/chat');
+  assert.ok(/"done":\s*true/.test(sseBody), 'Expected SSE completion token from /api/chat');
 });
 
 test('MAYA-04. WebSocket /ws/voice proxy & internal bridge security isolation', async () => {
@@ -284,3 +303,112 @@ test('MAYA-04. WebSocket /ws/voice proxy & internal bridge security isolation', 
   assert.ok(messages.some((m) => m.type === 'connection_ready'));
   assert.ok(messages.some((m) => m.type === 'tool_result' && m.name === 'list_inventory' && m.result?.success === true));
 });
+
+test('MAYA-05. Super-Engine compound execution, briefing, allergen substitutes, routines, AI memory isolation & validation', async () => {
+  const initA = await fetch(`${baseUrl}/api/inventory`);
+  const cookieA = (initA.headers.get('set-cookie') || '').split(';')[0];
+  const initB = await fetch(`${baseUrl}/api/inventory`);
+  const cookieB = (initB.headers.get('set-cookie') || '').split(';')[0];
+
+  // 1. Health endpoint reports Gemini 4 stack models & expanded tools
+  const health = await reqJson('/api/voice/health', 'GET', undefined, cookieA);
+  assert.equal(health.status, 200);
+  assert.ok(health.json.tool_count >= 35, `Expected >= 35 tools, got ${health.json.tool_count}`);
+  assert.ok(health.json.live_model && health.json.text_model);
+
+  // 2. Compound multi-clause execution
+  const compound = await reqJson(
+    '/api/voice/interact',
+    'POST',
+    { query: 'Maya, add 1 kg onions then open cart' },
+    cookieA
+  );
+  assert.equal(compound.status, 200);
+  assert.equal(compound.json.intent, 'COMPOUND_EXECUTION');
+  assert.ok(Array.isArray(compound.json.ui_actions) && compound.json.ui_actions.some((a: any) => a.url === '/cart'));
+
+  const invA = await reqJson('/api/inventory', 'GET', undefined, cookieA);
+  assert.ok(invA.json.some((it: any) => it.name.toLowerCase().includes('onion')));
+
+  // 3. Daily kitchen briefing & allergen-aware ingredient substitution
+  const briefing = await reqJson('/api/voice/interact', 'POST', { query: 'daily kitchen briefing' }, cookieA);
+  assert.equal(briefing.status, 200);
+  assert.equal(briefing.json.intent, 'DAILY_BRIEFING');
+  assert.ok(briefing.json.rich_card?.items?.length >= 3);
+
+  const subRes = await reqJson('/api/jarvis/action', 'POST', { tool_name: 'suggest_ingredient_substitute', args: { ingredient: 'buttermilk' } }, cookieA);
+  assert.equal(subRes.status, 200);
+  assert.equal(subRes.json.success, true);
+  assert.ok(subRes.json.rich_card?.items?.length >= 1);
+
+  // 4. Voice routines persistence & execution
+  const saveR = await reqJson(
+    '/api/voice/interact',
+    'POST',
+    { query: 'save my morning routine: daily briefing and open use first' },
+    cookieA
+  );
+  assert.equal(saveR.status, 200);
+  assert.equal(saveR.json.intent, 'SAVE_ROUTINE');
+
+  const runR = await reqJson('/api/voice/interact', 'POST', { query: 'run my morning routine' }, cookieA);
+  assert.equal(runR.status, 200);
+  assert.equal(runR.json.intent, 'RUN_ROUTINE');
+
+  // 5. Cross-session AI memory isolation
+  const memA = await reqJson('/api/voice/interact', 'POST', { query: 'remember I love spicy Chettinad food' }, cookieA);
+  assert.equal(memA.status, 200);
+  assert.equal(memA.json.intent, 'MEMORY_SAVE');
+
+  const recallA = await reqJson('/api/jarvis/action', 'POST', { tool_name: 'recall_memories', args: {} }, cookieA);
+  assert.ok(JSON.stringify(recallA.json).toLowerCase().includes('chettinad'));
+
+  const recallB = await reqJson('/api/jarvis/action', 'POST', { tool_name: 'recall_memories', args: {} }, cookieB);
+  assert.ok(!JSON.stringify(recallB.json).toLowerCase().includes('chettinad'), 'Session B must not see Session A memory');
+
+  // 6. Vision & transcribe input validation
+  const badVision = await reqJson('/api/voice/vision', 'POST', {}, cookieA);
+  assert.equal(badVision.status, 400);
+
+  // 7. Instant full-app deterministic intents (cart, price, meal plan, scroll)
+  const priceRes = await reqJson('/api/voice/interact', 'POST', { query: 'compare price of onions' }, cookieA);
+  assert.equal(priceRes.status, 200);
+  assert.equal(priceRes.json.intent, 'PRICE_CHECK');
+
+  const mealRes = await reqJson('/api/voice/interact', 'POST', { query: "today's meal plan" }, cookieA);
+  assert.equal(mealRes.status, 200);
+  assert.equal(mealRes.json.intent, 'MEAL_PLAN');
+
+  const scrollRes = await reqJson('/api/voice/interact', 'POST', { query: 'scroll down' }, cookieA);
+  assert.equal(scrollRes.status, 200);
+  assert.equal(scrollRes.json.ui_event?.action, 'scroll_direction');
+  assert.equal(scrollRes.json.ui_event?.direction, 'down');
+
+  // 8. Persistent WebSocket fast text command correlation
+  const wsUrl = baseUrl.replace(/^http/, 'ws') + '/ws/voice';
+  const wsReply = await new Promise<any>((resolve, reject) => {
+    const ws = new WebSocket(wsUrl, { headers: { Cookie: cookieA } });
+    const timer = setTimeout(() => {
+      ws.close();
+      reject(new Error('WS fast text command timed out'));
+    }, 5000);
+    ws.on('message', (buf) => {
+      const msg = JSON.parse(buf.toString());
+      if (msg.type === 'connection_ready') {
+        ws.send(JSON.stringify({ type: 'text', request_id: 99, text: 'what is in my cart', page: '/kitchen', deep: false }));
+      } else if (msg.type === 'assistant_reply' && msg.request_id === 99) {
+        clearTimeout(timer);
+        ws.close();
+        resolve(msg);
+      }
+    });
+    ws.on('error', (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+  });
+  assert.equal(wsReply.request_id, 99);
+  assert.equal(wsReply.intent, 'CART_LIST');
+});
+
+

@@ -3,11 +3,13 @@ import { DatabaseSync } from 'node:sqlite';
 import { migration001AiTables, Migration } from './migrations/001_ai_tables.js';
 import { migration002AppPersistence } from './migrations/002_app_persistence.js';
 import { migration003Notifications } from './migrations/003_notifications.js';
+import { migration004VoiceSuperEngine } from './migrations/004_voice_super_engine.js';
 
 const ALL_MIGRATIONS: Migration[] = [
   migration001AiTables,
   migration002AppPersistence,
   migration003Notifications,
+  migration004VoiceSuperEngine,
 ];
 
 class SQLiteManager {

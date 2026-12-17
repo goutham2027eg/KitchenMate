@@ -5,7 +5,7 @@
   "description": "Kitchen Mate: Smart Food Safety + Expiry Pantry Manager",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
+    "dev": "PORT=3000 tsx server.ts",
     "bundle:firebase": "esbuild src/client/firebaseClient.ts --bundle --format=iife --outfile=static/js/firebase-client.bundle.js --minify",
     "build": "npm run bundle:firebase && tsc",
     "start": "node dist/server.js",
