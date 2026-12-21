@@ -3,7 +3,8 @@
 {% block title %}Notifications — Kitchen Mate{% endblock %}
 
 {% block content %}
-<div id="kmNotificationsPage" class="space-y-6 page-transition max-w-4xl">
+<div id="kmNotificationsPage" class="space-y-6 page-transition max-w-5xl mx-auto">
+  <!-- Header -->
   <header class="km-page-header">
     <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
       <div class="space-y-1.5">
@@ -12,50 +13,130 @@
             <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
             <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
           </svg>
-          <span>Notification Center</span>
+          <span>Personalized Inbox</span>
         </div>
-        <h1 class="km-page-title">Kitchen Alerts &amp; Activity</h1>
+        <h1 class="km-page-title">Notifications</h1>
         <p id="kmNotifHistorySummary" class="km-page-subtitle">
-          Track expiry warnings, Use First priorities, Food Rescue recipes, Smart Cart updates, and account security alerts.
+          Loading your private notification inbox...
         </p>
       </div>
 
       <div class="flex flex-wrap items-center gap-2 shrink-0">
-        <button type="button" onclick="window.kmNotifications.markAllRead(window.kmNotifications.historyFilter.category)" class="lak-btn-secondary text-xs whitespace-nowrap">
-          Mark All Read
+        <button id="kmNotifMarkAllBtn" type="button" onclick="window.kmNotifications.markAllRead(window.kmNotifications.historyFilter.category)" class="lak-btn-secondary text-xs whitespace-nowrap">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 7 17l-5-5"/>
+            <path d="m22 10-7.5 7.5L13 16"/>
+          </svg>
+          <span>Mark All Read</span>
+        </button>
+        <button id="kmNotifClearReadBtn" type="button" onclick="window.kmNotifications.clearAllRead()" class="lak-btn-secondary text-xs whitespace-nowrap hover:text-rose-600 dark:hover:text-rose-400">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"/>
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+          </svg>
+          <span>Clear Read</span>
         </button>
         <a href="/notifications/settings" class="lak-btn-primary text-xs whitespace-nowrap">
-          Channel Settings
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+          </svg>
+          <span>Preferences</span>
         </a>
       </div>
     </div>
   </header>
 
-  <!-- Filters Toolbar -->
-  <div class="lak-panel p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
-      <button type="button" data-notif-cat="all" onclick="window.kmNotifications.setHistoryFilter('category', 'all')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-primary)] text-white whitespace-nowrap">All</button>
-      <button type="button" data-notif-cat="expiry" onclick="window.kmNotifications.setHistoryFilter('category', 'expiry')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap">Expiry</button>
-      <button type="button" data-notif-cat="use_first" onclick="window.kmNotifications.setHistoryFilter('category', 'use_first')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap">Use First</button>
-      <button type="button" data-notif-cat="food_rescue" onclick="window.kmNotifications.setHistoryFilter('category', 'food_rescue')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap">Food Rescue</button>
-      <button type="button" data-notif-cat="shopping" onclick="window.kmNotifications.setHistoryFilter('category', 'shopping')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap">Shopping</button>
-      <button type="button" data-notif-cat="recipes" onclick="window.kmNotifications.setHistoryFilter('category', 'recipes')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap">Recipes</button>
-      <button type="button" data-notif-cat="security" onclick="window.kmNotifications.setHistoryFilter('category', 'security')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap">Security</button>
+  <!-- Inbox Tabs + Live Counters -->
+  <div class="lak-panel p-2 flex flex-col gap-3">
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+      <div role="tablist" aria-label="Notification inbox views" class="flex items-center gap-1 overflow-x-auto no-scrollbar">
+        <button type="button" role="tab" data-notif-tab="all" aria-selected="true" onclick="window.kmNotifications.setInboxTab('all')" class="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 bg-[var(--km-primary)] text-white transition-all whitespace-nowrap">
+          <span>All</span>
+          <span id="kmTabCountAll" class="px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums bg-white/20">0</span>
+        </button>
+        <button type="button" role="tab" data-notif-tab="unread" aria-selected="false" onclick="window.kmNotifications.setInboxTab('unread')" class="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 bg-transparent text-[var(--km-text-muted)] hover:bg-[var(--km-surface-2)] hover:text-[var(--km-text)] transition-all whitespace-nowrap">
+          <span>Unread</span>
+          <span id="kmTabCountUnread" class="px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums bg-[var(--km-surface-2)] text-[var(--km-text-muted)]">0</span>
+        </button>
+        <button type="button" role="tab" data-notif-tab="read" aria-selected="false" onclick="window.kmNotifications.setInboxTab('read')" class="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 bg-transparent text-[var(--km-text-muted)] hover:bg-[var(--km-surface-2)] hover:text-[var(--km-text)] transition-all whitespace-nowrap">
+          <span>Read</span>
+          <span id="kmTabCountRead" class="px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums bg-[var(--km-surface-2)] text-[var(--km-text-muted)]">0</span>
+        </button>
+        <button type="button" role="tab" data-notif-tab="important" aria-selected="false" onclick="window.kmNotifications.setInboxTab('important')" class="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 bg-transparent text-[var(--km-text-muted)] hover:bg-[var(--km-surface-2)] hover:text-[var(--km-text)] transition-all whitespace-nowrap">
+          <span>Important</span>
+          <span id="kmTabCountImportant" class="px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums bg-[var(--km-surface-2)] text-[var(--km-text-muted)]">0</span>
+        </button>
+      </div>
+
+      <!-- Search + Priority Controls -->
+      <div class="flex items-center gap-2 px-1 pb-1 md:pb-0">
+        <div class="relative flex-1 md:w-52">
+          <svg class="w-3.5 h-3.5 text-[var(--km-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="kmNotifSearchInput" type="search" placeholder="Search alerts..." oninput="window.kmNotifications.onSearchInput(this.value)" class="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[var(--km-surface-2)] border border-[var(--border)] text-xs text-[var(--km-text)] placeholder:text-[var(--km-text-muted)] outline-none focus:border-[var(--km-primary)]">
+        </div>
+        <select id="kmNotifPriorityFilter" aria-label="Filter by priority" onchange="window.kmNotifications.setHistoryFilter('priority', this.value)" class="px-2.5 py-1.5 rounded-lg bg-[var(--km-surface-2)] border border-[var(--border)] text-xs font-semibold text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
+          <option value="all">All Priorities</option>
+          <option value="critical">Critical</option>
+          <option value="high">High</option>
+          <option value="normal">Normal</option>
+          <option value="low">Low</option>
+        </select>
+      </div>
     </div>
 
-    <div class="flex items-center gap-2 shrink-0">
-      <button id="kmNotifUnreadToggle" type="button" onclick="window.kmNotifications.setHistoryFilter('unreadOnly', !window.kmNotifications.historyFilter.unreadOnly)" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap">
-        Unread Only
-      </button>
+    <!-- Category Filter Strip -->
+    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-1 pt-2 border-t border-[var(--border-light)]">
+      <button type="button" data-notif-cat="all" onclick="window.kmNotifications.setHistoryFilter('category', 'all')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-primary)] text-white whitespace-nowrap transition-colors">All Categories</button>
+      <button type="button" data-notif-cat="expiry" onclick="window.kmNotifications.setHistoryFilter('category', 'expiry')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap transition-colors">Expiry</button>
+      <button type="button" data-notif-cat="expired" onclick="window.kmNotifications.setHistoryFilter('category', 'expired')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap transition-colors">Expired</button>
+      <button type="button" data-notif-cat="inventory" onclick="window.kmNotifications.setHistoryFilter('category', 'inventory')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap transition-colors">Inventory</button>
+      <button type="button" data-notif-cat="low_stock" onclick="window.kmNotifications.setHistoryFilter('category', 'low_stock')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap transition-colors">Low Stock</button>
+      <button type="button" data-notif-cat="shopping" onclick="window.kmNotifications.setHistoryFilter('category', 'shopping')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap transition-colors">Shopping</button>
+      <button type="button" data-notif-cat="order" onclick="window.kmNotifications.setHistoryFilter('category', 'order')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap transition-colors">Orders</button>
+      <button type="button" data-notif-cat="security" onclick="window.kmNotifications.setHistoryFilter('category', 'security')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap transition-colors">Security</button>
+      <button type="button" data-notif-cat="announcement" onclick="window.kmNotifications.setHistoryFilter('category', 'announcement')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap transition-colors">Announcements</button>
+      <button type="button" data-notif-cat="maya" onclick="window.kmNotifications.setHistoryFilter('category', 'maya')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap transition-colors">Maya AI</button>
+      <button type="button" data-notif-cat="medicine" onclick="window.kmNotifications.setHistoryFilter('category', 'medicine')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap transition-colors">Medicine</button>
+      <button type="button" data-notif-cat="use_first" onclick="window.kmNotifications.setHistoryFilter('category', 'use_first')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap transition-colors">Use First</button>
+      <button type="button" data-notif-cat="food_rescue" onclick="window.kmNotifications.setHistoryFilter('category', 'food_rescue')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap transition-colors">Food Rescue</button>
+      <button type="button" data-notif-cat="recipes" onclick="window.kmNotifications.setHistoryFilter('category', 'recipes')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap transition-colors">Recipes</button>
+      <button type="button" data-notif-cat="system" onclick="window.kmNotifications.setHistoryFilter('category', 'system')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] whitespace-nowrap transition-colors">System</button>
     </div>
+  </div>
+
+  <!-- Live Sync Indicator Banner (shown only on transient connection fallback) -->
+  <div id="kmNotifSyncBanner" class="hidden px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
+    <span>Real-time connection reconnecting. Auto-refresh fallback is active.</span>
+    <button type="button" onclick="window.kmNotifications.refreshAll()" class="font-semibold underline whitespace-nowrap">Refresh Now</button>
   </div>
 
   <!-- Grouped Feed Container -->
-  <div id="kmNotifHistoryGroups" class="space-y-6">
-    <div class="space-y-3">
-      <div class="h-20 rounded-xl bg-[var(--km-surface)] border border-[var(--border)] animate-pulse"></div>
-      <div class="h-20 rounded-xl bg-[var(--km-surface)] border border-[var(--border)] animate-pulse"></div>
+  <div id="kmNotifHistoryGroups" class="space-y-6" aria-live="polite">
+    <div class="space-y-3" aria-label="Loading notifications">
+      <div class="h-24 rounded-2xl bg-[var(--km-surface)] border border-[var(--border)] animate-pulse"></div>
+      <div class="h-24 rounded-2xl bg-[var(--km-surface)] border border-[var(--border)] animate-pulse"></div>
+      <div class="h-24 rounded-2xl bg-[var(--km-surface)] border border-[var(--border)] animate-pulse"></div>
     </div>
   </div>
+
+  <!-- Pagination Bar -->
+  <div id="kmNotifPagination" class="hidden lak-panel px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+    <div id="kmNotifPageSummary" class="text-[var(--km-text-muted)] font-medium"></div>
+    <div class="flex items-center gap-2">
+      <button id="kmNotifPrevPage" type="button" onclick="window.kmNotifications.goToPage(window.kmNotifications.pagination.page - 1)" class="px-3 py-1.5 rounded-lg bg-[var(--km-surface-2)] hover:bg-[var(--km-surface-3)] border border-[var(--border)] font-semibold text-[var(--km-text)] disabled:opacity-40 disabled:pointer-events-none">Previous</button>
+      <span id="kmNotifPageIndicator" class="font-mono text-[11px] font-semibold text-[var(--km-text-muted)] px-2"></span>
+      <button id="kmNotifNextPage" type="button" onclick="window.kmNotifications.goToPage(window.kmNotifications.pagination.page + 1)" class="px-3 py-1.5 rounded-lg bg-[var(--km-surface-2)] hover:bg-[var(--km-surface-3)] border border-[var(--border)] font-semibold text-[var(--km-text)] disabled:opacity-40 disabled:pointer-events-none">Next</button>
+    </div>
+  </div>
+
+  <!-- Maya Voice Announcement History -->
+  <section class="lak-panel p-5 space-y-3">
+    <div class="flex items-center justify-between gap-2">
+      <h2 class="font-display font-bold text-sm text-[var(--km-text)]">Maya Voice Announcement History</h2>
+      <button type="button" onclick="window.kmNotifications.loadMayaHistory()" class="text-xs font-semibold text-[var(--km-primary)] hover:underline">Refresh</button>
+    </div>
+    <div id="mayaAnnouncementHistory" class="space-y-1.5 text-xs text-[var(--km-text-muted)]">No voice announcements recorded yet.</div>
+  </section>
 </div>
 {% endblock %}

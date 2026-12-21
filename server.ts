@@ -31,9 +31,11 @@ import {
 import { mealPlanService } from './src/services/mealPlanService.js';
 import { sqliteClient } from './src/db/sqliteClient.js';
 import { verifyFirebaseIdToken } from './src/security/firebaseTokenVerifier.js';
+import { enforceStartupEnv, getSafeStartupSummary } from './src/security/envValidator.js';
 import {
   AUTH_SESSION_TTL_MS,
   GUEST_SESSION_TTL_MS,
+  deriveCsrfToken,
   generateGuestSessionId,
   registerSessionRecord,
   revokeSessionRecord,
@@ -63,6 +65,7 @@ import { notificationHistoryService } from './src/notifications/NotificationHist
 import { notificationPreferenceService } from './src/notifications/NotificationPreferenceService.js';
 import { notificationPushService } from './src/notifications/NotificationPushService.js';
 import { notificationEmailService } from './src/notifications/NotificationEmailService.js';
+import { gmailSmtpService } from './src/notifications/GmailSmtpService.js';
 import { notificationQueue } from './src/notifications/NotificationQueue.js';
 import { notificationScheduler } from './src/notifications/NotificationScheduler.js';
 import { emailQueue } from './src/email/emailQueue.js';
@@ -74,7 +77,11 @@ import {
   mountInternalBridgeRoutes,
   mountVoiceProxyRoutes,
   startVoiceBackendProcess,
+  stopVoiceBackendProcess,
 } from './src/voiceBridge.js';
+
+// Validate environment configuration safely (never prints secrets)
+enforceStartupEnv();
 
 // Ensure versioned SQLite AI tables/migrations are initialized cleanly
 sqliteClient.getDb();
@@ -82,6 +89,24 @@ sqliteClient.getDb();
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
+
+// Defense-in-depth: block HTTP requests targeting secrets, databases, backups, or VCS metadata
+const BLOCKED_SENSITIVE_PATH_RX =
+  /(?:^|\/)(?:\.env(?:\.[^/]*)?|\.git(?:\/|$)|backups(?:\/|$)|cookies\.txt$|[^/]*\.(?:db|db-wal|db-shm|sqlite|sqlite3|bak|pem|key|p12)$)/i;
+app.use((req: Request, res: Response, next: NextFunction) => {
+  let decodedPath = req.path || '';
+  try {
+    decodedPath = decodeURIComponent(decodedPath);
+  } catch {
+    res.status(400).json({ error: 'Malformed request path' });
+    return;
+  }
+  if (BLOCKED_SENSITIVE_PATH_RX.test(decodedPath) || decodedPath.includes('\0')) {
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
+  next();
+});
 
 app.use(express.json({ limit: '20mb' }));
 app.use(express.urlencoded({ extended: true, limit: '20mb' }));
@@ -124,7 +149,10 @@ app.set('view engine', 'html');
 
 // Static assets & favicon
 const staticDir = path.join(process.cwd(), 'static');
-app.use('/static', express.static(staticDir));
+const publicAssetsDir = path.join(process.cwd(), 'public', 'assets');
+app.use('/static', express.static(staticDir, { maxAge: '1h' }));
+app.use('/assets', express.static(publicAssetsDir, { maxAge: '7d' }));
+app.use('/public/assets', express.static(publicAssetsDir, { maxAge: '7d' }));
 app.get('/favicon.ico', (_req, res) => {
   res.type('image/svg+xml');
   res.sendFile(path.join(staticDir, 'img', 'favicon.svg'));
@@ -142,6 +170,7 @@ const authRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 25, p
 const apiRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 300, prefix: 'api' });
 const aiRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 120, prefix: 'ai' });
 const scanRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 60, prefix: 'scan' });
+const notifApiRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 120, prefix: 'notif_api' });
 const notifTestRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 12, prefix: 'notif_test' });
 
 // Baseline Security Headers (CSP, X-Content-Type-Options, Frame Guard, Referrer, HSTS)
@@ -165,15 +194,14 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 
 const MAX_CSRF_TOKENS = 5000;
 function getOrCreateCsrf(sessionId: string): string {
-  let token = sessionCsrfTokens.get(sessionId);
-  if (!token) {
-    if (sessionCsrfTokens.size >= MAX_CSRF_TOKENS) {
-      const oldest = sessionCsrfTokens.keys().next().value;
-      if (oldest) sessionCsrfTokens.delete(oldest);
-    }
-    token = crypto.randomBytes(16).toString('hex');
-    sessionCsrfTokens.set(sessionId, token);
+  // Deterministic HMAC-derived token survives restarts and multi-tab reloads,
+  // while rotating cleanly on sign-in / logout when sessionId changes.
+  const token = deriveCsrfToken(sessionId);
+  if (sessionCsrfTokens.size >= MAX_CSRF_TOKENS && !sessionCsrfTokens.has(sessionId)) {
+    const oldest = sessionCsrfTokens.keys().next().value;
+    if (oldest) sessionCsrfTokens.delete(oldest);
   }
+  sessionCsrfTokens.set(sessionId, token);
   return token;
 }
 
@@ -187,7 +215,22 @@ function isValidDateFormat(dStr?: string | null): boolean {
   if (!dStr || ['none', 'null', '', 'undefined'].includes(String(dStr).trim().toLowerCase())) {
     return true;
   }
-  return /^\d{4}-\d{2}-\d{2}$/.test(String(dStr).trim());
+  const clean = String(dStr).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return false;
+  const [y, m, d] = clean.split('-').map(Number);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+function commitSessionOrFail(req: Request, res: Response): boolean {
+  const ok = store.persistSessionToDb(req.kmSessionId);
+  if (!ok) {
+    res.status(503).json({ error: 'Unable to persist change to database. Please retry.' });
+    return false;
+  }
+  req.kmPersisted = true;
+  return true;
 }
 
 declare global {
@@ -196,7 +239,9 @@ declare global {
       kmSessionId: string;
       kmCsrfToken: string;
       kmHasEstablishedSession: boolean;
+      kmInvalidBearer?: boolean;
       kmAuthMethod?: 'cookie' | 'firebase_bearer';
+      kmPersisted?: boolean;
     }
   }
 }
@@ -226,26 +271,31 @@ app.use(async (req: Request, res: Response, next: NextFunction) => {
   // If no valid authenticated user_* cookie was sent, allow a cryptographically verified Firebase Bearer ID token.
   const authHeader = String(req.headers.authorization || '');
   const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  let invalidBearer = false;
   if (
     bearerToken &&
-    !sessionId.startsWith('user_') &&
     req.path !== '/api/auth/session' &&
     req.path !== '/api/auth/logout'
   ) {
     try {
       const verifiedUser = await verifyFirebaseIdToken(bearerToken);
       const bearerSessionId = `user_${verifiedUser.uid}`;
-      registerSessionRecord({
-        sessionId: bearerSessionId,
-        kind: 'firebase',
-        ownerUid: verifiedUser.uid,
-        ttlMs: AUTH_SESSION_TTL_MS,
-      });
-      sessionId = bearerSessionId;
-      authMethod = 'firebase_bearer';
-      hasEstablished = true;
+      if (sessionId.startsWith('user_') && sessionId !== bearerSessionId) {
+        // Explicit conflicting identity between cookie and Authorization Bearer token
+        invalidBearer = true;
+      } else {
+        registerSessionRecord({
+          sessionId: bearerSessionId,
+          kind: 'firebase',
+          ownerUid: verifiedUser.uid,
+          ttlMs: AUTH_SESSION_TTL_MS,
+        });
+        sessionId = bearerSessionId;
+        authMethod = 'firebase_bearer';
+        hasEstablished = true;
+      }
     } catch {
-      // Invalid bearer token falls back to isolated guest session
+      invalidBearer = true;
     }
   }
 
@@ -262,13 +312,16 @@ app.use(async (req: Request, res: Response, next: NextFunction) => {
   }
 
   const user = store.ensureUserSession(sessionId, (sid) => {
-    inventoryService.seedDemoPantryItems(sid);
+    if (!sid.startsWith('user_')) {
+      inventoryService.seedDemoPantryItems(sid);
+    }
   });
 
   const csrfToken = getOrCreateCsrf(sessionId);
   req.kmSessionId = sessionId;
   req.kmCsrfToken = csrfToken;
   req.kmHasEstablishedSession = hasEstablished;
+  req.kmInvalidBearer = invalidBearer;
   req.kmAuthMethod = authMethod;
 
   const cartCount = store.shoppingList.filter(
@@ -286,7 +339,7 @@ app.use(async (req: Request, res: Response, next: NextFunction) => {
 
   if (req.path.startsWith('/api/') && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
     res.on('finish', () => {
-      if (res.statusCode < 400 && !req.path.startsWith('/api/auth/logout')) {
+      if (!req.kmPersisted && res.statusCode < 400 && !req.path.startsWith('/api/auth/logout')) {
         store.persistSessionToDb(req.kmSessionId);
       }
     });
@@ -309,11 +362,15 @@ mountVoiceProxyRoutes(app);
 // ───────────────────────────────────────────────────────────────────────────
 
 app.get('/health', (_req, res) => {
+  const safeCfg = getSafeStartupSummary();
   res.json({
     status: 'ok',
     app: 'Kitchen Mate v2',
     version: '2.0.0',
     tagline: 'Smart Food Safety + Expiry Pantry Manager',
+    env: safeCfg.node_env,
+    scheduler: notificationScheduler.getStatus(),
+    db_foreign_keys: sqliteClient.verifyForeignKeysEnabled(),
   });
 });
 
@@ -471,6 +528,13 @@ app.post('/api/inventory', (req, res) => {
     return;
   }
 
+  const idempotencyKey = String(
+    req.headers['idempotency-key'] || data.idempotency_key || data.client_request_id || ''
+  ).trim().slice(0, 128);
+  const storageLocation = data.storage_location
+    ? sanitizeUntrustedInput(String(data.storage_location), 60)
+    : null;
+
   const newItem = inventoryService.addItem({
     sessionId,
     name,
@@ -499,14 +563,21 @@ app.post('/api/inventory', (req, res) => {
     cost,
     purchaseDate: data.purchase_date ?? null,
     storeName: data.store_name ? String(data.store_name).trim().slice(0, 100) : null,
+    storageLocation,
+    idempotencyKey: idempotencyKey || null,
   });
 
-  res.status(201).json(newItem);
+  if (!commitSessionOrFail(req, res)) return;
+  res.status((newItem as any).duplicate_replayed ? 200 : 201).json(newItem);
 });
 
 app.put('/api/inventory/:itemId', (req, res) => {
   const sessionId = req.kmSessionId;
-  const itemId = Number(req.params.itemId);
+  const itemId = parsePositiveIntParam(req.params.itemId);
+  if (!itemId) {
+    res.status(400).json({ error: 'Invalid item ID' });
+    return;
+  }
   const data = { ...(req.body || {}) };
 
   if (data.name !== undefined) {
@@ -542,11 +613,16 @@ app.put('/api/inventory/:itemId', (req, res) => {
     return;
   }
 
+  if (data.storage_location !== undefined && data.storage_location !== null) {
+    data.storage_location = sanitizeUntrustedInput(String(data.storage_location), 60) || null;
+  }
+
   const updated = inventoryService.updateItem(sessionId, itemId, data);
   if (!updated) {
     res.status(404).json({ error: 'Item not found or update failed' });
     return;
   }
+  if (!commitSessionOrFail(req, res)) return;
   res.json(updated);
 });
 
@@ -561,11 +637,16 @@ app.delete('/api/inventory/:itemId', (req, res) => {
     res.status(404).json({ error: 'Item not found' });
     return;
   }
+  if (!commitSessionOrFail(req, res)) return;
   res.json({ success: true, id: itemId });
 });
 
 app.post('/api/inventory/:itemId/consume', (req, res) => {
-  const itemId = Number(req.params.itemId);
+  const itemId = parsePositiveIntParam(req.params.itemId);
+  if (!itemId) {
+    res.status(400).json({ error: 'Invalid item ID' });
+    return;
+  }
   const rawQty = req.body?.quantity;
   const consumeQty = rawQty !== undefined && rawQty !== null && rawQty !== '' ? Number(rawQty) : undefined;
   const result = inventoryService.consumeItem(req.kmSessionId, itemId, consumeQty);
@@ -573,6 +654,7 @@ app.post('/api/inventory/:itemId/consume', (req, res) => {
     res.status(result.error?.includes('greater than zero') ? 400 : 404).json({ error: result.error || 'Item not found' });
     return;
   }
+  if (!commitSessionOrFail(req, res)) return;
   res.json({
     success: true,
     fully_consumed: result.fully_consumed,
@@ -586,7 +668,11 @@ app.post('/api/inventory/:itemId/consume', (req, res) => {
 });
 
 app.post('/api/inventory/:itemId/discard', (req, res) => {
-  const itemId = Number(req.params.itemId);
+  const itemId = parsePositiveIntParam(req.params.itemId);
+  if (!itemId) {
+    res.status(400).json({ error: 'Invalid item ID' });
+    return;
+  }
   const data = req.body || {};
   const reason = String(data.reason || 'expired').trim();
   const cost = Math.max(0, Number(data.cost || 0) || 0);
@@ -595,6 +681,7 @@ app.post('/api/inventory/:itemId/discard', (req, res) => {
     res.status(404).json({ error: 'Item not found' });
     return;
   }
+  if (!commitSessionOrFail(req, res)) return;
   res.json({ success: true, message: 'Item marked as discarded and recorded in waste tracker.' });
 });
 
@@ -1046,6 +1133,23 @@ app.post('/api/cart', (req, res) => {
     budget,
   });
 
+  if (!(newItem as any).merged_duplicate) {
+    void notificationEventService.emitEvent({
+      sessionId,
+      category: 'shopping',
+      eventType: 'shopping.item_added',
+      priority: 'low',
+      title: `Added ${name} to Smart Cart`,
+      message: `${quantity} ${unit} of ${name} added to your shopping list.`,
+      actionLabel: 'View Smart Cart',
+      actionUrl: '/cart',
+      dedupeKey: `cart_manual:${newItem.id}`,
+      dedupeWindowMinutes: 24 * 60,
+      sourceEntityType: 'cart',
+      sourceEntityId: newItem.id,
+    });
+  }
+
   res.status(201).json({
     success: true,
     item: newItem,
@@ -1201,10 +1305,29 @@ app.post('/api/cart/checkout-to-pantry', (req, res) => {
   eventManager.broadcastToSession(sessionId, 'cart.updated', { action: 'checkout_to_pantry', moved_count: moved.length, budget });
   eventManager.broadcastToSession(sessionId, 'inventory.updated', { action: 'cart_restocked', count: moved.length });
 
+  const orderId = `KM-${Date.now().toString(36).toUpperCase()}`;
+  const totalCost = moved.reduce((acc, it) => acc + Number(it.cost || 0), 0);
+
+  void notificationEventService.emitEvent({
+    sessionId,
+    category: 'order',
+    eventType: 'order.restocked',
+    priority: 'normal',
+    title: `Order ${orderId} restocked (${moved.length} item${moved.length === 1 ? '' : 's'})`,
+    message: `Restocked ${moved
+      .slice(0, 3)
+      .map((it) => it.name)
+      .join(', ')}${moved.length > 3 ? '...' : ''} from ${storeName} into your pantry.`,
+    actionLabel: 'View Pantry',
+    actionUrl: '/kitchen',
+    dedupeKey: `order_restocked:${orderId}`,
+    dedupeWindowMinutes: 30 * 24 * 60,
+    channelsOverride: ['in_app', 'push', 'maya'],
+    metadata: { order_id: orderId, store_name: storeName, item_count: moved.length, total_cost: totalCost },
+  });
+
   const orderPrefs = notificationPreferenceService.ensurePreferences(sessionId);
   if (orderPrefs.email && orderPrefs.email_enabled && !orderPrefs.email_unsubscribed) {
-    const orderId = `KM-${Date.now().toString(36).toUpperCase()}`;
-    const totalCost = moved.reduce((acc, it) => acc + Number(it.cost || 0), 0);
     void emailService
       .sendOrderConfirmationEmail({
         sessionId,
@@ -1423,6 +1546,7 @@ app.get('/api/search', (req, res) => {
     { title: 'Meal Planner', subtitle: 'AI 7-day weekly meal planner & grocery sync', url: '/meal-planner', group: 'Pages' },
     { title: 'Food Rescue', subtitle: 'Recipes using your pantry with step-by-step Cook Mode', url: '/food-rescue', group: 'Pages' },
     { title: 'Smart Cart', subtitle: 'Auto-replenishment shopping list & checkout to pantry', url: '/cart', group: 'Pages' },
+    { title: 'Notifications', subtitle: 'Personalized inbox for expiry, low stock, orders & alerts', url: '/notifications', group: 'Pages' },
     { title: 'Price Intel', subtitle: 'Grocery price tracking, store comparison & spend analytics', url: '/price-intelligence', group: 'Pages' },
     { title: 'Insights', subtitle: 'Waste analytics, freshness score & AI Kitchen Coach', url: '/insights', group: 'Pages' },
     { title: 'Settings', subtitle: 'Dietary preferences, allergens, targets & backup', url: '/settings', group: 'Pages' },
@@ -1551,9 +1675,8 @@ app.post('/api/auth/session', async (req, res) => {
   });
 
   const hadEmailBeforeLogin = Boolean(store.users.get(targetSessionId)?.email);
-  const user = store.ensureUserSession(targetSessionId, (sid) => {
-    inventoryService.seedDemoPantryItems(sid);
-  });
+  // Real registered Firebase-authenticated accounts start with a clean pantry (no fake demo items)
+  const user = store.ensureUserSession(targetSessionId);
   if (verifiedUser.email) {
     user.email = verifiedUser.email;
     user.email_verified = Boolean(verifiedUser.emailVerified);
@@ -1561,7 +1684,8 @@ app.post('/api/auth/session', async (req, res) => {
   if (verifiedUser.name) {
     user.display_name = verifiedUser.name;
   }
-  store.persistSessionToDb(targetSessionId);
+  req.kmSessionId = targetSessionId;
+  if (!commitSessionOrFail(req, res)) return;
 
   notificationPreferenceService.syncVerifiedAccountEmail({
     sessionId: targetSessionId,
@@ -1641,6 +1765,10 @@ app.post('/api/cloud/hydrate', (req, res) => {
     res.status(401).json({ error: 'Authenticated Firebase session is required for cloud synchronization.' });
     return;
   }
+  if (req.kmInvalidBearer) {
+    res.status(401).json({ error: 'Invalid or conflicting authorization bearer token.' });
+    return;
+  }
   const data = req.body || {};
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     res.status(400).json({ error: 'Invalid cloud hydration payload.' });
@@ -1648,6 +1776,29 @@ app.post('/api/cloud/hydrate', (req, res) => {
   }
   if (data?.profile?.ownerId && `user_${String(data.profile.ownerId).trim()}` !== sessionId) {
     res.status(403).json({ error: 'Cross-user cloud hydration denied.' });
+    return;
+  }
+  const hydrateMode: 'merge' | 'replace' =
+    String(data.mode || 'replace').toLowerCase() === 'merge' ? 'merge' : 'replace';
+
+  const assertRecordOwner = (records: unknown, label: string): boolean => {
+    if (!Array.isArray(records)) return true;
+    for (const rec of records) {
+      if (rec && typeof rec === 'object' && (rec as any).ownerId) {
+        const recOwner = `user_${String((rec as any).ownerId).trim()}`;
+        if (sessionId.startsWith('user_') && recOwner !== sessionId) {
+          res.status(403).json({ error: `Cross-user ${label} record denied.` });
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+  if (
+    !assertRecordOwner(data.pantryItems, 'pantry') ||
+    !assertRecordOwner(data.cartItems, 'cart') ||
+    !assertRecordOwner(data.purchases, 'purchase')
+  ) {
     return;
   }
 
@@ -1696,9 +1847,15 @@ app.post('/api/cloud/hydrate', (req, res) => {
       }
     }
 
-    // 2. Hydrate pantry items (validated & bounded)
+    // 2. Hydrate pantry items (validated, bounded; merge mode keeps local offline writes while clearing placeholder starter items)
     if (Array.isArray(data.pantryItems)) {
-      store.inventory = store.inventory.filter((i) => i.session_id !== sessionId);
+      if (hydrateMode === 'replace') {
+        store.inventory = store.inventory.filter((i) => i.session_id !== sessionId);
+      } else {
+        store.inventory = store.inventory.filter(
+          (i) => !(i.session_id === sessionId && i.expiry_source === 'starter')
+        );
+      }
       for (const item of data.pantryItems.slice(0, 200)) {
         if (!item || typeof item !== 'object') continue;
         const cleanName = sanitizeUntrustedInput(item.name || 'Pantry Item', 140);
@@ -1708,7 +1865,7 @@ app.post('/api/cloud/hydrate', (req, res) => {
         const costVal = Number(item.cost ?? 0);
         const id = Number(item.legacyId) > 0 && Number.isInteger(Number(item.legacyId)) ? Number(item.legacyId) : store.nextId('inventory');
         store.bumpSeqAtLeast('inventory', id);
-        store.inventory.push({
+        const nextRecord = {
           id,
           session_id: sessionId,
           name: cleanName,
@@ -1721,20 +1878,32 @@ app.post('/api/cloud/hydrate', (req, res) => {
           expiry_confidence: 'high',
           expiry_source: 'firestore',
           status:
-            item.status === 'consumed' || item.status === 'discarded' ? item.status : 'active',
+            (item.status === 'consumed' || item.status === 'discarded' ? item.status : 'active') as
+              | 'active'
+              | 'consumed'
+              | 'discarded',
           cost: Number.isFinite(costVal) && costVal >= 0 && costVal <= 1_000_000 ? costVal : 0,
           purchase_date: item.purchaseDate && isValidDateFormat(item.purchaseDate) ? String(item.purchaseDate).trim() : null,
           store_name: item.storeName ? sanitizeUntrustedInput(item.storeName, 100) : null,
+          storage_location: item.storageLocation ? sanitizeUntrustedInput(item.storageLocation, 60) : null,
           added_at: nowTimestamp(),
           consumed_at: item.status === 'consumed' ? nowTimestamp() : null,
           discarded_at: item.status === 'discarded' ? nowTimestamp() : null,
-        });
+        };
+        const existingIdx = store.inventory.findIndex((i) => i.session_id === sessionId && i.id === id);
+        if (existingIdx !== -1 && hydrateMode === 'merge') {
+          store.inventory[existingIdx] = { ...store.inventory[existingIdx], ...nextRecord };
+        } else {
+          store.inventory.push(nextRecord);
+        }
       }
     }
 
-    // 3. Hydrate Smart Cart items (validated & bounded)
+    // 3. Hydrate Smart Cart items (validated, bounded, merge-safe)
     if (Array.isArray(data.cartItems)) {
-      store.shoppingList = store.shoppingList.filter((c) => c.session_id !== sessionId);
+      if (hydrateMode === 'replace') {
+        store.shoppingList = store.shoppingList.filter((c) => c.session_id !== sessionId);
+      }
       for (const c of data.cartItems.slice(0, 150)) {
         if (!c || typeof c !== 'object') continue;
         const cleanCartName = sanitizeUntrustedInput(c.name || 'Grocery Item', 140);
@@ -1743,7 +1912,7 @@ app.post('/api/cloud/hydrate', (req, res) => {
         const cPrice = Number(c.estimatedPrice ?? 0);
         const cid = Number(c.legacyId) > 0 && Number.isInteger(Number(c.legacyId)) ? Number(c.legacyId) : store.nextId('cart');
         store.bumpSeqAtLeast('cart', cid);
-        store.shoppingList.push({
+        const nextCart = {
           id: cid,
           session_id: sessionId,
           name: cleanCartName,
@@ -1761,7 +1930,13 @@ app.post('/api/cloud/hydrate', (req, res) => {
           category: sanitizeUntrustedInput(c.category || 'General', 60) || 'General',
           created_at: nowTimestamp(),
           updated_at: nowTimestamp(),
-        });
+        };
+        const existingCartIdx = store.shoppingList.findIndex((x) => x.session_id === sessionId && x.id === cid);
+        if (existingCartIdx !== -1 && hydrateMode === 'merge') {
+          store.shoppingList[existingCartIdx] = { ...store.shoppingList[existingCartIdx], ...nextCart };
+        } else {
+          store.shoppingList.push(nextCart);
+        }
       }
     }
   } catch (err) {
@@ -1785,32 +1960,52 @@ app.post('/api/cloud/hydrate', (req, res) => {
     });
   }
 
-  // 5. Hydrate Purchases
+  // 5. Hydrate Purchases (merge-safe)
   if (Array.isArray(data.purchases)) {
-    store.productPurchases = store.productPurchases.filter((p) => p.session_id !== sessionId);
+    if (hydrateMode === 'replace') {
+      store.productPurchases = store.productPurchases.filter((p) => p.session_id !== sessionId);
+    }
     for (const p of data.purchases.slice(0, 200)) {
+      if (!p || typeof p !== 'object') continue;
       const pid = Number(p.legacyId) > 0 ? Math.floor(Number(p.legacyId)) : store.nextId('purchase');
       store.bumpSeqAtLeast('purchase', pid);
-      store.productPurchases.push({
+      const nextPurchase = {
         id: pid,
         session_id: sessionId,
         inventory_id: null,
-        product_name: String(p.productName || 'Grocery').slice(0, 140),
-        category: String(p.category || 'General').slice(0, 60),
-        quantity: Number(p.quantity ?? 1),
-        unit: String(p.unit || 'pcs').slice(0, 32),
-        purchase_price: Number(p.purchasePrice ?? 0),
-        unit_price: Number(p.unitPrice ?? 0),
+        product_name: sanitizeUntrustedInput(String(p.productName || 'Grocery'), 140),
+        category: sanitizeUntrustedInput(String(p.category || 'General'), 60),
+        quantity: Number.isFinite(Number(p.quantity)) && Number(p.quantity) > 0 ? Number(p.quantity) : 1,
+        unit: sanitizeUntrustedInput(String(p.unit || 'pcs'), 32),
+        purchase_price: Number.isFinite(Number(p.purchasePrice)) && Number(p.purchasePrice) >= 0 ? Number(p.purchasePrice) : 0,
+        unit_price: Number.isFinite(Number(p.unitPrice)) && Number(p.unitPrice) >= 0 ? Number(p.unitPrice) : 0,
         purchase_date: String(p.purchaseDate || nowTimestamp().slice(0, 10)).slice(0, 32),
-        store_name: p.storeName ? String(p.storeName).slice(0, 100) : null,
-        currency: String(p.currency || '₹').slice(0, 8),
+        store_name: p.storeName ? sanitizeUntrustedInput(String(p.storeName), 100) : null,
+        currency: sanitizeUntrustedInput(String(p.currency || '₹'), 8) || '₹',
         created_at: nowTimestamp(),
-      });
+      };
+      const existingPIdx = store.productPurchases.findIndex((x) => x.session_id === sessionId && x.id === pid);
+      if (existingPIdx !== -1 && hydrateMode === 'merge') {
+        store.productPurchases[existingPIdx] = { ...store.productPurchases[existingPIdx], ...nextPurchase };
+      } else {
+        store.productPurchases.push(nextPurchase);
+      }
     }
   }
 
+  if (!commitSessionOrFail(req, res)) return;
+
+  const sessionKind = sessionId.startsWith('user_') ? 'firebase' : 'guest';
+  console.log('[CloudSync] hydrated session', {
+    session_kind: sessionKind,
+    mode: hydrateMode,
+    pantry: store.inventory.filter((i) => i.session_id === sessionId).length,
+    cart: store.shoppingList.filter((c) => c.session_id === sessionId).length,
+  });
+
   res.json({
     success: true,
+    mode: hydrateMode,
     hydrated: {
       pantry: store.inventory.filter((i) => i.session_id === sessionId).length,
       cart: store.shoppingList.filter((c) => c.session_id === sessionId).length,
@@ -2811,70 +3006,174 @@ app.post('/api/ai/feedback', (req, res) => {
 // 12. SMART MULTI-CHANNEL NOTIFICATION SYSTEM API
 // ───────────────────────────────────────────────────────────────────────────
 
+const VALID_NOTIFICATION_ID_RX = /^[a-zA-Z0-9_\-]{6,96}$/;
+
+function isValidNotificationId(raw: unknown): string | null {
+  const s = String(raw || '').trim();
+  if (!VALID_NOTIFICATION_ID_RX.test(s)) return null;
+  return s;
+}
+
+function requireNotificationAuth(req: Request, res: Response, next: NextFunction) {
+  if (req.kmInvalidBearer || !req.kmHasEstablishedSession) {
+    res.status(401).json({
+      error: 'Valid authenticated session is required to access notifications.',
+      code: 'UNAUTHORIZED',
+    });
+    return;
+  }
+  next();
+}
+
+function broadcastNotificationChange(
+  sessionId: string,
+  action: string,
+  extra: Record<string, unknown> = {}
+) {
+  const counts = notificationHistoryService.getInboxCounts(sessionId);
+  eventManager.broadcastToSession(sessionId, 'notification.unread_count', {
+    unread_count: counts.unread_count,
+  });
+  eventManager.broadcastToSession(sessionId, 'notification.updated', {
+    action,
+    ...counts,
+    ...extra,
+  });
+  return counts;
+}
+
+app.use('/api/notifications', notifApiRateLimiter);
+
+app.use('/api/notifications', (req: Request, res: Response, next: NextFunction) => {
+  // Public token-verified/webhook-verified routes handle their own authentication
+  if (
+    req.path === '/unsubscribe' ||
+    req.path === '/email/webhook' ||
+    req.path === '/push/vapid-key'
+  ) {
+    next();
+    return;
+  }
+  requireNotificationAuth(req, res, next);
+});
+
 app.get('/api/notifications', (req, res) => {
   const sessionId = req.kmSessionId;
-  const category = req.query.category ? String(req.query.category).trim() : null;
+  const category = req.query.category
+    ? String(req.query.category).trim()
+    : req.query.type
+    ? String(req.query.type).trim()
+    : null;
+  const tab = req.query.tab ? String(req.query.tab).trim().toLowerCase() : null;
+  const priority = req.query.priority ? String(req.query.priority).trim().toLowerCase() : null;
   const unreadOnly = req.query.unread_only === '1' || req.query.unread_only === 'true';
-  const limit = Number(req.query.limit || 40) || 40;
-  const offset = Number(req.query.offset || 0) || 0;
+  const search = req.query.q
+    ? String(req.query.q).trim()
+    : req.query.search
+    ? String(req.query.search).trim()
+    : null;
+  const limit = req.query.limit !== undefined ? Number(req.query.limit) : undefined;
+  const offset = req.query.offset !== undefined ? Number(req.query.offset) : undefined;
+  const page = req.query.page !== undefined ? Number(req.query.page) : undefined;
+  const pageSize = req.query.page_size !== undefined ? Number(req.query.page_size) : undefined;
+
   res.json(
     notificationHistoryService.listNotifications(sessionId, {
       category,
+      tab,
+      priority,
       unreadOnly,
-      limit,
-      offset,
+      search,
+      limit: Number.isFinite(limit) ? limit : 40,
+      offset: Number.isFinite(offset) ? offset : 0,
+      page: Number.isFinite(page) ? page : undefined,
+      pageSize: Number.isFinite(pageSize) ? pageSize : undefined,
     })
   );
 });
 
 app.get('/api/notifications/unread-count', (req, res) => {
-  res.json({ unread_count: notificationHistoryService.getUnreadCount(req.kmSessionId) });
+  res.json(notificationHistoryService.getInboxCounts(req.kmSessionId));
 });
 
-app.post('/api/notifications/read-all', (req, res) => {
+const handleMarkAllRead = (req: Request, res: Response) => {
   const sessionId = req.kmSessionId;
   const category = req.body?.category ? String(req.body.category).trim() : null;
   const updated = notificationHistoryService.markAllRead(sessionId, category);
-  const unreadCount = notificationHistoryService.getUnreadCount(sessionId);
-  eventManager.broadcastToSession(sessionId, 'notification.unread_count', {
-    unread_count: unreadCount,
+  const counts = broadcastNotificationChange(sessionId, 'read_all', { category });
+  res.json({ success: true, updated, ...counts });
+};
+app.post('/api/notifications/read-all', handleMarkAllRead);
+app.patch('/api/notifications/read-all', handleMarkAllRead);
+
+// MUST be registered before DELETE /api/notifications/:id
+app.delete('/api/notifications/read', (req, res) => {
+  const sessionId = req.kmSessionId;
+  const deletedCount = notificationHistoryService.clearReadNotifications(sessionId);
+  const counts = broadcastNotificationChange(sessionId, 'clear_read', {
+    deleted_count: deletedCount,
   });
-  res.json({ success: true, updated, unread_count: unreadCount });
+  res.json({ success: true, deleted_count: deletedCount, ...counts });
 });
 
-app.post('/api/notifications/:id/read', (req, res) => {
+const handleMarkOneRead = (req: Request, res: Response) => {
+  const notifId = isValidNotificationId(req.params.id);
+  if (!notifId) {
+    res.status(400).json({ error: 'Invalid notification ID format' });
+    return;
+  }
   const sessionId = req.kmSessionId;
-  const notif = notificationHistoryService.markRead(sessionId, String(req.params.id));
+  const notif = notificationHistoryService.markRead(sessionId, notifId);
   if (!notif) {
     res.status(404).json({ error: 'Notification not found' });
     return;
   }
-  const unreadCount = notificationHistoryService.getUnreadCount(sessionId);
-  eventManager.broadcastToSession(sessionId, 'notification.unread_count', {
-    unread_count: unreadCount,
-  });
-  res.json({ success: true, notification: notif, unread_count: unreadCount });
-});
+  const counts = broadcastNotificationChange(sessionId, 'mark_read', { id: notifId });
+  res.json({ success: true, notification: notif, ...counts });
+};
+app.post('/api/notifications/:id/read', handleMarkOneRead);
+app.patch('/api/notifications/:id/read', handleMarkOneRead);
+
+const handleMarkOneUnread = (req: Request, res: Response) => {
+  const notifId = isValidNotificationId(req.params.id);
+  if (!notifId) {
+    res.status(400).json({ error: 'Invalid notification ID format' });
+    return;
+  }
+  const sessionId = req.kmSessionId;
+  const notif = notificationHistoryService.markUnread(sessionId, notifId);
+  if (!notif) {
+    res.status(404).json({ error: 'Notification not found' });
+    return;
+  }
+  const counts = broadcastNotificationChange(sessionId, 'mark_unread', { id: notifId });
+  res.json({ success: true, notification: notif, ...counts });
+};
+app.post('/api/notifications/:id/unread', handleMarkOneUnread);
+app.patch('/api/notifications/:id/unread', handleMarkOneUnread);
 
 app.delete('/api/notifications/:id', (req, res) => {
+  const notifId = isValidNotificationId(req.params.id);
+  if (!notifId) {
+    res.status(400).json({ error: 'Invalid notification ID format' });
+    return;
+  }
   const sessionId = req.kmSessionId;
-  const deleted = notificationHistoryService.deleteNotification(sessionId, String(req.params.id));
+  const deleted = notificationHistoryService.deleteNotification(sessionId, notifId);
   if (!deleted) {
     res.status(404).json({ error: 'Notification not found' });
     return;
   }
-  const unreadCount = notificationHistoryService.getUnreadCount(sessionId);
-  eventManager.broadcastToSession(sessionId, 'notification.unread_count', {
-    unread_count: unreadCount,
-  });
-  res.json({ success: true, unread_count: unreadCount });
+  const counts = broadcastNotificationChange(sessionId, 'delete', { id: notifId });
+  res.json({ success: true, id: notifId, ...counts });
 });
 
-app.get('/api/notifications/preferences', (req, res) => {
+app.get('/api/notifications/preferences', async (req, res) => {
   const sessionId = req.kmSessionId;
   const prefs = notificationPreferenceService.ensurePreferences(sessionId);
   const vapid = notificationPushService.getVapidConfig();
   const emailStatus = notificationEmailService.getProviderStatus();
+  const gmailSmtpStatus = await gmailSmtpService.getPublicStatus({ verifyLive: false });
   const subscriptions = notificationPushService.listSubscriptions(sessionId);
   res.json({
     preferences: prefs,
@@ -2890,20 +3189,210 @@ app.get('/api/notifications/preferences', (req, res) => {
         provider: emailStatus.provider,
         reason: emailStatus.reason || null,
       },
+      gmail_smtp: gmailSmtpStatus,
+      maya: {
+        enabled: prefs.maya_enabled,
+        muted: prefs.maya_muted,
+        language: prefs.maya_language,
+        active_clients: eventManager.getClientCount(sessionId),
+      },
     },
     subscriptions,
   });
 });
 
-app.post('/api/notifications/preferences', (req, res) => {
+app.get('/api/notifications/gmail/status', async (req, res) => {
+  const verifyLive = req.query.verify === '1' || req.query.verify === 'true';
+  const gmailSmtp = await gmailSmtpService.getPublicStatus({ verifyLive });
+  res.json({ gmail_smtp: gmailSmtp });
+});
+
+app.post('/api/notifications/gmail/test', notifTestRateLimiter, async (req, res) => {
+  const sessionId = req.kmSessionId;
+  const rec = notificationEmailService.resolveRecipientForSession(sessionId);
+  if (!rec.recipient || !isValidEmailAddress(rec.recipient)) {
+    res.status(400).json({
+      success: false,
+      error:
+        rec.reason ||
+        'No verified recipient email is configured. Add your Notification Email or EMAIL_USER first.',
+      code: 'NO_VERIFIED_RECIPIENT',
+    });
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  const sampleRendered = notificationEmailService.renderSingleNotificationEmail({
+    notification: {
+      id: `gmail_smtp_test_${Date.now()}`,
+      session_id: sessionId,
+      user_id: sessionId,
+      owner_uid: sessionId.startsWith('user_') ? sessionId.slice(5) : null,
+      product_id: null,
+      category: 'system',
+      type: 'system',
+      event_type: 'gmail_smtp.test',
+      priority: 'normal',
+      title: 'Gmail SMTP Connection Test',
+      message: `Your free Gmail SMTP configuration (smtp.gmail.com:587 STARTTLS) is working properly and delivering Kitchen Mate alerts to ${rec.recipient}.`,
+      action_label: 'Open Notification Settings',
+      action_url: '/notifications/settings',
+      dedupe_key: null,
+      group_key: null,
+      source_entity_type: null,
+      source_entity_id: null,
+      metadata: {},
+      is_read: false,
+      is_important: false,
+      read_at: null,
+      deleted_at: null,
+      expires_at: null,
+      created_at: nowIso,
+      updated_at: nowIso,
+    },
+    unsubscribeUrl: null,
+  });
+
+  const sendOut = await gmailSmtpService.sendEmail({
+    sessionId,
+    to: rec.recipient,
+    subject: sampleRendered.subject,
+    html: sampleRendered.html,
+    text: sampleRendered.text,
+  });
+
+  const gmailSmtp = await gmailSmtpService.getPublicStatus({ verifyLive: false });
+  if (!sendOut.ok) {
+    res.status(sendOut.status === 'skipped_unconfigured' ? 409 : 502).json({
+      success: false,
+      error: sendOut.errorMessage || 'Failed to send test email via Gmail SMTP.',
+      code: sendOut.errorCode || 'GMAIL_SMTP_SEND_FAILED',
+      gmail_smtp: gmailSmtp,
+    });
+    return;
+  }
+
+  res.json({
+    success: true,
+    provider: sendOut.provider,
+    from: sendOut.fromEmail,
+    to: rec.recipient,
+    message_id: sendOut.messageId || null,
+    gmail_smtp: gmailSmtp,
+  });
+});
+
+app.post('/api/notifications/recipient/otp/send', notifTestRateLimiter, async (req, res) => {
+  const sessionId = req.kmSessionId;
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!isValidEmailAddress(email)) {
+    res.status(400).json({ error: 'Valid custom notification email address is required.' });
+    return;
+  }
+  notificationPreferenceService.updatePreferences(sessionId, {
+    custom_recipient_email: email,
+  });
+  const result = await emailService.requestOtpVerification({
+    sessionId,
+    email,
+    purposeLabel: 'Custom Notification Recipient Verification',
+    immediate: true,
+  });
+  if (!result.ok) {
+    res.status(400).json({ error: result.error || 'Unable to send recipient verification OTP.' });
+    return;
+  }
+  res.json({
+    success: true,
+    email,
+    expires_at: result.expiresAt,
+    delivery_status: result.outcome?.delivery?.status || 'queued',
+  });
+});
+
+app.post('/api/notifications/recipient/otp/verify', (req, res) => {
+  const sessionId = req.kmSessionId;
+  const prefs = notificationPreferenceService.ensurePreferences(sessionId);
+  const email = String(req.body?.email || prefs.custom_recipient_email || '').trim().toLowerCase();
+  const code = String(req.body?.code || '').trim();
+  if (!isValidEmailAddress(email) || !code) {
+    res.status(400).json({ error: 'Email and 6-digit verification code are required.' });
+    return;
+  }
+  const result = emailService.verifyCustomRecipientOtp({ sessionId, email, code });
+  if (!result.ok) {
+    res.status(400).json({ error: result.error || 'Invalid or expired verification code.' });
+    return;
+  }
+  res.json({
+    success: true,
+    verified: true,
+    custom_recipient_email: email,
+    preferences: notificationPreferenceService.ensurePreferences(sessionId),
+  });
+});
+
+app.get('/api/notifications/maya/history', (req, res) => {
+  const limit = Number(req.query.limit || 30) || 30;
+  res.json({
+    announcements: notificationHistoryService.getMayaAnnouncementHistory(req.kmSessionId, limit),
+  });
+});
+
+app.post('/api/notifications/maya/:id/announced', (req, res) => {
+  const rawStatus = String(req.body?.status || 'announced').trim();
+  const status =
+    rawStatus === 'skipped_muted' || rawStatus === 'skipped_inactive' || rawStatus === 'failed'
+      ? rawStatus
+      : 'announced';
+  const language = req.body?.language ? String(req.body.language).trim() : undefined;
+  const updated = notificationHistoryService.updateMayaAnnouncementStatus(
+    req.kmSessionId,
+    String(req.params.id),
+    status,
+    language
+  );
+  res.json({ success: updated });
+});
+
+const handleUpdatePreferences = (req: Request, res: Response) => {
   const sessionId = req.kmSessionId;
   try {
-    const updated = notificationPreferenceService.updatePreferences(sessionId, req.body || {});
+    // Strictly ignore any client-supplied user_id / session_id / owner_uid
+    const body = req.body || {};
+    const updated = notificationPreferenceService.updatePreferences(sessionId, {
+      email: body.email,
+      custom_recipient_email: body.custom_recipient_email,
+      email_sender_mode: body.email_sender_mode,
+      in_app_enabled: body.in_app_enabled,
+      push_enabled: body.push_enabled,
+      email_enabled: body.email_enabled,
+      maya_enabled: body.maya_enabled,
+      maya_muted: body.maya_muted,
+      maya_language: body.maya_language,
+      email_unsubscribed: body.email_unsubscribed,
+      frequency_mode: body.frequency_mode,
+      daily_digest_hour: body.daily_digest_hour,
+      preferred_timezone: body.preferred_timezone,
+      quiet_hours_enabled: body.quiet_hours_enabled,
+      quiet_hours_start: body.quiet_hours_start,
+      quiet_hours_end: body.quiet_hours_end,
+      important_categories: body.important_categories,
+      post_expiry_policy: body.post_expiry_policy,
+      general_enabled: body.general_enabled,
+      expiry_reminders_enabled: body.expiry_reminders_enabled,
+      low_stock_alerts_enabled: body.low_stock_alerts_enabled,
+      inventory_notifications_enabled: body.inventory_notifications_enabled,
+      categories: body.categories,
+    });
     res.json({ success: true, preferences: updated });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || 'Invalid notification preferences' });
   }
-});
+};
+app.post('/api/notifications/preferences', handleUpdatePreferences);
+app.patch('/api/notifications/preferences', handleUpdatePreferences);
+app.put('/api/notifications/preferences', handleUpdatePreferences);
 
 app.get('/api/notifications/push/vapid-key', (_req, res) => {
   const vapid = notificationPushService.getVapidConfig();
@@ -2963,7 +3452,9 @@ app.post('/api/notifications/test', notifTestRateLimiter, async (req, res) => {
       ? (['push'] as const)
       : rawChan === 'email'
       ? (['email'] as const)
-      : (['in_app', 'push', 'email'] as const);
+      : rawChan === 'maya'
+      ? (['maya'] as const)
+      : (['in_app', 'push', 'email', 'maya'] as const);
 
   const outcome = await notificationEventService.emitEvent({
     sessionId,
@@ -3025,6 +3516,10 @@ app.post('/api/notifications/unsubscribe', (req, res) => {
 
 app.post('/api/notifications/email/webhook', (req, res) => {
   const configuredSecret = (process.env.EMAIL_WEBHOOK_SECRET || '').trim();
+  if (!configuredSecret && process.env.NODE_ENV === 'production') {
+    res.status(401).json({ error: 'Email webhook secret is required in production.' });
+    return;
+  }
   if (configuredSecret) {
     const provided = String(req.headers['x-webhook-secret'] || '').trim();
     const a = Buffer.from(provided);
@@ -3047,6 +3542,21 @@ app.post('/api/notifications/email/webhook', (req, res) => {
 
 app.get('/api/notifications/queue/status', (req, res) => {
   res.json(notificationQueue.getSessionQueueSummary(req.kmSessionId));
+});
+
+// Single notification fetch (declared after all static /api/notifications/* paths)
+app.get('/api/notifications/:id', (req, res) => {
+  const notifId = isValidNotificationId(req.params.id);
+  if (!notifId) {
+    res.status(400).json({ error: 'Invalid notification ID format' });
+    return;
+  }
+  const notif = notificationHistoryService.getById(req.kmSessionId, notifId);
+  if (!notif) {
+    res.status(404).json({ error: 'Notification not found' });
+    return;
+  }
+  res.json({ notification: notif });
 });
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -3248,6 +3758,38 @@ app.use((req, res) => {
   res.status(404).render('kitchen.html', { active_page: 'kitchen', user });
 });
 
+// Global error handler: sanitizes malformed JSON (400) and prevents leaking stack traces/paths/secrets
+app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
+  if (res.headersSent) return;
+  const isParseError =
+    err?.type === 'entity.parse.failed' ||
+    (err instanceof SyntaxError && (err as any).status === 400);
+  if (isParseError) {
+    res.status(400).json({ error: 'Malformed JSON request body.' });
+    return;
+  }
+  if (err?.type === 'entity.too.large' || err?.status === 413) {
+    res.status(413).json({ error: 'Request payload exceeds allowed size limit.' });
+    return;
+  }
+  const status = Number(err?.status || err?.statusCode || 500);
+  const safeStatus = status >= 400 && status < 600 ? status : 500;
+  console.error('[KitchenMate] Unhandled request error:', {
+    method: req.method,
+    path: req.path,
+    status: safeStatus,
+    error: String(err?.message || 'internal error').slice(0, 200),
+  });
+  const isProd = String(process.env.NODE_ENV || '').trim().toLowerCase() === 'production';
+  if (req.path.startsWith('/api/')) {
+    res.status(safeStatus).json({
+      error: safeStatus >= 500 && isProd ? 'Internal server error.' : safeStatus >= 500 ? 'Internal server error.' : 'Request could not be processed.',
+    });
+    return;
+  }
+  res.status(safeStatus).send('An unexpected error occurred.');
+});
+
 export { app };
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -3259,8 +3801,16 @@ if (process.env.KM_NO_LISTEN !== '1') {
   });
   attachVoiceWebSocketProxy(httpServer);
   httpServer.listen(PORT, '0.0.0.0', () => {
-    notificationScheduler.start();
-    emailQueue.start();
+    try {
+      notificationScheduler.start();
+    } catch (err: any) {
+      console.warn('[KitchenMate] Notification scheduler startup failed:', err?.message || err);
+    }
+    try {
+      emailQueue.start();
+    } catch (err: any) {
+      console.warn('[KitchenMate] Email queue startup failed:', err?.message || err);
+    }
     startVoiceBackendProcess(PORT).catch((err) => {
       console.warn('[MayaVoice] Voice backend startup skipped:', err?.message || err);
     });
@@ -3271,4 +3821,36 @@ if (process.env.KM_NO_LISTEN !== '1') {
         .catch(() => {});
     }
   });
+
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[KitchenMate] Received ${signal}; shutting down gracefully...`);
+    const forceExitTimer = setTimeout(() => {
+      console.warn('[KitchenMate] Forced exit after shutdown timeout.');
+      process.exit(1);
+    }, 8000);
+    forceExitTimer.unref?.();
+
+    try {
+      notificationScheduler.stop();
+    } catch {}
+    try {
+      emailQueue.stop();
+    } catch {}
+    try {
+      stopVoiceBackendProcess();
+    } catch {}
+
+    httpServer.close(() => {
+      try {
+        sqliteClient.close();
+      } catch {}
+      clearTimeout(forceExitTimer);
+      process.exit(0);
+    });
+  };
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
 }

@@ -52,15 +52,15 @@ export interface FirestoreErrorInfo {
   path: string | null;
   authInfo: {
     userId?: string | null;
-    email?: string | null;
     emailVerified?: boolean | null;
     isAnonymous?: boolean | null;
     tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
+    providerIds?: string[];
   };
+}
+
+function redactPii(input: string): string {
+  return input.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[redacted-email]');
 }
 
 export function handleFirestoreError(
@@ -68,24 +68,21 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null
 ): never {
+  const rawMsg = error instanceof Error ? error.message : String(error);
   const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
+    error: redactPii(rawMsg),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
+      userId: auth.currentUser?.uid ? auth.currentUser.uid.slice(0, 8) + '...' : null,
       emailVerified: auth.currentUser?.emailVerified,
       isAnonymous: auth.currentUser?.isAnonymous,
       tenantId: auth.currentUser?.tenantId,
-      providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
-          providerId: provider.providerId,
-          email: provider.email,
-        })) || [],
+      providerIds:
+        auth.currentUser?.providerData?.map((provider) => String(provider.providerId || 'unknown')) || [],
     },
     operationType,
-    path,
+    path: path ? redactPii(path) : null,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  console.error('[Kitchen Mate Firestore Error]', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
 
@@ -157,8 +154,12 @@ interface CloudSyncState {
   }>;
   unsubscribers: Unsubscribe[];
   syncTimer: ReturnType<typeof setTimeout> | null;
+  retryTimer: ReturnType<typeof setTimeout> | null;
   remoteHydrateTimer: ReturnType<typeof setTimeout> | null;
   isHydrating: boolean;
+  syncDirty: boolean;
+  retryAttempts: number;
+  lastLocalWriteAtMs: number;
   knownPantryIds: Set<string>;
   knownCartIds: Set<string>;
   knownPurchaseIds: Set<string>;
@@ -182,8 +183,12 @@ const state: CloudSyncState = {
   searchHistory: [],
   unsubscribers: [],
   syncTimer: null,
+  retryTimer: null,
   remoteHydrateTimer: null,
   isHydrating: false,
+  syncDirty: false,
+  retryAttempts: 0,
+  lastLocalWriteAtMs: 0,
   knownPantryIds: new Set(),
   knownCartIds: new Set(),
   knownPurchaseIds: new Set(),
@@ -364,6 +369,12 @@ function clearRealtimeListeners() {
     clearTimeout(state.remoteHydrateTimer);
     state.remoteHydrateTimer = null;
   }
+  if (state.retryTimer) {
+    clearTimeout(state.retryTimer);
+    state.retryTimer = null;
+  }
+  state.syncDirty = false;
+  state.retryAttempts = 0;
   state.knownPantryIds.clear();
   state.knownCartIds.clear();
   state.knownPurchaseIds.clear();
@@ -746,14 +757,23 @@ async function syncServerToFirestore(silent = true): Promise<void> {
 
     state.lastSyncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     state.syncError = null;
+    state.syncDirty = false;
+    state.retryAttempts = 0;
+    if (state.retryTimer) {
+      clearTimeout(state.retryTimer);
+      state.retryTimer = null;
+    }
     if (!silent) {
       notifyToast('Synced kitchen data to Firestore Cloud.', 'success');
     }
   } catch (err: any) {
-    console.error('[Kitchen Mate Cloud Sync]', err);
-    state.syncError = err?.message || 'Cloud sync failed';
+    const safeMsg = redactPii(String(err?.message || 'Cloud sync failed'));
+    console.error('[Kitchen Mate Cloud Sync]', safeMsg);
+    state.syncError = safeMsg;
+    state.syncDirty = true;
+    scheduleRetrySync();
     if (!silent) {
-      notifyToast(`Cloud sync failed: ${state.syncError}`, 'error');
+      notifyToast(`Cloud sync pending (local data saved): ${state.syncError}`, 'warning');
     }
   } finally {
     state.syncing = false;
@@ -761,13 +781,35 @@ async function syncServerToFirestore(silent = true): Promise<void> {
   }
 }
 
+function scheduleRetrySync() {
+  if (!state.user || state.isHydrating || state.retryAttempts >= 3) return;
+  if (state.retryTimer) clearTimeout(state.retryTimer);
+  const delayMs = 2000 * Math.pow(3, state.retryAttempts);
+  state.retryAttempts += 1;
+  state.retryTimer = setTimeout(() => {
+    state.retryTimer = null;
+    if (state.user && state.syncDirty && navigator.onLine !== false) {
+      void syncServerToFirestore(true);
+    }
+  }, delayMs);
+}
+
 function scheduleCloudSync() {
   if (!state.user || state.isHydrating) return;
+  state.syncDirty = true;
+  state.lastLocalWriteAtMs = Date.now();
   if (state.syncTimer) clearTimeout(state.syncTimer);
   state.syncTimer = setTimeout(() => {
     void syncServerToFirestore(true);
   }, 900);
 }
+
+window.addEventListener('online', () => {
+  if (state.user && state.syncDirty && !state.syncing) {
+    state.retryAttempts = 0;
+    void syncServerToFirestore(true);
+  }
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Save Grounded Google Search History to Firestore
@@ -815,7 +857,16 @@ async function saveSearchHistory(entry: {
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function hydrateFromRemoteSnapshot(uid: string) {
-  if (!state.user || state.user.uid !== uid || state.syncing || state.isHydrating) return;
+  if (
+    !state.user ||
+    state.user.uid !== uid ||
+    state.syncing ||
+    state.isHydrating ||
+    state.syncDirty ||
+    Date.now() - state.lastLocalWriteAtMs < 2500
+  ) {
+    return;
+  }
   state.isHydrating = true;
   try {
     const cloudData = await loadCloudSnapshot(uid);
@@ -831,7 +882,7 @@ async function hydrateFromRemoteSnapshot(uid: string) {
       method: 'POST',
       credentials: 'same-origin',
       headers,
-      body: JSON.stringify(cloudData),
+      body: JSON.stringify({ ...cloudData, mode: 'merge' }),
     });
     if (resp.ok) {
       state.lastSyncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -843,7 +894,7 @@ async function hydrateFromRemoteSnapshot(uid: string) {
       if (typeof w.loadInventory === 'function') w.loadInventory();
     }
   } catch (err) {
-    console.warn('[Kitchen Mate Remote Hydrate]', err);
+    console.warn('[Kitchen Mate Remote Hydrate]', redactPii(String((err as any)?.message || err)));
   } finally {
     state.isHydrating = false;
     updateAuthUI();
@@ -851,7 +902,7 @@ async function hydrateFromRemoteSnapshot(uid: string) {
 }
 
 function scheduleRemoteHydrate(uid: string) {
-  if (state.syncing || state.isHydrating) return;
+  if (state.syncing || state.isHydrating || state.syncDirty) return;
   if (state.remoteHydrateTimer) clearTimeout(state.remoteHydrateTimer);
   state.remoteHydrateTimer = setTimeout(() => {
     void hydrateFromRemoteSnapshot(uid);
@@ -1034,6 +1085,7 @@ async function signOutUser(): Promise<void> {
     state.syncError = null;
     state.authError = null;
     (window as any).kmSmoothRouter?.cache?.clear?.();
+    (window as any).kmNotifications?.resetState?.();
     updateAuthUI();
     notifyToast('Signed out of Google account.', 'info');
     window.location.reload();
@@ -1168,7 +1220,7 @@ onAuthStateChanged(auth, async (user) => {
           'X-CSRFToken': getCsrfToken(),
           Authorization: `Bearer ${idToken}`,
         },
-        body: JSON.stringify(cloudData),
+        body: JSON.stringify({ ...cloudData, mode: 'merge' }),
       });
       state.isHydrating = false;
 
@@ -1191,7 +1243,9 @@ onAuthStateChanged(auth, async (user) => {
 
     // Reconnect SSE & Notifications onto the authenticated user session
     w.sseClient?.disconnect?.();
+    if (w.sseClient?.seenNotificationIds) w.sseClient.seenNotificationIds.clear();
     w.sseClient?.connect?.();
+    w.kmNotifications?.resetState?.();
     w.kmNotifications?.refreshAll?.();
 
     // Refresh current view when switching from guest session to authenticated Google account

@@ -1,27 +1,45 @@
 export type NotificationCategory =
   | 'expiry'
+  | 'expired'
+  | 'medicine'
   | 'inventory'
+  | 'low_stock'
   | 'use_first'
   | 'food_rescue'
   | 'shopping'
+  | 'order'
   | 'recipes'
   | 'maya'
+  | 'announcement'
+  | 'system'
   | 'security';
 
 export const ALL_NOTIFICATION_CATEGORIES: NotificationCategory[] = [
   'expiry',
+  'expired',
+  'medicine',
   'inventory',
+  'low_stock',
   'use_first',
   'food_rescue',
   'shopping',
+  'order',
   'recipes',
   'maya',
+  'announcement',
+  'system',
   'security',
 ];
 
+export type PostExpiryPolicy = 'once' | 'daily' | 'off';
+export type NotificationInboxTab = 'all' | 'unread' | 'read' | 'important';
+
 export type NotificationPriority = 'critical' | 'high' | 'normal' | 'low';
-export type NotificationChannel = 'in_app' | 'push' | 'email';
+export type NotificationChannel = 'in_app' | 'push' | 'email' | 'maya';
 export type FrequencyMode = 'immediate' | 'daily_digest';
+export type MayaAnnouncementLanguage = 'auto' | 'en' | 'ta' | 'tanglish';
+export type EmailSenderMode = 'auto' | 'gmail_smtp' | 'mailpit';
+export type GmailSmtpStatus = 'connected' | 'not_configured' | 'error';
 export type JobStatus =
   | 'pending'
   | 'processing'
@@ -35,6 +53,7 @@ export interface CategoryChannelPrefs {
   in_app: boolean;
   push: boolean;
   email: boolean;
+  maya: boolean;
 }
 
 export type CategoryPreferencesMap = Record<NotificationCategory, CategoryChannelPrefs>;
@@ -45,24 +64,75 @@ export interface NotificationPreferencesRecord {
   email: string | null;
   email_verified: boolean;
   email_unsubscribed: boolean;
+  custom_recipient_email: string | null;
+  custom_recipient_verified: boolean;
+  email_sender_mode: EmailSenderMode;
   in_app_enabled: boolean;
   push_enabled: boolean;
   email_enabled: boolean;
+  maya_enabled: boolean;
+  maya_muted: boolean;
+  maya_language: MayaAnnouncementLanguage;
   frequency_mode: FrequencyMode;
   daily_digest_hour: number;
   preferred_timezone: string;
   quiet_hours_enabled: boolean;
   quiet_hours_start: string;
   quiet_hours_end: string;
+  important_categories: NotificationCategory[];
+  post_expiry_policy: PostExpiryPolicy;
+  general_enabled: boolean;
+  expiry_reminders_enabled: boolean;
+  low_stock_alerts_enabled: boolean;
+  inventory_notifications_enabled: boolean;
   categories: CategoryPreferencesMap;
   updated_at: string;
+}
+
+export interface GmailSmtpPublicStatus {
+  configured: boolean;
+  status: GmailSmtpStatus;
+  sender_email: string | null;
+  from: string;
+  host: string;
+  port: number;
+  secure: boolean;
+  starttls: boolean;
+  last_verified_at: string | null;
+  last_error: string | null;
+  missing_env_keys: string[];
+  mailpit: {
+    configured: boolean;
+    reachable: boolean;
+    host: string;
+    port: number;
+    web_url: string;
+    detail: string;
+  };
+}
+
+export interface MayaAnnouncementRecord {
+  id: string;
+  session_id: string;
+  notification_id: string;
+  language: string;
+  spoken_text: string;
+  status: 'queued' | 'announced' | 'skipped_muted' | 'skipped_inactive' | 'failed';
+  announced_at: string | null;
+  created_at: string;
+  title?: string;
+  category?: string;
+  action_url?: string | null;
 }
 
 export interface NotificationRecord {
   id: string;
   session_id: string;
+  user_id: string;
   owner_uid: string | null;
+  product_id: string | null;
   category: NotificationCategory;
+  type: NotificationCategory;
   event_type: string;
   priority: NotificationPriority;
   title: string;
@@ -75,10 +145,12 @@ export interface NotificationRecord {
   source_entity_id: string | null;
   metadata: Record<string, any>;
   is_read: boolean;
+  is_important: boolean;
   read_at: string | null;
   deleted_at: string | null;
   expires_at: string | null;
   created_at: string;
+  updated_at: string;
 }
 
 export interface PushSubscriptionRecord {
@@ -201,5 +273,14 @@ export interface GroupedNotificationsResult {
     earlier: NotificationRecord[];
   };
   unread_count: number;
+  read_count: number;
+  important_count: number;
+  all_count: number;
   total: number;
+  page: number;
+  page_size: number;
+  limit: number;
+  offset: number;
+  total_pages: number;
+  has_more: boolean;
 }

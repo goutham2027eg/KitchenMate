@@ -15,10 +15,10 @@
 
 class MayaVoiceEngine {
   constructor() {
-    // 0. Default Audio & Speech Settings
+    // 0. Default Audio & Speech Settings (Maya 5.0: warm young adult Indian female)
     this.defaultSettings = {
-      rate: 0.95,
-      pitch: 1.05,
+      rate: 0.98,
+      pitch: 1.04,
       volume: 1.0
     };
 
@@ -41,8 +41,25 @@ class MayaVoiceEngine {
     this.activeAbortController = null;
     this.deepMode = localStorage.getItem('maya_deep_mode') === 'true';
     this.autoVoiceEnabled = localStorage.getItem('maya_auto_voice') !== 'false';
-    this.ttsMode = localStorage.getItem('maya_tts_mode') || 'fast'; // 'fast' (<15ms OS voice for snappy control) | 'neural' (850ms raced Gemini TTS)
+    this.continuousMode = localStorage.getItem('maya_continuous_mode') !== 'false';
+    this.wakeWordEnabled = localStorage.getItem('maya_wake_word_enabled') !== 'false';
+    this.autoDetectLanguage = localStorage.getItem('maya_auto_detect_lang') !== 'false';
+    this.displayLanguage = localStorage.getItem('maya_display_lang') || 'auto';
+    this.spokenLanguage = localStorage.getItem('maya_spoken_lang') || 'auto';
+    this.voicePreset = localStorage.getItem('maya_voice_preset') || 'maya_young';
+    this.voiceProvider = localStorage.getItem('maya_voice_provider') || 'auto';
+    this.voicePersonality = localStorage.getItem('maya_voice_personality') || 'warm_natural';
+    this.voicePitchLabel = localStorage.getItem('maya_voice_pitch_label') || 'mid';
+    this.ttsMode = localStorage.getItem('maya_tts_mode') || 'auto'; // 'auto' | 'fast' | 'neural'
     this.neuralAudioCache = new Map();
+    this.providerStatus = null;
+    this.activeStreamingProvider = null;
+    this.currentObjectUrl = null;
+    this.sentenceQueueToken = 0;
+    this.awaitingWakeCommand = false;
+    this.wakeCommandTimer = null;
+    this.micPermissionState = 'prompt';
+    this.lastTelemetry = { nluMs: 0, ttsMs: 0, totalMs: 0, provider: 'browser', detectedLang: 'en', emotion: 'warm' };
 
     // 2. Microphone & Audio Concurrency Ownership
     this.recognition = null;
@@ -93,8 +110,8 @@ class MayaVoiceEngine {
     this.currentAudio = null;
     this.speechRequestId = 0;
     this.userSettings = {
-      rate: parseFloat(localStorage.getItem('maya_voice_rate')) || 0.95,
-      pitch: parseFloat(localStorage.getItem('maya_voice_pitch')) || 1.05,
+      rate: parseFloat(localStorage.getItem('maya_voice_rate')) || 0.98,
+      pitch: parseFloat(localStorage.getItem('maya_voice_pitch')) || 1.04,
       lang: localStorage.getItem('maya_speech_lang') || 'en-IN'
     };
 
@@ -106,10 +123,132 @@ class MayaVoiceEngine {
     this.initDOM();
     this.initSpeechRecognition();
     this.bindWindowEvents();
+    this.syncSettingsAndProviders();
   }
 
   // =========================================================
-  // Voice Discovery & Speech Synthesis Helpers
+  // Maya 5.0 Server Settings & Provider Sync
+  // =========================================================
+
+  async syncSettingsAndProviders() {
+    try {
+      const [pRes, sRes] = await Promise.allSettled([
+        fetch('/api/voice/providers'),
+        fetch('/api/voice/settings'),
+      ]);
+      if (pRes.status === 'fulfilled' && pRes.value.ok) {
+        const pData = await pRes.value.json();
+        this.providerStatus = pData;
+        const activeCloud = (pData.providers || []).find((p) => p.id !== 'browser' && p.configured && !p.cooling_down);
+        this.neuralTtsAvailable = Boolean(activeCloud);
+        this.activeStreamingProvider = (pData.providers || []).find((p) => p.supports_streaming && p.configured && !p.cooling_down)?.id || null;
+      }
+      if (sRes.status === 'fulfilled' && sRes.value.ok) {
+        const sData = await sRes.value.json();
+        const vs = sData.settings || {};
+        if (vs.voice_preset) this.voicePreset = vs.voice_preset;
+        if (vs.voice_provider) this.voiceProvider = vs.voice_provider;
+        if (vs.voice_personality) this.voicePersonality = vs.voice_personality;
+        if (vs.voice_speed) {
+          this.userSettings.rate = Math.max(0.8, Math.min(1.25, Number(vs.voice_speed) || 0.98));
+        }
+        if (vs.voice_pitch) {
+          this.voicePitchLabel = vs.voice_pitch;
+          this.userSettings.pitch = vs.voice_pitch === 'high' ? 1.12 : vs.voice_pitch === 'low' ? 0.94 : 1.04;
+        }
+        if (vs.display_language) this.displayLanguage = vs.display_language;
+        if (vs.spoken_language) this.spokenLanguage = vs.spoken_language;
+        if (typeof vs.auto_detect_language === 'boolean') this.autoDetectLanguage = vs.auto_detect_language;
+        if (typeof vs.continuous_mode === 'boolean') this.continuousMode = vs.continuous_mode;
+        if (typeof vs.wake_word_enabled === 'boolean') this.wakeWordEnabled = vs.wake_word_enabled;
+        this.applyRecognitionLocale();
+      }
+      window.dispatchEvent(new CustomEvent('maya:providers-loaded', { detail: { providerStatus: this.providerStatus, neuralTtsAvailable: this.neuralTtsAvailable } }));
+    } catch {}
+  }
+
+  applyRecognitionLocale() {
+    if (!this.recognition) return;
+    const targetLocale = this.spokenLanguage === 'ta' || this.userSettings.lang === 'ta-IN' ? 'ta-IN' : 'en-IN';
+    this.userSettings.lang = targetLocale;
+    try {
+      this.recognition.lang = targetLocale;
+    } catch {}
+  }
+
+  setLanguageMode(mode, target = 'both') {
+    const raw = String(mode || 'auto').toLowerCase();
+    const norm =
+      raw === 'ta' || raw === 'ta-in' || raw === 'tamil' ? 'ta' :
+      raw === 'tanglish' || raw === 'thanglish' ? 'tanglish' :
+      raw === 'en' || raw === 'en-in' || raw === 'english' ? 'en' : 'auto';
+    if (target === 'display' || target === 'both') {
+      this.displayLanguage = norm;
+      localStorage.setItem('maya_display_lang', norm);
+    }
+    if (target === 'spoken' || target === 'both') {
+      this.spokenLanguage = norm;
+      localStorage.setItem('maya_spoken_lang', norm);
+      const speechLocale = norm === 'ta' ? 'ta-IN' : 'en-IN';
+      this.userSettings.lang = speechLocale;
+      localStorage.setItem('maya_speech_lang', speechLocale);
+      this.applyRecognitionLocale();
+    }
+    this.populateSettingsVoices();
+  }
+
+  setRate(rate) {
+    const val = Math.max(0.8, Math.min(1.25, parseFloat(rate) || 0.98));
+    this.userSettings.rate = val;
+    localStorage.setItem('maya_voice_rate', String(val));
+  }
+
+  setPitch(pitch) {
+    if (typeof pitch === 'string' && (pitch === 'low' || pitch === 'mid' || pitch === 'high')) {
+      this.voicePitchLabel = pitch;
+      localStorage.setItem('maya_voice_pitch_label', pitch);
+      const num = pitch === 'high' ? 1.12 : pitch === 'low' ? 0.94 : 1.04;
+      this.userSettings.pitch = num;
+      localStorage.setItem('maya_voice_pitch', String(num));
+      return;
+    }
+    const val = Math.max(0.88, Math.min(1.18, parseFloat(pitch) || 1.04));
+    this.userSettings.pitch = val;
+    this.voicePitchLabel = val < 0.99 ? 'low' : val > 1.09 ? 'high' : 'mid';
+    localStorage.setItem('maya_voice_pitch', String(val));
+    localStorage.setItem('maya_voice_pitch_label', this.voicePitchLabel);
+  }
+
+  getSelectedVoiceInfo() {
+    const activeCloud = this.providerStatus?.providers?.find((p) => p.id !== 'browser' && p.configured && !p.cooling_down);
+    const hasTamilVoice = this.voices.some((v) => (v.lang || '').toLowerCase().startsWith('ta') && !this.isMaleVoice(v));
+    if (!this.synthesis) {
+      return {
+        supported: false,
+        voiceName: activeCloud ? activeCloud.label : 'Unsupported',
+        lang: this.userSettings.lang || 'en-IN',
+        isFemale: true,
+        isNaturalOrNeural: Boolean(activeCloud),
+        tamilVoiceAvailable: Boolean(activeCloud?.supports_tamil),
+        activeProvider: this.voiceProvider === 'browser' || this.voicePreset === 'maya_local' ? 'browser' : (activeCloud?.id || 'browser'),
+      };
+    }
+    const v = this.selectedVoice || this.getVoiceForText(this.spokenLanguage === 'ta' ? 'வணக்கம்' : '');
+    const name = v?.name || 'System Default';
+    const lower = name.toLowerCase();
+    return {
+      supported: true,
+      voiceName: name,
+      lang: v?.lang || this.userSettings?.lang || 'en-IN',
+      isFemale: this.isFemaleVoice(v) || !this.isMaleVoice(v),
+      isNaturalOrNeural: Boolean(activeCloud) || lower.includes('natural') || lower.includes('neural') || lower.includes('online'),
+      tamilVoiceAvailable: hasTamilVoice || Boolean(activeCloud?.supports_tamil),
+      activeProvider: this.voiceProvider === 'browser' || this.voicePreset === 'maya_local' ? 'browser' : (activeCloud?.id || 'browser'),
+    };
+  }
+
+  // =========================================================
+  // Voice Discovery & Consistent Female Indian Voice Ranking
   // =========================================================
 
   initVoiceDiscovery() {
@@ -129,55 +268,92 @@ class MayaVoiceEngine {
     }
   }
 
+  isMaleVoice(voice) {
+    if (!voice || !voice.name) return false;
+    const name = voice.name.toLowerCase();
+    return /\b(?:male|david|george|mark|ravi|prabhat|valluvar|daniel|alex|fred|thomas|richard|james|guy|ryan|eric|christopher)\b/.test(name);
+  }
+
   isFemaleVoice(voice) {
     if (!voice || !voice.name) return false;
     const name = voice.name.toLowerCase();
-    if (/\b(?:male|david|george|mark|ravi|prabhat|daniel|alex|fred)\b/.test(name)) return false;
-    return /\b(?:female|zira|veena|samantha|karen|victoria|heera|neerja|swara|aditi|anjali|priya|woman|girl)\b/.test(name);
+    if (this.isMaleVoice(voice)) return false;
+    return /\b(?:female|neerja|heera|pallavi|swara|veena|aditi|ananya|priya|kavya|shruti|lekha|samantha|karen|victoria|jenny|aria|sonia|hazel|zira|woman|girl)\b/.test(name);
+  }
+
+  isMalePersonaSelected() {
+    return this.voicePreset === 'ravi_young' || this.voicePreset === 'arjun_pro' || (window.currentUser?.buddy_gender === 'boy' && !this.voicePreset.startsWith('maya') && !this.voicePreset.startsWith('ananya'));
   }
 
   rankVoice(v, isTamil) {
-    if (!v || !v.name) return -100;
+    if (!v || !v.name) return -200;
     const name = v.name.toLowerCase();
     const lang = (v.lang || '').toLowerCase();
+    const wantMale = this.isMalePersonaSelected();
     let score = 0;
 
-    // Highest bonus for Natural / Online neural voices on Windows Edge
-    if (name.includes('natural') || name.includes('online')) score += 60;
+    // Strongest bonus for Natural / Online Neural voices (e.g. Edge Neerja / Pallavi)
+    if (name.includes('natural') || name.includes('online')) score += 70;
+    if (name.includes('google')) score += 18;
 
     if (isTamil) {
-      if (lang.startsWith('ta')) score += 100;
-      if (name.includes('swara') || name.includes('pallavi')) score += 40;
-    } else {
-      // Indian English
-      if (lang.includes('en-in') || lang.includes('en_in')) score += 45;
-      else if (lang.startsWith('en')) score += 20;
+      if (lang.startsWith('ta')) score += 110;
+      else if (lang.includes('en-in') || lang.includes('en_in')) score += 25;
+      if (wantMale) {
+        if (name.includes('valluvar')) score += 40;
+      } else {
+        if (name.includes('pallavi')) score += 55;
+        if (name.includes('swara')) score += 35;
+        if (this.isFemaleVoice(v)) score += 40;
+        if (this.isMaleVoice(v)) score -= 90;
+      }
+      return score;
+    }
 
-      // Female voice preference for Maya
-      if (this.isFemaleVoice(v)) score += 35;
-      if (name.includes('heera')) score += 30;
-      if (name.includes('neerja')) score += 30;
-      if (name.includes('jenny')) score += 25;
-      if (name.includes('zira')) score += 20;
-      if (name.includes('veena')) score += 20;
+    // Indian English / Thanglish
+    if (lang.includes('en-in') || lang.includes('en_in')) score += 55;
+    else if (lang.includes('en-gb') || lang.includes('en_gb')) score += 26;
+    else if (lang.startsWith('en')) score += 20;
+
+    if (wantMale) {
+      if (name.includes('prabhat')) score += 45;
+      if (this.isMaleVoice(v)) score += 35;
+      if (this.isFemaleVoice(v)) score -= 40;
+    } else {
+      if (this.isFemaleVoice(v)) score += 45;
+      if (this.isMaleVoice(v)) score -= 120;
+      if (name.includes('neerja')) score += 55;
+      if (name.includes('heera')) score += 42;
+      if (name.includes('veena')) score += 36;
+      if (name.includes('aditi')) score += 34;
+      if (name.includes('swara')) score += 28;
+      if (name.includes('jenny') || name.includes('aria')) score += 25;
+      if (name.includes('hazel')) score += 22;
+      if (name.includes('zira')) score += 18;
+      if (name.includes('samantha')) score += 20;
     }
     return score;
   }
 
-  getVoiceForText(text = '') {
+  getVoiceForText(text = '', langHint = '') {
     if (!this.voices || this.voices.length === 0) {
       this.voices = (this.synthesis ? this.synthesis.getVoices() : []) || [];
     }
     if (!this.voices.length) return null;
 
-    // Check if user explicitly chose a voice in settings
-    const storedVoiceURI = localStorage.getItem('maya_preferred_voice_uri');
+    const isTamil =
+      /[\u0B80-\u0BFF]/.test(text) ||
+      String(langHint || '').toLowerCase().startsWith('ta') ||
+      (this.spokenLanguage === 'ta');
+
+    // Separate user voice URI preferences per language so switching modes stays consistent
+    const langStoredKey = isTamil ? 'maya_preferred_voice_uri_ta' : 'maya_preferred_voice_uri_en';
+    const storedVoiceURI = localStorage.getItem(langStoredKey) || (!isTamil ? localStorage.getItem('maya_preferred_voice_uri') : null);
     if (storedVoiceURI) {
-      const preferred = this.voices.find(v => v.voiceURI === storedVoiceURI);
+      const preferred = this.voices.find((v) => v.voiceURI === storedVoiceURI);
       if (preferred) return preferred;
     }
 
-    const isTamil = /[\u0B80-\u0BFF]/.test(text) || (this.userSettings.lang || '').startsWith('ta');
     const sorted = [...this.voices].sort((a, b) => this.rankVoice(b, isTamil) - this.rankVoice(a, isTamil));
     return sorted[0] || this.voices[0];
   }
@@ -186,24 +362,24 @@ class MayaVoiceEngine {
     const badge = document.getElementById('detectedVoiceBadge');
     const nameEl = document.getElementById('detectedVoiceName');
     const selectEl = document.getElementById('speechVoiceSelect');
-    const active = this.selectedVoice || this.getVoiceForText('');
+    const isTamil = this.spokenLanguage === 'ta' || (this.userSettings.lang || '').startsWith('ta');
+    const active = this.selectedVoice || this.getVoiceForText(isTamil ? 'வணக்கம்' : '');
 
     if (active) {
       if (badge) badge.textContent = active.lang || 'en-IN';
-      if (nameEl) nameEl.textContent = active.name || 'System Voice';
+      if (nameEl) nameEl.textContent = `${active.name || 'System Voice'} (${active.lang || 'en-IN'})`;
     }
 
     if (selectEl && this.voices.length > 0) {
       selectEl.innerHTML = '';
-      const isTamil = (this.userSettings.lang || '').startsWith('ta');
       const sorted = [...this.voices].sort((a, b) => this.rankVoice(b, isTamil) - this.rankVoice(a, isTamil));
 
       sorted.forEach(v => {
         const opt = document.createElement('option');
         opt.value = v.voiceURI;
-        const isNatural = v.name.toLowerCase().includes('natural');
+        const isNatural = v.name.toLowerCase().includes('natural') || v.name.toLowerCase().includes('online');
         const isFemale = this.isFemaleVoice(v);
-        opt.textContent = `${v.name} (${v.lang})${isNatural ? ' ✨ Natural' : ''}${isFemale ? ' 👩' : ''}`;
+        opt.textContent = `${v.name} (${v.lang})${isNatural ? ' [Neural]' : ''}${isFemale ? ' [Female]' : ''}`;
         if (active && v.voiceURI === active.voiceURI) {
           opt.selected = true;
         }
@@ -214,9 +390,11 @@ class MayaVoiceEngine {
         selectEl._boundMaya = true;
         selectEl.addEventListener('change', (e) => {
           const chosenURI = e.target.value;
-          localStorage.setItem('maya_preferred_voice_uri', chosenURI);
+          const isTa = this.spokenLanguage === 'ta' || (this.userSettings.lang || '').startsWith('ta');
+          localStorage.setItem(isTa ? 'maya_preferred_voice_uri_ta' : 'maya_preferred_voice_uri_en', chosenURI);
+          if (!isTa) localStorage.setItem('maya_preferred_voice_uri', chosenURI);
           this.selectedVoice = this.voices.find(v => v.voiceURI === chosenURI) || null;
-          if (nameEl && this.selectedVoice) nameEl.textContent = this.selectedVoice.name;
+          if (nameEl && this.selectedVoice) nameEl.textContent = `${this.selectedVoice.name} (${this.selectedVoice.lang})`;
           window.showToast?.(`Voice updated to: ${this.selectedVoice?.name}`, 'success');
         });
       }
@@ -584,10 +762,37 @@ class MayaVoiceEngine {
         const candidate = (finalText || interimText).trim();
         if (!candidate) return;
 
+        // 0. Passive Wake-Word Gate (only when continuous mode is off and wake-word mode is active)
+        if (this.state === this.STATES.WAKE_WORD_DETECTION && this.wakeWordEnabled && !this.awaitingWakeCommand) {
+          const wakeMatch = candidate.match(/^(?:(?:hey|hi|hello|ok|okay|ஏய்|ஹே|ஹாய்|ஹலோ)\s+)?(?:maya|ravi|jarvis|மாயா|ரவி)(?:[\s,:\-!.]+(.*))?$/i);
+          if (!wakeMatch) {
+            return;
+          }
+          const trailing = (wakeMatch[1] || '').trim();
+          this.setState(this.STATES.LISTENING, { message: 'Listening... Speak your command' });
+          if (trailing.length >= 2 && finalText.trim().length > 0) {
+            this.awaitingWakeCommand = false;
+            this.processInput(trailing);
+            return;
+          }
+          if (finalText.trim().length > 0) {
+            this.awaitingWakeCommand = true;
+            clearTimeout(this.wakeCommandTimer);
+            this.wakeCommandTimer = setTimeout(() => {
+              this.awaitingWakeCommand = false;
+              if (!this.isContinuous && this.wakeWordEnabled && this.state === this.STATES.LISTENING) {
+                this.setState(this.STATES.WAKE_WORD_DETECTION);
+              }
+            }, 10000);
+            void this.speak(this.spokenLanguage === 'ta' ? 'சொல்லுங்க!' : this.spokenLanguage === 'tanglish' ? 'Sollunga!' : 'Yes, listening!');
+          }
+          return;
+        }
+
         // 1. Real-Time Barge-In & Smart Self-Echo Filter while SPEAKING or THINKING:
         if (this.state === this.STATES.SPEAKING || this.state === this.STATES.THINKING || this.state === this.STATES.REASONING) {
           const stopCandidate = candidate.toLowerCase();
-          if (/(?:(?:^|\s)(?:maya\s+)?(?:stop(?:\s+talking|\s+speaking|\s+listening)?|be\s+quiet|silence|shut\s+up|pause|wait|hold\s+on|cancel|pesadha|pesatha|podhum|niruthu|enough)(?:\s|$|[!?.])|நிறுத்து|நிறுத்துங்க|போதும்|பேசாதே|பேசாத|வேண்டாம்|இடைநிறுத்து)/i.test(stopCandidate)) {
+          if (/(?:(?:^|\s)(?:maya\s+)?(?:stop(?:\s+talking|\s+speaking|\s+listening)?|be\s+quiet|silence|shut\s+up|pause|wait|hold\s+on|cancel|pesadha|pesatha|podhum|pothum|niruthu|niruthunga|enough)(?:\s|$|[!?.])|நிறுத்து|நிறுத்துங்க|போதும்|பேசாதே|பேசாத|வேண்டாம்|இடைநிறுத்து)/i.test(stopCandidate)) {
             if (/(?:stop\s+listening|exit\s+hands-?free|end\s+conversation|kelkatha)/i.test(stopCandidate)) {
               this.endContinuous();
             } else {
@@ -623,14 +828,18 @@ class MayaVoiceEngine {
         // Instant End-of-speech execution (0ms on final transcript, smart pause detection on interim)
         if (finalText.trim().length > 0) {
           clearTimeout(this.silenceTimer);
+          clearTimeout(this.wakeCommandTimer);
+          this.awaitingWakeCommand = false;
           this.emitConversationInterim('');
           this.processInput(finalText.trim());
         } else if (interimText.trim().length >= 3) {
           clearTimeout(this.silenceTimer);
           const words = interimText.trim().split(/\s+/).length;
-          const waitMs = words >= 3 ? 260 : 420;
+          const waitMs = words >= 3 ? 280 : 450;
           this.silenceTimer = setTimeout(() => {
             if ((this.state === this.STATES.LISTENING || this.isContinuous) && interimText.trim().length >= 3) {
+              clearTimeout(this.wakeCommandTimer);
+              this.awaitingWakeCommand = false;
               this.emitConversationInterim('');
               this.processInput(interimText.trim());
             }
@@ -956,11 +1165,18 @@ class MayaVoiceEngine {
     const text = rawText.trim();
     const now = Date.now();
 
-    // Prevent duplicate firing within 1.2 seconds
-    if (text.toLowerCase() === this.lastProcessedText.toLowerCase() && (now - this.lastProcessedTime) < 1200) {
+    // Prevent duplicate firing within 1.8 seconds (normalized across case, punctuation & wake word)
+    const normalizedDedup = text
+      .toLowerCase()
+      .replace(/^(?:hey\s+|hi\s+|ok\s+|okay\s+|ஏய்\s+)?(?:maya|ravi|jarvis|மாயா)[\s,:\-!]*/i, '')
+      .replace(/[^\p{L}\p{N}\s]/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const isInstantControl = /^(?:stop|pause|resume|yes|no|next|previous|நிறுத்து|போதும்)$/i.test(normalizedDedup);
+    if (!isInstantControl && normalizedDedup && normalizedDedup === this.lastProcessedText && (now - this.lastProcessedTime) < 1800) {
       return;
     }
-    this.lastProcessedText = text;
+    this.lastProcessedText = normalizedDedup || text.toLowerCase();
     this.lastProcessedTime = now;
 
     // Concurrency ownership: increment turn token and create turn AbortController
@@ -1313,7 +1529,9 @@ class MayaVoiceEngine {
           body: JSON.stringify({
             query: query,
             current_page: window.location.pathname,
-            deep: this.deepMode
+            deep: this.deepMode,
+            display_language: this.displayLanguage,
+            spoken_language: this.spokenLanguage,
           }),
           signal: this.activeAbortController?.signal
         });
@@ -1331,12 +1549,22 @@ class MayaVoiceEngine {
         return;
       }
 
-      const latencyMs = Math.round(performance.now() - turnStartTime);
-      this.broadcastLatency(latencyMs);
+      const nluMs = Math.round(performance.now() - turnStartTime);
+      this.broadcastLatency(nluMs);
 
-      const reply = data.response || data.reply || "Done";
-      this.updateTranscript(reply);
-      this.appendConversationTurn('assistant', reply);
+      const displayReply = data.display_text || data.response || data.reply || "Done";
+      const spokenReply = data.tts_text || data.spoken_text || data.response || data.reply || "Done";
+      const ttsLang = data.tts_lang || (this.spokenLanguage === 'ta' ? 'ta-IN' : 'en-IN');
+      const emotion = data.emotion || 'warm';
+
+      this.lastTelemetry = {
+        ...this.lastTelemetry,
+        nluMs: data.latency_ms ?? nluMs,
+        detectedLang: data.detected_language || this.spokenLanguage || 'en',
+        emotion,
+      };
+      this.updateTranscript(displayReply);
+      this.appendConversationTurn('assistant', displayReply);
 
       // Dispatch UI actions IMMEDIATELY without waiting for TTS audio to finish
       if (Array.isArray(data.ui_actions) && data.ui_actions.length && window.jarvisActions) {
@@ -1353,10 +1581,24 @@ class MayaVoiceEngine {
         window.jarvisActions.renderLiveActions(data.live_actions, data.confirmation);
       }
 
-      this.updateDialogueCards(query, reply);
+      this.updateDialogueCards(query, displayReply);
 
       if (turnId === this.activeTurnId) {
-        await this.speak(reply, { alreadyAppended: true });
+        const ttsStart = performance.now();
+        const spRes = await this.speak(spokenReply, {
+          alreadyAppended: true,
+          lang: ttsLang,
+          emotion,
+          displayText: displayReply,
+        });
+        const ttsMs = Math.round(performance.now() - ttsStart);
+        this.lastTelemetry = {
+          ...this.lastTelemetry,
+          ttsMs,
+          totalMs: Math.round(performance.now() - turnStartTime),
+          provider: spRes?.provider || 'browser',
+        };
+        window.dispatchEvent(new CustomEvent('maya:telemetry', { detail: this.lastTelemetry }));
       }
     } catch (e) {
       if (e.name === 'AbortError') {
@@ -1382,6 +1624,10 @@ class MayaVoiceEngine {
   }
 
   resumeOrIdle() {
+    if (this._suppressMicResume) {
+      this.setState(this.STATES.IDLE);
+      return;
+    }
     if (this.isLiveDuplex) {
       this.setState(this.STATES.LIVE);
       return;
@@ -1550,23 +1796,48 @@ class MayaVoiceEngine {
       if (requestId !== this.speechRequestId) return { success: false, reason: 'cancelled' };
     }
 
-    // 1. Skip network TTS fetch automatically when server lacks cloud TTS keys (<15ms browser female voice)
+    // 1. Only hit server neural TTS when a cloud provider is configured (or forceNeural) AND user did not pick local browser voice
+    const forceBrowser =
+      Boolean(options.browserOnly) ||
+      this.voicePreset === 'maya_local' ||
+      this.voiceProvider === 'browser';
+
     const useNeuralNetworkFetch =
-      !options.browserOnly &&
-      this.neuralTtsAvailable !== false &&
-      (options.forceNeural || this.ttsMode === 'neural' || spokenText.length > 120);
+      !forceBrowser &&
+      (options.forceNeural || this.neuralTtsAvailable === true) &&
+      this.ttsMode !== 'fast';
 
     if (useNeuralNetworkFetch) {
       try {
         this.ttsAbortController = new AbortController();
+        const activeConfigured = this.providerStatus?.providers?.find((p) => p.id !== 'browser' && p.configured && !p.cooling_down);
+        const usingOmniVoice =
+          this.voiceProvider === 'omnivoice' ||
+          (this.voiceProvider === 'auto' && activeConfigured?.id === 'omnivoice');
+        const timeoutMs = usingOmniVoice ? 22000 : (this.neuralTtsAvailable === true ? 5200 : 1400);
         const raceTimer = setTimeout(() => {
           try { this.ttsAbortController?.abort(); } catch (e) {}
-        }, 850);
+        }, timeoutMs);
 
-        const res = await fetch('/api/voice/synthesize', {
+        const endpoint =
+          (this.activeStreamingProvider || spokenText.length > 140)
+            ? '/api/voice/synthesize/stream'
+            : '/api/voice/synthesize';
+
+        const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: spokenText, preset: options.preset }),
+          body: JSON.stringify({
+            text: spokenText,
+            preset: options.preset || this.voicePreset,
+            provider: this.voiceProvider,
+            speed: typeof options.rate === 'number' ? options.rate : this.userSettings.rate,
+            pitch: this.voicePitchLabel || 'mid',
+            emotion: options.emotion || 'warm',
+            display_language: this.displayLanguage,
+            spoken_language: this.spokenLanguage,
+            full_speech: Boolean(options.fullSpeech),
+          }),
           signal: this.ttsAbortController.signal,
         });
         clearTimeout(raceTimer);
@@ -1576,6 +1847,7 @@ class MayaVoiceEngine {
         }
 
         const ct = (res.headers.get('content-type') || '').toLowerCase();
+        const headerProvider = res.headers.get('x-tts-provider') || 'neural-tts';
         if (res.ok && ct.startsWith('audio/')) {
           this.neuralTtsAvailable = true;
           const arrayBuf = await res.arrayBuffer();
@@ -1592,30 +1864,48 @@ class MayaVoiceEngine {
               this.neuralAudioCache.delete(this.neuralAudioCache.keys().next().value);
             }
             this.neuralAudioCache.set(cacheKey, decoded);
-            return await playDecodedBuffer(decoded, 'gemini-neural-tts');
+            return await playDecodedBuffer(decoded, headerProvider);
           }
         } else if (res.ok && ct.includes('json')) {
           const fallbackMeta = await res.json().catch(() => null);
           if (fallbackMeta?.reason === 'provider_unavailable') {
             this.neuralTtsAvailable = false;
           }
+          if (fallbackMeta?.tts_text) {
+            options.ttsNormalizedText = fallbackMeta.tts_text;
+            options.lang = fallbackMeta.tts_lang || options.lang;
+          }
         }
       } catch (err) {
         if (requestId !== this.speechRequestId) {
           return { success: false, reason: 'aborted' };
         }
-        // On 850ms timeout or error, seamlessly fall straight through to instant browser SpeechSynthesis!
+        // Gracefully fall straight through to instant browser SpeechSynthesis
       }
     }
 
-    // 2. Clean Browser SpeechSynthesis Fallback
+    // 2. Clean Sentence-Chunked Browser SpeechSynthesis Fallback (natural pacing, no 15s cutoffs)
+    const browserSpokenText = options.ttsNormalizedText || spokenText;
+    const chunks =
+      browserSpokenText.length > 180
+        ? (browserSpokenText.match(/[^.!?।]+[.!?।]*/g) || [browserSpokenText]).map((c) => c.trim()).filter(Boolean)
+        : [browserSpokenText];
+
+    const emotion = options.emotion || 'warm';
+    const baseRate = typeof options.rate === 'number' ? options.rate : this.userSettings.rate;
+    const basePitch = typeof options.pitch === 'number' ? options.pitch : this.userSettings.pitch;
+    const rateOffset = emotion === 'cheerful' ? 0.03 : emotion === 'calm' ? -0.04 : emotion === 'alert' ? 0.04 : emotion === 'apologetic' ? -0.03 : 0;
+    const pitchOffset = emotion === 'cheerful' ? 0.02 : emotion === 'calm' ? -0.02 : emotion === 'apologetic' ? -0.02 : 0;
+    const effectiveRate = Math.max(0.8, Math.min(1.25, baseRate + rateOffset));
+    const effectivePitch = Math.max(0.88, Math.min(1.16, basePitch + pitchOffset));
+
     return new Promise((resolve) => {
       if (requestId !== this.speechRequestId) {
         resolve({ success: false, reason: 'aborted' });
         return;
       }
       if (!this.synthesis) {
-        this.updateTranscript(spokenText);
+        this.updateTranscript(options.displayText || spokenText);
         resolve({ success: false, reason: 'unsupported' });
         return;
       }
@@ -1624,24 +1914,12 @@ class MayaVoiceEngine {
         if (this.synthesis.paused) this.synthesis.resume();
       } catch (e) {}
 
-      const utterance = new SpeechSynthesisUtterance(spokenText);
-      this.currentUtterance = utterance;
-
-      const targetVoice = options.voice || this.getVoiceForText(spokenText);
-      if (targetVoice) {
-        utterance.voice = targetVoice;
-        utterance.lang = targetVoice.lang || 'en-IN';
-      }
-
-      utterance.rate = typeof options.rate === 'number' ? options.rate : this.userSettings.rate;
-      utterance.pitch = typeof options.pitch === 'number' ? options.pitch : this.userSettings.pitch;
-      utterance.volume = 1.0;
-
+      let chunkIdx = 0;
       let finished = false;
       let safetyTimer = null;
       let pulseTimer = null;
 
-      const finish = () => {
+      const finishAll = (reason = 'completed') => {
         if (finished) return;
         finished = true;
         clearTimeout(safetyTimer);
@@ -1658,38 +1936,79 @@ class MayaVoiceEngine {
             this.startListening();
           } else if (this.isPaused) {
             this.setState(this.STATES.PAUSED);
+          } else if (this.wakeWordEnabled && !this.isContinuous) {
+            this.setState(this.STATES.WAKE_WORD_DETECTION);
           } else {
             this.setState(this.STATES.IDLE);
           }
         }
         window.dispatchEvent(new CustomEvent('maya:speech-end'));
-        resolve({ success: true, provider: 'browser' });
+        resolve({ success: reason === 'completed', provider: 'browser' });
       };
 
-      utterance.onstart = () => {
-        this.setState(this.STATES.SPEAKING, { message: `Maya is speaking: "${spokenText.slice(0, 45)}..."` });
-        window.dispatchEvent(new CustomEvent('maya:speech-start', { detail: { text: spokenText, provider: 'browser' } }));
-        let step = 0;
-        pulseTimer = setInterval(() => {
-          step += 0.35;
-          this.broadcastAudioLevel(0.28 + Math.abs(Math.sin(step)) * 0.45);
-        }, 60);
-        const words = spokenText.split(/\s+/).length;
-        const dur = Math.max(2500, Math.min(25000, (words / 2.0) * 1000 + 2000));
-        safetyTimer = setTimeout(finish, dur);
+      const speakNextChunk = () => {
+        if (requestId !== this.speechRequestId) {
+          finishAll('cancelled');
+          return;
+        }
+        if (chunkIdx >= chunks.length) {
+          finishAll('completed');
+          return;
+        }
+        const part = chunks[chunkIdx++];
+        const utterance = new SpeechSynthesisUtterance(part);
+        this.currentUtterance = utterance;
+
+        const targetVoice = options.voice || this.getVoiceForText(part, options.lang || '');
+        if (targetVoice) {
+          utterance.voice = targetVoice;
+          utterance.lang = options.lang || targetVoice.lang || 'en-IN';
+        } else if (options.lang) {
+          utterance.lang = options.lang;
+        }
+        utterance.rate = effectiveRate;
+        utterance.pitch = effectivePitch;
+        utterance.volume = 1.0;
+
+        utterance.onstart = () => {
+          if (chunkIdx === 1) {
+            this.setState(this.STATES.SPEAKING, { message: `Maya: "${(options.displayText || spokenText).slice(0, 48)}..."` });
+            window.dispatchEvent(new CustomEvent('maya:speech-start', { detail: { text: part, provider: 'browser', emotion } }));
+            let step = 0;
+            pulseTimer = setInterval(() => {
+              step += 0.35;
+              this.broadcastAudioLevel(0.28 + Math.abs(Math.sin(step)) * 0.45);
+            }, 60);
+          }
+          clearTimeout(safetyTimer);
+          const words = part.split(/\s+/).length;
+          safetyTimer = setTimeout(() => {
+            if (chunkIdx < chunks.length) speakNextChunk();
+            else finishAll('completed');
+          }, Math.max(2500, Math.min(20000, (words / 1.9) * 1000 + 2000)));
+        };
+
+        utterance.onend = () => {
+          clearTimeout(safetyTimer);
+          if (chunkIdx < chunks.length && requestId === this.speechRequestId) {
+            setTimeout(speakNextChunk, 65);
+          } else {
+            finishAll('completed');
+          }
+        };
+        utterance.onerror = () => {
+          clearTimeout(safetyTimer);
+          finishAll('error');
+        };
+
+        try {
+          this.synthesis.speak(utterance);
+        } catch (err) {
+          finishAll('error');
+        }
       };
 
-      utterance.onend = finish;
-      utterance.onerror = () => {
-        clearTimeout(safetyTimer);
-        finish();
-      };
-
-      try {
-        this.synthesis.speak(utterance);
-      } catch (err) {
-        finish();
-      }
+      speakNextChunk();
     });
   }
 
@@ -2008,6 +2327,11 @@ class MayaVoiceEngine {
       } catch (e) {}
       this.currentAudio = null;
     }
+    if (this.currentObjectUrl) {
+      try { URL.revokeObjectURL(this.currentObjectUrl); } catch (e) {}
+      this.currentObjectUrl = null;
+    }
+    clearTimeout(this.wakeCommandTimer);
     this.broadcastAudioLevel(0);
   }
 
@@ -2096,8 +2420,14 @@ class MayaVoiceEngine {
     try {
       if (navigator.permissions && typeof navigator.permissions.query === 'function') {
         const perm = await navigator.permissions.query({ name: 'microphone' });
+        this.micPermissionState = perm.state;
         if (perm.state === 'granted') {
-          this.startContinuous({ silent: true });
+          if (this.continuousMode) {
+            this.startContinuous({ silent: true });
+          } else if (this.wakeWordEnabled) {
+            this.setState(this.STATES.WAKE_WORD_DETECTION);
+            this.startListening();
+          }
           return;
         }
         if (perm.state === 'denied') {
@@ -2151,6 +2481,109 @@ class MayaVoiceEngine {
 
     // Auto-activate full hands-free voice control on app entry
     setTimeout(() => this.enableAutoVoiceOnEntry(), 180);
+  }
+
+  // =========================================================
+  // Foreground-Only Non-Overlapping Notification Announcements
+  // =========================================================
+
+  enqueueNotificationAnnouncement(payload) {
+    if (!payload || !payload.notification_id) return false;
+    if (!this._notificationSpeechQueue) this._notificationSpeechQueue = [];
+    if (!this._announcedNotificationIds) this._announcedNotificationIds = new Set();
+
+    const nId = String(payload.notification_id);
+    if (this._announcedNotificationIds.has(nId)) return false;
+
+    if (payload.maya_enabled === false || payload.maya_muted === true) {
+      this._reportAnnouncementStatus(nId, 'skipped_muted', payload.preferred_language);
+      return false;
+    }
+    if (document.visibilityState !== 'visible') {
+      this._reportAnnouncementStatus(nId, 'skipped_inactive', payload.preferred_language);
+      return false;
+    }
+
+    const langPref =
+      payload.preferred_language === 'ta' ||
+      payload.preferred_language === 'tanglish' ||
+      payload.preferred_language === 'en'
+        ? payload.preferred_language
+        : this.spokenLanguage === 'ta' || this.spokenLanguage === 'tanglish'
+        ? this.spokenLanguage
+        : 'en';
+    const text =
+      (payload.texts && payload.texts[langPref]) || payload.text || payload.title || '';
+    if (!text.trim()) return false;
+
+    this._announcedNotificationIds.add(nId);
+    this._notificationSpeechQueue.push({
+      notificationId: nId,
+      language: langPref,
+      text: text.trim(),
+    });
+    void this.drainNotificationQueue();
+    return true;
+  }
+
+  async drainNotificationQueue() {
+    if (this._isSpeakingNotification) return;
+    if (!this._notificationSpeechQueue || this._notificationSpeechQueue.length === 0) return;
+
+    // Wait cleanly if Maya is actively speaking or listening to the user
+    if (
+      this.state === this.STATES.SPEAKING ||
+      this.state === this.STATES.LISTENING ||
+      this.state === this.STATES.PROCESSING
+    ) {
+      setTimeout(() => void this.drainNotificationQueue(), 1200);
+      return;
+    }
+
+    this._isSpeakingNotification = true;
+    while (this._notificationSpeechQueue.length > 0) {
+      const item = this._notificationSpeechQueue.shift();
+      if (!item) continue;
+      if (document.visibilityState !== 'visible') {
+        this._reportAnnouncementStatus(item.notificationId, 'skipped_inactive', item.language);
+        continue;
+      }
+      try {
+        this._suppressMicResume = true;
+        const out = await this.speak(item.text, {
+          alreadyAppended: true,
+          notificationOnly: true,
+          lang: item.language === 'ta' ? 'ta-IN' : 'en-IN',
+        });
+        if (out && out.success !== false) {
+          this._reportAnnouncementStatus(item.notificationId, 'announced', item.language);
+        } else {
+          this._reportAnnouncementStatus(item.notificationId, 'failed', item.language);
+        }
+      } catch {
+        this._reportAnnouncementStatus(item.notificationId, 'failed', item.language);
+      } finally {
+        this._suppressMicResume = false;
+      }
+    }
+    this._isSpeakingNotification = false;
+  }
+
+  _reportAnnouncementStatus(notificationId, status, language) {
+    try {
+      const csrfToken =
+        window.csrfToken ||
+        document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
+        '';
+      fetch(`/api/notifications/maya/${encodeURIComponent(notificationId)}/announced`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(csrfToken ? { 'X-CSRFToken': csrfToken } : {}),
+        },
+        body: JSON.stringify({ status, language }),
+      }).catch(() => {});
+    } catch {}
   }
 }
 

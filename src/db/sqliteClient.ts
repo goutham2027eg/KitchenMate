@@ -5,6 +5,9 @@ import { migration002AppPersistence } from './migrations/002_app_persistence.js'
 import { migration003Notifications } from './migrations/003_notifications.js';
 import { migration004VoiceSuperEngine } from './migrations/004_voice_super_engine.js';
 import { migration005EmailInfrastructure } from './migrations/005_email_infrastructure.js';
+import { migration006MayaVoiceV5 } from './migrations/006_maya_voice_v5.js';
+import { migration007UnifiedNotificationsGmail } from './migrations/007_unified_notifications_gmail.js';
+import { migration008PersonalizedNotificationInbox } from './migrations/008_personalized_notification_inbox.js';
 
 const ALL_MIGRATIONS: Migration[] = [
   migration001AiTables,
@@ -12,6 +15,9 @@ const ALL_MIGRATIONS: Migration[] = [
   migration003Notifications,
   migration004VoiceSuperEngine,
   migration005EmailInfrastructure,
+  migration006MayaVoiceV5,
+  migration007UnifiedNotificationsGmail,
+  migration008PersonalizedNotificationInbox,
 ];
 
 class SQLiteManager {
@@ -115,20 +121,84 @@ class SQLiteManager {
       .all() as Array<{ version: number; name: string; applied_at: string }>;
   }
 
-  withTransaction<T>(db: DatabaseSync, fn: () => T): T {
-    db.exec('BEGIN');
-    try {
-      const result = fn();
-      db.exec('COMMIT');
-      return result;
-    } catch (err) {
+  getActivePath(): string {
+    return this.activePath || this.resolveDbPath();
+  }
+
+  verifyForeignKeysEnabled(): boolean {
+    const db = this.getDb();
+    const row = db.prepare('PRAGMA foreign_keys;').get() as { foreign_keys?: number } | undefined;
+    return Number(row?.foreign_keys || 0) === 1;
+  }
+
+  checkIntegrity(): { ok: boolean; status: string } {
+    const db = this.getDb();
+    const row = db.prepare('PRAGMA integrity_check;').get() as Record<string, unknown> | undefined;
+    const status = row ? String(Object.values(row)[0] || '').trim() : 'unknown';
+    return { ok: status.toLowerCase() === 'ok', status };
+  }
+
+  runWithBusyRetry<T>(fn: () => T, maxRetries = 3): T {
+    let attempt = 0;
+    while (true) {
       try {
-        db.exec('ROLLBACK');
-      } catch {
-        // Ignore rollback errors
+        return fn();
+      } catch (err: any) {
+        const msg = String(err?.message || '').toUpperCase();
+        const code = String(err?.errcode || err?.code || '').toUpperCase();
+        const isBusy =
+          msg.includes('SQLITE_BUSY') ||
+          msg.includes('DATABASE IS LOCKED') ||
+          code.includes('SQLITE_BUSY');
+        if (!isBusy || attempt >= maxRetries) {
+          throw err;
+        }
+        attempt += 1;
+        // Short synchronous jittered pause before retrying SQLITE_BUSY
+        const pauseMs = 25 * attempt + Math.floor(Math.random() * 20);
+        const end = Date.now() + pauseMs;
+        while (Date.now() < end) {
+          // intentional tiny sync wait inside sqlite busy retry
+        }
       }
-      throw err;
     }
+  }
+
+  close(): void {
+    if (!this.db) return;
+    try {
+      if (this.activePath && this.activePath !== ':memory:') {
+        try {
+          this.db.exec('PRAGMA wal_checkpoint(PASSIVE);');
+        } catch {
+          // Best-effort checkpoint during close
+        }
+      }
+      this.db.close();
+    } catch {
+      // Ignore close error on already-closed handle
+    } finally {
+      this.db = null;
+      this.activePath = '';
+    }
+  }
+
+  withTransaction<T>(db: DatabaseSync, fn: () => T): T {
+    return this.runWithBusyRetry(() => {
+      db.exec('BEGIN');
+      try {
+        const result = fn();
+        db.exec('COMMIT');
+        return result;
+      } catch (err) {
+        try {
+          db.exec('ROLLBACK');
+        } catch {
+          // Ignore rollback errors
+        }
+        throw err;
+      }
+    });
   }
 }
 

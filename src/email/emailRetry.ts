@@ -1,4 +1,4 @@
-import { sanitizeEmailHeader } from './emailConfig.js';
+import { redactEmailSecret } from './emailConfig.js';
 
 export interface ClassifiedEmailError {
   retryable: boolean;
@@ -22,7 +22,7 @@ const TRANSIENT_NETWORK_CODES = new Set([
 export function classifySmtpError(err: any): ClassifiedEmailError {
   const rawCode = String(err?.code || err?.responseCode || 'EMAIL_SEND_ERROR').trim();
   const responseCode = Number(err?.responseCode || 0);
-  const message = sanitizeEmailHeader(err?.message || 'SMTP delivery error', 240);
+  const message = redactEmailSecret(err?.message || 'SMTP delivery error');
 
   // Permanent 5xx SMTP errors (500..599 except 503 Service Unavailable) should not be retried
   const isPermanent5xx = responseCode >= 500 && responseCode < 600 && responseCode !== 503;

@@ -254,8 +254,16 @@ class ChatManager {
                 }
                 if (window.jarvisCompanion3D) window.jarvisCompanion3D.setState('done');
                 if (window.jarvis?.controller) window.jarvis.controller.setState('done');
-                if (window.voiceManager && accumulatedText) {
-                  window.voiceManager.speak(accumulatedText);
+                const toSpeak = payload.tts_text || payload.spoken_text || accumulatedText;
+                if (window.mayaVoice && toSpeak) {
+                  window.mayaVoice.speak(toSpeak, {
+                    alreadyAppended: true,
+                    lang: payload.tts_lang || undefined,
+                    emotion: payload.emotion || 'warm',
+                    displayText: payload.display_text || accumulatedText,
+                  });
+                } else if (window.voiceManager && toSpeak) {
+                  window.voiceManager.speak(toSpeak);
                 }
               }
             } catch (e) {}

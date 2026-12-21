@@ -1,7 +1,20 @@
 import { estimateProductPrice } from '../catalog.js';
 import { eventManager } from '../eventManager.js';
 import { notificationEventService } from '../notifications/NotificationEventService.js';
+import { notificationPreferenceService } from '../notifications/NotificationPreferenceService.js';
 import { CartItem, nowTimestamp, store } from '../store.js';
+
+function getSessionLocalDateKey(sessionId: string): string {
+  try {
+    const prefs = notificationPreferenceService.ensurePreferences(sessionId);
+    return notificationPreferenceService.getLocalClockParts(new Date(), prefs.preferred_timezone).dateKey;
+  } catch {
+    return notificationPreferenceService.getLocalClockParts(
+      new Date(),
+      (process.env.DEFAULT_TIMEZONE || 'Asia/Kolkata').trim() || 'Asia/Kolkata'
+    ).dateKey;
+  }
+}
 import { round2 } from '../utils/common.js';
 import { priceService } from './priceService.js';
 
@@ -459,20 +472,22 @@ class ReplenishmentService {
         reason,
         toast: `Added replacement for ${item.name} (${reason})`,
       });
-      void notificationEventService.emitEvent({
-        sessionId,
-        category: 'shopping',
-        eventType: 'shopping.auto_replenished',
-        priority: 'normal',
-        title: `Smart Cart: ${item.name} added`,
-        message: `Added replacement for ${item.name} (${reason}).`,
-        actionLabel: 'View Cart',
-        actionUrl: '/cart',
-        dedupeKey: `cart_auto:${item.id}:${new Date().toISOString().slice(0, 10)}`,
-        dedupeWindowMinutes: 24 * 60,
-        sourceEntityType: 'cart',
-        sourceEntityId: newCartRow.id,
-      });
+      if (item.expiry_source !== 'starter') {
+        void notificationEventService.emitEvent({
+          sessionId,
+          category: 'shopping',
+          eventType: 'shopping.auto_replenished',
+          priority: 'normal',
+          title: `Smart Cart: ${item.name} added`,
+          message: `Added replacement for ${item.name} (${reason}).`,
+          actionLabel: 'View Cart',
+          actionUrl: '/cart',
+          dedupeKey: `cart_auto:${item.id}:${getSessionLocalDateKey(sessionId)}`,
+          dedupeWindowMinutes: 24 * 60,
+          sourceEntityType: 'cart',
+          sourceEntityId: newCartRow.id,
+        });
+      }
     }
 
     // Also auto-suggest low-stock essentials that are not yet in active cart
@@ -552,7 +567,7 @@ class ReplenishmentService {
         message: msg,
         actionLabel: 'Review Cart',
         actionUrl: '/cart',
-        dedupeKey: `cart_ambig:${target.id}:${new Date().toISOString().slice(0, 10)}`,
+        dedupeKey: `cart_ambig:${target.id}:${getSessionLocalDateKey(sessionId)}`,
         dedupeWindowMinutes: 12 * 60,
         sourceEntityType: 'cart',
         sourceEntityId: target.id,

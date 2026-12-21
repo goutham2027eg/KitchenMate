@@ -5,10 +5,23 @@ import { sanitizeUntrustedInput } from '../security/promptGuard.js';
 import {
   ALL_NOTIFICATION_CATEGORIES,
   CategoryPreferencesMap,
+  EmailSenderMode,
   FrequencyMode,
+  MayaAnnouncementLanguage,
   NotificationCategory,
   NotificationPreferencesRecord,
+  PostExpiryPolicy,
 } from './types.js';
+
+export const DEFAULT_IMPORTANT_CATEGORIES: NotificationCategory[] = [
+  'expiry',
+  'expired',
+  'low_stock',
+  'medicine',
+  'security',
+];
+
+const DEFAULT_TIMEZONE = (process.env.DEFAULT_TIMEZONE || 'Asia/Kolkata').trim();
 
 const EMAIL_RX =
   /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
@@ -44,15 +57,41 @@ export function isValidTimezone(tz: unknown): boolean {
 
 export function getDefaultCategoryPreferences(): CategoryPreferencesMap {
   return {
-    expiry: { in_app: true, push: true, email: true },
-    inventory: { in_app: true, push: false, email: false },
-    use_first: { in_app: true, push: true, email: true },
-    food_rescue: { in_app: true, push: true, email: true },
-    shopping: { in_app: true, push: true, email: true },
-    recipes: { in_app: true, push: false, email: true },
-    maya: { in_app: true, push: true, email: false },
-    security: { in_app: true, push: true, email: true },
+    expiry: { in_app: true, push: true, email: true, maya: true },
+    expired: { in_app: true, push: true, email: true, maya: true },
+    medicine: { in_app: true, push: true, email: true, maya: true },
+    inventory: { in_app: true, push: false, email: false, maya: false },
+    low_stock: { in_app: true, push: true, email: false, maya: false },
+    use_first: { in_app: true, push: true, email: true, maya: true },
+    food_rescue: { in_app: true, push: true, email: true, maya: false },
+    shopping: { in_app: true, push: true, email: true, maya: false },
+    order: { in_app: true, push: true, email: true, maya: false },
+    recipes: { in_app: true, push: false, email: true, maya: false },
+    maya: { in_app: true, push: true, email: false, maya: true },
+    announcement: { in_app: true, push: true, email: false, maya: false },
+    system: { in_app: true, push: true, email: false, maya: false },
+    security: { in_app: true, push: true, email: true, maya: false },
   };
+}
+
+export function normalizeImportantCategories(raw: unknown): NotificationCategory[] {
+  const src = Array.isArray(raw) ? raw : DEFAULT_IMPORTANT_CATEGORIES;
+  const set = new Set<NotificationCategory>();
+  for (const item of src) {
+    const clean = String(item || '').trim() as NotificationCategory;
+    if (ALL_NOTIFICATION_CATEGORIES.includes(clean)) {
+      set.add(clean);
+    }
+  }
+  // Security alerts are always treated as important and cannot be downgraded out of Important view
+  set.add('security');
+  return Array.from(set);
+}
+
+function normalizePostExpiryPolicy(raw: unknown): PostExpiryPolicy {
+  const v = String(raw || '').trim().toLowerCase();
+  if (v === 'daily' || v === 'off') return v;
+  return 'once';
 }
 
 function normalizeCategories(raw: unknown): CategoryPreferencesMap {
@@ -65,6 +104,7 @@ function normalizeCategories(raw: unknown): CategoryPreferencesMap {
         in_app: src[cat].in_app !== undefined ? Boolean(src[cat].in_app) : defaults[cat].in_app,
         push: src[cat].push !== undefined ? Boolean(src[cat].push) : defaults[cat].push,
         email: src[cat].email !== undefined ? Boolean(src[cat].email) : defaults[cat].email,
+        maya: src[cat].maya !== undefined ? Boolean(src[cat].maya) : defaults[cat].maya,
       };
     }
   }
@@ -92,20 +132,27 @@ class NotificationPreferenceService {
       const defaults = getDefaultCategoryPreferences();
       const quietDefault = Boolean(user?.ai_permissions?.quietHoursEnabled);
 
+      const safeDefaultTz = isValidTimezone(DEFAULT_TIMEZONE) ? DEFAULT_TIMEZONE : 'Asia/Kolkata';
+
       db.prepare(
         `INSERT INTO notification_preferences (
           session_id, owner_uid, email, email_verified, email_unsubscribed, unsubscribe_token,
-          in_app_enabled, push_enabled, email_enabled, frequency_mode, daily_digest_hour,
-          preferred_timezone, quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
+          in_app_enabled, push_enabled, email_enabled, maya_enabled, maya_muted, maya_language,
+          email_sender_mode, custom_recipient_email, custom_recipient_verified,
+          frequency_mode, daily_digest_hour, preferred_timezone,
+          quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
+          important_categories_json, post_expiry_policy,
           categories_json, updated_at
-        ) VALUES (?, ?, ?, ?, 0, ?, 1, 1, 1, 'immediate', 8, 'UTC', ?, '22:00', '07:00', ?, ?)`
+        ) VALUES (?, ?, ?, ?, 0, ?, 1, 1, 1, 1, 0, 'auto', 'auto', NULL, 0, 'immediate', 8, ?, ?, '22:00', '07:00', ?, 'once', ?, ?)`
       ).run(
         sessionId,
         derivedUid,
         email,
         emailVerified ? 1 : 0,
         unsubToken,
+        safeDefaultTz,
         quietDefault ? 1 : 0,
+        JSON.stringify(DEFAULT_IMPORTANT_CATEGORIES),
         JSON.stringify(defaults),
         now
       );
@@ -120,20 +167,54 @@ class NotificationPreferenceService {
       parsedCats = {};
     }
 
+    let parsedImportant: unknown = DEFAULT_IMPORTANT_CATEGORIES;
+    try {
+      if (row.important_categories_json) {
+        parsedImportant = JSON.parse(String(row.important_categories_json));
+      }
+    } catch {
+      parsedImportant = DEFAULT_IMPORTANT_CATEGORIES;
+    }
+
+    const categories = normalizeCategories(parsedCats);
+    const importantCategories = normalizeImportantCategories(parsedImportant);
+    const postExpiryPolicy = normalizePostExpiryPolicy(row.post_expiry_policy);
+
+    const rawMayaLang = String(row.maya_language || 'auto');
+    const mayaLang: MayaAnnouncementLanguage =
+      rawMayaLang === 'en' || rawMayaLang === 'ta' || rawMayaLang === 'tanglish'
+        ? rawMayaLang
+        : 'auto';
+    const rawSenderMode = String(row.email_sender_mode || 'auto');
+    const senderMode: EmailSenderMode =
+      rawSenderMode === 'gmail_smtp' || rawSenderMode === 'gmail_oauth'
+        ? 'gmail_smtp'
+        : rawSenderMode === 'mailpit'
+        ? 'mailpit'
+        : 'auto';
+
     return {
       session_id: String(row.session_id),
       owner_uid: row.owner_uid ? String(row.owner_uid) : derivedUid,
       email: row.email ? String(row.email) : null,
       email_verified: Boolean(row.email_verified),
       email_unsubscribed: Boolean(row.email_unsubscribed),
+      custom_recipient_email: row.custom_recipient_email ? String(row.custom_recipient_email) : null,
+      custom_recipient_verified: Boolean(row.custom_recipient_verified),
+      email_sender_mode: senderMode,
       in_app_enabled: Boolean(row.in_app_enabled),
       push_enabled: Boolean(row.push_enabled),
       email_enabled: Boolean(row.email_enabled),
+      maya_enabled: row.maya_enabled === undefined ? true : Boolean(row.maya_enabled),
+      maya_muted: Boolean(row.maya_muted),
+      maya_language: mayaLang,
       frequency_mode: row.frequency_mode === 'daily_digest' ? 'daily_digest' : 'immediate',
       daily_digest_hour: Number.isInteger(Number(row.daily_digest_hour))
         ? Math.min(23, Math.max(0, Number(row.daily_digest_hour)))
         : 8,
-      preferred_timezone: isValidTimezone(row.preferred_timezone) ? String(row.preferred_timezone) : 'UTC',
+      preferred_timezone: isValidTimezone(row.preferred_timezone)
+        ? String(row.preferred_timezone)
+        : 'Asia/Kolkata',
       quiet_hours_enabled: Boolean(row.quiet_hours_enabled),
       quiet_hours_start: TIME_HHMM_RX.test(String(row.quiet_hours_start || ''))
         ? String(row.quiet_hours_start)
@@ -141,7 +222,13 @@ class NotificationPreferenceService {
       quiet_hours_end: TIME_HHMM_RX.test(String(row.quiet_hours_end || ''))
         ? String(row.quiet_hours_end)
         : '07:00',
-      categories: normalizeCategories(parsedCats),
+      important_categories: importantCategories,
+      post_expiry_policy: postExpiryPolicy,
+      general_enabled: Boolean(row.in_app_enabled),
+      expiry_reminders_enabled: Boolean(categories.expiry.in_app || categories.expired.in_app),
+      low_stock_alerts_enabled: Boolean(categories.low_stock.in_app),
+      inventory_notifications_enabled: Boolean(categories.inventory.in_app),
+      categories,
       updated_at: String(row.updated_at || new Date().toISOString()),
     };
   }
@@ -178,9 +265,14 @@ class NotificationPreferenceService {
     sessionId: string,
     patch: {
       email?: string | null;
+      custom_recipient_email?: string | null;
+      email_sender_mode?: EmailSenderMode;
       in_app_enabled?: boolean;
       push_enabled?: boolean;
       email_enabled?: boolean;
+      maya_enabled?: boolean;
+      maya_muted?: boolean;
+      maya_language?: MayaAnnouncementLanguage;
       email_unsubscribed?: boolean;
       frequency_mode?: FrequencyMode;
       daily_digest_hour?: number;
@@ -188,7 +280,18 @@ class NotificationPreferenceService {
       quiet_hours_enabled?: boolean;
       quiet_hours_start?: string;
       quiet_hours_end?: string;
-      categories?: Partial<Record<NotificationCategory, Partial<{ in_app: boolean; push: boolean; email: boolean }>>>;
+      important_categories?: NotificationCategory[];
+      post_expiry_policy?: PostExpiryPolicy;
+      general_enabled?: boolean;
+      expiry_reminders_enabled?: boolean;
+      low_stock_alerts_enabled?: boolean;
+      inventory_notifications_enabled?: boolean;
+      categories?: Partial<
+        Record<
+          NotificationCategory,
+          Partial<{ in_app: boolean; push: boolean; email: boolean; maya: boolean }>
+        >
+      >;
     }
   ): NotificationPreferencesRecord {
     const current = this.ensurePreferences(sessionId);
@@ -218,10 +321,52 @@ class NotificationPreferenceService {
       }
     }
 
-    const nextInApp = patch.in_app_enabled !== undefined ? Boolean(patch.in_app_enabled) : current.in_app_enabled;
+    let nextCustomRecipient = current.custom_recipient_email;
+    let nextCustomRecipientVerified = current.custom_recipient_verified;
+    if (patch.custom_recipient_email !== undefined) {
+      if (patch.custom_recipient_email === null || String(patch.custom_recipient_email).trim() === '') {
+        nextCustomRecipient = null;
+        nextCustomRecipientVerified = false;
+      } else {
+        const candidate = String(patch.custom_recipient_email).trim().toLowerCase();
+        if (!isValidEmailAddress(candidate)) {
+          throw new Error('Please provide a valid custom notification recipient email.');
+        }
+        if (candidate !== (current.custom_recipient_email || '').toLowerCase()) {
+          nextCustomRecipient = candidate;
+          nextCustomRecipientVerified = false;
+        }
+      }
+    }
+
+    const nextSenderMode: EmailSenderMode =
+      patch.email_sender_mode === 'gmail_smtp' ||
+      (patch.email_sender_mode as string) === 'gmail_oauth'
+        ? 'gmail_smtp'
+        : patch.email_sender_mode === 'mailpit' || patch.email_sender_mode === 'auto'
+        ? patch.email_sender_mode
+        : current.email_sender_mode;
+
+    const nextInApp =
+      patch.in_app_enabled !== undefined
+        ? Boolean(patch.in_app_enabled)
+        : patch.general_enabled !== undefined
+        ? Boolean(patch.general_enabled)
+        : current.in_app_enabled;
     const nextPush = patch.push_enabled !== undefined ? Boolean(patch.push_enabled) : current.push_enabled;
     const nextEmailEnabled =
       patch.email_enabled !== undefined ? Boolean(patch.email_enabled) : current.email_enabled;
+    const nextMayaEnabled =
+      patch.maya_enabled !== undefined ? Boolean(patch.maya_enabled) : current.maya_enabled;
+    const nextMayaMuted =
+      patch.maya_muted !== undefined ? Boolean(patch.maya_muted) : current.maya_muted;
+    const nextMayaLang: MayaAnnouncementLanguage =
+      patch.maya_language === 'en' ||
+      patch.maya_language === 'ta' ||
+      patch.maya_language === 'tanglish' ||
+      patch.maya_language === 'auto'
+        ? patch.maya_language
+        : current.maya_language;
     const nextUnsub =
       patch.email_unsubscribed !== undefined
         ? Boolean(patch.email_unsubscribed)
@@ -273,7 +418,28 @@ class NotificationPreferenceService {
             })()
         : current.quiet_hours_end;
 
+    const nextImportantCategories =
+      patch.important_categories !== undefined
+        ? normalizeImportantCategories(patch.important_categories)
+        : current.important_categories;
+
+    const nextPostExpiryPolicy: PostExpiryPolicy =
+      patch.post_expiry_policy !== undefined
+        ? normalizePostExpiryPolicy(patch.post_expiry_policy)
+        : current.post_expiry_policy;
+
     const mergedCats = normalizeCategories(current.categories);
+    if (patch.expiry_reminders_enabled !== undefined) {
+      const enabled = Boolean(patch.expiry_reminders_enabled);
+      mergedCats.expiry.in_app = enabled;
+      mergedCats.expired.in_app = enabled;
+    }
+    if (patch.low_stock_alerts_enabled !== undefined) {
+      mergedCats.low_stock.in_app = Boolean(patch.low_stock_alerts_enabled);
+    }
+    if (patch.inventory_notifications_enabled !== undefined) {
+      mergedCats.inventory.in_app = Boolean(patch.inventory_notifications_enabled);
+    }
     if (patch.categories && typeof patch.categories === 'object') {
       for (const cat of ALL_NOTIFICATION_CATEGORIES) {
         const incoming = patch.categories[cat];
@@ -282,35 +448,47 @@ class NotificationPreferenceService {
           in_app: incoming.in_app !== undefined ? Boolean(incoming.in_app) : mergedCats[cat].in_app,
           push: incoming.push !== undefined ? Boolean(incoming.push) : mergedCats[cat].push,
           email: incoming.email !== undefined ? Boolean(incoming.email) : mergedCats[cat].email,
+          maya: incoming.maya !== undefined ? Boolean(incoming.maya) : mergedCats[cat].maya,
         };
       }
-      // Enforce security alert policy
-      mergedCats.security.in_app = true;
-      mergedCats.security.email = true;
     }
+    // Enforce security alert policy unconditionally
+    mergedCats.security.in_app = true;
+    mergedCats.security.email = true;
 
     const now = new Date().toISOString();
     db.prepare(
       `UPDATE notification_preferences
        SET email = ?, email_verified = ?, email_unsubscribed = ?,
+           custom_recipient_email = ?, custom_recipient_verified = ?, email_sender_mode = ?,
            in_app_enabled = ?, push_enabled = ?, email_enabled = ?,
+           maya_enabled = ?, maya_muted = ?, maya_language = ?,
            frequency_mode = ?, daily_digest_hour = ?, preferred_timezone = ?,
            quiet_hours_enabled = ?, quiet_hours_start = ?, quiet_hours_end = ?,
+           important_categories_json = ?, post_expiry_policy = ?,
            categories_json = ?, updated_at = ?
        WHERE session_id = ?`
     ).run(
       nextEmail,
       nextEmailVerified ? 1 : 0,
       nextUnsub ? 1 : 0,
+      nextCustomRecipient,
+      nextCustomRecipientVerified ? 1 : 0,
+      nextSenderMode,
       nextInApp ? 1 : 0,
       nextPush ? 1 : 0,
       nextEmailEnabled ? 1 : 0,
+      nextMayaEnabled ? 1 : 0,
+      nextMayaMuted ? 1 : 0,
+      nextMayaLang,
       nextFreq,
       nextDigestHour,
       nextTz,
       nextQuietEnabled ? 1 : 0,
       nextQuietStart,
       nextQuietEnd,
+      JSON.stringify(nextImportantCategories),
+      nextPostExpiryPolicy,
       JSON.stringify(mergedCats),
       now,
       sessionId
@@ -415,8 +593,19 @@ class NotificationPreferenceService {
     return { ok: true, sessionId, category: rawCat };
   }
 
+  markCustomRecipientVerified(sessionId: string, email: string): NotificationPreferencesRecord {
+    const db = sqliteClient.getDb();
+    const clean = email.trim().toLowerCase();
+    db.prepare(
+      `UPDATE notification_preferences
+       SET custom_recipient_email = ?, custom_recipient_verified = 1, updated_at = ?
+       WHERE session_id = ?`
+    ).run(clean, new Date().toISOString(), sessionId);
+    return this.ensurePreferences(sessionId);
+  }
+
   getLocalClockParts(date: Date, timeZone: string): { hour: number; minute: number; dateKey: string } {
-    const safeTz = isValidTimezone(timeZone) ? timeZone : 'UTC';
+    const safeTz = isValidTimezone(timeZone) ? timeZone : 'Asia/Kolkata';
     const parts = new Intl.DateTimeFormat('en-CA', {
       timeZone: safeTz,
       year: 'numeric',

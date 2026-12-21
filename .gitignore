@@ -11,12 +11,25 @@ ENV/
 
 # SQLite Database
 *.db
+*.sqlite
 *.sqlite3
 *.db-shm
 *.db-wal
+*.bak
+backups/
+
+# Archives & Certificates
+*.zip
+*.tar.gz
+*.tgz
+*.pem
+*.key
+*.p12
 
 # Environment
 .env
+.env.*
+!.env.example
 
 # OS
 .DS_Store

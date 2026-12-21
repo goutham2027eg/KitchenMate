@@ -8,8 +8,10 @@ class SSEClient {
   constructor() {
     this.eventSource = null;
     this.reconnectTimeout = null;
+    this.reconnectAttempts = 0;
     this.statusDot = null;
     this.statusText = null;
+    this.seenNotificationIds = new Set();
     this.init();
   }
 
@@ -43,6 +45,7 @@ class SSEClient {
       this.eventSource = null;
     }
     this.updateStatus('offline');
+    window.kmNotifications?.setRealtimeConnected?.(false);
   }
 
   updateStatus(state) {
@@ -75,7 +78,9 @@ class SSEClient {
       this.eventSource = new EventSource('/api/events');
 
       this.eventSource.addEventListener('open', () => {
+        this.reconnectAttempts = 0;
         this.updateStatus('connected');
+        window.kmNotifications?.setRealtimeConnected?.(true);
         if (this.reconnectTimeout) {
           clearTimeout(this.reconnectTimeout);
           this.reconnectTimeout = null;
@@ -83,7 +88,9 @@ class SSEClient {
       });
 
       this.eventSource.addEventListener('connected', (e) => {
+        this.reconnectAttempts = 0;
         this.updateStatus('connected');
+        window.kmNotifications?.setRealtimeConnected?.(true);
       });
 
       this.eventSource.addEventListener('inventory.added', (e) => {
@@ -131,12 +138,30 @@ class SSEClient {
       this.eventSource.addEventListener('notification.new', (e) => {
         const payload = JSON.parse(e.data);
         const data = payload.data || payload;
+        if (data?.id) {
+          if (this.seenNotificationIds.has(data.id)) {
+            return;
+          }
+          if (this.seenNotificationIds.size > 500) {
+            const oldest = this.seenNotificationIds.values().next().value;
+            if (oldest) this.seenNotificationIds.delete(oldest);
+          }
+          this.seenNotificationIds.add(data.id);
+        }
         window.kmNotifications?.handleRealtimeNotification(data);
         const action = data.action_label ? {
           label: data.action_label,
           callback: () => { window.location.href = data.action_url || '/notifications'; }
         } : null;
         window.showToast?.(data.message, data.type || 'info', action);
+      });
+
+      this.eventSource.addEventListener('notification.updated', (e) => {
+        try {
+          const payload = JSON.parse(e.data);
+          const data = payload.data || payload;
+          window.kmNotifications?.handleRealtimeUpdate?.(data);
+        } catch {}
       });
 
       this.eventSource.addEventListener('notification.unread_count', (e) => {
@@ -146,6 +171,14 @@ class SSEClient {
           if (typeof data.unread_count === 'number') {
             window.kmNotifications?.setUnreadCount(data.unread_count);
           }
+        } catch {}
+      });
+
+      this.eventSource.addEventListener('notification.maya_announce', (e) => {
+        try {
+          const payload = JSON.parse(e.data);
+          const data = payload.data || payload;
+          window.mayaVoice?.enqueueNotificationAnnouncement?.(data);
         } catch {}
       });
 
@@ -201,9 +234,16 @@ class SSEClient {
 
       this.eventSource.onerror = () => {
         this.updateStatus('error');
+        window.kmNotifications?.setRealtimeConnected?.(false);
         this.eventSource.close();
+        this.eventSource = null;
         if (!this.reconnectTimeout) {
-          this.reconnectTimeout = setTimeout(() => this.connect(), 5000);
+          const delay = Math.min(30000, 2000 * Math.pow(2, this.reconnectAttempts));
+          this.reconnectAttempts = Math.min(this.reconnectAttempts + 1, 6);
+          this.reconnectTimeout = setTimeout(() => {
+            this.reconnectTimeout = null;
+            this.connect();
+          }, delay);
         }
       };
 
@@ -211,8 +251,14 @@ class SSEClient {
       this.checkActiveExpiryAlerts();
     } catch (err) {
       this.updateStatus('error');
+      window.kmNotifications?.setRealtimeConnected?.(false);
       if (!this.reconnectTimeout) {
-        this.reconnectTimeout = setTimeout(() => this.connect(), 5000);
+        const delay = Math.min(30000, 2000 * Math.pow(2, this.reconnectAttempts));
+        this.reconnectAttempts = Math.min(this.reconnectAttempts + 1, 6);
+        this.reconnectTimeout = setTimeout(() => {
+          this.reconnectTimeout = null;
+          this.connect();
+        }, delay);
       }
     }
   }

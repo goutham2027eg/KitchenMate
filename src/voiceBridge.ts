@@ -76,7 +76,9 @@ export function mountInternalBridgeRoutes(app: Express): void {
   app.get('/internal/km-bridge/user', (req: Request, res: Response) => {
     const sid = getBridgeSessionId(req);
     const user = store.ensureUserSession(sid, (newSid) => {
-      inventoryService.seedDemoPantryItems(newSid);
+      if (!newSid.startsWith('user_')) {
+        inventoryService.seedDemoPantryItems(newSid);
+      }
     });
     res.json(user);
   });
@@ -135,7 +137,9 @@ export function mountInternalBridgeRoutes(app: Express): void {
 
   app.get('/internal/km-bridge/inventory', (req: Request, res: Response) => {
     const sid = getBridgeSessionId(req);
-    store.ensureUserSession(sid, (newSid) => inventoryService.seedDemoPantryItems(newSid));
+    store.ensureUserSession(sid, (newSid) => {
+      if (!newSid.startsWith('user_')) inventoryService.seedDemoPantryItems(newSid);
+    });
     const category = req.query.category ? String(req.query.category) : undefined;
     const rawStatus = req.query.status ? String(req.query.status) : 'active';
     const status: 'active' | 'consumed' | 'discarded' =
@@ -205,16 +209,21 @@ export function mountInternalBridgeRoutes(app: Express): void {
   });
 
   app.post('/internal/km-bridge/inventory/unconsume', (req: Request, res: Response) => {
+    const sid = getBridgeSessionId(req);
     const itemId = Number(req.body?.item_id);
-    const target = store.inventory.find((it) => it.id === itemId);
+    if (!Number.isInteger(itemId) || itemId <= 0) {
+      res.status(400).json({ success: false, error: 'Invalid item_id' });
+      return;
+    }
+    const target = store.inventory.find((it) => it.id === itemId && it.session_id === sid);
     if (!target) {
-      res.json({ success: false });
+      res.status(404).json({ success: false, error: 'Item not found' });
       return;
     }
     target.status = 'active';
     target.consumed_at = null;
-    store.persistSessionToDb(target.session_id);
-    eventManager.broadcastToSession(target.session_id, 'inventory.updated', target);
+    store.persistSessionToDb(sid);
+    eventManager.broadcastToSession(sid, 'inventory.updated', target);
     res.json({ success: true });
   });
 
@@ -719,14 +728,6 @@ export async function startVoiceBackendProcess(appPort: number): Promise<void> {
     cleanupBound = true;
     const stop = () => stopVoiceBackendProcess();
     process.on('exit', stop);
-    process.on('SIGINT', () => {
-      stop();
-      process.exit(0);
-    });
-    process.on('SIGTERM', () => {
-      stop();
-      process.exit(0);
-    });
   }
 }
 

@@ -1,10 +1,13 @@
 import {
   escapeEmailHtml,
   getEmailConfig,
+  getGmailSmtpConfig,
+  redactEmailSecret,
   sanitizeEmailHeader,
 } from '../email/emailConfig.js';
 import { classifySmtpError } from '../email/emailRetry.js';
 import { emailTransportManager, TestEmailTransportFn } from '../email/emailTransport.js';
+import { gmailSmtpService } from './GmailSmtpService.js';
 import {
   isValidEmailAddress,
   notificationPreferenceService,
@@ -22,7 +25,7 @@ export interface EmailMessagePayload {
 
 export interface EmailProviderStatus {
   configured: boolean;
-  provider: 'mailpit' | 'smtp' | 'postfix' | 'test' | 'none';
+  provider: 'gmail_smtp' | 'mailpit' | 'smtp' | 'postfix' | 'test' | 'none';
   from: string;
   reason?: string;
 }
@@ -44,12 +47,33 @@ const CATEGORY_META: Record<
     defaultActionLabel: 'Open Use First',
     defaultPath: '/use-first',
   },
+  expired: {
+    badge: 'Expired Alert',
+    accent: '#DC2626',
+    heading: 'Expired Product Alert',
+    defaultActionLabel: 'Review Pantry',
+    defaultPath: '/use-first',
+  },
+  medicine: {
+    badge: 'Medicine Reminder',
+    accent: '#0284C7',
+    heading: 'Medicine Schedule Reminder',
+    defaultActionLabel: 'View Reminders',
+    defaultPath: '/notifications',
+  },
   inventory: {
     badge: 'Pantry Update',
     accent: '#0D9488',
     heading: 'Kitchen Inventory Update',
     defaultActionLabel: 'View My Kitchen',
     defaultPath: '/kitchen',
+  },
+  low_stock: {
+    badge: 'Low Stock Alert',
+    accent: '#D97706',
+    heading: 'Low Pantry Stock Notice',
+    defaultActionLabel: 'Open Smart Cart',
+    defaultPath: '/cart',
   },
   use_first: {
     badge: 'Use First Priority',
@@ -68,9 +92,16 @@ const CATEGORY_META: Record<
   shopping: {
     badge: 'Smart Cart',
     accent: '#0F766E',
-    heading: 'Smart Cart & Low Stock Alert',
+    heading: 'Smart Cart & Replenishment',
     defaultActionLabel: 'Review Smart Cart',
     defaultPath: '/cart',
+  },
+  order: {
+    badge: 'Order Update',
+    accent: '#0D9488',
+    heading: 'Order & Restock Confirmation',
+    defaultActionLabel: 'View My Kitchen',
+    defaultPath: '/kitchen',
   },
   recipes: {
     badge: 'Rescue Recipe',
@@ -80,11 +111,25 @@ const CATEGORY_META: Record<
     defaultPath: '/food-rescue',
   },
   maya: {
-    badge: 'Smart Kitchen',
+    badge: 'Maya AI',
     accent: '#14B8A6',
-    heading: 'Smart Kitchen Alerts',
+    heading: 'Maya AI Kitchen Alert',
     defaultActionLabel: 'Open Kitchen Mate',
     defaultPath: '/kitchen',
+  },
+  announcement: {
+    badge: 'Announcement',
+    accent: '#4F46E5',
+    heading: 'Kitchen Mate Announcement',
+    defaultActionLabel: 'Open Notification Center',
+    defaultPath: '/notifications',
+  },
+  system: {
+    badge: 'System Update',
+    accent: '#475569',
+    heading: 'Kitchen Mate System Notice',
+    defaultActionLabel: 'Open Notification Center',
+    defaultPath: '/notifications',
   },
   security: {
     badge: 'Security Alert',
@@ -113,10 +158,128 @@ class NotificationEmailService {
     };
   }
 
+  renderExpiryNotificationEmail(params: {
+    notification: NotificationRecord;
+    unsubscribeUrl: string | null;
+  }): { subject: string; html: string; text: string } {
+    const n = params.notification;
+    const baseUrl = getAppBaseUrl();
+    const itemId = n.metadata?.item_id ?? n.source_entity_id;
+    const itemName = String(n.metadata?.item_name || n.title).trim();
+    const expiryDate = String(n.metadata?.expiry_date || 'Check inventory').trim();
+    const daysLeft =
+      n.metadata?.days_left !== undefined && n.metadata?.days_left !== null
+        ? Number(n.metadata.days_left)
+        : null;
+    const remainingText =
+      daysLeft === null
+        ? 'See product details'
+        : daysLeft < 0
+        ? `Expired ${Math.abs(daysLeft)} day${Math.abs(daysLeft) === 1 ? '' : 's'} ago`
+        : daysLeft === 0
+        ? 'Expires today'
+        : daysLeft === 1
+        ? '1 day'
+        : `${daysLeft} days`;
+    const subjectLine =
+      daysLeft === 1
+        ? `Your ${itemName} expires tomorrow!`
+        : daysLeft === 0
+        ? `Your ${itemName} expires today!`
+        : daysLeft !== null && daysLeft < 0
+        ? `Expired alert: ${itemName}`
+        : `Expiry reminder: ${itemName} (${remainingText} left)`;
+
+    const relPath =
+      n.action_url && n.action_url.startsWith('/')
+        ? n.action_url
+        : itemId
+        ? `${daysLeft !== null && daysLeft <= 0 ? '/food-rescue' : '/use-first'}?item=${encodeURIComponent(String(itemId))}`
+        : '/use-first';
+    const actionUrl = `${baseUrl}${relPath}`;
+    const accent = daysLeft !== null && daysLeft <= 0 ? '#DC2626' : '#D97706';
+    const subject = sanitizeEmailHeader(subjectLine, 180);
+
+    const unsubHtml = params.unsubscribeUrl
+      ? `<p style="margin:12px 0 0;font-size:12px;color:#64748B;">Manage expiry alerts: <a href="${escapeEmailHtml(params.unsubscribeUrl)}" style="color:#0D9488;text-decoration:underline;">Unsubscribe</a> or <a href="${escapeEmailHtml(baseUrl)}/notifications/settings" style="color:#0D9488;text-decoration:underline;">Notification Settings</a>.</p>`
+      : '';
+
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background-color:#F1F5F9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0F172A;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F1F5F9;padding:28px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;overflow:hidden;">
+          <tr>
+            <td style="background-color:#0F172A;padding:20px 28px;border-bottom:3px solid ${accent};">
+              <div style="font-size:12px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#5EEAD4;">Kitchen Mate</div>
+              <div style="font-size:19px;font-weight:700;color:#F8FAFC;margin-top:4px;">Smart Product Expiry Alert</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px;">
+              <p style="margin:0 0 12px;font-size:15px;color:#334155;">Hi,</p>
+              <p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:#334155;">Your kitchen inventory has an upcoming expiry alert.</p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;margin:0 0 20px;">
+                <tr>
+                  <td style="padding:12px 16px;border-bottom:1px solid #E2E8F0;font-size:13px;color:#64748B;width:40%;">Product</td>
+                  <td style="padding:12px 16px;border-bottom:1px solid #E2E8F0;font-size:14px;font-weight:700;color:#0F172A;">${escapeEmailHtml(itemName)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:12px 16px;border-bottom:1px solid #E2E8F0;font-size:13px;color:#64748B;">Expiry date</td>
+                  <td style="padding:12px 16px;border-bottom:1px solid #E2E8F0;font-size:14px;font-weight:600;color:#0F172A;">${escapeEmailHtml(expiryDate)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:12px 16px;font-size:13px;color:#64748B;">Remaining time</td>
+                  <td style="padding:12px 16px;font-size:14px;font-weight:700;color:${accent};">${escapeEmailHtml(remainingText)}</td>
+                </tr>
+              </table>
+              <p style="margin:0 0 20px;font-size:14px;line-height:1.55;color:#475569;">Please check and use the product appropriately.</p>
+              <a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;padding:12px 22px;border-radius:10px;background-color:#0D9488;color:#FFFFFF;font-size:14px;font-weight:700;text-decoration:none;">Open Kitchen Mate Inventory</a>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 28px;background-color:#F8FAFC;border-top:1px solid #E2E8F0;">
+              <p style="margin:0;font-size:12px;color:#475569;">Sent via your Kitchen Mate notification settings.</p>
+              ${unsubHtml}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+    const text = [
+      'Hi,',
+      '',
+      'Your kitchen inventory has an upcoming expiry alert.',
+      '',
+      `Product: ${itemName}`,
+      `Expiry date: ${expiryDate}`,
+      `Remaining time: ${remainingText}`,
+      '',
+      'Please check and use the product appropriately.',
+      `Open Kitchen Mate to view your inventory: ${actionUrl}`,
+      '',
+      ...(params.unsubscribeUrl
+        ? [`Unsubscribe: ${params.unsubscribeUrl}`, `Manage preferences: ${baseUrl}/notifications/settings`]
+        : []),
+    ].join('\n');
+
+    return { subject, html, text };
+  }
+
   renderSingleNotificationEmail(params: {
     notification: NotificationRecord;
     unsubscribeUrl: string | null;
   }): { subject: string; html: string; text: string } {
+    if (params.notification.category === 'expiry') {
+      return this.renderExpiryNotificationEmail(params);
+    }
     const n = params.notification;
     const meta = CATEGORY_META[n.category] || CATEGORY_META.inventory;
     const baseUrl = getAppBaseUrl();
@@ -257,12 +420,41 @@ class NotificationEmailService {
     return { subject, html, text };
   }
 
+  resolveRecipientForSession(sessionId: string): {
+    recipient: string | null;
+    reason?: string;
+    isVerifiedCustom?: boolean;
+  } {
+    const prefs = notificationPreferenceService.ensurePreferences(sessionId);
+    // Explicit custom notification recipient requires OTP verification before receiving emails
+    if (prefs.custom_recipient_email) {
+      if (prefs.custom_recipient_verified && isValidEmailAddress(prefs.custom_recipient_email)) {
+        return { recipient: prefs.custom_recipient_email, isVerifiedCustom: true };
+      }
+      return {
+        recipient: null,
+        reason: 'Custom notification recipient must be verified via OTP before receiving emails.',
+      };
+    }
+
+    if (prefs.email && isValidEmailAddress(prefs.email)) {
+      return { recipient: prefs.email };
+    }
+
+    const gmailCfg = getGmailSmtpConfig();
+    if (gmailCfg.configured && isValidEmailAddress(gmailCfg.user)) {
+      return { recipient: gmailCfg.user };
+    }
+    return { recipient: null, reason: 'No valid recipient email address is configured for this session.' };
+  }
+
   async sendNotificationEmail(
     notification: NotificationRecord,
     digestItems?: NotificationRecord[]
   ): Promise<DeliveryAttemptResult> {
     const prefs = notificationPreferenceService.ensurePreferences(notification.session_id);
-    const recipient = prefs.email;
+    const resolvedRec = this.resolveRecipientForSession(notification.session_id);
+    const recipient = resolvedRec.recipient;
 
     if (!recipient || !isValidEmailAddress(recipient)) {
       return {
@@ -270,8 +462,8 @@ class NotificationEmailService {
         status: 'suppressed',
         provider: 'none',
         retryable: false,
-        errorCode: 'MISSING_OR_INVALID_EMAIL',
-        errorMessage: 'No valid recipient email address is configured for this session.',
+        errorCode: 'MISSING_OR_UNVERIFIED_EMAIL',
+        errorMessage: resolvedRec.reason || 'No valid recipient email address is configured for this session.',
       };
     }
 
@@ -284,20 +476,6 @@ class NotificationEmailService {
         retryable: false,
         errorCode: 'USER_UNSUBSCRIBED',
         errorMessage: 'Recipient unsubscribed from non-security emails.',
-      };
-    }
-
-    const transport = emailTransportManager.resolveTransport();
-    const status = this.getProviderStatus();
-    if (!status.configured || !transport) {
-      return {
-        ok: false,
-        status: 'skipped_unconfigured',
-        provider: status.provider,
-        recipient,
-        retryable: false,
-        errorCode: 'EMAIL_PROVIDER_UNCONFIGURED',
-        errorMessage: status.reason || 'Email provider is not configured.',
       };
     }
 
@@ -324,6 +502,51 @@ class NotificationEmailService {
       headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click';
     }
 
+    // Free Gmail SMTP (Nodemailer + Google App Password) vs local Mailpit dev transport
+    const gmailCfg = getGmailSmtpConfig();
+    const useGmailSmtp =
+      !emailTransportManager.hasTestTransport() &&
+      (prefs.email_sender_mode === 'gmail_smtp' ||
+        (prefs.email_sender_mode === 'auto' && gmailCfg.configured));
+
+    if (useGmailSmtp) {
+      const smtpOut = await gmailSmtpService.sendEmail({
+        sessionId: notification.session_id,
+        to: recipient,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
+        headers,
+      });
+      return {
+        ok: smtpOut.ok,
+        status: smtpOut.status,
+        provider: smtpOut.provider,
+        providerMessageId: smtpOut.messageId || null,
+        recipient,
+        retryable: smtpOut.retryable,
+        errorCode: smtpOut.errorCode || null,
+        errorMessage: smtpOut.errorMessage || null,
+      };
+    }
+
+    // Local dev Mailpit / configured SMTP / test transport path
+    const transport = emailTransportManager.resolveTransport();
+    const status = this.getProviderStatus();
+    if (!status.configured || !transport) {
+      return {
+        ok: false,
+        status: 'skipped_unconfigured',
+        provider: status.provider,
+        recipient,
+        retryable: false,
+        errorCode: 'EMAIL_PROVIDER_UNCONFIGURED',
+        errorMessage:
+          status.reason ||
+          'Email provider is not configured. Set EMAIL_USER and EMAIL_PASS for Gmail SMTP, or EMAIL_PROVIDER=mailpit for local dev.',
+      };
+    }
+
     const message: EmailMessagePayload = {
       to: recipient,
       from: status.from,
@@ -344,7 +567,11 @@ class NotificationEmailService {
         retryable: false,
       };
     } catch (err: any) {
-      const classified = classifySmtpError(err);
+      const classified = classifySmtpError({
+        code: err?.code,
+        responseCode: err?.responseCode,
+        message: redactEmailSecret(err),
+      });
       return {
         ok: false,
         status: classified.status,

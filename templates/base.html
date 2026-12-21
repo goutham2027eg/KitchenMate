@@ -53,6 +53,7 @@
   <link rel="stylesheet" href="/static/css/voice.css">
   <link rel="stylesheet" href="/static/css/premium.css">
   <link rel="stylesheet" href="/static/css/visualizations.css">
+  <link rel="stylesheet" href="/static/css/liquid_glass.css?v=1.0">
   <meta name="csrf-token" content="{{ csrf_token }}">
 
   <script>
@@ -80,12 +81,7 @@
     <div class="space-y-6">
       <!-- Clean Single-Element Brand Wordmark -->
       <a href="/" class="flex items-center gap-2.5 px-2 group">
-        <div class="w-8 h-8 rounded-lg bg-[var(--km-primary)] flex items-center justify-center text-white shrink-0 transition-transform group-hover:scale-105">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2a5 5 0 0 1 5 5v3a2 2 0 0 1-2 2h-6a2 2 0 0 1-2-2V7a5 5 0 0 1 5-5z"/>
-            <path d="M6 14h12a3 3 0 0 1 3 3v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a3 3 0 0 1 3-3z"/>
-          </svg>
-        </div>
+        <img src="/assets/canva/kitchen_mate_mark.svg" alt="Kitchen Mate" class="w-8 h-8 rounded-lg shrink-0 transition-transform group-hover:scale-105 shadow-xs">
         <span class="font-display font-bold text-lg tracking-tight text-[var(--km-text)] whitespace-nowrap shrink-0">Kitchen Mate</span>
       </a>
 
@@ -227,12 +223,7 @@
   <!-- Mobile Top Header (Compact, under 54px) -->
   <header class="md:hidden flex items-center justify-between px-4 py-2 bg-[var(--surface)] border-b border-[var(--border)] sticky top-0 z-30">
     <a href="/" class="flex items-center gap-2 min-w-0">
-      <div class="w-7 h-7 rounded-lg bg-[var(--km-primary)] flex items-center justify-center text-white shrink-0">
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 2a5 5 0 0 1 5 5v3a2 2 0 0 1-2 2h-6a2 2 0 0 1-2-2V7a5 5 0 0 1 5-5z"/>
-          <path d="M6 14h12a3 3 0 0 1 3 3v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a3 3 0 0 1 3-3z"/>
-        </svg>
-      </div>
+      <img src="/assets/canva/kitchen_mate_mark.svg" alt="Kitchen Mate" class="w-7 h-7 rounded-lg shrink-0">
       <span class="font-display font-bold text-base text-[var(--km-text)] whitespace-nowrap shrink-0">Kitchen Mate</span>
     </a>
     <div class="flex items-center gap-1.5 shrink-0">
@@ -396,17 +387,20 @@
   </div>
 
   <!-- Global Notification Dropdown Panel -->
-  <div id="kmNotifDropdown" role="region" aria-label="Notifications" class="hidden fixed top-14 right-3 md:right-8 z-40 w-[calc(100vw-1.5rem)] max-w-sm bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[72vh]">
+  <div id="kmNotifDropdown" role="region" aria-label="Notifications" class="hidden fixed top-14 right-3 md:right-8 z-40 w-[calc(100vw-1.5rem)] max-w-sm bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[72vh] km-notif-dropdown-enter">
     <div class="px-4 py-3 border-b border-[var(--km-border)] flex items-center justify-between gap-2 bg-[var(--km-surface-2)]">
-      <div class="font-display font-bold text-sm text-[var(--km-text)]">Notifications</div>
-      <div class="flex items-center gap-2.5 text-[11px] font-semibold">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="font-display font-bold text-sm text-[var(--km-text)]">Notifications</div>
+        <span id="kmNotifDropdownCount" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[var(--km-primary)] text-white leading-none">0</span>
+      </div>
+      <div class="flex items-center gap-2.5 text-[11px] font-semibold shrink-0">
         <button type="button" onclick="window.kmNotifications?.markAllRead()" class="text-[var(--km-primary)] hover:underline">Mark all read</button>
         <a href="/notifications/settings" onclick="window.kmNotifications?.closeDropdown()" class="text-[var(--km-text-muted)] hover:text-[var(--km-text)]">Settings</a>
       </div>
     </div>
     <div id="kmNotifDropdownList" class="overflow-y-auto flex-1"></div>
     <div class="px-4 py-2.5 border-t border-[var(--km-border)] bg-[var(--km-surface-2)] flex items-center justify-between text-xs">
-      <a href="/notifications" onclick="window.kmNotifications?.closeDropdown()" class="font-semibold text-[var(--km-primary)] hover:underline">Open Notification Center →</a>
+      <a href="/notifications" onclick="window.kmNotifications?.closeDropdown()" class="font-semibold text-[var(--km-primary)] hover:underline">View All Notifications →</a>
       <button type="button" onclick="window.kmNotifications?.closeDropdown()" class="text-[var(--km-text-muted)] hover:text-[var(--km-text)]">Close</button>
     </div>
   </div>
@@ -414,22 +408,24 @@
   <!-- Floating 3D JARVIS AI Companion -->
   <div id="jarvis-orb-container" class="z-50">
     <!-- Slide-up Glass Interaction Panel -->
-    <div id="jarvis-panel" class="jarvis-panel" role="dialog" aria-label="{{ user.buddy_name or 'Maya' }} Voice Assistant">
+    <div id="jarvis-panel" class="jarvis-panel" data-voice-state="idle" role="dialog" aria-label="{{ user.buddy_name or 'Maya' }} Voice Assistant">
       <!-- Sticky Compact Header -->
       <div class="jarvis-panel-header">
         <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-8 h-8 rounded-full overflow-hidden border-2 border-amber-500/80 shadow-sm flex-shrink-0 relative">
-            <img src="{% if user.buddy_gender == 'boy' %}/static/img/ravi.jpg{% else %}/static/img/maya.jpg{% endif %}" alt="Avatar" class="w-full h-full object-cover">
+          <div class="w-9 h-9 rounded-full overflow-hidden jarvis-avatar-ring shadow-sm flex-shrink-0 relative bg-[var(--km-surface-2)]">
+            <img src="{% if user.buddy_gender == 'boy' %}/static/img/ravi.jpg{% else %}/assets/canva/maya_portrait.webp{% endif %}" alt="{{ user.buddy_name or 'Maya' }} Portrait" class="w-full h-full object-cover">
           </div>
           <div class="min-w-0">
             <div class="font-bold text-[13px] text-[var(--km-text)] leading-tight flex items-center gap-1.5 truncate">
               <span>{{ user.buddy_name or 'Maya' }}</span>
-              <span class="text-[11px] font-medium text-[var(--km-text-muted)]">· Live Voice</span>
+              <span class="text-[11px] font-medium text-[var(--km-text-muted)]">&middot; Live Voice</span>
             </div>
             <div id="jarvis-status-msg" class="text-[11px] text-[var(--km-text-muted)] truncate">Ready for real-time conversation</div>
           </div>
         </div>
-        <button type="button" onclick="window.jarvis?.controller?.closePanel()" class="jarvis-close-btn" aria-label="Close voice panel">✕</button>
+        <button type="button" onclick="window.jarvis?.controller?.closePanel()" class="jarvis-close-btn" aria-label="Close voice panel">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
 
       <!-- Compact Control & Language Row -->
@@ -443,12 +439,25 @@
           <select id="jarvis-lang-select" onchange="window.jarvisOrb?.setLanguage(this.value)" class="jarvis-lang-select">
             <option value="en-IN">English / Tanglish</option>
             <option value="ta-IN">தமிழ் (Tamil)</option>
+            <option value="auto">Auto Detect</option>
+            <option value="en">English</option>
+            <option value="tanglish">Thanglish</option>
+            <option value="ta">தமிழ் (Tamil)</option>
           </select>
         </div>
       </div>
 
-      <!-- Scrollable Middle Body: Live Conversation Feed + Structured Cards + Quick Actions -->
+      <!-- Scrollable Middle Body: Acoustic Strip + Live Feed + Structured Cards + Quick Actions -->
       <div class="jarvis-panel-body">
+        <!-- Responsive Live Acoustic Waveform Strip -->
+        <div id="jarvis-wave-strip" class="jarvis-wave-strip" aria-hidden="true">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-[var(--km-text-muted)] shrink-0">Voice Signal</span>
+          <div class="jarvis-wave-bars">
+            <span class="jarvis-wave-bar"></span><span class="jarvis-wave-bar"></span><span class="jarvis-wave-bar"></span><span class="jarvis-wave-bar"></span><span class="jarvis-wave-bar"></span><span class="jarvis-wave-bar"></span><span class="jarvis-wave-bar"></span><span class="jarvis-wave-bar"></span><span class="jarvis-wave-bar"></span><span class="jarvis-wave-bar"></span><span class="jarvis-wave-bar"></span><span class="jarvis-wave-bar"></span>
+          </div>
+          <span class="text-[10px] font-mono text-[var(--km-text-muted)] shrink-0">HD</span>
+        </div>
+
         <!-- Live Streaming Conversation Feed -->
         <div id="jarvis-chat-feed" class="jarvis-chat-feed" aria-live="polite">
           <div class="jarvis-msg jarvis-msg-assistant">
@@ -465,21 +474,21 @@
         <!-- Call & Mode Controls -->
         <div class="jarvis-conv-control-box">
           <button id="jarvis-conv-toggle" onclick="window.jarvisOrb?.toggleConversation()" class="jarvis-btn-conv-toggle state-start" title="Continuous real-time voice conversation with Maya">
-            <span id="jarvis-conv-icon">🎙️</span>
+            <span id="jarvis-conv-icon" class="inline-flex items-center justify-center"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg></span>
             <span id="jarvis-conv-label">Start Real-Time Conversation</span>
           </button>
 
           <div class="grid grid-cols-3 gap-1.5">
             <button id="jarvis-live-toggle" onclick="window.jarvisOrb?.toggleLiveDuplex()" class="jarvis-btn-conv-sub" title="Gemini Live Duplex Audio Stream">
-              <span id="jarvis-live-dot" class="w-1.5 h-1.5 rounded-full bg-cyan-500"></span>
+              <span id="jarvis-live-dot" class="w-1.5 h-1.5 rounded-full bg-cyan-600 dark:bg-cyan-400"></span>
               <span id="jarvis-live-label">Live Duplex</span>
             </button>
             <button id="jarvis-vision-btn" onclick="window.jarvisOrb?.triggerVisionCapture()" class="jarvis-btn-conv-sub" title="Analyze food or fridge photo">
-              <span>📸</span>
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
               <span>Vision</span>
             </button>
             <button id="jarvis-deep-toggle" onclick="window.jarvisOrb?.toggleDeepMode()" class="jarvis-btn-conv-sub" title="Deep Reasoning + Web Grounding">
-              <span>🧠</span>
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 1.98-3A2.5 2.5 0 0 1 9.5 2Z"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-1.98-3A2.5 2.5 0 0 0 14.5 2Z"/></svg>
               <span id="jarvis-deep-label">Deep: Off</span>
             </button>
             <input id="jarvis-vision-file" type="file" accept="image/*" capture="environment" class="hidden">
@@ -487,13 +496,15 @@
 
           <div id="jarvis-active-conv-tools" class="flex items-center justify-between gap-2 hidden">
             <button id="jarvis-conv-pause" onclick="window.jarvisOrb?.togglePause()" class="jarvis-btn-conv-sub flex-1">
-              <span id="jarvis-pause-icon">⏸️</span> <span id="jarvis-pause-label">Pause</span>
+              <span id="jarvis-pause-icon" class="inline-flex items-center"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="4" height="16" x="6" y="4"/><rect width="4" height="16" x="14" y="4"/></svg></span> <span id="jarvis-pause-label">Pause</span>
             </button>
             <button onclick="window.mayaVoice?.interrupt()" class="jarvis-btn-conv-sub flex-1">
-              <span>✋</span> <span>Interrupt</span>
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+              <span>Interrupt</span>
             </button>
             <button onclick="window.jarvisOrb?.endConversation()" class="jarvis-btn-conv-sub jarvis-btn-stop flex-1">
-              <span>🛑</span> <span>End</span>
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="12" height="12" x="6" y="6" rx="2"/></svg>
+              <span>End</span>
             </button>
           </div>
         </div>
@@ -501,16 +512,20 @@
         <!-- Quick Action Shortcuts -->
         <div class="grid grid-cols-2 gap-1.5">
           <button onclick="window.jarvis?.do('list_inventory', {})" class="jarvis-quick-btn">
-            <span>🍱</span> <span>Check Pantry</span>
+            <svg class="w-3.5 h-3.5 text-[var(--km-primary)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
+            <span>Check Pantry</span>
           </button>
           <button onclick="window.jarvis?.navigate('/recipes')" class="jarvis-quick-btn">
-            <span>📖</span> <span>Open Recipes</span>
+            <svg class="w-3.5 h-3.5 text-[var(--km-primary)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+            <span>Open Recipes</span>
           </button>
           <button onclick="window.jarvis?.do('get_daily_kitchen_briefing', {})" class="jarvis-quick-btn">
-            <span>✨</span> <span>Daily Briefing</span>
+            <svg class="w-3.5 h-3.5 text-[var(--km-accent)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+            <span>Daily Briefing</span>
           </button>
           <button onclick="window.jarvis?.do('find_recipes_by_ingredients', {query: 'expiring'})" class="jarvis-quick-btn">
-            <span>🍲</span> <span>Cook Expiring</span>
+            <svg class="w-3.5 h-3.5 text-[var(--km-primary)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a9 9 0 0 0 9-9H3a9 9 0 0 0 9 9Z"/><path d="M7 13h10"/><path d="M8 7c0-1.5 1-2 1-3.5S8 1 8 1"/><path d="M12 7c0-1.5 1-2 1-3.5S12 1 12 1"/><path d="M16 7c0-1.5 1-2 1-3.5S16 1 16 1"/></svg>
+            <span>Cook Expiring</span>
           </button>
         </div>
       </div>
@@ -519,13 +534,16 @@
       <div class="jarvis-panel-footer">
         <form id="jarvis-text-form" onsubmit="event.preventDefault(); window.jarvisOrb?.submitTextCommand();" class="flex items-center gap-1.5">
           <input id="jarvis-text-input" type="text" placeholder="Type or speak any command..." class="jarvis-text-input">
-          <button type="submit" class="jarvis-send-btn" aria-label="Send command">➤</button>
+          <button type="submit" class="jarvis-send-btn" aria-label="Send command">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+          </button>
         </form>
         <div class="flex items-center justify-between pt-1.5 text-[11px] text-[var(--km-text-muted)]">
-          <button id="jarvis-mic-toggle" type="button" class="jarvis-footer-mic-btn" title="Push to talk (auto Studio Mic fallback)">
-            <span>🎙️</span> <span>Push to Talk</span>
+          <button id="jarvis-mic-toggle" type="button" class="jarvis-footer-mic-btn inline-flex items-center gap-1.5" title="Push to talk (auto Studio Mic fallback)">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+            <span>Push to Talk</span>
           </button>
-          <a href="/settings" onclick="window.kmSmoothRouter?.navigate('/settings', true); return false;" class="hover:text-[var(--km-primary)] font-medium transition-colors">Voice Settings →</a>
+          <a href="/settings" onclick="window.kmSmoothRouter?.navigate('/settings', true); return false;" class="hover:text-[var(--km-primary)] font-medium transition-colors">Voice Settings &rarr;</a>
         </div>
       </div>
     </div>
@@ -533,16 +551,20 @@
     <!-- Quick Context Menu -->
     <div id="jarvis-context-menu" class="jarvis-context-menu">
       <button class="jarvis-menu-item" onclick="window.jarvis?.controller?.toggleListening()">
-        <span>🎙️</span> <span>Toggle Voice</span>
+        <svg class="w-4 h-4 text-[var(--km-primary)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+        <span>Toggle Voice</span>
       </button>
       <button class="jarvis-menu-item" onclick="window.jarvis?.controller?.setQuietMode(30)">
-        <span>🤫</span> <span>Quiet Mode (30m)</span>
+        <svg class="w-4 h-4 text-[var(--km-text-muted)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg>
+        <span>Quiet Mode (30m)</span>
       </button>
       <button class="jarvis-menu-item" onclick="window.jarvis?.navigate('/settings')">
-        <span>⚙️</span> <span>{{ user.buddy_name or 'Maya' }} Settings</span>
+        <svg class="w-4 h-4 text-[var(--km-text-muted)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+        <span>{{ user.buddy_name or 'Maya' }} Settings</span>
       </button>
       <button class="jarvis-menu-item" onclick="document.getElementById('jarvis-orb-container').style.display='none'">
-        <span>👁️</span> <span>Hide for Session</span>
+        <svg class="w-4 h-4 text-[var(--km-text-muted)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+        <span>Hide for Session</span>
       </button>
     </div>
 
@@ -565,7 +587,7 @@
       <!-- Living 2D Fallback Core (Active if WebGL is unavailable) -->
       <div class="jarvis-2d-core">
         <div class="jarvis-2d-ring"></div>
-        <span class="text-xl">✨</span>
+        <svg class="w-6 h-6 text-[#1F2421]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
       </div>
 
       <!-- Environmental Depth Floor Shadow & Ambient Aura -->
@@ -582,19 +604,21 @@
 
   <!-- Core Scripts -->
   <script src="/static/js/app.js?v=3.1"></script>
-  <script src="/static/js/notifications.js?v=1.0"></script>
-  <script src="/static/js/sse.js?v=2.6"></script>
-  <script src="/static/js/maya_voice.js?v=4.2"></script>
-  <script src="/static/js/voice.js"></script>
-  <script src="/static/js/chat.js"></script>
+  <script src="/static/js/notifications.js?v=2.1"></script>
+  <script src="/static/js/sse.js?v=3.0"></script>
+  <script src="/static/js/voice.js?v=5.0"></script>
+  <script src="/static/js/chat.js?v=5.0"></script>
+  <script src="/static/js/maya_voice.js?v=5.1"></script>
   <script src="/static/js/product_lookup.js"></script>
   <script src="/static/js/scan.js?v=2.5"></script>
-  <script src="/static/js/jarvis_actions.js"></script>
-  <script src="/static/js/jarvis_orb.js"></script>
+  <script src="/static/js/jarvis_actions.js?v=5.0"></script>
+  <script src="/static/js/jarvis_orb.js?v=5.0"></script>
   <script src="/static/js/cart.js?v=3.0"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="/static/js/jarvis_3d_companion.js"></script>
   <script src="/static/js/maya_km_adapter.js"></script>
+  <script src="/static/js/maya_km_adapter.js?v=5.0"></script>
+  <script src="/static/js/liquid_glass.js?v=1.0" defer></script>
 
   <!-- Chart.js & Visualizations (loaded only on analytics/rescue pages for faster boot) -->
   {% if active_page in ['insights', 'price_intelligence', 'food_rescue'] %}

@@ -253,6 +253,27 @@ class EmailService {
     return { ok: true };
   }
 
+  /**
+   * Verifies a secondary notification recipient address without overwriting
+   * the authenticated user's primary login email.
+   */
+  verifyCustomRecipientOtp(params: {
+    sessionId: string;
+    email: string;
+    code: string;
+  }): { ok: boolean; error?: string } {
+    const cleanEmail = String(params.email || '').trim().toLowerCase();
+    const res = this.consumeVerificationToken({
+      sessionId: params.sessionId,
+      email: cleanEmail,
+      purpose: 'otp_verification',
+      code: String(params.code || '').trim(),
+    });
+    if (!res.ok) return res;
+    notificationPreferenceService.markCustomRecipientVerified(params.sessionId, cleanEmail);
+    return { ok: true };
+  }
+
   async requestPasswordReset(params: {
     sessionId: string;
     email: string;

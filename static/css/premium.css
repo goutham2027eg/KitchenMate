@@ -506,3 +506,23 @@ html.dark .lak-btn-primary:hover {
 .lak-table-row:hover {
   background: var(--km-surface-2);
 }
+
+/* Responsive Overflow Shield across Tablet / Mobile */
+.km-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: var(--km-radius-xl);
+}
+
+/* Section Label Eyebrow */
+.km-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--km-primary);
+}

@@ -1,31 +1,85 @@
 /**
- * Kitchen Mate — Multi-Channel Notification Center, Bell Dropdown & Push Client
+ * Kitchen Mate — Personalized User Notification Inbox, Bell Dropdown & Push Client
  */
 (function () {
   const CATEGORY_LABELS = {
     expiry: 'Expiry',
+    expired: 'Expired',
+    inventory: 'Inventory',
+    low_stock: 'Low Stock',
+    shopping: 'Shopping',
+    order: 'Orders',
+    security: 'Security',
+    announcement: 'Announcement',
+    maya: 'Maya AI',
+    medicine: 'Medicine',
     use_first: 'Use First',
     food_rescue: 'Food Rescue',
-    shopping: 'Shopping',
     recipes: 'Recipes',
-    maya: 'Smart Kitchen',
-    inventory: 'Inventory',
-    security: 'Security',
+    system: 'System',
   };
 
   const CATEGORY_TONES = {
-    expiry: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
-    use_first: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
-    food_rescue: 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30',
-    shopping: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
-    recipes: 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30',
-    maya: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30',
+    expiry: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30',
+    expired: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35',
     inventory: 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30',
-    security: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30',
+    low_stock: 'bg-orange-500/15 text-orange-800 dark:text-orange-300 border-orange-500/30',
+    shopping: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30',
+    order: 'bg-teal-500/15 text-teal-800 dark:text-teal-300 border-teal-500/30',
+    security: 'bg-rose-600/15 text-rose-700 dark:text-rose-300 border-rose-600/35',
+    announcement: 'bg-indigo-500/15 text-indigo-800 dark:text-indigo-300 border-indigo-500/30',
+    maya: 'bg-cyan-500/15 text-cyan-800 dark:text-cyan-300 border-cyan-500/30',
+    medicine: 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-500/30',
+    use_first: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30',
+    food_rescue: 'bg-teal-500/15 text-teal-800 dark:text-teal-300 border-teal-500/30',
+    recipes: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30',
+    system: 'bg-indigo-500/15 text-indigo-800 dark:text-indigo-300 border-indigo-500/30',
+  };
+
+  const CATEGORY_ICON_PATHS = {
+    expiry: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    expired: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+    inventory: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+    low_stock: '<path d="M2 20h.01"/><path d="M7 20v-4"/><path d="M12 20v-8"/><path d="M17 20V8" opacity="0.3"/><path d="M22 4v16" opacity="0.2"/>',
+    shopping: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
+    order: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+    security: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+    announcement: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+    maya: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>',
+    medicine: '<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>',
+    use_first: '<path d="M12 2v4"/><path d="m16.2 7.8 2.9-2.9"/><path d="M18 12h4"/><path d="m16.2 16.2 2.9 2.9"/><path d="M12 18v4"/><path d="m4.9 19.1 2.9-2.9"/><path d="M2 12h4"/><path d="m4.9 4.9 2.9 2.9"/>',
+    food_rescue: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+    recipes: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+    system: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>',
+  };
+
+  const PRIORITY_BADGES = {
+    critical: { label: 'Critical', cls: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30' },
+    high: { label: 'High', cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30' },
+    normal: { label: 'Normal', cls: 'bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border-[var(--border)]' },
+    low: { label: 'Low', cls: 'bg-[var(--km-surface-2)] text-[var(--km-text-subtle)] border-[var(--border)]' },
   };
 
   function esc(v) {
     return window.escapeHtml ? window.escapeHtml(v) : String(v ?? '');
+  }
+
+  function safeUrl(raw) {
+    const s = String(raw || '').trim();
+    if (s.startsWith('/') && !s.startsWith('//')) return s;
+    return '/notifications';
+  }
+
+  function getCategoryIcon(type, sizeCls = 'w-4 h-4') {
+    const svgBody = CATEGORY_ICON_PATHS[type] || CATEGORY_ICON_PATHS.inventory;
+    return `<svg class="${sizeCls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${svgBody}</svg>`;
+  }
+
+  function getDisplayType(n) {
+    if (n?.type && CATEGORY_LABELS[n.type]) return n.type;
+    if (n?.event_type === 'expiry.expired') return 'expired';
+    if (n?.event_type === 'inventory.low_stock') return 'low_stock';
+    return n?.category || 'inventory';
   }
 
   function formatRelativeTime(isoStr) {
@@ -36,7 +90,8 @@
     if (diffSec < 60) return 'Just now';
     if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
     if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    if (diffSec < 7 * 86400) return `${Math.floor(diffSec / 86400)}d ago`;
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined });
   }
 
   function urlBase64ToUint8Array(base64String) {
@@ -51,34 +106,112 @@
   }
 
   function navigateTo(url) {
-    if (!url || typeof url !== 'string') return;
-    if (window.kmSmoothRouter && url.startsWith('/')) {
-      window.kmSmoothRouter.navigate(url, true);
+    const target = safeUrl(url);
+    if (window.kmSmoothRouter && target.startsWith('/')) {
+      window.kmSmoothRouter.navigate(target, true);
     } else {
-      window.location.href = url;
+      window.location.href = target;
     }
   }
 
   const kmNotifications = {
     unreadCount: 0,
+    counts: { all_count: 0, unread_count: 0, read_count: 0, important_count: 0 },
     dropdownOpen: false,
-    historyFilter: { category: 'all', unreadOnly: false },
+    historyFilter: {
+      tab: 'all',
+      category: 'all',
+      priority: 'all',
+      search: '',
+      unreadOnly: false,
+    },
+    pagination: {
+      page: 1,
+      pageSize: 15,
+      total: 0,
+      totalPages: 1,
+      hasMore: false,
+    },
     prefsCache: null,
+    seenIds: new Set(),
+    searchDebounceTimer: null,
+    pollingTimer: null,
+    realtimeConnected: false,
 
     init() {
       this.bindBellControls();
       this.refreshUnreadCount();
       this.listenServiceWorkerMessages();
+      this.listenAuthAndVisibility();
       this.initPage();
+      this.startPollingFallback();
     },
 
     initPage() {
+      this.bindBellControls();
       if (document.getElementById('kmNotificationsPage')) {
+        const searchEl = document.getElementById('kmNotifSearchInput');
+        if (searchEl) searchEl.value = this.historyFilter.search || '';
+        const prioEl = document.getElementById('kmNotifPriorityFilter');
+        if (prioEl) prioEl.value = this.historyFilter.priority || 'all';
         this.loadHistoryPage();
+        this.loadMayaHistory();
       }
       if (document.getElementById('kmNotificationSettingsPage')) {
         this.loadSettingsPage();
       }
+    },
+
+    resetState() {
+      this.seenIds.clear();
+      this.prefsCache = null;
+      this.pagination.page = 1;
+      this.setCounts({ all_count: 0, unread_count: 0, read_count: 0, important_count: 0 });
+    },
+
+    refreshAll() {
+      this.refreshUnreadCount();
+      if (this.dropdownOpen) this.loadDropdownFeed();
+      if (document.getElementById('kmNotificationsPage')) {
+        this.loadHistoryPage();
+        this.loadMayaHistory();
+      }
+      if (document.getElementById('kmNotificationSettingsPage')) {
+        this.loadSettingsPage();
+      }
+    },
+
+    listenAuthAndVisibility() {
+      if (window.__kmNotifLifecycleBound) return;
+      window.__kmNotifLifecycleBound = true;
+      window.addEventListener('km:auth-changed', (ev) => {
+        if (ev?.detail?.sessionEstablished) {
+          this.refreshAll();
+        }
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && !this.realtimeConnected) {
+          this.refreshUnreadCount();
+        }
+      });
+    },
+
+    setRealtimeConnected(connected) {
+      this.realtimeConnected = Boolean(connected);
+      const banner = document.getElementById('kmNotifSyncBanner');
+      if (banner) {
+        banner.classList.toggle('hidden', this.realtimeConnected);
+      }
+    },
+
+    startPollingFallback() {
+      if (this.pollingTimer) return;
+      // Lightweight fallback ONLY when SSE is disconnected and tab is visible
+      this.pollingTimer = setInterval(() => {
+        if (document.hidden || this.realtimeConnected) return;
+        this.refreshUnreadCount();
+        if (this.dropdownOpen) this.loadDropdownFeed();
+      }, 45000);
     },
 
     listenServiceWorkerMessages() {
@@ -127,21 +260,59 @@
       }
     },
 
+    ringBell() {
+      ['kmNotifBellBtn', 'kmNotifMobileBellBtn'].forEach((id) => {
+        const btn = document.getElementById(id);
+        const svg = btn?.querySelector('svg');
+        if (!svg) return;
+        svg.classList.remove('km-bell-ring');
+        void svg.offsetWidth;
+        svg.classList.add('km-bell-ring');
+        setTimeout(() => svg.classList.remove('km-bell-ring'), 700);
+      });
+    },
+
+    setCounts(counts) {
+      if (!counts || typeof counts !== 'object') return;
+      if (typeof counts.unread_count === 'number') this.setUnreadCount(counts.unread_count);
+      if (typeof counts.all_count === 'number') this.counts.all_count = counts.all_count;
+      if (typeof counts.read_count === 'number') this.counts.read_count = counts.read_count;
+      if (typeof counts.important_count === 'number') this.counts.important_count = counts.important_count;
+
+      const setTxt = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = String(Math.max(0, Number(val) || 0));
+      };
+      setTxt('kmTabCountAll', this.counts.all_count);
+      setTxt('kmTabCountUnread', this.counts.unread_count);
+      setTxt('kmTabCountRead', this.counts.read_count);
+      setTxt('kmTabCountImportant', this.counts.important_count);
+    },
+
     setUnreadCount(count) {
       const num = Math.max(0, parseInt(count, 10) || 0);
+      const grew = num > this.unreadCount;
       this.unreadCount = num;
-      const badgeIds = ['kmNotifBadge', 'kmNotifMobileBadge', 'navNotifBadge'];
+      this.counts.unread_count = num;
+      const badgeIds = ['kmNotifBadge', 'kmNotifMobileBadge', 'navNotifBadge', 'kmNotifDropdownCount'];
       badgeIds.forEach((id) => {
         const el = document.getElementById(id);
         if (!el) return;
         if (num > 0) {
           el.textContent = num > 99 ? '99+' : String(num);
           el.classList.remove('hidden');
+          if (grew) {
+            el.classList.remove('badge-pop');
+            void el.offsetWidth;
+            el.classList.add('badge-pop');
+          }
         } else {
           el.textContent = '0';
           el.classList.add('hidden');
         }
       });
+      const tabUnread = document.getElementById('kmTabCountUnread');
+      if (tabUnread) tabUnread.textContent = String(num);
     },
 
     async refreshUnreadCount() {
@@ -149,9 +320,18 @@
         const res = await fetch('/api/notifications/unread-count', {
           headers: { Accept: 'application/json' },
         });
+        if (res.status === 401) {
+          this.setCounts({ all_count: 0, unread_count: 0, read_count: 0, important_count: 0 });
+          return;
+        }
         if (res.ok) {
           const data = await res.json();
-          this.setUnreadCount(data.unread_count || 0);
+          this.setCounts({
+            all_count: data.all_count,
+            unread_count: data.unread_count || 0,
+            read_count: data.read_count,
+            important_count: data.important_count,
+          });
         }
       } catch {}
     },
@@ -203,53 +383,81 @@
       if (!list) return;
       list.innerHTML = `
         <div class="p-3 space-y-2.5">
-          <div class="h-12 rounded-xl bg-[var(--km-surface-2)] animate-pulse"></div>
-          <div class="h-12 rounded-xl bg-[var(--km-surface-2)] animate-pulse"></div>
-          <div class="h-12 rounded-xl bg-[var(--km-surface-2)] animate-pulse"></div>
+          <div class="h-14 rounded-xl bg-[var(--km-surface-2)] animate-pulse"></div>
+          <div class="h-14 rounded-xl bg-[var(--km-surface-2)] animate-pulse"></div>
+          <div class="h-14 rounded-xl bg-[var(--km-surface-2)] animate-pulse"></div>
         </div>
       `;
 
       try {
-        const res = await fetch('/api/notifications?limit=12');
-        if (!res.ok) throw new Error('Failed to load');
+        const res = await fetch('/api/notifications?limit=12', {
+          headers: { Accept: 'application/json' },
+        });
+        if (!res.ok) throw new Error(res.status === 401 ? 'Session required' : 'Failed to load');
         const data = await res.json();
-        this.setUnreadCount(data.unread_count || 0);
+        this.setCounts(data);
         const items = data.notifications || [];
         if (items.length === 0) {
           list.innerHTML = `
-            <div class="px-4 py-8 text-center space-y-1.5">
-              <div class="text-sm font-semibold text-[var(--km-text)]">You're all caught up</div>
-              <p class="text-xs text-[var(--km-text-muted)]">Expiry reminders, Food Rescue matches, Smart Cart restocks, and security alerts appear here.</p>
+            <div class="px-4 py-10 text-center space-y-2">
+              <div class="w-10 h-10 rounded-xl mx-auto bg-[var(--km-surface-2)] border border-[var(--border)] flex items-center justify-center text-[var(--km-primary)]">
+                ${getCategoryIcon('announcement', 'w-5 h-5')}
+              </div>
+              <div class="text-sm font-semibold text-[var(--km-text)]">Your inbox is empty</div>
+              <p class="text-xs text-[var(--km-text-muted)]">Expiry reminders, low-stock alerts, orders, Maya AI updates, and security alerts appear here.</p>
             </div>
           `;
           return;
         }
-        list.innerHTML = items.map((n) => this.renderDropdownItem(n)).join('');
-      } catch {
-        list.innerHTML = `<div class="p-4 text-xs text-rose-500 text-center">Unable to load notifications right now.</div>`;
+        // Deduplicate by id just in case
+        const unique = [];
+        const localSeen = new Set();
+        for (const item of items) {
+          if (!localSeen.has(item.id)) {
+            localSeen.add(item.id);
+            unique.push(item);
+          }
+        }
+        list.innerHTML = unique.map((n) => this.renderDropdownItem(n)).join('');
+      } catch (err) {
+        list.innerHTML = `
+          <div class="p-5 text-center space-y-2">
+            <div class="text-xs text-rose-500 font-medium">Unable to load notifications (${esc(err?.message || 'error')}).</div>
+            <button type="button" onclick="window.kmNotifications.loadDropdownFeed()" class="px-3 py-1.5 rounded-lg bg-[var(--km-surface-2)] border border-[var(--border)] text-xs font-semibold text-[var(--km-text)] hover:bg-[var(--km-surface-3)]">Retry</button>
+          </div>
+        `;
       }
     },
 
     renderDropdownItem(n) {
-      const tone = CATEGORY_TONES[n.category] || CATEGORY_TONES.inventory;
-      const catLabel = CATEGORY_LABELS[n.category] || n.category;
+      const displayType = getDisplayType(n);
+      const tone = CATEGORY_TONES[displayType] || CATEGORY_TONES.inventory;
+      const catLabel = CATEGORY_LABELS[displayType] || displayType;
+      const targetUrl = n.metadata?.product_deleted ? '/kitchen' : (n.action_url || '/notifications');
       const unreadDot = n.is_read
         ? ''
         : '<span class="w-2 h-2 rounded-full bg-[var(--km-primary)] shrink-0 mt-1.5" aria-label="Unread"></span>';
       return `
-        <div class="group flex items-start gap-2.5 px-3.5 py-2.5 border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--km-surface-2)]/70 transition-colors ${n.is_read ? 'opacity-80' : 'bg-[var(--km-surface-2)]/30'}">
-          ${unreadDot}
-          <button type="button" onclick="window.kmNotifications.openNotification('${esc(n.id)}', '${esc(n.action_url || '/notifications')}')" class="flex-1 min-w-0 text-left space-y-1">
+        <div class="group flex items-start gap-2.5 px-3.5 py-2.5 border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--km-surface-2)]/70 transition-colors ${n.is_read ? 'opacity-75' : 'bg-[var(--km-primary)]/[0.04]'}">
+          <div class="w-8 h-8 rounded-lg border ${tone} flex items-center justify-center shrink-0 mt-0.5">
+            ${getCategoryIcon(displayType, 'w-3.5 h-3.5')}
+          </div>
+          <button type="button" onclick="window.kmNotifications.openNotification('${esc(n.id)}', '${esc(targetUrl)}')" class="flex-1 min-w-0 text-left space-y-0.5">
             <div class="flex items-center justify-between gap-2">
-              <span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${tone}">${esc(catLabel)}</span>
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--km-text-muted)] truncate">${esc(catLabel)}</span>
+                ${unreadDot}
+              </div>
               <span class="text-[10px] font-mono text-[var(--km-text-muted)] shrink-0">${esc(formatRelativeTime(n.created_at))}</span>
             </div>
-            <div class="text-xs font-bold text-[var(--km-text)] leading-snug">${esc(n.title)}</div>
+            <div class="text-xs ${n.is_read ? 'font-semibold' : 'font-bold'} text-[var(--km-text)] leading-snug truncate">${esc(n.title)}</div>
             <div class="text-[11px] text-[var(--km-text-muted)] line-clamp-2 leading-relaxed">${esc(n.message)}</div>
           </button>
-          <button type="button" onclick="window.kmNotifications.deleteNotification('${esc(n.id)}')" class="p-1 rounded text-[var(--km-text-muted)] hover:text-rose-500 opacity-60 group-hover:opacity-100 transition-opacity" title="Dismiss notification" aria-label="Delete notification">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
+          <div class="flex flex-col items-center gap-1 shrink-0">
+            <button type="button" onclick="window.kmNotifications.deleteNotification('${esc(n.id)}')" class="p-1 rounded text-[var(--km-text-muted)] hover:text-rose-500 opacity-60 group-hover:opacity-100 transition-opacity" title="Delete notification" aria-label="Delete notification">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
         </div>
       `;
     },
@@ -263,53 +471,148 @@
     async markAsRead(id, silent = false) {
       try {
         const res = await fetch(`/api/notifications/${encodeURIComponent(id)}/read`, {
-          method: 'POST',
+          method: 'PATCH',
+          headers: { Accept: 'application/json' },
         });
-        if (res.ok) {
-          const data = await res.json();
-          this.setUnreadCount(data.unread_count ?? Math.max(0, this.unreadCount - 1));
-          if (!silent) {
-            if (this.dropdownOpen) this.loadDropdownFeed();
-            if (document.getElementById('kmNotificationsPage')) this.loadHistoryPage();
-          }
+        if (!res.ok) {
+          if (!silent) window.showToast?.('Could not mark notification as read.', 'error');
+          return;
         }
-      } catch {}
+        const data = await res.json();
+        this.setCounts(data);
+        if (!silent) {
+          if (this.dropdownOpen) this.loadDropdownFeed();
+          if (document.getElementById('kmNotificationsPage')) this.loadHistoryPage();
+        }
+      } catch {
+        if (!silent) window.showToast?.('Network error updating notification.', 'error');
+      }
+    },
+
+    async markAsUnread(id, silent = false) {
+      try {
+        const res = await fetch(`/api/notifications/${encodeURIComponent(id)}/unread`, {
+          method: 'PATCH',
+          headers: { Accept: 'application/json' },
+        });
+        if (!res.ok) {
+          if (!silent) window.showToast?.('Could not mark notification as unread.', 'error');
+          return;
+        }
+        const data = await res.json();
+        this.setCounts(data);
+        if (!silent) {
+          if (this.dropdownOpen) this.loadDropdownFeed();
+          if (document.getElementById('kmNotificationsPage')) this.loadHistoryPage();
+          window.showToast?.('Marked as unread.', 'info');
+        }
+      } catch {
+        if (!silent) window.showToast?.('Network error updating notification.', 'error');
+      }
     },
 
     async markAllRead(category = null) {
       try {
         const res = await fetch('/api/notifications/read-all', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify(category && category !== 'all' ? { category } : {}),
         });
-        if (res.ok) {
-          const data = await res.json();
-          this.setUnreadCount(data.unread_count || 0);
-          if (this.dropdownOpen) this.loadDropdownFeed();
-          if (document.getElementById('kmNotificationsPage')) this.loadHistoryPage();
-          window.showToast?.('All notifications marked as read.', 'success');
+        if (!res.ok) {
+          window.showToast?.('Could not mark notifications as read.', 'error');
+          return;
         }
-      } catch {}
+        const data = await res.json();
+        this.setCounts(data);
+        if (this.dropdownOpen) this.loadDropdownFeed();
+        if (document.getElementById('kmNotificationsPage')) this.loadHistoryPage();
+        window.showToast?.(
+          data.updated > 0 ? `Marked ${data.updated} notification${data.updated === 1 ? '' : 's'} as read.` : 'All notifications are already read.',
+          'success'
+        );
+      } catch {
+        window.showToast?.('Network error marking notifications read.', 'error');
+      }
     },
 
     async deleteNotification(id) {
       try {
         const res = await fetch(`/api/notifications/${encodeURIComponent(id)}`, {
           method: 'DELETE',
+          headers: { Accept: 'application/json' },
         });
-        if (res.ok) {
-          const data = await res.json();
-          this.setUnreadCount(data.unread_count ?? 0);
-          if (this.dropdownOpen) this.loadDropdownFeed();
-          if (document.getElementById('kmNotificationsPage')) this.loadHistoryPage();
+        if (!res.ok) {
+          window.showToast?.('Could not delete notification.', 'error');
+          return;
         }
-      } catch {}
+        const data = await res.json();
+        this.seenIds.delete(id);
+        this.setCounts(data);
+        if (this.dropdownOpen) this.loadDropdownFeed();
+        if (document.getElementById('kmNotificationsPage')) this.loadHistoryPage();
+      } catch {
+        window.showToast?.('Network error deleting notification.', 'error');
+      }
+    },
+
+    async clearAllRead() {
+      const confirmed = window.kmConfirm
+        ? await window.kmConfirm(
+            'Clear Read Notifications',
+            'Remove all read notifications from your inbox? Unread notifications will remain untouched.',
+            'Clear Read',
+            'danger'
+          )
+        : true;
+      if (!confirmed) return;
+
+      try {
+        const res = await fetch('/api/notifications/read', {
+          method: 'DELETE',
+          headers: { Accept: 'application/json' },
+        });
+        if (!res.ok) {
+          window.showToast?.('Could not clear read notifications.', 'error');
+          return;
+        }
+        const data = await res.json();
+        this.setCounts(data);
+        this.pagination.page = 1;
+        if (this.dropdownOpen) this.loadDropdownFeed();
+        if (document.getElementById('kmNotificationsPage')) this.loadHistoryPage();
+        window.showToast?.(
+          data.deleted_count > 0
+            ? `Cleared ${data.deleted_count} read notification${data.deleted_count === 1 ? '' : 's'}.`
+            : 'No read notifications to clear.',
+          'success'
+        );
+      } catch {
+        window.showToast?.('Network error clearing read notifications.', 'error');
+      }
     },
 
     handleRealtimeNotification(data) {
+      if (data?.id) {
+        if (this.seenIds.has(data.id)) return;
+        if (this.seenIds.size > 500) {
+          const oldest = this.seenIds.values().next().value;
+          if (oldest) this.seenIds.delete(oldest);
+        }
+        this.seenIds.add(data.id);
+      }
       if (data && typeof data.unread_count === 'number') {
-        this.setUnreadCount(data.unread_count);
+        this.setCounts(data);
+      } else {
+        this.refreshUnreadCount();
+      }
+      this.ringBell();
+      if (this.dropdownOpen) this.loadDropdownFeed();
+      if (document.getElementById('kmNotificationsPage')) this.loadHistoryPage();
+    },
+
+    handleRealtimeUpdate(data) {
+      if (data && typeof data.unread_count === 'number') {
+        this.setCounts(data);
       } else {
         this.refreshUnreadCount();
       }
@@ -317,129 +620,267 @@
       if (document.getElementById('kmNotificationsPage')) this.loadHistoryPage();
     },
 
-    // ─── Notification History Page (/notifications) ──────────────────────────
-    setHistoryFilter(key, value) {
-      this.historyFilter[key] = value;
+    // ─── Personalized Inbox Page (/notifications) ────────────────────────────
+    setInboxTab(tab) {
+      const next = ['all', 'unread', 'read', 'important'].includes(tab) ? tab : 'all';
+      this.historyFilter.tab = next;
+      this.historyFilter.unreadOnly = next === 'unread';
+      this.pagination.page = 1;
       this.loadHistoryPage();
     },
 
-    async loadHistoryPage() {
-      const container = document.getElementById('kmNotifHistoryGroups');
-      if (!container) return;
+    setHistoryFilter(key, value) {
+      this.historyFilter[key] = value;
+      if (key === 'unreadOnly') {
+        this.historyFilter.tab = value ? 'unread' : 'all';
+      }
+      this.pagination.page = 1;
+      this.loadHistoryPage();
+    },
 
-      // Update filter button active states
+    onSearchInput(val) {
+      clearTimeout(this.searchDebounceTimer);
+      this.searchDebounceTimer = setTimeout(() => {
+        this.historyFilter.search = String(val || '').trim();
+        this.pagination.page = 1;
+        this.loadHistoryPage();
+      }, 220);
+    },
+
+    goToPage(page) {
+      const next = Math.max(1, Math.min(this.pagination.totalPages || 1, Number(page) || 1));
+      if (next === this.pagination.page) return;
+      this.pagination.page = next;
+      this.loadHistoryPage();
+      document.getElementById('kmNotificationsPage')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+
+    updateFilterActiveStates() {
+      document.querySelectorAll('[data-notif-tab]').forEach((btn) => {
+        const active = btn.getAttribute('data-notif-tab') === this.historyFilter.tab;
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        btn.className = active
+          ? 'px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 bg-[var(--km-primary)] text-white transition-all whitespace-nowrap'
+          : 'px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 bg-transparent text-[var(--km-text-muted)] hover:bg-[var(--km-surface-2)] hover:text-[var(--km-text)] transition-all whitespace-nowrap';
+        const pill = btn.querySelector('span:last-child');
+        if (pill) {
+          pill.className = active
+            ? 'px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums bg-white/20 text-white'
+            : 'px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums bg-[var(--km-surface-2)] text-[var(--km-text-muted)]';
+        }
+      });
+
       document.querySelectorAll('[data-notif-cat]').forEach((btn) => {
         const active = btn.getAttribute('data-notif-cat') === this.historyFilter.category;
         btn.className = active
           ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-primary)] text-white transition-colors whitespace-nowrap'
           : 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] border border-[var(--border)] transition-colors whitespace-nowrap';
       });
-      const unreadBtn = document.getElementById('kmNotifUnreadToggle');
-      if (unreadBtn) {
-        unreadBtn.className = this.historyFilter.unreadOnly
-          ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/40 transition-colors whitespace-nowrap'
-          : 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)] transition-colors whitespace-nowrap';
-      }
+    },
+
+    async loadHistoryPage() {
+      const container = document.getElementById('kmNotifHistoryGroups');
+      if (!container) return;
+
+      this.updateFilterActiveStates();
 
       container.innerHTML = `
-        <div class="space-y-3">
-          <div class="h-20 rounded-xl bg-[var(--km-surface)] border border-[var(--border)] animate-pulse"></div>
-          <div class="h-20 rounded-xl bg-[var(--km-surface)] border border-[var(--border)] animate-pulse"></div>
-          <div class="h-20 rounded-xl bg-[var(--km-surface)] border border-[var(--border)] animate-pulse"></div>
+        <div class="space-y-3" aria-label="Loading notifications">
+          <div class="h-24 rounded-2xl bg-[var(--km-surface)] border border-[var(--border)] animate-pulse"></div>
+          <div class="h-24 rounded-2xl bg-[var(--km-surface)] border border-[var(--border)] animate-pulse"></div>
+          <div class="h-24 rounded-2xl bg-[var(--km-surface)] border border-[var(--border)] animate-pulse"></div>
         </div>
       `;
 
       try {
-        const qs = new URLSearchParams({ limit: '80' });
+        const qs = new URLSearchParams({
+          tab: this.historyFilter.tab || 'all',
+          page: String(this.pagination.page || 1),
+          page_size: String(this.pagination.pageSize || 15),
+        });
         if (this.historyFilter.category && this.historyFilter.category !== 'all') {
           qs.set('category', this.historyFilter.category);
         }
-        if (this.historyFilter.unreadOnly) {
-          qs.set('unread_only', '1');
+        if (this.historyFilter.priority && this.historyFilter.priority !== 'all') {
+          qs.set('priority', this.historyFilter.priority);
         }
-        const res = await fetch(`/api/notifications?${qs.toString()}`);
-        if (!res.ok) throw new Error('Failed to load');
+        if (this.historyFilter.search) {
+          qs.set('q', this.historyFilter.search);
+        }
+
+        const res = await fetch(`/api/notifications?${qs.toString()}`, {
+          headers: { Accept: 'application/json' },
+        });
+        if (!res.ok) {
+          throw new Error(res.status === 401 ? 'Please sign in or reload to access your inbox.' : 'Failed to load notifications.');
+        }
         const data = await res.json();
-        this.setUnreadCount(data.unread_count || 0);
+        this.setCounts(data);
+
+        this.pagination.page = Number(data.page || 1);
+        this.pagination.pageSize = Number(data.page_size || this.pagination.pageSize);
+        this.pagination.total = Number(data.total || 0);
+        this.pagination.totalPages = Math.max(1, Number(data.total_pages || 1));
+        this.pagination.hasMore = Boolean(data.has_more);
 
         const summaryEl = document.getElementById('kmNotifHistorySummary');
         if (summaryEl) {
-          summaryEl.textContent = `${data.unread_count || 0} unread · ${data.total || 0} total`;
+          summaryEl.textContent = `${data.unread_count || 0} unread · ${data.important_count || 0} important · ${data.all_count || 0} total alerts`;
+        }
+
+        const clearReadBtn = document.getElementById('kmNotifClearReadBtn');
+        if (clearReadBtn) {
+          clearReadBtn.disabled = (data.read_count || 0) === 0;
+          clearReadBtn.classList.toggle('opacity-50', (data.read_count || 0) === 0);
         }
 
         const groups = data.groups || { today: [], yesterday: [], earlier: [] };
+        const renderedIds = new Set();
+        const dedupeList = (arr) =>
+          (arr || []).filter((item) => {
+            if (renderedIds.has(item.id)) return false;
+            renderedIds.add(item.id);
+            this.seenIds.add(item.id);
+            return true;
+          });
+
         const sections = [
-          { title: 'Today', items: groups.today || [] },
-          { title: 'Yesterday', items: groups.yesterday || [] },
-          { title: 'Earlier', items: groups.earlier || [] },
+          { title: 'Today', items: dedupeList(groups.today) },
+          { title: 'Yesterday', items: dedupeList(groups.yesterday) },
+          { title: 'Earlier', items: dedupeList(groups.earlier) },
         ].filter((s) => s.items.length > 0);
 
         if (sections.length === 0) {
+          const emptyMsg = this.historyFilter.tab === 'unread'
+            ? 'No unread notifications. You are all caught up!'
+            : this.historyFilter.tab === 'read'
+            ? 'No read notifications yet.'
+            : this.historyFilter.tab === 'important'
+            ? 'No important alerts match this view.'
+            : this.historyFilter.search || this.historyFilter.category !== 'all' || this.historyFilter.priority !== 'all'
+            ? 'No notifications match your current filters.'
+            : 'Your personal inbox is empty. Food expiry reminders, low-stock alerts, orders, and account security events will appear here.';
+
           container.innerHTML = `
             <div class="lak-panel p-10 text-center space-y-3">
               <div class="w-12 h-12 rounded-2xl mx-auto bg-[var(--km-surface-2)] border border-[var(--border)] flex items-center justify-center text-[var(--km-primary)]">
-                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                ${getCategoryIcon('announcement', 'w-6 h-6')}
               </div>
-              <h3 class="font-display font-bold text-base text-[var(--km-text)]">No notifications match this filter</h3>
-              <p class="text-xs text-[var(--km-text-muted)] max-w-md mx-auto">
-                Expiry warnings, Use First priorities, Food Rescue recipes, Smart Cart alerts, and security updates will appear here automatically.
-              </p>
+              <h3 class="font-display font-bold text-base text-[var(--km-text)]">Nothing here right now</h3>
+              <p class="text-xs text-[var(--km-text-muted)] max-w-md mx-auto leading-relaxed">${esc(emptyMsg)}</p>
+              ${
+                this.historyFilter.category !== 'all' || this.historyFilter.priority !== 'all' || this.historyFilter.search
+                  ? '<button type="button" onclick="window.kmNotifications.resetFilters()" class="lak-btn-secondary text-xs mx-auto">Reset Filters</button>'
+                  : ''
+              }
             </div>
           `;
+          this.renderPagination();
           return;
         }
 
         container.innerHTML = sections
           .map(
             (sec) => `
-          <section class="space-y-2.5">
+          <section class="space-y-2.5 tab-pane-transition">
             <h2 class="text-xs font-bold uppercase tracking-wider text-[var(--km-text-muted)] px-1">${esc(sec.title)} (${sec.items.length})</h2>
-            <div class="space-y-2">
+            <div class="space-y-2.5">
               ${sec.items.map((n) => this.renderHistoryCard(n)).join('')}
             </div>
           </section>
         `
           )
           .join('');
-      } catch {
-        container.innerHTML = `<div class="lak-panel p-6 text-center text-xs text-rose-500">Could not load notification history.</div>`;
+
+        this.renderPagination();
+      } catch (err) {
+        container.innerHTML = `
+          <div class="lak-panel p-8 text-center space-y-3">
+            <div class="text-sm font-bold text-rose-600 dark:text-rose-400">Unable to load your notifications</div>
+            <p class="text-xs text-[var(--km-text-muted)]">${esc(err?.message || 'Please check your connection and try again.')}</p>
+            <button type="button" onclick="window.kmNotifications.loadHistoryPage()" class="lak-btn-secondary text-xs mx-auto">Try Again</button>
+          </div>
+        `;
+        const pagEl = document.getElementById('kmNotifPagination');
+        if (pagEl) pagEl.classList.add('hidden');
       }
     },
 
+    resetFilters() {
+      this.historyFilter.category = 'all';
+      this.historyFilter.priority = 'all';
+      this.historyFilter.search = '';
+      this.pagination.page = 1;
+      const searchEl = document.getElementById('kmNotifSearchInput');
+      if (searchEl) searchEl.value = '';
+      const prioEl = document.getElementById('kmNotifPriorityFilter');
+      if (prioEl) prioEl.value = 'all';
+      this.loadHistoryPage();
+    },
+
+    renderPagination() {
+      const wrap = document.getElementById('kmNotifPagination');
+      const summary = document.getElementById('kmNotifPageSummary');
+      const indicator = document.getElementById('kmNotifPageIndicator');
+      const prevBtn = document.getElementById('kmNotifPrevPage');
+      const nextBtn = document.getElementById('kmNotifNextPage');
+      if (!wrap) return;
+
+      const total = this.pagination.total;
+      if (total <= this.pagination.pageSize) {
+        wrap.classList.add('hidden');
+        return;
+      }
+
+      wrap.classList.remove('hidden');
+      const start = (this.pagination.page - 1) * this.pagination.pageSize + 1;
+      const end = Math.min(total, this.pagination.page * this.pagination.pageSize);
+      if (summary) summary.textContent = `Showing ${start}–${end} of ${total} notifications`;
+      if (indicator) indicator.textContent = `Page ${this.pagination.page} / ${this.pagination.totalPages}`;
+      if (prevBtn) prevBtn.disabled = this.pagination.page <= 1;
+      if (nextBtn) nextBtn.disabled = !this.pagination.hasMore;
+    },
+
     renderHistoryCard(n) {
-      const tone = CATEGORY_TONES[n.category] || CATEGORY_TONES.inventory;
-      const catLabel = CATEGORY_LABELS[n.category] || n.category;
-      const priorityTone =
-        n.priority === 'critical'
-          ? 'text-rose-600 dark:text-rose-400 font-bold'
-          : n.priority === 'high'
-          ? 'text-amber-600 dark:text-amber-400 font-semibold'
-          : 'text-[var(--km-text-muted)]';
+      const displayType = getDisplayType(n);
+      const tone = CATEGORY_TONES[displayType] || CATEGORY_TONES.inventory;
+      const catLabel = CATEGORY_LABELS[displayType] || displayType;
+      const prio = PRIORITY_BADGES[n.priority] || PRIORITY_BADGES.normal;
+      const productDeleted = Boolean(n.metadata?.product_deleted);
+      const targetUrl = productDeleted ? '/kitchen' : (n.action_url || '/kitchen');
+      const actionLabel = productDeleted ? 'View Kitchen' : (n.action_label || 'Open');
 
       return `
-        <article class="lak-panel p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${n.is_read ? 'opacity-85' : 'border-l-4 border-l-[var(--km-primary)]'}">
-          <button type="button" onclick="window.kmNotifications.openNotification('${esc(n.id)}', '${esc(n.action_url || '/kitchen')}')" class="flex-1 text-left space-y-1.5 min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${tone}">${esc(catLabel)}</span>
-              <span class="text-[10px] uppercase tracking-wider ${priorityTone}">${esc(n.priority)}</span>
-              <span class="text-[11px] font-mono text-[var(--km-text-muted)]">${esc(formatRelativeTime(n.created_at))}</span>
-              ${!n.is_read ? '<span class="px-1.5 py-0.5 rounded bg-[var(--km-primary)]/15 text-[var(--km-primary)] text-[10px] font-bold">New</span>' : ''}
+        <article data-notif-id="${esc(n.id)}" class="km-notif-card lak-panel p-4 flex flex-col md:flex-row md:items-center justify-between gap-3.5 ${n.is_read ? 'opacity-80 bg-[var(--km-surface)]' : 'border-l-4 border-l-[var(--km-primary)] bg-[var(--km-surface)] ring-1 ring-[var(--km-primary)]/10'}">
+          <div class="flex items-start gap-3 flex-1 min-w-0">
+            <div class="w-10 h-10 rounded-xl border ${tone} flex items-center justify-center shrink-0 mt-0.5" aria-hidden="true">
+              ${getCategoryIcon(displayType, 'w-4 h-4')}
             </div>
-            <h3 class="text-sm font-bold text-[var(--km-text)]">${esc(n.title)}</h3>
-            <p class="text-xs text-[var(--km-text-muted)] leading-relaxed">${esc(n.message)}</p>
-          </button>
-          <div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
+
+            <button type="button" onclick="window.kmNotifications.openNotification('${esc(n.id)}', '${esc(targetUrl)}')" class="flex-1 text-left space-y-1.5 min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${tone}">${esc(catLabel)}</span>
+                <span class="px-1.5 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider border ${prio.cls}">${esc(prio.label)}</span>
+                ${!n.is_read ? '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[var(--km-primary)]/12 text-[var(--km-primary)] text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-[var(--km-primary)]"></span>Unread</span>' : ''}
+                ${n.is_important ? '<span class="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-bold">Important</span>' : ''}
+                ${productDeleted ? '<span class="px-1.5 py-0.5 rounded-md bg-slate-500/15 text-[var(--km-text-muted)] text-[10px] font-medium">Product removed</span>' : ''}
+                <span class="text-[11px] font-mono text-[var(--km-text-muted)]">${esc(formatRelativeTime(n.created_at))}</span>
+              </div>
+              <h3 class="text-sm ${n.is_read ? 'font-semibold text-[var(--km-text)]' : 'font-bold text-[var(--km-text)]'} leading-snug">${esc(n.title)}</h3>
+              <p class="text-xs text-[var(--km-text-muted)] leading-relaxed">${esc(n.message)}</p>
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5 shrink-0 self-end md:self-center">
+            <button type="button" onclick="window.kmNotifications.openNotification('${esc(n.id)}', '${esc(targetUrl)}')" class="px-3 py-1.5 rounded-lg bg-[var(--km-surface-2)] hover:bg-[var(--km-surface-3)] border border-[var(--border)] text-xs font-semibold text-[var(--km-text)] whitespace-nowrap transition-colors">
+              ${esc(actionLabel)}
+            </button>
             ${
-              n.action_url
-                ? `<button type="button" onclick="window.kmNotifications.openNotification('${esc(n.id)}', '${esc(n.action_url)}')" class="px-3 py-1.5 rounded-lg bg-[var(--km-surface-2)] hover:bg-[var(--km-surface-3)] border border-[var(--border)] text-xs font-semibold text-[var(--km-text)] whitespace-nowrap">${esc(n.action_label || 'Open')}</button>`
-                : ''
+              n.is_read
+                ? `<button type="button" onclick="window.kmNotifications.markAsUnread('${esc(n.id)}')" class="px-2.5 py-1.5 rounded-lg bg-[var(--km-surface-2)] hover:bg-[var(--km-surface-3)] border border-[var(--border)] text-xs font-semibold text-[var(--km-text-muted)] hover:text-[var(--km-text)] whitespace-nowrap transition-colors">Mark Unread</button>`
+                : `<button type="button" onclick="window.kmNotifications.markAsRead('${esc(n.id)}')" class="px-2.5 py-1.5 rounded-lg bg-[var(--km-primary)]/12 hover:bg-[var(--km-primary)]/20 text-[var(--km-primary)] text-xs font-semibold whitespace-nowrap transition-colors">Mark Read</button>`
             }
-            ${
-              !n.is_read
-                ? `<button type="button" onclick="window.kmNotifications.markAsRead('${esc(n.id)}')" class="px-2.5 py-1.5 rounded-lg bg-[var(--km-primary)]/10 hover:bg-[var(--km-primary)]/20 text-[var(--km-primary)] text-xs font-semibold whitespace-nowrap">Mark Read</button>`
-                : ''
-            }
-            <button type="button" onclick="window.kmNotifications.deleteNotification('${esc(n.id)}')" class="p-1.5 rounded-lg bg-[var(--km-surface-2)] hover:bg-rose-500/15 text-[var(--km-text-muted)] hover:text-rose-500 border border-[var(--border)]" title="Delete notification" aria-label="Delete notification">
+            <button type="button" onclick="window.kmNotifications.deleteNotification('${esc(n.id)}')" class="p-1.5 rounded-lg bg-[var(--km-surface-2)] hover:bg-rose-500/15 text-[var(--km-text-muted)] hover:text-rose-500 border border-[var(--border)] transition-colors" title="Delete notification" aria-label="Delete notification">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
             </button>
           </div>
@@ -450,15 +891,230 @@
     // ─── Notification Settings Page (/notifications/settings) ────────────────
     async loadSettingsPage() {
       try {
-        const res = await fetch('/api/notifications/preferences');
+        const res = await fetch('/api/notifications/preferences', {
+          headers: { Accept: 'application/json' },
+        });
         if (!res.ok) throw new Error('Failed to fetch preferences');
         const data = await res.json();
         this.prefsCache = data.preferences;
         this.renderSettingsForm(data);
+        this.refreshGmailSmtpUiState(data.providers?.gmail_smtp);
         this.refreshPushUiState(data.providers?.push, data.subscriptions || []);
         this.loadQueueStatus();
+        this.loadMayaHistory();
       } catch {
         window.showToast?.('Failed to load notification settings.', 'error');
+      }
+    },
+
+    refreshGmailSmtpUiState(smtp) {
+      const badge = document.getElementById('gmailSmtpStatusBadge');
+      const text = document.getElementById('gmailSmtpStatusText');
+      const senderEl = document.getElementById('gmailSmtpSenderEmail');
+      const infoEl = document.getElementById('gmailSmtpEndpointInfo');
+      const errBox = document.getElementById('gmailSmtpErrorBox');
+      const hint = document.getElementById('gmailSmtpConfigHint');
+      const mpBadge = document.getElementById('mailpitStatusBadge');
+      const mpText = document.getElementById('mailpitStatusText');
+      if (!badge || !text) return;
+
+      const st = smtp?.status || 'not_configured';
+      const proto = smtp?.secure ? 'SSL/TLS' : 'STARTTLS';
+      if (senderEl) {
+        senderEl.textContent = smtp?.sender_email || smtp?.from || 'Not set';
+      }
+      if (infoEl) {
+        infoEl.textContent = `${smtp?.host || 'smtp.gmail.com'}:${smtp?.port || 587} · ${proto} (App Password stays server-side)`;
+      }
+
+      if (st === 'connected') {
+        badge.textContent = 'Gmail SMTP: Connected';
+        badge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
+        const verifiedNote = smtp?.last_verified_at ? ` · Verified ${formatRelativeTime(smtp.last_verified_at)}` : '';
+        text.textContent = `Ready to send emails from ${smtp?.sender_email || smtp?.from} via ${smtp?.host}:${smtp?.port} (${proto})${verifiedNote}.`;
+        errBox?.classList.add('hidden');
+        hint?.classList.add('hidden');
+      } else if (st === 'error') {
+        badge.textContent = 'Gmail SMTP: Error';
+        badge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300';
+        text.textContent = 'Credentials are set, but the SMTP handshake failed. Check connection error details below.';
+        if (errBox) {
+          errBox.textContent = smtp?.last_error || 'Unable to verify Gmail SMTP connection. Verify EMAIL_USER and Google App Password (EMAIL_PASS).';
+          errBox.classList.remove('hidden');
+        }
+        hint?.classList.add('hidden');
+      } else {
+        badge.textContent = 'Gmail SMTP: Not Configured';
+        badge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-slate-500/15 text-[var(--km-text-muted)]';
+        text.textContent = 'Set EMAIL_USER and EMAIL_PASS (Google App Password) in backend .env to enable free Gmail SMTP.';
+        errBox?.classList.add('hidden');
+        if (hint) {
+          const keys = (smtp?.missing_env_keys || ['EMAIL_USER', 'EMAIL_PASS']).join(', ');
+          hint.textContent = `Missing server environment variable(s): ${keys}. Mailpit remains available for local development.`;
+          hint.classList.remove('hidden');
+        }
+      }
+
+      if (mpBadge && mpText) {
+        const mp = smtp?.mailpit;
+        if (!mp || !mp.configured) {
+          mpBadge.textContent = 'Disabled';
+          mpBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-500/15 text-[var(--km-text-muted)]';
+          mpText.textContent = 'Mailpit not configured.';
+        } else if (mp.reachable) {
+          mpBadge.textContent = 'Running';
+          mpBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
+          mpText.textContent = mp.detail || `Running at ${mp.host}:${mp.port}.`;
+        } else {
+          mpBadge.textContent = 'Offline';
+          mpBadge.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300';
+          mpText.textContent = mp.detail || `Configured at ${mp.host}:${mp.port}, not reachable.`;
+        }
+      }
+    },
+
+    async refreshGmailSmtpStatus(verifyLive = true) {
+      const btn = document.getElementById('verifyGmailSmtpBtn');
+      if (btn) btn.textContent = 'Checking...';
+      try {
+        const res = await fetch(`/api/notifications/gmail/status${verifyLive ? '?verify=1' : ''}`, {
+          headers: { Accept: 'application/json' },
+        });
+        const data = await res.json();
+        if (data.gmail_smtp) {
+          this.refreshGmailSmtpUiState(data.gmail_smtp);
+          if (verifyLive) {
+            window.showToast?.(
+              data.gmail_smtp.status === 'connected'
+                ? 'Gmail SMTP connection verified!'
+                : data.gmail_smtp.status === 'error'
+                ? `Gmail SMTP error: ${data.gmail_smtp.last_error || 'check credentials'}`
+                : 'Gmail SMTP is not configured yet.',
+              data.gmail_smtp.status === 'connected' ? 'success' : 'warning'
+            );
+          }
+        }
+      } catch (err) {
+        window.showToast?.(err.message || 'Unable to verify Gmail SMTP status.', 'error');
+      } finally {
+        if (btn) btn.textContent = 'Verify Connection';
+      }
+    },
+
+    async sendGmailSmtpTest() {
+      const outEl = document.getElementById('notifTestResultBox');
+      if (outEl) {
+        outEl.classList.remove('hidden');
+        outEl.textContent = 'Sending test email via Gmail SMTP...';
+      }
+      try {
+        const res = await fetch('/api/notifications/gmail/test', { method: 'POST' });
+        const data = await res.json();
+        if (data.gmail_smtp) this.refreshGmailSmtpUiState(data.gmail_smtp);
+        if (!res.ok || !data.success) {
+          const msg = data.error || 'Gmail SMTP test email failed.';
+          if (outEl) outEl.textContent = `gmail_smtp: failed (${msg})`;
+          window.showToast?.(msg, 'error');
+          return;
+        }
+        if (outEl) outEl.textContent = `gmail_smtp: sent from ${data.from} to ${data.to}`;
+        window.showToast?.(`Test email sent via ${data.from}!`, 'success');
+      } catch (err) {
+        window.showToast?.(err.message || 'Gmail SMTP test error', 'error');
+      }
+    },
+
+    async sendCustomRecipientOtp() {
+      const email = document.getElementById('prefCustomRecipient')?.value?.trim();
+      if (!email) {
+        window.showToast?.('Enter a recipient email address first.', 'warning');
+        return;
+      }
+      try {
+        const res = await fetch('/api/notifications/recipient/otp/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not send OTP');
+        document.getElementById('customRecipientOtpBox')?.classList.remove('hidden');
+        const st = document.getElementById('customRecipientStatus');
+        if (st) st.textContent = `OTP sent (${data.delivery_status}). Enter the 6-digit code to verify ${email}.`;
+        window.showToast?.('Verification OTP sent.', 'success');
+      } catch (err) {
+        window.showToast?.(err.message || 'OTP send failed', 'error');
+      }
+    },
+
+    async verifyCustomRecipientOtp() {
+      const email = document.getElementById('prefCustomRecipient')?.value?.trim();
+      const code = document.getElementById('customRecipientOtpInput')?.value?.trim();
+      if (!email || !code) {
+        window.showToast?.('Enter both email and 6-digit OTP code.', 'warning');
+        return;
+      }
+      try {
+        const res = await fetch('/api/notifications/recipient/otp/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, code }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Verification failed');
+        document.getElementById('customRecipientOtpBox')?.classList.add('hidden');
+        window.showToast?.('Custom notification recipient verified!', 'success');
+        this.loadSettingsPage();
+      } catch (err) {
+        window.showToast?.(err.message || 'OTP verification failed', 'error');
+      }
+    },
+
+    async toggleMayaMute() {
+      const cb = document.getElementById('prefMayaMuted');
+      const next = cb ? !cb.checked : true;
+      if (cb) cb.checked = next;
+      const btn = document.getElementById('toggleMayaMuteBtn');
+      if (btn) btn.textContent = next ? 'Unmute Maya Alerts' : 'Mute Maya Alerts';
+      try {
+        const res = await fetch('/api/notifications/preferences', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ maya_muted: next }),
+        });
+        if (res.ok) {
+          window.showToast?.(next ? 'Maya voice alerts muted.' : 'Maya voice alerts unmuted.', 'info');
+        }
+      } catch {}
+    },
+
+    async loadMayaHistory() {
+      const box = document.getElementById('mayaAnnouncementHistory');
+      if (!box) return;
+      try {
+        const res = await fetch('/api/notifications/maya/history?limit=15');
+        if (!res.ok) throw new Error('failed');
+        const data = await res.json();
+        const rows = data.announcements || [];
+        if (rows.length === 0) {
+          box.innerHTML = '<div class="text-xs text-[var(--km-text-muted)]">No voice announcements recorded yet.</div>';
+          return;
+        }
+        box.innerHTML = rows
+          .map(
+            (r) => `
+          <div class="flex items-start justify-between gap-2 py-2 border-b border-[var(--border)] last:border-b-0">
+            <div class="min-w-0">
+              <div class="text-xs text-[var(--km-text)] font-medium">${esc(r.spoken_text)}</div>
+              <div class="text-[10px] text-[var(--km-text-muted)] uppercase mt-0.5">${esc(r.language)} · ${esc(r.status)}</div>
+            </div>
+            <span class="text-[10px] font-mono text-[var(--km-text-muted)] shrink-0">${esc(formatRelativeTime(r.announced_at || r.created_at))}</span>
+          </div>
+        `
+          )
+          .join('');
+      } catch {
+        box.innerHTML = '<div class="text-xs text-rose-500">Could not load Maya announcement history.</div>';
       }
     },
 
@@ -476,15 +1132,61 @@
       };
 
       setChecked('prefInAppEnabled', prefs.in_app_enabled);
+      setChecked('prefGeneralEnabled', prefs.general_enabled !== false && prefs.in_app_enabled);
+      setChecked('prefExpiryRemindersEnabled', prefs.expiry_reminders_enabled !== false);
+      setChecked('prefLowStockAlertsEnabled', prefs.low_stock_alerts_enabled !== false);
+      setChecked('prefInventoryNotificationsEnabled', prefs.inventory_notifications_enabled !== false);
+      setVal('prefPostExpiryPolicy', prefs.post_expiry_policy || 'once');
+
       setChecked('prefPushEnabled', prefs.push_enabled);
       setChecked('prefEmailEnabled', prefs.email_enabled && !prefs.email_unsubscribed);
+      setChecked('prefMayaEnabled', prefs.maya_enabled !== false);
+      setChecked('prefMayaMuted', Boolean(prefs.maya_muted));
+      setVal('prefMayaLanguage', prefs.maya_language || 'auto');
+      setVal('prefEmailSenderMode', prefs.email_sender_mode || 'auto');
+      setVal('prefCustomRecipient', prefs.custom_recipient_email || '');
+
+      const muteBtn = document.getElementById('toggleMayaMuteBtn');
+      if (muteBtn) muteBtn.textContent = prefs.maya_muted ? 'Unmute Maya Alerts' : 'Mute Maya Alerts';
+      const customSt = document.getElementById('customRecipientStatus');
+      if (customSt) {
+        if (!prefs.custom_recipient_email) {
+          customSt.textContent = 'Default recipient is your verified account email.';
+        } else if (prefs.custom_recipient_verified) {
+          customSt.textContent = `Verified custom recipient: ${prefs.custom_recipient_email}`;
+        } else {
+          customSt.textContent = `Pending OTP verification for ${prefs.custom_recipient_email}`;
+        }
+      }
       setVal('prefEmailInput', prefs.email || '');
       setVal('prefFrequencyMode', prefs.frequency_mode);
       setVal('prefDigestHour', String(prefs.daily_digest_hour ?? 8));
-      setVal('prefTimezone', prefs.preferred_timezone || 'UTC');
+      setVal('prefTimezone', prefs.preferred_timezone || 'Asia/Kolkata');
       setChecked('prefQuietEnabled', prefs.quiet_hours_enabled);
       setVal('prefQuietStart', prefs.quiet_hours_start || '22:00');
       setVal('prefQuietEnd', prefs.quiet_hours_end || '07:00');
+
+      const importantWrap = document.getElementById('prefImportantCategories');
+      if (importantWrap) {
+        const selectedImportant = new Set(
+          Array.isArray(prefs.important_categories)
+            ? prefs.important_categories
+            : ['expiry', 'expired', 'low_stock', 'medicine', 'security']
+        );
+        importantWrap.innerHTML = Object.keys(CATEGORY_LABELS)
+          .map((cat) => {
+            const isSec = cat === 'security';
+            const checked = isSec || selectedImportant.has(cat);
+            return `
+              <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] text-xs font-semibold text-[var(--km-text)] cursor-pointer select-none">
+                <input type="checkbox" data-important-cat="${esc(cat)}" class="w-3.5 h-3.5 accent-[var(--km-primary)]" ${checked ? 'checked' : ''} ${isSec ? 'disabled' : ''}>
+                <span>${esc(CATEGORY_LABELS[cat])}</span>
+                ${isSec ? '<span class="text-[10px] text-rose-500 font-bold">Locked</span>' : ''}
+              </label>
+            `;
+          })
+          .join('');
+      }
 
       const emailBadge = document.getElementById('prefEmailStatusBadge');
       if (emailBadge) {
@@ -518,7 +1220,7 @@
       if (matrix && prefs.categories) {
         matrix.innerHTML = Object.keys(CATEGORY_LABELS)
           .map((cat) => {
-            const c = prefs.categories[cat] || { in_app: true, push: true, email: true };
+            const c = prefs.categories[cat] || { in_app: true, push: true, email: true, maya: false };
             const isSecurity = cat === 'security';
             return `
               <tr class="border-t border-[var(--border)]">
@@ -532,8 +1234,11 @@
                 <td class="py-3 px-2 text-center">
                   <input type="checkbox" data-cat="${esc(cat)}" data-chan="push" class="w-4 h-4 accent-[var(--km-primary)]" ${c.push ? 'checked' : ''}>
                 </td>
-                <td class="py-3 pl-2 text-center">
+                <td class="py-3 px-2 text-center">
                   <input type="checkbox" data-cat="${esc(cat)}" data-chan="email" class="w-4 h-4 accent-[var(--km-primary)]" ${c.email ? 'checked' : ''} ${isSecurity ? 'disabled' : ''}>
+                </td>
+                <td class="py-3 pl-2 text-center">
+                  <input type="checkbox" data-cat="${esc(cat)}" data-chan="maya" class="w-4 h-4 accent-[var(--km-primary)]" ${c.maya ? 'checked' : ''}>
                 </td>
               </tr>
             `;
@@ -551,14 +1256,45 @@
         categories[cat][chan] = cb.checked;
       });
 
+      // Keep top-level shorthand policy toggles synchronized with the category matrix
+      const expiryEnabled = Boolean(document.getElementById('prefExpiryRemindersEnabled')?.checked);
+      const lowStockEnabled = Boolean(document.getElementById('prefLowStockAlertsEnabled')?.checked);
+      const inventoryEnabled = Boolean(document.getElementById('prefInventoryNotificationsEnabled')?.checked);
+      if (categories.expiry) categories.expiry.in_app = expiryEnabled;
+      if (categories.expired) categories.expired.in_app = expiryEnabled;
+      if (categories.low_stock) categories.low_stock.in_app = lowStockEnabled;
+      if (categories.inventory) categories.inventory.in_app = inventoryEnabled;
+
+      const importantCategories = ['security'];
+      document.querySelectorAll('#prefImportantCategories input[data-important-cat]').forEach((cb) => {
+        const cat = cb.getAttribute('data-important-cat');
+        if (cb.checked && cat && !importantCategories.includes(cat)) {
+          importantCategories.push(cat);
+        }
+      });
+
+      const generalEnabled = Boolean(document.getElementById('prefGeneralEnabled')?.checked);
+      const inAppChecked = Boolean(document.getElementById('prefInAppEnabled')?.checked);
+
       const payload = {
-        in_app_enabled: Boolean(document.getElementById('prefInAppEnabled')?.checked),
+        in_app_enabled: generalEnabled && inAppChecked,
+        general_enabled: generalEnabled && inAppChecked,
+        expiry_reminders_enabled: expiryEnabled,
+        low_stock_alerts_enabled: lowStockEnabled,
+        inventory_notifications_enabled: inventoryEnabled,
+        post_expiry_policy: document.getElementById('prefPostExpiryPolicy')?.value || 'once',
+        important_categories: importantCategories,
         push_enabled: Boolean(document.getElementById('prefPushEnabled')?.checked),
         email_enabled: Boolean(document.getElementById('prefEmailEnabled')?.checked),
+        maya_enabled: Boolean(document.getElementById('prefMayaEnabled')?.checked),
+        maya_muted: Boolean(document.getElementById('prefMayaMuted')?.checked),
+        maya_language: document.getElementById('prefMayaLanguage')?.value || 'auto',
+        email_sender_mode: document.getElementById('prefEmailSenderMode')?.value || 'auto',
+        custom_recipient_email: document.getElementById('prefCustomRecipient')?.value?.trim() || null,
         email: document.getElementById('prefEmailInput')?.value?.trim() || null,
         frequency_mode: document.getElementById('prefFrequencyMode')?.value || 'immediate',
         daily_digest_hour: Number(document.getElementById('prefDigestHour')?.value || 8),
-        preferred_timezone: document.getElementById('prefTimezone')?.value?.trim() || 'UTC',
+        preferred_timezone: document.getElementById('prefTimezone')?.value?.trim() || 'Asia/Kolkata',
         quiet_hours_enabled: Boolean(document.getElementById('prefQuietEnabled')?.checked),
         quiet_hours_start: document.getElementById('prefQuietStart')?.value || '22:00',
         quiet_hours_end: document.getElementById('prefQuietEnd')?.value || '07:00',
@@ -567,7 +1303,7 @@
 
       try {
         const res = await fetch('/api/notifications/preferences', {
-          method: 'POST',
+          method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
@@ -655,7 +1391,6 @@
       }
 
       try {
-        // Permission MUST be requested only after explicit user interaction
         const permission = await Notification.requestPermission();
         if (permission !== 'granted') {
           window.showToast?.(
@@ -759,6 +1494,7 @@
         );
         this.refreshUnreadCount();
         this.loadQueueStatus();
+        this.loadMayaHistory();
       } catch (err) {
         if (outEl) outEl.textContent = err.message || 'Test error';
         window.showToast?.(err.message || 'Test notification error', 'error');

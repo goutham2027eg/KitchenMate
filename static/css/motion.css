@@ -270,13 +270,13 @@ html.dark .km-shimmer {
   left: 0;
   height: 3px;
   width: 0%;
-  background: linear-gradient(90deg, #0D6E5B, #14B8A6, #2DD4BF);
+  background: linear-gradient(90deg, var(--km-primary), var(--km-accent));
   z-index: 99999;
   pointer-events: none;
   opacity: 0;
   border-radius: 0 2px 2px 0;
   transition: width 0.25s var(--km-ease-out), opacity 0.3s ease;
-  box-shadow: 0 0 8px rgba(20, 184, 166, 0.38);
+  box-shadow: 0 0 8px var(--primary-glow);
 }
 #kmTopProgressBar.active {
   opacity: 1;
@@ -487,6 +487,32 @@ input[type="text"], input[type="number"], input[type="email"], input[type="date"
 .inventory-item-removing { animation: kmItemExit 0.28s var(--km-ease-in) forwards; pointer-events: none; }
 .inventory-item-highlight { animation: kmHighlightFlash 1s ease-out; }
 .badge-pop { animation: kmBadgeBounce 0.4s var(--km-ease-spring); }
+
+@keyframes kmBellRing {
+  0%, 100% { transform: rotate(0deg); }
+  15% { transform: rotate(14deg); }
+  30% { transform: rotate(-12deg); }
+  45% { transform: rotate(8deg); }
+  60% { transform: rotate(-6deg); }
+  75% { transform: rotate(3deg); }
+}
+
+.km-bell-ring {
+  animation: kmBellRing 0.65s ease-in-out;
+  transform-origin: top center;
+}
+
+.km-notif-dropdown-enter {
+  animation: kmFadeInUp 0.18s var(--km-ease-out);
+}
+
+.km-notif-card {
+  transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+}
+.km-notif-card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--km-shadow-md);
+}
 
 .km-checkmark-svg {
   width: 24px;

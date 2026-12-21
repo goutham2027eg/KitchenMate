@@ -1,10 +1,8 @@
-import crypto from 'crypto';
 import {
-  getAudioGeminiClient,
   getGeminiClient,
   MAYA_TEXT_MODEL,
   MAYA_TRANSCRIBE_MODEL,
-  MAYA_TTS_MODEL,
+  getAudioGeminiClient,
 } from '../geminiClient.js';
 import { sqliteClient } from '../db/sqliteClient.js';
 import { eventManager } from '../eventManager.js';
@@ -12,12 +10,14 @@ import { store, nowTimestamp } from '../store.js';
 import { inventoryService } from '../services/inventoryService.js';
 import { recipeService } from '../services/recipeService.js';
 import { mealPlanService } from '../services/mealPlanService.js';
-import { getCartItems, replenishmentService } from '../services/replenishmentService.js';
+import { getCartItems } from '../services/replenishmentService.js';
 import { memoryService } from '../ai/memory/memoryService.js';
 import { getOllamaConfig, ollamaProvider } from '../ai/providers/ollamaProvider.js';
 import type { GroundedSource } from '../services/searchGroundingService.js';
 import {
+  clearDialogContext,
   executeMayaTool,
+  getDialogContext,
   getInteractionsFunctionTools,
   getLastReferencedItem,
   getSessionActivePage,
@@ -25,54 +25,36 @@ import {
   getUserVoiceSettings,
   MayaToolOutcome,
   parseRelativeExpiry,
+  setDialogContext,
+  setLastReferencedItem,
   setSessionActivePage,
   setSessionPendingConfirmation,
-  VOICE_PRESETS,
 } from './mayaTools.js';
-
-const TANGLISH_ITEM_MAP: Record<string, string> = {
-  arisi: 'Rice',
-  thakkali: 'Tomatoes',
-  venkayam: 'Onions',
-  vengayam: 'Onions',
-  paal: 'Milk',
-  thayir: 'Curd',
-  muttai: 'Eggs',
-  urulaikizhangu: 'Potatoes',
-  keerai: 'Spinach',
-  paruppu: 'Moong Dal',
-  enney: 'Oil',
-  sakkarai: 'Sugar',
-  uppu: 'Salt',
-  vennai: 'Butter',
-  nei: 'Ghee',
-  // Tamil Unicode food vocabulary
-  'பால்': 'Milk',
-  'பாலை': 'Milk',
-  'பாலைப்': 'Milk',
-  'பாலு': 'Milk',
-  'தக்காளி': 'Tomatoes',
-  'தக்காளியை': 'Tomatoes',
-  'வெங்காயம்': 'Onions',
-  'வெங்காயத்தை': 'Onions',
-  'முட்டை': 'Eggs',
-  'முட்டையை': 'Eggs',
-  'அரிசி': 'Rice',
-  'அரிசியை': 'Rice',
-  'தயிர்': 'Curd',
-  'உருளைக்கிழங்கு': 'Potatoes',
-  'கீரை': 'Spinach',
-  'பருப்பு': 'Moong Dal',
-  'எண்ணெய்': 'Oil',
-  'சர்க்கரை': 'Sugar',
-  'உப்பு': 'Salt',
-  'வெண்ணெய்': 'Butter',
-  'நெய்': 'Ghee',
-  'ரொட்டி': 'Bread',
-  'பிரெட்': 'Bread',
-};
+import {
+  detectLanguage,
+  extractRecipeRequestDish,
+  findGuidedRecipe,
+  normalizeLanguageMode,
+  normalizeLanguagePref,
+  normalizeMultilingualItemName,
+  normalizeRecipeQuery,
+  parseServingCount,
+  pickByLanguage,
+  scaleGuidedIngredientQty,
+  stripWakeWord,
+  type MayaLanguageMode,
+} from './mayaLanguageEngine.js';
+import { normalizeForDisplayAndSpeech } from './mayaSpeechNormalizer.js';
+import {
+  synthesizeStreamWithAdapter,
+  synthesizeWithAdapter,
+  type MayaEmotion,
+  type TtsSynthesisResult,
+} from './mayaTtsAdapter.js';
 
 const sessionConversationHistory = new Map<string, Array<{ role: 'user' | 'assistant'; content: string }>>();
+const sessionDedupCache = new Map<string, { key: string; at: number; response: VoiceInteractResponse }>();
+const sessionLastLanguage = new Map<string, MayaLanguageMode>();
 
 function appendSessionTurn(sessionId: string, role: 'user' | 'assistant', content: string) {
   const clean = String(content || '').trim();
@@ -87,8 +69,8 @@ function appendSessionTurn(sessionId: string, role: 'user' | 'assistant', conten
     sessionConversationHistory.set(sessionId, arr);
   }
   arr.push({ role, content: clean.slice(0, 400) });
-  if (arr.length > 10) {
-    arr.splice(0, arr.length - 10);
+  if (arr.length > 14) {
+    arr.splice(0, arr.length - 14);
   }
 }
 
@@ -103,10 +85,19 @@ function pickVaried(options: string[], seedText: string): string {
   return options[(sum + Math.floor(Date.now() / 1000)) % options.length];
 }
 
-function formatPantryItemDetails(match: any, isTamilTone = false): string {
+function inferEmotionFromIntent(intent: string, hasAlert = false): MayaEmotion {
+  if (hasAlert) return 'alert';
+  if (['GREETING', 'COOKING_COMPLETE', 'CONFIRMATION_YES', 'RECIPE_SERVINGS_SCALED'].includes(intent)) return 'cheerful';
+  if (['VOICE_CONTROL', 'CONFIRMATION_NO', 'SET_LANGUAGE'].includes(intent)) return 'calm';
+  if (['CLARIFY', 'RECIPE_NOT_FOUND'].includes(intent)) return 'apologetic';
+  if (['ADD_INVENTORY', 'SHOPPING_ADD', 'CART_UPDATE', 'QUERY_INVENTORY', 'ITEM_DETAILS', 'RECIPE_ASK_SERVINGS'].includes(intent)) return 'warm';
+  return 'helpful';
+}
+
+function formatPantryItemDetails(match: any, langMode: MayaLanguageMode = 'en'): string {
   const qtyText = `${match.quantity} ${match.unit}`;
   const expText = match.expiry_date ? `${match.badge_text} (${match.expiry_date})` : 'no expiry date logged';
-  if (isTamilTone) {
+  if (langMode === 'ta') {
     const statusHint =
       match.status === 'expired'
         ? 'இது காலாவதி ஆகிவிட்டது, சமைக்க பயன்படுத்த வேண்டாம்.'
@@ -114,6 +105,15 @@ function formatPantryItemDetails(match: any, isTamilTone = false): string {
         ? 'இதை இன்று சீக்கிரம் சமைத்து பயன்படுத்துங்கள்!'
         : 'இப்போது நன்றாகவும் ஃபிரெஷ்ஷாகவும் இருக்கிறது.';
     return `${match.name}: ${qtyText} கையிருப்பில் இருக்கு (${expText}). ${statusHint}`;
+  }
+  if (langMode === 'tanglish') {
+    const statusHint =
+      match.status === 'expired'
+        ? 'Idhu expire aayiduchu, cook panna use pannadheenga.'
+        : match.days_left !== null && match.days_left <= 1
+        ? 'Idhai inniku seekiram samaichu use pannunga!'
+        : 'Ippo nalla fresh-ah irukku.';
+    return `${match.name}: ${qtyText} pantry-la irukku (${expText}). ${statusHint}`;
   }
   if (match.status === 'expired') {
     return `${match.name}: ${qtyText} remaining, ${expText}. Please inspect and discard safely rather than cooking with it.`;
@@ -137,20 +137,95 @@ function findBestPantryMatch(sessionId: string, rawHint: string): any | null {
 
 function resolveEntityOrPronoun(sessionId: string, rawName: string): string {
   const cleaned = rawName.trim().toLowerCase().replace(/^(?:the|my)\s+/i, '');
-  if (['it', 'that', 'this', 'them', 'athai', 'idhai', 'அதை', 'இதை'].includes(cleaned)) {
+  if (['it', 'that', 'this', 'them', 'athai', 'idhai', 'atha', 'idha', 'அதை', 'இதை'].includes(cleaned)) {
     return getLastReferencedItem(sessionId) || '';
   }
   return normalizeTanglishItemName(rawName);
 }
 
 function normalizeTanglishItemName(raw: string): string {
-  const cleaned = raw.trim().replace(/^the\s+/i, '');
-  const low = cleaned.toLowerCase();
-  if (TANGLISH_ITEM_MAP[low]) return TANGLISH_ITEM_MAP[low];
-  return cleaned
-    .split(/\s+/)
-    .map((w) => TANGLISH_ITEM_MAP[w.toLowerCase()] || (w.charAt(0).toUpperCase() + w.slice(1)))
-    .join(' ');
+  return normalizeMultilingualItemName(raw);
+}
+
+function findSavedDbRecipe(sessionId: string, rawDish: string): any | null {
+  const needle = normalizeRecipeQuery(rawDish).toLowerCase();
+  if (!needle) return null;
+  const recipes = recipeService.getAllRecipes(sessionId);
+  return (
+    recipes.find((r) => (r.recipe_name || r.title).toLowerCase() === needle) ||
+    recipes.find((r) => {
+      const title = (r.recipe_name || r.title).toLowerCase();
+      return title.includes(needle) || (needle.length >= 4 && needle.includes(title));
+    }) ||
+    recipes.find((r) => {
+      const tokens = needle.split(/\s+/).filter((t) => t.length >= 3);
+      const title = (r.recipe_name || r.title).toLowerCase();
+      return tokens.length > 0 && tokens.every((t) => title.includes(t));
+    }) ||
+    null
+  );
+}
+
+function buildScaledGuidedRecipeReply(
+  sessionId: string,
+  guided: ReturnType<typeof findGuidedRecipe>,
+  servings: number,
+  langMode: MayaLanguageMode
+): Partial<VoiceInteractResponse> {
+  if (!guided) return {};
+  const factor = servings / guided.baseServings;
+  const pantryNames = inventoryService.getInventory(sessionId, null, 'active').map((i) => i.name.toLowerCase());
+  const scaledIngs = guided.ingredients.map((ing) => {
+    const qtyStr = scaleGuidedIngredientQty(ing.qty, factor);
+    const inPantry = Boolean(ing.pantryKey && pantryNames.some((p) => p.includes(ing.pantryKey!)));
+    return {
+      title: `${ing.name} — ${qtyStr} ${ing.unit}`,
+      meta: inPantry ? 'Available in your pantry' : 'Check / add to Smart Cart',
+      badge: inPantry ? 'In Stock' : 'Missing',
+    };
+  });
+  const missingNames = guided.ingredients
+    .filter((ing) => ing.pantryKey && !pantryNames.some((p) => p.includes(ing.pantryKey!)))
+    .map((ing) => ing.name);
+  const topIngs = guided.ingredients
+    .slice(0, 4)
+    .map((ing) => `${scaleGuidedIngredientQty(ing.qty, factor)} ${ing.unit} ${ing.name}`)
+    .join(', ');
+  const steps =
+    langMode === 'ta' ? guided.stepsTa : langMode === 'tanglish' ? guided.stepsTanglish : guided.stepsEn;
+
+  const missingNoteEn = missingNames.length ? ` Missing from pantry: ${missingNames.slice(0, 3).join(', ')}.` : '';
+  const missingNoteTanglish = missingNames.length ? ` Pantry-la ${missingNames.slice(0, 3).join(', ')} illa, venumna cart-la add pannalaam!` : '';
+  const missingNoteTa = missingNames.length ? ` உங்கள் சமையலறையில் ${missingNames.slice(0, 3).join(', ')} இல்லை, வேண்டுமென்றால் cart-ல் சேர்க்கிறேன்.` : '';
+
+  const text = pickByLanguage(langMode, {
+    en: `Got it! Here is ${guided.displayName} scaled for ${servings} people (guided recipe, ~${guided.cookMinutes} mins). Key ingredients: ${topIngs}.${missingNoteEn} Step 1: ${steps[0]}`,
+    tanglish: `Okay! ${servings} perukku ${guided.displayName} ingredients and preparation steps ready panren (guided recipe, ~${guided.cookMinutes} mins). Main items: ${topIngs}.${missingNoteTanglish} Step 1: ${steps[0]}`,
+    ta: `சரி! ${servings} பேருக்கு ${guided.displayName} தேவையான பொருட்களும் செய்முறையும் தயார் (~${guided.cookMinutes} நிமிடம்). முக்கிய பொருட்கள்: ${topIngs}.${missingNoteTa} படி 1: ${steps[0]}`,
+  });
+
+  return {
+    intent: 'RECIPE_SERVINGS_SCALED',
+    response: text,
+    emotion: 'cheerful',
+    live_actions: [
+      {
+        title: `Scaled ${guided.displayName} (${servings} servings)`,
+        detail: `${scaledIngs.length} ingredients ready`,
+        status: 'completed',
+        time: nowTimeBadge(),
+      },
+    ],
+    rich_card: {
+      type: 'recipe_guide',
+      title: `${guided.displayName} (${servings} servings)`,
+      subtitle: `Guided recipe · ~${guided.cookMinutes} mins · Not yet saved in Recipes`,
+      items: [
+        ...scaledIngs.slice(0, 4),
+        ...steps.slice(0, 2).map((s, idx) => ({ title: `Step ${idx + 1}`, meta: s, badge: 'Cook' })),
+      ],
+    },
+  };
 }
 
 export function buildVoicePersonality(persona = 'maya'): string {
@@ -163,15 +238,19 @@ You are Ravi, a 20-year-old Indian boy from Bangalore.
 - Keep spoken replies crisp (1-3 lively sentences) unless user asks for a deep breakdown.`;
   }
   return `VOICE PERSONALITY:
-You are Maya, a 20-year-old Indian girl from Chennai.
-- Speak casually, like a close friend — not a formal assistant.
-- Use Tanglish naturally: "seri", "pannalaam", "super-ah irukku", "acha", "okay so", "hmm", "yaar".
-- Speak with warmth, energy, and clarity. Never sound robotic or like customer service.
-- Keep spoken replies crisp (1-3 lively sentences) unless user asks for a deep breakdown.`;
+You are Maya, a 20-year-old Indian girl from Chennai with a warm, soft, sweet, and confident conversational voice.
+- Speak naturally with a friendly Indian English accent, clear Tamil pronunciation, and effortless code-switching across Tamil, Thanglish, and English.
+- Keep one consistent young adult female identity across all languages: pleasant conversational pitch, smooth sentence transitions, natural pauses, and subtle emotion-aware warmth.
+- Avoid robotic phrasing, flat monotone replies, overly formal textbook Tamil, exaggerated drama, or childish tone.
+- In Thanglish, use natural everyday speech like "seri", "super choice", "evlo perukku", "ready panren", "add panniten", "paakkalaam".
+- In Tamil, use natural spoken Tamil like "சரி! உங்களுக்கு என்ன சமைக்கணும்?" while keeping English product names, measurements, and tech terms clear.
+- Keep spoken replies crisp (1-3 natural sentences) unless user asks for step-by-step instructions or a deep breakdown.`;
 }
 
 export function buildMayaSystemPrompt(sessionId: string, currentPage = '/assistant'): string {
-  const user = store.ensureUserSession(sessionId, (sid) => inventoryService.seedDemoPantryItems(sid));
+  const user = store.ensureUserSession(sessionId, (sid) => {
+    if (!sid.startsWith('user_')) inventoryService.seedDemoPantryItems(sid);
+  });
   const health = store.getOrCreateHealthProfile(sessionId);
   const buddyName = user.buddy_name || 'Maya';
   const buddyGender = user.buddy_gender || 'girl';
@@ -230,6 +309,15 @@ export interface VoiceInteractResponse {
   intent: string;
   response: string;
   display_text?: string;
+  spoken_text?: string;
+  tts_text?: string;
+  tts_lang?: 'ta-IN' | 'en-IN';
+  detected_language?: MayaLanguageMode;
+  display_language?: MayaLanguageMode;
+  spoken_language?: MayaLanguageMode;
+  emotion?: MayaEmotion;
+  latency_ms?: number;
+  deduplicated?: boolean;
   engine: string;
   grounded: boolean;
   sources: GroundedSource[];
@@ -267,19 +355,20 @@ function splitCompoundClauses(query: string): string[] {
 
 async function trySingleDeterministicClause(
   rawClause: string,
-  sessionId: string
+  sessionId: string,
+  langMode: MayaLanguageMode = 'en'
 ): Promise<Partial<VoiceInteractResponse> | null> {
   const text = rawClause.trim();
-  const cleanLower = text
+  const strippedWake = stripWakeWord(text);
+  const cleanLower = strippedWake
     .toLowerCase()
-    .replace(/^(?:hey\s+|hi\s+|hello\s+|ok\s+|okay\s+|please\s+)?(?:maya|ravi|jarvis)[\s,:\-]*/i, '')
     .replace(/[.!?]+$/g, '')
     .trim();
 
-  // 1. Pending confirmation resolution
+  // 1. Pending confirmation resolution (English, Thanglish & Tamil)
   const pending = getSessionPendingConfirmation(sessionId);
   if (pending) {
-    if (/^(?:yes|yeah|yep|confirm|sure|do\s+it|ok|okay|aama|podu|yes\s+please)$/i.test(cleanLower)) {
+    if (/^(?:yes|yeah|yep|confirm|sure|do\s+it|ok|okay|aama|ama|seri|podu|yes\s+please|ஆமா|ஆமாம்|சரி|போடு|செய்)$/i.test(cleanLower)) {
       setSessionPendingConfirmation(sessionId, null);
       const outcome = await executeMayaTool(pending.tool, { ...pending.args, confirm: true, force: true }, sessionId);
       return {
@@ -290,47 +379,116 @@ async function trySingleDeterministicClause(
         live_actions: [{ title: `Confirmed: ${pending.description}`, detail: outcome.message, status: 'completed', time: nowTimeBadge() }],
       };
     }
-    if (/^(?:no|nope|cancel|stop|don't|dont|vendam|nevermind|skip|abort)$/i.test(cleanLower)) {
+    if (/^(?:no|nope|cancel|stop|don't|dont|vendam|vendaam|nevermind|skip|abort|வேண்டாம்|வேணாம்|ரத்து|இல்ல|இல்லை)$/i.test(cleanLower)) {
       setSessionPendingConfirmation(sessionId, null);
       return {
         intent: 'CONFIRMATION_NO',
-        response: 'Okay, cancelled! Nothing was changed.',
+        response: pickByLanguage(langMode, {
+          en: 'Okay, cancelled! Nothing was changed.',
+          tanglish: 'Seri, cancel panniten! Edhuvum maathala.',
+          ta: 'சரி, ரத்து செய்துவிட்டேன். எதுவும் மாற்றப்படவில்லை.',
+        }),
         live_actions: [{ title: 'Confirmation Cancelled', detail: pending.description, status: 'completed', time: nowTimeBadge() }],
       };
     }
   }
 
-  // 2. Voice playback / listener control (English, Tanglish & Tamil Unicode)
-  if (/^(?:stop(?:\s+speaking|\s+talking)?|be\s+quiet|shut\s+up|silence|enough|hold\s+on|pesadha|pesatha|podhum|niruthu|நிறுத்து|நிறுத்துங்க|போதும்|பேசாதே|பேசாத|வேண்டாம்)$/i.test(cleanLower)) {
+  // 1b. Multi-turn Dialog Context: pending servings question ("Four people." / "4 perukku" / "நாலு பேர்")
+  const dialogCtx = getDialogContext(sessionId);
+  if (dialogCtx?.pendingType === 'recipe_servings') {
+    const servings = parseServingCount(cleanLower);
+    if (servings && cleanLower.split(/\s+/).length <= 5) {
+      const replyLang = dialogCtx.lastLanguage || langMode;
+      clearDialogContext(sessionId);
+
+      if (dialogCtx.recipeId) {
+        const scaled = await executeMayaTool(
+          'calculate_ingredient_quantities',
+          { recipe_name: dialogCtx.recipeName || '', servings },
+          sessionId
+        );
+        const recDetails = recipeService.getRecipeById(dialogCtx.recipeId);
+        const firstStep =
+          recDetails && Array.isArray(recDetails.steps) && recDetails.steps.length
+            ? (typeof recDetails.steps[0] === 'string' ? recDetails.steps[0] : recDetails.steps[0]?.instruction || '')
+            : '';
+        const ingItems = Array.isArray(scaled.data?.ingredients)
+          ? scaled.data.ingredients.slice(0, 6).map((s: string) => ({ title: s, meta: 'Scaled from saved recipe', badge: `${servings}p` }))
+          : [];
+        const msg = pickByLanguage(replyLang, {
+          en: `Okay! ${scaled.message}${firstStep ? ` Step 1: ${firstStep}` : ''} Say "Open ${dialogCtx.recipeName}" to start Cooking Mode!`,
+          tanglish: `Okay! ${servings} perukku ${dialogCtx.recipeName} ingredients ready panren: ${(scaled.data?.ingredients || []).slice(0, 4).join(', ')}.${firstStep ? ` Step 1: ${firstStep}` : ''} Cooking Mode venumna "Open ${dialogCtx.recipeName}" sollu!`,
+          ta: `சரி! ${servings} பேருக்கு ${dialogCtx.recipeName} அளவுகள் தயார்: ${(scaled.data?.ingredients || []).slice(0, 4).join(', ')}.${firstStep ? ` படி 1: ${firstStep}` : ''}`,
+        });
+        return {
+          intent: 'RECIPE_SERVINGS_SCALED',
+          response: msg,
+          emotion: 'cheerful',
+          live_actions: [{ title: `Scaled ${dialogCtx.recipeName}`, detail: `${servings} servings`, status: 'completed', time: nowTimeBadge() }],
+          rich_card: {
+            type: 'recipes',
+            title: `${dialogCtx.recipeName} (${servings} servings)`,
+            subtitle: 'Kitchen Mate Saved Recipe',
+            items: ingItems,
+          },
+        };
+      }
+
+      if (dialogCtx.guidedRecipeKey) {
+        const guided = findGuidedRecipe(dialogCtx.guidedRecipeKey);
+        if (guided) {
+          return buildScaledGuidedRecipeReply(sessionId, guided, servings, replyLang);
+        }
+      }
+    }
+  }
+
+  // 2. Voice playback / listener control (English, Thanglish & Tamil Unicode)
+  if (/^(?:stop(?:\s+speaking|\s+talking)?|be\s+quiet|shut\s+up|silence|enough|hold\s+on|pesadha|pesatha|podhum|pothum|niruthu|niruthunga|நிறுத்து|நிறுத்துங்க|போதும்|பேசாதே|பேசாத|வேண்டாம்)$/i.test(cleanLower)) {
     return {
       intent: 'VOICE_CONTROL',
-      response: /[\u0B80-\u0BFF]/.test(cleanLower) ? 'சரி, நிறுத்திவிட்டேன்.' : 'Okay, stopped.',
+      response: pickByLanguage(langMode, {
+        en: 'Okay, stopped.',
+        tanglish: 'Seri, niruthitten.',
+        ta: 'சரி, நிறுத்திவிட்டேன்.',
+      }),
       ui_event: { action: 'voice_control', command: 'stop_speaking' },
     };
   }
   if (/^(?:pause\s+listening|pause|kekuratha\s+niruthu|இடைநிறுத்து)$/i.test(cleanLower)) {
     return {
       intent: 'VOICE_CONTROL',
-      response: /[\u0B80-\u0BFF]/.test(cleanLower) ? 'கவனிப்பதை நிறுத்திவிட்டேன்.' : 'Listening paused.',
+      response: pickByLanguage(langMode, {
+        en: 'Listening paused.',
+        tanglish: 'Seri, listening pause panniten.',
+        ta: 'கவனிப்பதை நிறுத்திவிட்டேன்.',
+      }),
       ui_event: { action: 'voice_control', command: 'pause_listening' },
     };
   }
   if (/^(?:resume\s+listening|resume|marupadiyum\s+kelu|தொடங்கு|தொடரு|மீண்டும்\s+கேள்)$/i.test(cleanLower)) {
     return {
       intent: 'VOICE_CONTROL',
-      response: /[\u0B80-\u0BFF]/.test(cleanLower) ? 'மீண்டும் கவனிக்கிறேன்.' : 'Listening resumed.',
+      response: pickByLanguage(langMode, {
+        en: 'Listening resumed.',
+        tanglish: 'Marupadiyum kekuren, sollunga!',
+        ta: 'மீண்டும் கவனிக்கிறேன்.',
+      }),
       ui_event: { action: 'voice_control', command: 'resume_listening' },
     };
   }
 
   // 2b. Natural Greetings without unnecessary LLM round-trip
-  if (/^(?:hey|hi|hello|good\s+(?:morning|afternoon|evening)|vanakkam|வணக்கம்|ஹாய்|ஹலோ)(?:\s+(?:maya|ravi|jarvis))?$/i.test(text.replace(/[.!?]+$/g, '').trim()) || cleanLower === '') {
-    const isTamilGreet = /[\u0B80-\u0BFF]|vanakkam/i.test(text);
+  if (/^(?:hey|hi|hello|good\s+(?:morning|afternoon|evening)|vanakkam|வணக்கம்|ஹாய்|ஹலோ)(?:\s+(?:maya|ravi|jarvis|மாயா))?$/i.test(text.replace(/[.!?]+$/g, '').trim()) || cleanLower === '') {
+    const greetLang: MayaLanguageMode = /[\u0B80-\u0BFF]/.test(text) ? 'ta' : /vanakkam/i.test(text) ? 'tanglish' : langMode;
     return {
       intent: 'GREETING',
-      response: isTamilGreet
-        ? pickVaried(['வணக்கம்! சொல்லுங்க, சமையலறையில் என்ன பார்க்கலாம்?', 'வணக்கம்! உங்கள் சமையலறை விவரங்களைப் பார்க்கவா?'], text)
-        : pickVaried(['Hi! How can I help in the kitchen today?', 'Hey! Want to check your pantry, recipes, or cart?'], text),
+      response: pickByLanguage(greetLang, {
+        en: pickVaried(['Sure! What would you like to cook today?', 'Hi! Want to check your pantry, recipes, or Smart Cart?'], text),
+        tanglish: pickVaried(['Seri! Inniku enna samaikka poringa?', 'Vanakkam! Sollunga, pantry check pannalaama illa recipe paakkalaama?'], text),
+        ta: pickVaried(['சரி! உங்களுக்கு என்ன சமைக்கணும்?', 'வணக்கம்! சொல்லுங்க, சமையலறையில் என்ன பார்க்கலாம்?'], text),
+      }),
+      emotion: 'warm',
     };
   }
 
@@ -483,25 +641,67 @@ async function trySingleDeterministicClause(
     };
   }
 
-  // 12. Smart Cart Add (English + Tanglish + pronoun follow-up resolution)
+  // 12. Smart Cart Add & Quantity Update (English + Thanglish + Tamil + pronoun follow-up resolution)
   const addCartMatch =
     cleanLower.match(/^(?:add|put)\s+(?:(\d+(?:\.\d+)?)\s*(kg|g|l|ml|pcs|pack|packs)?\s+)?(.+?)\s+(?:to|in|into)\s+(?:my\s+)?(?:shopping(?:\s+list)?|cart)$/i) ||
-    cleanLower.match(/^(.+?)\s+(?:shopping(?:\s+list)?-?la|cart-?la)\s+(?:podu|serthu|add\s+pannu)$/i);
+    cleanLower.match(/^(?:(?:shopping(?:\s+list)?|cart)-?(?:la|ல)|கார்ட்ல)\s+(?:(\d+(?:\.\d+)?)\s*(kg|g|l|ml|pcs|pack|packs)?\s+)?(.+?)\s+(?:podu|podunga|serthu|add\s+pannu|add\s+pannunga|போடு|சேர்|சேர்க்கவும்)$/i) ||
+    cleanLower.match(/^(?:(\d+(?:\.\d+)?)\s*(kg|g|l|ml|pcs|pack|packs)?\s+)?(.+?)\s+(?:shopping(?:\s+list)?-?la|cart-?la|கார்ட்ல)\s+(?:podu|podunga|serthu|add\s+pannu|add\s+pannunga|போடு|சேர்)$/i);
   if (addCartMatch) {
     const qty = addCartMatch[1] && !isNaN(Number(addCartMatch[1])) ? Number(addCartMatch[1]) : 1;
     const unit = addCartMatch[2] && addCartMatch[3] ? addCartMatch[2] : 'pcs';
     const rawItem = addCartMatch[3] || addCartMatch[1];
     const resolvedName = resolveEntityOrPronoun(sessionId, rawItem);
     if (!resolvedName) {
-      return { intent: 'CLARIFY', response: 'Which item should I add to your Smart Cart?' };
+      return {
+        intent: 'CLARIFY',
+        response: pickByLanguage(langMode, {
+          en: 'Which item should I add to your Smart Cart?',
+          tanglish: 'Smart Cart-la endha item add pannanum?',
+          ta: 'உங்கள் Smart Cart-ல் எந்த பொருளை சேர்க்கணும்?',
+        }),
+      };
     }
     const out = await executeMayaTool('add_to_replenishment_cart', { name: resolvedName, quantity: qty, unit }, sessionId);
+    const localizedResp =
+      out.success && !out.requires_confirmation
+        ? pickByLanguage(langMode, {
+            en: out.message,
+            tanglish: `Unga shopping cart-la ${resolvedName} add panniten!`,
+            ta: `உங்கள் shopping cart-ல் ${resolvedName} சேர்க்கப்பட்டுள்ளது.`,
+          })
+        : out.message;
     return {
       intent: 'SHOPPING_ADD',
-      response: out.message,
+      response: localizedResp,
       ui_event: out.ui_event || null,
       confirmation: out.confirmation || null,
       live_actions: [{ title: `Smart Cart: ${resolvedName}`, detail: out.message, status: out.requires_confirmation ? 'pending' : 'completed', time: nowTimeBadge() }],
+    };
+  }
+
+  const updateCartQtyMatch =
+    cleanLower.match(/^(?:update|change|set)\s+(?:the\s+)?(.+?)\s+(?:quantity|qty)\s+(?:to\s+)?(\d+(?:\.\d+)?)\s*(kg|g|l|ml|pcs|pack|packs)?(?:\s+in\s+(?:my\s+)?(?:shopping(?:\s+list)?|cart))?$/i) ||
+    cleanLower.match(/^(?:update|change|set)\s+(?:the\s+)?(.+?)\s+to\s+(\d+(?:\.\d+)?)\s*(kg|g|l|ml|pcs|pack|packs)?\s+in\s+(?:my\s+)?(?:shopping(?:\s+list)?|cart)$/i) ||
+    cleanLower.match(/^(?:cart-?la|shopping(?:\s+list)?-?la)\s+(.+?)\s+(?:quantity|qty)?\s*(\d+(?:\.\d+)?)\s*(?:ah|nu)?\s*(?:maathu|maathunga|update\s+pannu|change\s+pannu)$/i);
+  if (updateCartQtyMatch) {
+    const rawName = updateCartQtyMatch[1].trim();
+    const newQty = Number(updateCartQtyMatch[2]);
+    const unit = updateCartQtyMatch[3] || undefined;
+    const itemName = resolveEntityOrPronoun(sessionId, rawName);
+    const out = await executeMayaTool('update_cart_item_quantity', { name: itemName, quantity: newQty, unit }, sessionId);
+    const msg =
+      out.success
+        ? pickByLanguage(langMode, {
+            en: out.message,
+            tanglish: `Smart Cart-la ${itemName} quantity ${newQty}${unit ? ` ${unit}` : ''}-ah update panniten!`,
+            ta: `உங்கள் Smart Cart-ல் ${itemName} அளவை ${newQty}${unit ? ` ${unit}` : ''} ஆக மாற்றிட்டேன்.`,
+          })
+        : out.message;
+    return {
+      intent: 'CART_UPDATE',
+      response: msg,
+      ui_event: out.ui_event || null,
+      live_actions: [{ title: `Updated Cart: ${itemName}`, detail: out.message, status: out.success ? 'completed' : 'pending', time: nowTimeBadge() }],
     };
   }
 
@@ -527,7 +727,7 @@ async function trySingleDeterministicClause(
       if (match) {
         return {
           intent: 'ITEM_FOLLOWUP',
-          response: formatPantryItemDetails(match, false),
+          response: formatPantryItemDetails(match, langMode),
           live_actions: [{ title: `Checked ${match.name}`, detail: `${match.quantity} ${match.unit}, ${match.badge_text}`, status: 'completed', time: nowTimeBadge() }],
         };
       }
@@ -539,18 +739,18 @@ async function trySingleDeterministicClause(
   }
 
   const itemDetailMatch =
-    cleanLower.match(/^(?:ok(?:ay)?,?\s*)?(?:tell\s+me\s+(?:more\s+)?about|check|how\s+is|what\s+about|status\s+of)\s+(?:the\s+|my\s+)?(.+)$/i) ||
-    cleanLower.match(/^(.+?)\s+(?:pathi|patti|பற்றி)\s+(?:sollu|sollunga|சொல்லு|சொல்லுங்க)$/i);
-  if (itemDetailMatch && !/^(?:it|that|this)$/i.test(itemDetailMatch[1].trim())) {
+    cleanLower.match(/^(?:ok(?:ay)?,?\s*)?(?:tell\s+me\s+(?:more\s+)?about|check|how\s+is|what\s+about|status\s+of|do\s+i\s+have)\s+(?:the\s+|my\s+|any\s+)?(.+)$/i) ||
+    cleanLower.match(/^(.+?)\s+(?:pathi|patti|பற்றி)\s+(?:sollu|sollunga|சொல்லு|சொல்லுங்க)$/i) ||
+    cleanLower.match(/^(.+?)\s+(?:irukka|iruka|இருக்கா|உள்ளதா)$/i);
+  if (itemDetailMatch && !/^(?:it|that|this|notifications?|alerts?)$/i.test(itemDetailMatch[1].trim())) {
     const hint = itemDetailMatch[1].trim();
-    const isTamilReq = /[\u0B80-\u0BFF]|pathi|sollu/i.test(cleanLower);
+    const matchLang: MayaLanguageMode = /[\u0B80-\u0BFF]/.test(cleanLower) ? 'ta' : /pathi|patti|irukka|iruka|sollu/i.test(cleanLower) ? 'tanglish' : langMode;
     const match = findBestPantryMatch(sessionId, hint);
     if (match) {
-      const { setLastReferencedItem } = await import('./mayaTools.js');
       setLastReferencedItem(sessionId, match.name);
       return {
         intent: 'ITEM_DETAILS',
-        response: formatPantryItemDetails(match, isTamilReq),
+        response: formatPantryItemDetails(match, matchLang),
         live_actions: [{ title: `Pantry: ${match.name}`, detail: `${match.quantity} ${match.unit}, ${match.badge_text}`, status: 'completed', time: nowTimeBadge() }],
       };
     }
@@ -582,15 +782,26 @@ async function trySingleDeterministicClause(
     };
   }
 
-  const removeCartMatch = cleanLower.match(/^(?:remove|delete)\s+(?:the\s+)?(.+?)\s+from\s+(?:the\s+|my\s+)?(?:shopping(?:\s+list)?|cart|cartoon)$/i);
+  const removeCartMatch =
+    cleanLower.match(/^(?:remove|delete)\s+(?:the\s+)?(.+?)\s+from\s+(?:the\s+|my\s+)?(?:shopping(?:\s+list)?|cart|cartoon)$/i) ||
+    cleanLower.match(/^(?:cart-?(?:la|ல)|shopping(?:\s+list)?-?la|கார்ட்ல)\s+(.+?)\s+(?:remove|delete)\s+(?:pannu|pannunga)$/i) ||
+    cleanLower.match(/^(.+?)\s+(?:cart-?la|shopping(?:\s+list)?-?la|கார்ட்ல)\s+(?:irundhu\s+)?(?:remove|delete|eduthuru|நீக்கு)(?:\s+pannu|\s+pannunga)?$/i) ||
+    cleanLower.match(/^கார்ட்ல\s+(.+?)\s+(?:நீக்கு|எடு)$/);
   if (removeCartMatch) {
     const targetName = normalizeTanglishItemName(removeCartMatch[1]);
     const out = await executeMayaTool('remove_from_cart', { name: targetName }, sessionId);
+    const localized = out.success
+      ? pickByLanguage(langMode, {
+          en: out.message,
+          tanglish: `Smart Cart-la irundhu ${targetName} remove panniten!`,
+          ta: `உங்கள் Smart Cart-ல் இருந்து ${targetName} நீக்கப்பட்டுள்ளது.`,
+        })
+      : out.message;
     return {
       intent: 'CART_REMOVE',
-      response: out.message,
+      response: localized,
       ui_event: out.ui_event || null,
-      live_actions: [{ title: `Removed ${targetName}`, detail: out.message, status: 'completed', time: nowTimeBadge() }],
+      live_actions: [{ title: `Removed ${targetName}`, detail: out.message, status: out.success ? 'completed' : 'pending', time: nowTimeBadge() }],
     };
   }
 
@@ -606,8 +817,8 @@ async function trySingleDeterministicClause(
     };
   }
 
-  // 14. Query Inventory (English + natural product questions + Tamil)
-  if (/^(?:what(?:'s|\s+is)\s+in\s+my\s+(?:pantry|fridge|kitchen)|what\s+(?:products|items|groceries)\s+(?:are\s+)?(?:available|in\s+stock|in\s+my\s+pantry)|which\s+(?:products|items)\s+do\s+i\s+have|(?:list|show)\s+(?:all\s+)?(?:my\s+)?(?:available\s+)?(?:pantry|inventory|stock|products|items)|pantry-?la\s+enna\s+irukku|என்ன\s+பொருட்கள்\s+இருக்கு|பொருட்கள்\s+காட்டு)$/i.test(cleanLower)) {
+  // 14. Query Inventory (English + natural product questions + Thanglish + Tamil)
+  if (/^(?:what(?:'s|\s+is)\s+in\s+my\s+(?:pantry|fridge|kitchen)|what\s+(?:products|items|groceries)\s+(?:are\s+)?(?:available|in\s+stock|in\s+my\s+pantry)|which\s+(?:products|items)\s+do\s+i\s+have|(?:list|show)\s+(?:all\s+)?(?:my\s+)?(?:available\s+)?(?:pantry|inventory|stock|products|items)|(?:pantry|kitchen|fridge)-?la\s+enna\s+irukku|என்ன\s+பொருட்கள்\s+இருக்கு|பொருட்கள்\s+காட்டு)$/i.test(cleanLower)) {
     const out = await executeMayaTool('list_inventory', {}, sessionId);
     return {
       intent: 'QUERY_INVENTORY',
@@ -628,7 +839,7 @@ async function trySingleDeterministicClause(
     };
   }
 
-  // 16. UI Scroll, Search & Notifications (Full-App Voice Control)
+  // 16. UI Scroll, Search & Notifications (Read + Mark Read — Full-App Voice Control)
   const scrollMatch = cleanLower.match(/^scroll\s+(down|up|to\s+top|top|to\s+bottom|bottom)$/i);
   if (scrollMatch) {
     const dir = scrollMatch[1].toLowerCase().replace('to ', '');
@@ -636,6 +847,16 @@ async function trySingleDeterministicClause(
       intent: 'UI_SCROLL',
       response: `Scrolling ${dir}.`,
       ui_event: { action: 'scroll_direction', direction: dir },
+    };
+  }
+  const searchIngMatch = cleanLower.match(/^(?:search|find)\s+(?:ingredient|ingredients|item|items)\s+(?:for\s+)?(.+)$/i);
+  if (searchIngMatch) {
+    const q = normalizeTanglishItemName(searchIngMatch[1].trim());
+    const out = await executeMayaTool('search_inventory', { query: q }, sessionId);
+    return {
+      intent: 'SEARCH_INVENTORY',
+      response: out.message,
+      live_actions: [{ title: `Searched Pantry: ${q}`, detail: out.message.slice(0, 80), status: 'completed', time: nowTimeBadge() }],
     };
   }
   const searchUiMatch = cleanLower.match(/^(?:open\s+search|search(?:\s+for)?\s+(.+))$/i);
@@ -647,50 +868,147 @@ async function trySingleDeterministicClause(
       ui_event: { action: 'search_query', query: q },
     };
   }
-  if (/^(?:mark\s+all\s+(?:notifications?\s+)?read|clear\s+notifications?)$/i.test(cleanLower)) {
+  if (/^(?:read|show|check|list|get)\s+(?:my\s+)?(?:unread\s+)?(?:notifications?|alerts?)$|^(?:any|do\s+i\s+have\s+any)\s+(?:unread\s+)?(?:notifications?|alerts?)$|^(?:notifications?|alerts?)\s+(?:enna\s+irukku|kaattu|sollu|padi)$|^அறிவிப்புகளை\s+(?:படி|காட்டு|சொல்லு)$/i.test(cleanLower)) {
+    const unreadOnly = /unread|புதிய/i.test(cleanLower);
+    const out = await executeMayaTool('read_notifications', { unread_only: unreadOnly, limit: 5 }, sessionId);
+    return {
+      intent: 'READ_NOTIFICATIONS',
+      response: out.message,
+      rich_card: out.rich_card || null,
+      live_actions: [{ title: 'Read Notifications', detail: `${out.data?.unread_count ?? 0} unread`, status: 'completed', time: nowTimeBadge() }],
+    };
+  }
+  if (/^(?:mark\s+all\s+(?:notifications?\s+)?read|clear\s+notifications?|அறிவிப்புகளை\s+படித்ததாக\s+குறி)$/i.test(cleanLower)) {
+    const out = await executeMayaTool('mark_notifications_read', {}, sessionId);
     return {
       intent: 'MARK_NOTIFICATIONS_READ',
-      response: 'Marked all notifications as read.',
-      ui_event: { action: 'mark_notifications_read' },
+      response: out.message,
+      ui_event: out.ui_event || { action: 'mark_notifications_read' },
     };
   }
 
-  // 17. Recipe Discovery, Opening & Cooking Mode Step Controls
-  if (/^(?:what\s+can\s+i\s+cook|suggest\s+(?:me\s+)?(?:a\s+)?recipes?|find\s+recipes(?:\s+by\s+ingredients)?|recipe\s+ideas|innaiku\s+enna\s+samaikkalaam|enna\s+samaikkalaam|irukk?ura\s+ingredients\s+vechu\s+recipe\s+(?:sollu|kaattu))$/i.test(cleanLower)) {
+  // 17. Recipe Discovery, Specific Dish Requests (English + Thanglish + Tamil), Opening & Cooking Mode
+  const requestedDish = extractRecipeRequestDish(text);
+  if (requestedDish) {
+    const inlineServings = parseServingCount(cleanLower);
+    const dbMatch = findSavedDbRecipe(sessionId, requestedDish);
+    if (dbMatch) {
+      const dbTitle = dbMatch.recipe_name || dbMatch.title;
+      if (inlineServings) {
+        const scaled = await executeMayaTool('calculate_ingredient_quantities', { recipe_name: dbTitle, servings: inlineServings }, sessionId);
+        return {
+          intent: 'RECIPE_SERVINGS_SCALED',
+          response: pickByLanguage(langMode, {
+            en: `${scaled.message} Say "Open ${dbTitle}" to cook step-by-step!`,
+            tanglish: `Okay! ${inlineServings} perukku ${dbTitle} ready: ${(scaled.data?.ingredients || []).slice(0, 4).join(', ')}. Cooking Mode venumna "Open ${dbTitle}" sollu!`,
+            ta: `சரி! ${inlineServings} பேருக்கு ${dbTitle} அளவுகள்: ${(scaled.data?.ingredients || []).slice(0, 4).join(', ')}.`,
+          }),
+          rich_card: {
+            type: 'recipes',
+            title: `${dbTitle} (${inlineServings} servings)`,
+            subtitle: `${dbMatch.cooking_time_minutes || 20} mins · Saved Recipe`,
+            items: (scaled.data?.ingredients || []).slice(0, 6).map((s: string) => ({ title: s, badge: `${inlineServings}p` })),
+          },
+          live_actions: [{ title: `Found Recipe: ${dbTitle}`, detail: `Scaled for ${inlineServings}`, status: 'completed', time: nowTimeBadge() }],
+        };
+      }
+      setDialogContext(sessionId, {
+        pendingType: 'recipe_servings',
+        recipeName: dbTitle,
+        recipeId: dbMatch.id,
+        guidedRecipeKey: null,
+        lastLanguage: langMode,
+      });
+      return {
+        intent: 'RECIPE_ASK_SERVINGS',
+        response: pickByLanguage(langMode, {
+          en: `Sure! ${dbTitle} is a great choice (~${dbMatch.cooking_time_minutes || 20} mins). How many people are you cooking for?`,
+          tanglish: `Sure! ${dbTitle} super choice (~${dbMatch.cooking_time_minutes || 20} mins). Evlo perukku prepare panna poringa?`,
+          ta: `சரி! ${dbTitle} ரொம்ப நல்ல தேர்வு (~${dbMatch.cooking_time_minutes || 20} நிமிடம்). எத்தனை பேருக்கு சமைக்கப் போறீங்க?`,
+        }),
+        emotion: 'warm',
+        rich_card: {
+          type: 'recipes',
+          title: dbTitle,
+          subtitle: `Saved Kitchen Mate recipe · ${dbMatch.cooking_time_minutes || 20} mins`,
+          items: (dbMatch.ingredients || []).slice(0, 5).map((ing: any) => ({
+            title: typeof ing === 'string' ? ing : ing.name,
+            meta: typeof ing === 'object' ? ing.qty || ing.quantity || '' : '',
+            badge: 'Saved',
+          })),
+        },
+        live_actions: [{ title: `Matched Recipe: ${dbTitle}`, detail: 'Asking servings count', status: 'completed', time: nowTimeBadge() }],
+      };
+    }
+
+    const guided = findGuidedRecipe(requestedDish);
+    if (guided) {
+      if (inlineServings) {
+        return buildScaledGuidedRecipeReply(sessionId, guided, inlineServings, langMode);
+      }
+      setDialogContext(sessionId, {
+        pendingType: 'recipe_servings',
+        recipeName: guided.displayName,
+        recipeId: null,
+        guidedRecipeKey: guided.key,
+        lastLanguage: langMode,
+      });
+      return {
+        intent: 'RECIPE_ASK_SERVINGS',
+        response: pickByLanguage(langMode, {
+          en: `Sure! ${guided.displayName} is a great choice. How many people are you cooking for?`,
+          tanglish: `Sure! ${guided.displayName} super choice. Evlo perukku prepare panna poringa?`,
+          ta: `சரி! ${guided.displayName} ரொம்ப நல்ல தேர்வு. எத்தனை பேருக்கு சமைக்கப் போறீங்க?`,
+        }),
+        emotion: 'warm',
+        live_actions: [{ title: `Recipe Guide: ${guided.displayName}`, detail: 'Awaiting servings count', status: 'completed', time: nowTimeBadge() }],
+      };
+    }
+  }
+
+  if (/^(?:what\s+can\s+i\s+cook|suggest\s+(?:me\s+)?(?:a\s+)?recipes?|find\s+recipes(?:\s+by\s+ingredients)?|recipe\s+ideas|innaiku\s+enna\s+samaikkalaam|enna\s+samaikkalaam|irukk?ura\s+ingredients\s+vechu\s+recipe\s+(?:sollu|kaattu)|என்ன\s+சமைக்கலாம்|இருக்குற\s+பொருட்கள்\s+வச்சு\s+ரெசிபி\s+சொல்லு)$/i.test(cleanLower)) {
     const out = await executeMayaTool('find_recipes_by_ingredients', {}, sessionId);
+    const matchedNames = (out.data?.recipes || []).slice(0, 3).map((r: any) => r.recipe_name || r.title).join(', ');
     return {
       intent: 'RECIPE_SUGGESTION',
-      response: out.message,
+      response: matchedNames
+        ? pickByLanguage(langMode, {
+            en: out.message,
+            tanglish: `Unga pantry-la irukkura items vechu ${matchedNames} super-ah pannalaam! Edhai open pannanum?`,
+            ta: `உங்கள் சமையலறையில் உள்ள பொருட்களை வைத்து ${matchedNames} சமைக்கலாம்! எதை திறக்கலாம்?`,
+          })
+        : out.message,
       rich_card: out.rich_card || null,
       live_actions: [{ title: 'Matched Recipes', detail: out.message.slice(0, 80), status: 'completed', time: nowTimeBadge() }],
     };
   }
-  const openRecipeMatch = cleanLower.match(/^(?:open\s+(?:the\s+)?(.+?)\s+recipe|start\s+cooking\s+(.+))$/i);
+  const openRecipeMatch = cleanLower.match(/^(?:open\s+(?:the\s+)?(.+?)\s+recipe|start\s+cooking\s+(.+)|(.+?)\s+ரெசிபி\s+திற)$/i);
   if (openRecipeMatch) {
-    const dishName = (openRecipeMatch[1] || openRecipeMatch[2] || '').trim();
+    const rawDish = (openRecipeMatch[1] || openRecipeMatch[2] || openRecipeMatch[3] || '').trim();
+    const dishName = normalizeRecipeQuery(rawDish) || rawDish;
     const out = await executeMayaTool('open_recipe', { recipe_name: dishName }, sessionId);
     return {
       intent: 'OPEN_RECIPE',
       response: out.message,
       ui_event: out.ui_event || null,
-      live_actions: [{ title: `Cooking Mode: ${dishName}`, detail: out.message.slice(0, 80), status: 'completed', time: nowTimeBadge() }],
+      live_actions: [{ title: `Cooking Mode: ${dishName}`, detail: out.message.slice(0, 80), status: out.success ? 'completed' : 'pending', time: nowTimeBadge() }],
     };
   }
-  if (/^(?:next|next\s+step|adutha\s+step)$/i.test(cleanLower)) {
+  if (/^(?:next|next\s+step|adutha\s+step|அடுத்த\s+படி)$/i.test(cleanLower)) {
     const out = await executeMayaTool('next_recipe_step', {}, sessionId);
     return { intent: 'COOKING_STEP', response: out.message, ui_event: out.ui_event || null };
   }
-  if (/^(?:previous|prev|previous\s+step|munnaadi\s+step)$/i.test(cleanLower)) {
+  if (/^(?:previous|prev|previous\s+step|munnaadi\s+step|முந்தைய\s+படி)$/i.test(cleanLower)) {
     const out = await executeMayaTool('previous_recipe_step', {}, sessionId);
     return { intent: 'COOKING_STEP', response: out.message, ui_event: out.ui_event || null };
   }
-  if (/^(?:finish\s+cooking|complete\s+cooking|mark\s+recipe\s+complete|cooking\s+mudinchu)$/i.test(cleanLower)) {
+  if (/^(?:finish\s+cooking|complete\s+cooking|mark\s+recipe\s+complete|cooking\s+mudinchu|சமைச்சு\s+முடிச்சிட்டேன்)$/i.test(cleanLower)) {
     const out = await executeMayaTool('mark_recipe_complete', {}, sessionId);
     return { intent: 'COOKING_COMPLETE', response: out.message, ui_event: out.ui_event || null };
   }
 
-  // 18. Smart Cart & Budget Inspection / Management
-  if (/^(?:show|list|check|view|what(?:'s|\s+is)\s+in)\s+(?:my\s+)?(?:shopping(?:\s+list)?|cart)$/i.test(cleanLower)) {
+  // 18. Smart Cart & Budget Inspection / Management (English + Thanglish + Tamil)
+  if (/^(?:show|list|check|view|what(?:'s|\s+is)\s+in)\s+(?:my\s+)?(?:shopping(?:\s+list)?|cart)$|^(?:cart-?la|shopping(?:\s+list)?-?la)\s+(?:enna\s+irukku|kaattu)$|^கார்ட்ல\s+என்ன\s+இருக்கு$/i.test(cleanLower)) {
     const out = await executeMayaTool('get_replenishment_cart', {}, sessionId);
     return {
       intent: 'CART_LIST',
@@ -702,16 +1020,6 @@ async function trySingleDeterministicClause(
   if (/^(?:budget\s+status|cart\s+budget|check\s+(?:my\s+)?budget|how\s+much\s+is\s+(?:my\s+)?cart)$/i.test(cleanLower)) {
     const out = await executeMayaTool('get_cart_budget_status', {}, sessionId);
     return { intent: 'CART_BUDGET', response: out.message };
-  }
-  if (/^(?:clear|empty)\s+(?:my\s+)?(?:shopping(?:\s+list)?|cart)$/i.test(cleanLower)) {
-    const out = await executeMayaTool('clear_shopping_cart', {}, sessionId);
-    return { intent: 'CART_CLEAR', response: out.message, ui_event: out.ui_event || null };
-  }
-  const rmCartMatch = cleanLower.match(/^(?:remove|delete)\s+(?:the\s+)?(.+?)\s+from\s+(?:my\s+)?(?:shopping(?:\s+list)?|cart)$/i);
-  if (rmCartMatch) {
-    const item = normalizeTanglishItemName(rmCartMatch[1]);
-    const out = await executeMayaTool('remove_from_cart', { name: item }, sessionId);
-    return { intent: 'CART_REMOVE', response: out.message, ui_event: out.ui_event || null };
   }
 
   // 19. Meal Planner & Price Intelligence
@@ -734,11 +1042,19 @@ async function trySingleDeterministicClause(
     };
   }
 
-  // 20. Language Switch
-  const langMatch = cleanLower.match(/^(?:switch\s+to\s+|speak\s+(?:in\s+)?|use\s+|set\s+language\s+(?:to\s+)?)(tamil|tanglish|english)(?:\s+mode)?$/i);
+  // 20. Language Switch (English, Thanglish, Tamil, Auto Detect)
+  const langMatch =
+    cleanLower.match(/^(?:switch\s+to\s+|speak\s+(?:in\s+)?|use\s+|set\s+language\s+(?:to\s+)?)(tamil|tanglish|thanglish|english|auto(?:\s+detect)?)(?:\s+mode)?$/i) ||
+    cleanLower.match(/^(tamil|tanglish|thanglish|english)-?la\s+(?:pesu|pesunga)$/i) ||
+    cleanLower.match(/^(தமிழ்|தமிழில்|ஆங்கிலம்)(?:ல)?\s+(?:பேசு|பேசுங்க)$/);
   if (langMatch) {
-    const isTamil = /tamil/i.test(langMatch[1]);
-    const out = await executeMayaTool('set_language', { language: isTamil ? 'ta' : 'en' }, sessionId);
+    const tok = langMatch[1].toLowerCase();
+    const target =
+      /tamil|தமிழ்/.test(tok) ? 'ta' :
+      /tanglish|thanglish/.test(tok) ? 'tanglish' :
+      /auto/.test(tok) ? 'auto' : 'en';
+    const out = await executeMayaTool('set_language', { language: target }, sessionId);
+    if (target !== 'auto') sessionLastLanguage.set(sessionId, target as MayaLanguageMode);
     return { intent: 'SET_LANGUAGE', response: out.message, ui_event: out.ui_event || null };
   }
 
@@ -808,32 +1124,46 @@ function extractUrlCitations(outputs: any[]): GroundedSource[] {
   return sources.slice(0, 8);
 }
 
-function buildOfflineSmartResponse(query: string, sessionId: string): VoiceInteractResponse {
+function buildOfflineSmartResponse(query: string, sessionId: string, langMode: MayaLanguageMode = 'en'): VoiceInteractResponse {
   const low = query.toLowerCase();
-  if (/time|clock|date/.test(low)) {
+  if (/time|clock|date|நேரம்|மணி/.test(low)) {
     const now = new Date();
+    const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     return {
       status: 'ok',
       intent: 'GENERAL_KNOWLEDGE',
-      response: `It's ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} on ${now.toDateString()}. How can I help in your kitchen?`,
+      response: pickByLanguage(langMode, {
+        en: `It's ${timeStr} on ${now.toDateString()}. How can I help in your kitchen?`,
+        tanglish: `Ippo time ${timeStr}. Kitchen-la enna help venum?`,
+        ta: `இப்போது நேரம் ${timeStr}. சமையலறையில் என்ன உதவி வேணும்?`,
+      }),
       engine: 'offline-deterministic',
       grounded: true,
       sources: [],
       live_actions: [],
     };
   }
-  if (/recipe|cook|samayal|samaikkalaam|dinner|lunch|breakfast|hungry/i.test(low)) {
+  if (/recipe|cook|samayal|samaikkalaam|samaikka|dinner|lunch|breakfast|hungry|ரெசிபி|சமைக்க|சமையல்/i.test(low)) {
     const matched = recipeService.matchRecipesForUser(sessionId).slice(0, 3);
     const items = inventoryService.getInventory(sessionId, null, 'active');
     const urgent = items.filter((i) => i.status === 'expired' || (i.days_left !== null && i.days_left <= 3));
-    const names = matched.map((r: any) => `${r.recipe_name || r.title} (${r.match_pct ?? 80}%)`).join(', ');
+    const names = matched.map((r: any) => `${r.recipe_name || r.title} (${r.match_percentage ?? r.match_pct ?? 80}%)`).join(', ');
     const urgentHint = urgent.length ? ` Let's prioritize your expiring ${urgent[0].name}!` : '';
+    const text = matched.length
+      ? pickByLanguage(langMode, {
+          en: `Based on your pantry, you can make ${names}.${urgentHint} Say "Open ${matched[0].recipe_name || matched[0].title}" to cook step-by-step!`,
+          tanglish: `Unga pantry-la irukkura items vechu ${names} pannalaam!${urgent.length ? ` ${urgent[0].name} seekiram expire aagudhu, adhai first use pannalaam!` : ''} Edha open pannanum?`,
+          ta: `உங்கள் சமையலறையில் உள்ள பொருட்களை வைத்து ${names} சமைக்கலாம்!${urgent.length ? ` முதலில் ${urgent[0].name} பயன்படுத்துங்கள்.` : ''}`,
+        })
+      : pickByLanguage(langMode, {
+          en: 'Add a few pantry ingredients and I can match instant zero-waste recipes for you!',
+          tanglish: 'Konjam pantry items add pannunga, naan udane recipes match panren!',
+          ta: 'சில சமையலறை பொருட்களைச் சேருங்கள், உடனே ரெசிபிகளைப் பரிந்துரைக்கிறேன்!',
+        });
     return {
       status: 'ok',
       intent: 'RECIPE_SUGGESTION',
-      response: matched.length
-        ? `Based on your pantry, you can make ${names}.${urgentHint} Say "Open ${matched[0].recipe_name || matched[0].title}" to cook step-by-step!`
-        : 'Add a few pantry ingredients and I can match instant zero-waste recipes for you!',
+      response: text,
       engine: 'offline-pantry-engine',
       grounded: true,
       sources: [],
@@ -845,7 +1175,7 @@ function buildOfflineSmartResponse(query: string, sessionId: string): VoiceInter
             items: matched.map((r: any) => ({
               title: r.recipe_name || r.title,
               meta: `${r.cooking_time_minutes || 20} mins`,
-              badge: `${r.match_pct ?? 80}% match`,
+              badge: `${r.match_percentage ?? r.match_pct ?? 80}% match`,
             })),
           }
         : null,
@@ -869,7 +1199,11 @@ function buildOfflineSmartResponse(query: string, sessionId: string): VoiceInter
   return {
     status: 'ok',
     intent: 'CONVERSATION',
-    response: `I'm right here pa! You currently have ${items.length} pantry item${items.length === 1 ? '' : 's'} tracked. Ask me to add groceries, cook with expiring ingredients, plan meals, compare prices, or run your daily briefing!`,
+    response: pickByLanguage(langMode, {
+      en: `I'm right here! You have ${items.length} pantry item${items.length === 1 ? '' : 's'} tracked. Ask me to add groceries, search recipes, manage your Smart Cart, or read notifications.`,
+      tanglish: `Naan ingaye irukken! Unga pantry-la ${items.length} items irukku. Recipe, Smart Cart, expiry check, notifications edhu venumnalum kelunga!`,
+      ta: `நான் இங்கேதான் இருக்கேன்! உங்கள் சமையலறையில் ${items.length} பொருட்கள் இருக்கு. ரெசிபி, கார்ட் அல்லது அறிவிப்புகள் எது வேண்டுமானாலும் கேளுங்கள்!`,
+    }),
     engine: 'offline-maya-assistant',
     grounded: true,
     sources: [],
@@ -882,14 +1216,77 @@ export async function processVoiceInteract(params: {
   sessionId: string;
   currentPage?: string;
   deep?: boolean;
+  displayLanguageOverride?: string;
+  spokenLanguageOverride?: string;
 }): Promise<VoiceInteractResponse> {
+  const t0 = performance.now();
   const { query, sessionId, currentPage = '/assistant', deep = false } = params;
   setSessionActivePage(sessionId, currentPage);
 
+  const voiceSettings = getUserVoiceSettings(sessionId);
+  const autoDetect = voiceSettings.auto_detect_language !== false;
+  const displayPref = normalizeLanguagePref(params.displayLanguageOverride || voiceSettings.display_language || 'auto');
+  const spokenPref = normalizeLanguagePref(params.spokenLanguageOverride || voiceSettings.spoken_language || 'auto');
+  const prevLang = sessionLastLanguage.get(sessionId) || 'en';
+  const langInfo = detectLanguage(query, spokenPref, autoDetect, prevLang);
+  const activeLang = langInfo.effective;
+  sessionLastLanguage.set(sessionId, activeLang);
+
+  const resolvedDisplayLang: MayaLanguageMode = displayPref === 'auto' ? activeLang : displayPref;
+  const resolvedSpokenLang: MayaLanguageMode = spokenPref === 'auto' ? activeLang : spokenPref;
+
+  const dedupKey = stripWakeWord(query).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
+  const NON_DEDUP = /^(?:yes|yeah|ok|okay|no|nope|stop|pause|resume|next|previous|நிறுத்து|போதும்)$/;
+  const prevDedup = sessionDedupCache.get(sessionId);
+  if (
+    dedupKey &&
+    !NON_DEDUP.test(dedupKey) &&
+    prevDedup &&
+    prevDedup.key === dedupKey &&
+    Date.now() - prevDedup.at < 1500
+  ) {
+    return {
+      ...prevDedup.response,
+      deduplicated: true,
+      latency_ms: Math.round(performance.now() - t0),
+    };
+  }
+
   const finalize = (res: VoiceInteractResponse): VoiceInteractResponse => {
+    const emotion: MayaEmotion = res.emotion || inferEmotionFromIntent(res.intent, /alert|expired|allergy/i.test(res.response));
+    const norm = normalizeForDisplayAndSpeech({
+      text: res.response,
+      sourceLanguage: activeLang,
+      displayLanguage: resolvedDisplayLang,
+      spokenLanguage: resolvedSpokenLang,
+      ttsProvider: voiceSettings.voice_provider || 'auto',
+      tamilScriptForTts: resolvedSpokenLang === 'ta',
+    });
+
+    const out: VoiceInteractResponse = {
+      ...res,
+      display_text: res.display_text || norm.display_text,
+      spoken_text: norm.spoken_text,
+      tts_text: norm.tts_text,
+      tts_lang: norm.tts_lang,
+      detected_language: langInfo.detected,
+      display_language: resolvedDisplayLang,
+      spoken_language: resolvedSpokenLang,
+      emotion,
+      latency_ms: Math.round(performance.now() - t0),
+    };
+
     appendSessionTurn(sessionId, 'user', query);
-    appendSessionTurn(sessionId, 'assistant', res.response);
-    return res;
+    appendSessionTurn(sessionId, 'assistant', out.display_text || out.response);
+
+    if (dedupKey && !NON_DEDUP.test(dedupKey)) {
+      if (sessionDedupCache.size > 400) {
+        const oldest = sessionDedupCache.keys().next().value;
+        if (oldest) sessionDedupCache.delete(oldest);
+      }
+      sessionDedupCache.set(sessionId, { key: dedupKey, at: Date.now(), response: out });
+    }
+    return out;
   };
 
   // Check compound clauses first when not explicitly asking for deep research
@@ -899,7 +1296,7 @@ export async function processVoiceInteract(params: {
       const results: Array<Partial<VoiceInteractResponse>> = [];
       let allMatched = true;
       for (const c of clauses) {
-        const res = await trySingleDeterministicClause(c, sessionId);
+        const res = await trySingleDeterministicClause(c, sessionId, activeLang);
         if (!res) {
           allMatched = false;
           break;
@@ -924,12 +1321,13 @@ export async function processVoiceInteract(params: {
         });
       }
     } else {
-      const single = await trySingleDeterministicClause(clauses[0], sessionId);
+      const single = await trySingleDeterministicClause(clauses[0], sessionId, activeLang);
       if (single) {
         return finalize({
           status: 'ok',
           intent: single.intent || 'ACTION',
           response: single.response || 'Done!',
+          emotion: single.emotion,
           engine: 'maya-instant-engine',
           grounded: true,
           sources: single.sources || [],
@@ -943,19 +1341,25 @@ export async function processVoiceInteract(params: {
     }
   }
 
-  // Gemini 4 Hydrogen Interactions API with Google Search Grounding + URL Context + 40+ Kitchen Tools
+  // Gemini 4 Hydrogen Interactions API with Google Search Grounding + URL Context + Kitchen Tools
   const ai = getGeminiClient();
   if (!ai) {
     const ollamaCfg = getOllamaConfig();
     if (ollamaCfg.enabled && process.env.KM_NO_LISTEN !== '1') {
       try {
         const historyMsgs = getSessionHistory(sessionId).slice(-6);
+        const langDirective =
+          resolvedSpokenLang === 'ta'
+            ? 'Reply naturally in spoken Tamil script while keeping English food product names clear.'
+            : resolvedSpokenLang === 'tanglish'
+            ? 'Reply naturally in warm Thanglish (Tamil + English mix) like a friendly Chennai companion.'
+            : 'Reply concisely in warm natural Indian English.';
         const localRes = await ollamaProvider.chat({
-          systemInstruction: buildMayaSystemPrompt(sessionId, currentPage),
+          systemInstruction: `${buildMayaSystemPrompt(sessionId, currentPage)}\n\nRESPONSE LANGUAGE: ${langDirective}`,
           messages: [...historyMsgs, { role: 'user', content: query }],
-          maxTokens: 160,
+          maxTokens: 120,
           temperature: 0.45,
-          timeoutMs: 9000,
+          timeoutMs: 3200,
         });
         if (localRes?.text) {
           return finalize({
@@ -980,7 +1384,7 @@ export async function processVoiceInteract(params: {
         console.debug('[MayaSuperEngine] Local Ollama fallback skipped:', ollamaErr?.message || ollamaErr);
       }
     }
-    return finalize(buildOfflineSmartResponse(query, sessionId));
+    return finalize(buildOfflineSmartResponse(query, sessionId, activeLang));
   }
 
   const selectedGroups = selectToolGroupsForQuery(query, currentPage, deep);
@@ -1074,7 +1478,7 @@ export async function processVoiceInteract(params: {
     const finalText = String(interaction?.output_text || textParts.join('\n') || '').trim()
       || (toolResults.length ? toolResults.map((t) => t.result.message).join(' ') : 'Done!');
 
-    return {
+    return finalize({
       status: 'ok',
       intent: toolResults.length ? toolResults[0].tool.toUpperCase() : (deep ? 'DEEP_REASONING' : 'GEMINI_4_AGENT'),
       response: finalText,
@@ -1088,7 +1492,7 @@ export async function processVoiceInteract(params: {
       confirmation: lastConf,
       rich_card: lastRichCard,
       tool_results: toolResults,
-    };
+    });
   } catch (err: any) {
     console.warn('[MayaSuperEngine] Gemini interaction error:', err?.message || err);
     throw err;
@@ -1190,66 +1594,68 @@ export async function synthesizeMayaSpeech(params: {
   sessionId: string;
   text: string;
   presetKey?: string;
-}): Promise<{ audioBuffer?: Buffer; mimeType?: string; provider?: string; fallback_to_browser?: boolean; reason?: string }> {
-  const cleanText = String(params.text || '').trim();
-  if (!cleanText) return { fallback_to_browser: true, reason: 'empty_text' };
-
+  providerOverride?: string;
+  speed?: number;
+  pitch?: 'low' | 'mid' | 'high' | number;
+  emotion?: MayaEmotion;
+  displayLanguage?: string;
+  spokenLanguage?: string;
+  fullSpeech?: boolean;
+}): Promise<TtsSynthesisResult> {
   const settings = getUserVoiceSettings(params.sessionId);
-  const presetKey = params.presetKey || settings.voice_preset || 'maya_young';
-  const preset = VOICE_PRESETS.find((p) => p.key === presetKey) || VOICE_PRESETS[0];
-  const isTamilScript = /[\u0B80-\u0BFF]/.test(cleanText);
-  const language = isTamilScript ? 'ta-IN' : 'en-US';
-  const cacheKey = crypto.createHash('sha256').update(`${MAYA_TTS_MODEL}:${preset.geminiVoice}:${language}:${cleanText}`).digest('hex');
+  const displayMode = normalizeLanguageMode(
+    params.displayLanguage || settings.display_language,
+    sessionLastLanguage.get(params.sessionId) || 'en'
+  );
+  const spokenMode = normalizeLanguageMode(
+    params.spokenLanguage || settings.spoken_language,
+    sessionLastLanguage.get(params.sessionId) || 'en'
+  );
+  return synthesizeWithAdapter({
+    text: params.text,
+    presetKey: params.presetKey || settings.voice_preset || 'maya_young',
+    providerOverride: params.providerOverride || settings.voice_provider || 'auto',
+    speed: params.speed ?? settings.voice_speed ?? 0.98,
+    pitch: params.pitch ?? settings.voice_pitch ?? 'mid',
+    emotion: params.emotion || 'warm',
+    displayLanguage: displayMode,
+    spokenLanguage: spokenMode,
+    fullSpeech: params.fullSpeech,
+  });
+}
 
-  const db = sqliteClient.getDb();
-  const cached = db
-    .prepare('SELECT mime_type, audio_base64, provider FROM voice_tts_cache WHERE cache_key = ?')
-    .get(cacheKey) as any;
-  if (cached?.audio_base64) {
-    return {
-      audioBuffer: Buffer.from(cached.audio_base64, 'base64'),
-      mimeType: cached.mime_type || 'audio/wav',
-      provider: `${cached.provider}:cache`,
-    };
-  }
-
-  const audioAi = getAudioGeminiClient();
-  if (!audioAi) {
-    return { fallback_to_browser: true, reason: 'provider_unavailable' };
-  }
-
-  try {
-    const interaction: any = await (audioAi as any).interactions.create({
-      model: MAYA_TTS_MODEL,
-      input: cleanText.slice(0, 1200),
-      response_format: { type: 'audio' },
-      generation_config: {
-        speech_config: [
-          {
-            language,
-            voice: preset.geminiVoice,
-          },
-        ],
-      },
-    });
-    const audioB64 = interaction?.output_audio?.data;
-    if (audioB64 && typeof audioB64 === 'string') {
-      const mimeType = interaction?.output_audio?.mime_type || 'audio/wav';
-      db.prepare(
-        `INSERT OR REPLACE INTO voice_tts_cache (cache_key, mime_type, audio_base64, provider, created_at)
-         VALUES (?, ?, ?, ?, ?)`
-      ).run(cacheKey, mimeType, audioB64, MAYA_TTS_MODEL, new Date().toISOString());
-      return {
-        audioBuffer: Buffer.from(audioB64, 'base64'),
-        mimeType,
-        provider: MAYA_TTS_MODEL,
-      };
-    }
-    return { fallback_to_browser: true, reason: 'no_audio_output' };
-  } catch (err: any) {
-    console.warn('[MayaTTS] Falling back to browser speech:', err?.message || err);
-    return { fallback_to_browser: true, reason: err?.message || 'tts_error' };
-  }
+export async function synthesizeMayaSpeechStream(params: {
+  sessionId: string;
+  text: string;
+  presetKey?: string;
+  providerOverride?: string;
+  speed?: number;
+  pitch?: 'low' | 'mid' | 'high' | number;
+  emotion?: MayaEmotion;
+  displayLanguage?: string;
+  spokenLanguage?: string;
+  fullSpeech?: boolean;
+}) {
+  const settings = getUserVoiceSettings(params.sessionId);
+  const displayMode = normalizeLanguageMode(
+    params.displayLanguage || settings.display_language,
+    sessionLastLanguage.get(params.sessionId) || 'en'
+  );
+  const spokenMode = normalizeLanguageMode(
+    params.spokenLanguage || settings.spoken_language,
+    sessionLastLanguage.get(params.sessionId) || 'en'
+  );
+  return synthesizeStreamWithAdapter({
+    text: params.text,
+    presetKey: params.presetKey || settings.voice_preset || 'maya_young',
+    providerOverride: params.providerOverride || settings.voice_provider || 'auto',
+    speed: params.speed ?? settings.voice_speed ?? 0.98,
+    pitch: params.pitch ?? settings.voice_pitch ?? 'mid',
+    emotion: params.emotion || 'warm',
+    displayLanguage: displayMode,
+    spokenLanguage: spokenMode,
+    fullSpeech: params.fullSpeech,
+  });
 }
 
 export async function transcribeMayaAudio(params: {
@@ -1294,7 +1700,26 @@ export async function transcribeMayaAudio(params: {
     }
   }
 
-  throw new Error('Configure GEMINI_API_KEY or GROQ_API_KEY to transcribe recorded studio audio.');
+  const omniUrl = (process.env.OMNIVOICE_API_URL || '').trim().replace(/\/+$/, '');
+  if (omniUrl) {
+    const form = new FormData();
+    form.append('model', (process.env.OMNIVOICE_ASR_MODEL || 'whisper-1').trim() || 'whisper-1');
+    if (languageHint) {
+      form.append('language', languageHint.slice(0, 2).toLowerCase());
+    }
+    form.append('file', new Blob([new Uint8Array(audioBuffer)], { type: mimeType }), 'voice.webm');
+    const resp = await fetch(`${omniUrl}/v1/audio/transcriptions`, {
+      method: 'POST',
+      body: form,
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (resp.ok) {
+      const json: any = await resp.json();
+      return { text: String(json?.text || '').trim(), provider: 'omnivoice-whisper' };
+    }
+  }
+
+  throw new Error('Configure OMNIVOICE_API_URL, GEMINI_API_KEY, or GROQ_API_KEY to transcribe recorded studio audio.');
 }
 
 export function saveChatExchange(params: {

@@ -11,7 +11,9 @@
     "start": "node dist/server.js",
     "lint": "tsc --noEmit",
     "lint:rules": "eslint firestore.rules",
-    "test": "tsx --test tests/full_project.test.ts tests/ai_architecture.test.ts tests/security_persistence.test.ts tests/phase2_integration.test.ts tests/smart_scanner.test.ts tests/notifications.test.ts tests/email_infrastructure.test.ts tests/maya_voice_transfer.test.ts"
+    "backup:db": "node scripts/backup_sqlite.mjs backup",
+    "restore:db": "node scripts/backup_sqlite.mjs restore",
+    "test": "tsx --test tests/full_project.test.ts tests/ai_architecture.test.ts tests/security_persistence.test.ts tests/phase2_integration.test.ts tests/smart_scanner.test.ts tests/notifications.test.ts tests/email_infrastructure.test.ts tests/maya_voice_transfer.test.ts tests/maya_v5_upgrade.test.ts tests/unified_notifications.test.ts tests/personalized_inbox.test.ts tests/priority_1_2_hardening.test.ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

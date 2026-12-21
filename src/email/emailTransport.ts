@@ -1,6 +1,11 @@
 import nodemailer from 'nodemailer';
 import type Mail from 'nodemailer/lib/mailer/index.js';
-import { EmailProviderType, EmailRuntimeConfig, getEmailConfig } from './emailConfig.js';
+import {
+  EmailProviderType,
+  EmailRuntimeConfig,
+  getEmailConfig,
+  redactEmailSecret,
+} from './emailConfig.js';
 
 export interface OutgoingEmailMessage {
   to: string;
@@ -42,8 +47,8 @@ export type TestEmailTransportFn = (
 ) => Promise<{ messageId?: string } | void>;
 
 /**
- * Nodemailer SMTP Transport abstraction supporting Mailpit (local dev),
- * Postfix (local MTA), or standard self-hosted SMTP relays with zero vendor lock-in.
+ * Nodemailer SMTP Transport supporting Gmail SMTP (smtp.gmail.com:587 STARTTLS
+ * with Google App Password), Mailpit (local dev), Postfix, or custom SMTP relays.
  */
 export class NodemailerSmtpTransport implements EmailTransport {
   readonly providerType: EmailProviderType;
@@ -55,50 +60,68 @@ export class NodemailerSmtpTransport implements EmailTransport {
     this.cfg = cfg;
     this.providerType = cfg.provider;
     this.name =
-      cfg.provider === 'mailpit'
+      cfg.provider === 'gmail_smtp'
+        ? 'nodemailer-gmail-smtp'
+        : cfg.provider === 'mailpit'
         ? 'nodemailer-mailpit'
         : cfg.provider === 'postfix'
         ? 'nodemailer-postfix'
         : 'nodemailer-smtp';
 
+    const isLocalHost =
+      cfg.provider === 'mailpit' ||
+      cfg.smtpHost === '127.0.0.1' ||
+      cfg.smtpHost === 'localhost';
+
     this.transporter = nodemailer.createTransport({
       host: cfg.smtpHost,
       port: cfg.smtpPort,
       secure: cfg.smtpSecure,
+      requireTLS: cfg.requireTls,
       auth: cfg.hasAuth ? { user: cfg.smtpUser, pass: cfg.smtpPass } : undefined,
-      tls:
-        cfg.provider === 'mailpit' || cfg.smtpHost === '127.0.0.1' || cfg.smtpHost === 'localhost'
-          ? { rejectUnauthorized: false }
-          : undefined,
-      connectionTimeout: 8000,
-      greetingTimeout: 8000,
-      socketTimeout: 10000,
+      tls: isLocalHost ? { rejectUnauthorized: false } : { minVersion: 'TLSv1.2' },
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 15_000,
     });
   }
 
   async sendMail(message: OutgoingEmailMessage): Promise<TransportSendResult> {
-    const info = await this.transporter.sendMail({
-      from: message.from || this.cfg.from,
-      to: message.to,
-      subject: message.subject,
-      html: message.html,
-      text: message.text,
-      headers: message.headers,
-    });
+    try {
+      const info = await this.transporter.sendMail({
+        from: message.from || this.cfg.from,
+        to: message.to,
+        subject: message.subject,
+        html: message.html,
+        text: message.text,
+        headers: message.headers,
+      });
 
-    return {
-      messageId: String(info.messageId || `smtp_${Date.now()}`),
-      accepted: Array.isArray(info.accepted) ? info.accepted.map(String) : [message.to],
-      rejected: Array.isArray(info.rejected) ? info.rejected.map(String) : [],
-      response: typeof info.response === 'string' ? info.response : undefined,
-      provider: this.providerType,
-      transportName: this.name,
-    };
+      return {
+        messageId: String(info.messageId || `smtp_${Date.now()}`),
+        accepted: Array.isArray(info.accepted) ? info.accepted.map(String) : [message.to],
+        rejected: Array.isArray(info.rejected) ? info.rejected.map(String) : [],
+        response: typeof info.response === 'string' ? info.response : undefined,
+        provider: this.providerType,
+        transportName: this.name,
+      };
+    } catch (err: any) {
+      const safeErr: any = new Error(redactEmailSecret(err));
+      if (err?.code) safeErr.code = err.code;
+      if (err?.responseCode) safeErr.responseCode = err.responseCode;
+      throw safeErr;
+    }
   }
 
   async verifyConnection(): Promise<TransportHealthResult> {
     try {
       await this.transporter.verify();
+      const detail =
+        this.providerType === 'gmail_smtp'
+          ? `Connected to Gmail SMTP (${this.cfg.smtpHost}:${this.cfg.smtpPort}, ${this.cfg.smtpSecure ? 'SSL/TLS' : 'STARTTLS'}).`
+          : this.providerType === 'mailpit'
+          ? `Connected to local Mailpit SMTP (${this.cfg.smtpHost}:${this.cfg.smtpPort}). Emails are captured locally for inspection and not delivered externally.`
+          : `Connected to ${this.providerType.toUpperCase()} SMTP (${this.cfg.smtpHost}:${this.cfg.smtpPort}).`;
       return {
         ok: true,
         configured: true,
@@ -106,10 +129,7 @@ export class NodemailerSmtpTransport implements EmailTransport {
         transportName: this.name,
         host: this.cfg.smtpHost,
         port: this.cfg.smtpPort,
-        detail:
-          this.providerType === 'mailpit'
-            ? `Connected to local Mailpit SMTP (${this.cfg.smtpHost}:${this.cfg.smtpPort}). Emails are captured locally for inspection and not delivered externally.`
-            : `Connected to ${this.providerType.toUpperCase()} SMTP (${this.cfg.smtpHost}:${this.cfg.smtpPort}).`,
+        detail,
       };
     } catch (err: any) {
       return {
@@ -119,7 +139,9 @@ export class NodemailerSmtpTransport implements EmailTransport {
         transportName: this.name,
         host: this.cfg.smtpHost,
         port: this.cfg.smtpPort,
-        detail: err?.message || `SMTP verify failed for ${this.cfg.smtpHost}:${this.cfg.smtpPort}`,
+        detail: redactEmailSecret(
+          err || `SMTP verify failed for ${this.cfg.smtpHost}:${this.cfg.smtpPort}`
+        ),
       };
     }
   }
@@ -165,6 +187,10 @@ class EmailTransportManager {
   private testHook: TestEmailTransportFn | null = null;
   private cachedSignature = '';
   private cachedSmtpTransport: NodemailerSmtpTransport | null = null;
+  private cachedGmailSig = '';
+  private cachedGmailTransport: NodemailerSmtpTransport | null = null;
+  private cachedMailpitSig = '';
+  private cachedMailpitTransport: NodemailerSmtpTransport | null = null;
 
   setTestTransport(fn: TestEmailTransportFn | null) {
     if (process.env.KM_NO_LISTEN !== '1') {
@@ -175,6 +201,36 @@ class EmailTransportManager {
 
   hasTestTransport(): boolean {
     return Boolean(this.testHook);
+  }
+
+  resolveGmailSmtpTransport(cfg: EmailRuntimeConfig): EmailTransport | null {
+    if (this.testHook) {
+      return new HookEmailTransport(this.testHook, cfg.from);
+    }
+    if (!cfg.configured || cfg.provider !== 'gmail_smtp') {
+      return null;
+    }
+    const sig = `${cfg.smtpHost}:${cfg.smtpPort}:${cfg.smtpSecure}:${cfg.smtpUser}:${cfg.smtpPass}`;
+    if (!this.cachedGmailTransport || this.cachedGmailSig !== sig) {
+      this.cachedGmailTransport = new NodemailerSmtpTransport(cfg);
+      this.cachedGmailSig = sig;
+    }
+    return this.cachedGmailTransport;
+  }
+
+  resolveMailpitTransport(cfg: EmailRuntimeConfig): EmailTransport | null {
+    if (this.testHook) {
+      return new HookEmailTransport(this.testHook, cfg.from);
+    }
+    if (!cfg.configured || cfg.provider !== 'mailpit') {
+      return null;
+    }
+    const sig = `${cfg.smtpHost}:${cfg.smtpPort}`;
+    if (!this.cachedMailpitTransport || this.cachedMailpitSig !== sig) {
+      this.cachedMailpitTransport = new NodemailerSmtpTransport(cfg);
+      this.cachedMailpitSig = sig;
+    }
+    return this.cachedMailpitTransport;
   }
 
   resolveTransport(cfg: EmailRuntimeConfig = getEmailConfig()): EmailTransport | null {

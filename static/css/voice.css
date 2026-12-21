@@ -67,30 +67,30 @@
 
 /* Avatar State Classes */
 .state-idle .voice-avatar-aura {
-  border: 3px solid rgba(217, 119, 6, 0.4);
-  opacity: 0.5;
+  border: 2.5px solid rgba(213, 163, 106, 0.45);
+  opacity: 0.65;
 }
 
 .state-listening .voice-avatar-aura {
-  border: 4px solid #3b82f6;
-  animation: pulse-blue-glow 1.5s infinite ease-in-out;
+  border: 3px solid var(--km-primary, #263D32);
+  animation: pulse-green-glow 1.5s infinite ease-in-out;
   opacity: 1;
 }
 
 .state-thinking .voice-avatar-aura {
-  border: 4px solid #f59e0b;
+  border: 3px solid var(--km-accent, #D5A36A);
   animation: pulse-amber-glow 1.2s infinite ease-in-out;
   opacity: 1;
 }
 
 .state-speaking .voice-avatar-aura {
-  border: 4px solid #10b981;
-  animation: pulse-green-glow 1s infinite ease-in-out;
+  border: 3px solid #0E7490;
+  animation: pulse-blue-glow 1.05s infinite ease-in-out;
   opacity: 1;
 }
 
 .state-interrupted .voice-avatar-aura {
-  border: 4px solid #ef4444;
+  border: 3px solid var(--km-danger, #B43232);
   opacity: 0.9;
   transform: scale(0.98);
 }
@@ -154,18 +154,19 @@
 }
 
 .mode-tab-btn.active {
-  background: linear-gradient(135deg, #f59e0b, #d97706);
-  color: #ffffff;
-  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.25);
+  background: var(--km-primary, #263D32);
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(38, 61, 50, 0.22);
 }
 
 .mode-tab-btn:not(.active) {
-  color: var(--text-muted, #78716c);
+  color: var(--km-text-muted, #6E6D66);
   background: transparent;
 }
 
 .mode-tab-btn:not(.active):hover {
-  background: rgba(0, 0, 0, 0.05);
+  background: var(--km-surface-2, #F2EDE4);
+  color: var(--km-text, #1F2421);
 }
 
 /* Session Timer Badge */

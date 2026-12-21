@@ -19,6 +19,10 @@ class EventManager {
     }
   }
 
+  getClientCount(sessionId: string): number {
+    return this.clients.get(sessionId)?.size ?? 0;
+  }
+
   broadcastToSession(sessionId: string, eventName: string, data: unknown): void {
     const set = this.clients.get(sessionId);
     if (!set || set.size === 0) return;

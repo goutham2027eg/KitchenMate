@@ -1,6 +1,8 @@
 import crypto from 'crypto';
 import { sqliteClient } from '../db/sqliteClient.js';
 import { eventManager } from '../eventManager.js';
+import { store } from '../store.js';
+import { buildMayaAnnouncement } from './mayaAnnouncementBuilder.js';
 import { notificationEmailService } from './NotificationEmailService.js';
 import { notificationHistoryService } from './NotificationHistoryService.js';
 import { notificationPreferenceService } from './NotificationPreferenceService.js';
@@ -87,12 +89,16 @@ class NotificationDeliveryService {
     let result: DeliveryAttemptResult;
 
     if (job.channel === 'in_app') {
-      const unreadCount = notificationHistoryService.getUnreadCount(notification.session_id);
+      const counts = notificationHistoryService.getInboxCounts(notification.session_id);
       eventManager.broadcastToSession(notification.session_id, 'notification.new', {
         id: notification.id,
+        user_id: notification.user_id,
+        product_id: notification.product_id,
         category: notification.category,
+        type_category: notification.type,
         event_type: notification.event_type,
         priority: notification.priority,
+        is_important: notification.is_important,
         title: notification.title,
         message: notification.message,
         type:
@@ -104,10 +110,14 @@ class NotificationDeliveryService {
         action_label: notification.action_label,
         action_url: notification.action_url,
         created_at: notification.created_at,
-        unread_count: unreadCount,
+        updated_at: notification.updated_at,
+        unread_count: counts.unread_count,
+        read_count: counts.read_count,
+        important_count: counts.important_count,
+        all_count: counts.all_count,
       });
       eventManager.broadcastToSession(notification.session_id, 'notification.unread_count', {
-        unread_count: unreadCount,
+        unread_count: counts.unread_count,
       });
       result = {
         ok: true,
@@ -118,6 +128,115 @@ class NotificationDeliveryService {
       };
     } else if (job.channel === 'push') {
       result = await notificationPushService.sendToSessionDevices(notification);
+    } else if (job.channel === 'maya') {
+      const prefs = notificationPreferenceService.ensurePreferences(notification.session_id);
+      const user = store.users.get(notification.session_id);
+      const announcement = buildMayaAnnouncement(notification, prefs.maya_language, user?.language);
+      const db = sqliteClient.getDb();
+      const nowIso = new Date().toISOString();
+
+      // Enforce DB-backed dedup per (session_id, notification_id) to prevent repeated announcements
+      const existingAnn = db
+        .prepare(
+          `SELECT id, status FROM maya_notification_announcements WHERE session_id = ? AND notification_id = ?`
+        )
+        .get(notification.session_id, notification.id) as { id?: string; status?: string } | undefined;
+
+      if (existingAnn?.status === 'announced') {
+        result = {
+          ok: false,
+          status: 'suppressed',
+          provider: 'maya_voice',
+          recipient: notification.session_id,
+          retryable: false,
+          errorCode: 'MAYA_ALREADY_ANNOUNCED',
+          errorMessage: 'Notification was already announced by Maya.',
+        };
+      } else if (!prefs.maya_enabled || prefs.maya_muted) {
+        const annId = existingAnn?.id || `mann_${crypto.randomBytes(10).toString('hex')}`;
+        db.prepare(
+          `INSERT OR IGNORE INTO maya_notification_announcements (
+            id, session_id, notification_id, language, spoken_text, status, announced_at, created_at
+          ) VALUES (?, ?, ?, ?, ?, 'skipped_muted', NULL, ?)`
+        ).run(
+          annId,
+          notification.session_id,
+          notification.id,
+          announcement.preferredLanguage,
+          announcement.selectedText,
+          nowIso
+        );
+        result = {
+          ok: false,
+          status: 'suppressed',
+          provider: 'maya_voice',
+          recipient: notification.session_id,
+          retryable: false,
+          errorCode: 'MAYA_MUTED_OR_DISABLED',
+          errorMessage: 'Maya voice notifications are muted or disabled.',
+        };
+      } else {
+        const activeClients = eventManager.getClientCount(notification.session_id);
+        const annId = existingAnn?.id || `mann_${crypto.randomBytes(10).toString('hex')}`;
+        const annStatus = activeClients > 0 ? 'queued' : 'skipped_inactive';
+        db.prepare(
+          `INSERT INTO maya_notification_announcements (
+            id, session_id, notification_id, language, spoken_text, status, announced_at, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)
+          ON CONFLICT(session_id, notification_id) DO UPDATE SET
+            language = excluded.language,
+            spoken_text = excluded.spoken_text,
+            status = excluded.status`
+        ).run(
+          annId,
+          notification.session_id,
+          notification.id,
+          announcement.preferredLanguage,
+          announcement.selectedText,
+          annStatus,
+          nowIso
+        );
+
+        if (activeClients > 0) {
+          eventManager.broadcastToSession(notification.session_id, 'notification.maya_announce', {
+            announcement_id: annId,
+            notification_id: notification.id,
+            category: notification.category,
+            priority: notification.priority,
+            title: notification.title,
+            action_url: notification.action_url,
+            preferred_language: announcement.preferredLanguage,
+            text: announcement.selectedText,
+            texts: {
+              en: announcement.en,
+              ta: announcement.ta,
+              tanglish: announcement.tanglish,
+            },
+            maya_muted: prefs.maya_muted,
+            maya_enabled: prefs.maya_enabled,
+            created_at: nowIso,
+          });
+          result = {
+            ok: true,
+            status: 'sent',
+            provider: 'maya_voice',
+            providerMessageId: annId,
+            recipient: `${notification.session_id}:${announcement.preferredLanguage}`,
+            retryable: false,
+          };
+        } else {
+          // Do not attempt background speech when app is closed / no active tab
+          result = {
+            ok: false,
+            status: 'suppressed',
+            provider: 'maya_voice',
+            recipient: notification.session_id,
+            retryable: false,
+            errorCode: 'MAYA_NO_ACTIVE_TAB',
+            errorMessage: 'No active Kitchen Mate tab open; background speech skipped safely.',
+          };
+        }
+      }
     } else {
       // Email channel: check if multiple digest jobs can be bundled for this session
       const prefs = notificationPreferenceService.ensurePreferences(notification.session_id);

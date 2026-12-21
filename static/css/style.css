@@ -512,11 +512,30 @@ html.dark .km-tooltip {
   overflow: hidden;
 }
 
+.empty-state-art {
+  width: min(260px, 80vw);
+  aspect-ratio: 4 / 3;
+  margin: 0 auto 1.25rem;
+  border-radius: var(--km-radius-lg, 14px);
+  overflow: hidden;
+  border: 1px solid var(--km-border-light);
+  background: var(--km-surface-2);
+  box-shadow: var(--km-shadow-sm);
+}
+
+.empty-state-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
 .empty-state-title {
   font-family: var(--font-display);
   font-size: 1.35rem;
   font-weight: 700;
   color: var(--km-text);
+  letter-spacing: -0.015em;
 }
 
 .empty-state-subtext {

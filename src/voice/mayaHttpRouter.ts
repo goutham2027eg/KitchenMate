@@ -14,8 +14,10 @@ import {
   saveChatExchange,
   saveVoiceSessionRecord,
   synthesizeMayaSpeech,
+  synthesizeMayaSpeechStream,
   transcribeMayaAudio,
 } from './mayaSuperEngine.js';
+import { getTtsProviderStatus } from './mayaTtsAdapter.js';
 import {
   addComplaint,
   executeMayaTool,
@@ -116,6 +118,11 @@ export function createNativeMayaRouter(): Router {
     res.json({ status: 'ok', presets: VOICE_PRESETS });
   });
 
+  router.get('/api/voice/providers', (_req: Request, res: Response) => {
+    const status = getTtsProviderStatus();
+    res.json({ status: 'ok', ...status });
+  });
+
   router.get('/api/voice/settings', (req: Request, res: Response) => {
     const sid = getSessionId(req);
     res.json({ status: 'ok', settings: getUserVoiceSettings(sid) });
@@ -129,21 +136,62 @@ export function createNativeMayaRouter(): Router {
       voice_speed: b.voice_speed !== undefined ? Number(b.voice_speed) : undefined,
       voice_pitch: b.voice_pitch,
       voice_provider: b.voice_provider,
+      display_language: b.display_language,
+      spoken_language: b.spoken_language,
+      auto_detect_language: b.auto_detect_language !== undefined ? Boolean(b.auto_detect_language) : undefined,
+      continuous_mode: b.continuous_mode !== undefined ? Boolean(b.continuous_mode) : undefined,
+      wake_word_enabled: b.wake_word_enabled !== undefined ? Boolean(b.wake_word_enabled) : undefined,
+      voice_personality: b.voice_personality,
     });
     res.json({ status: 'updated', settings });
   });
 
   router.post('/api/voice/preview', async (req: Request, res: Response) => {
     const sid = getSessionId(req);
-    const text = String(req.body?.text || 'Vanakkam! I am Maya, your Kitchen Mate AI companion!');
+    const langMode = req.body?.spoken_language || req.body?.language;
+    const defaultSample =
+      langMode === 'ta'
+        ? 'சரி! நான் மாயா. உங்களுக்கு இன்னைக்கு என்ன சமைக்கணும்?'
+        : langMode === 'tanglish'
+        ? 'Seri! Naan Maya. Inniku enna samaikka poringa?'
+        : "Hi! I'm Maya, your Kitchen Mate assistant. What would you like to cook today?";
+    const text = String(req.body?.text || defaultSample);
     const presetKey = req.body?.preset || req.body?.voice_preset;
-    const result = await synthesizeMayaSpeech({ sessionId: sid, text, presetKey });
+    const result = await synthesizeMayaSpeech({
+      sessionId: sid,
+      text,
+      presetKey,
+      providerOverride: req.body?.provider || req.body?.voice_provider,
+      speed: req.body?.speed !== undefined ? Number(req.body.speed) : undefined,
+      pitch: req.body?.pitch,
+      emotion: req.body?.emotion || 'warm',
+      displayLanguage: req.body?.display_language,
+      spokenLanguage: langMode,
+      fullSpeech: true,
+    });
     if (result.fallback_to_browser || !result.audioBuffer) {
-      res.json({ fallback_to_browser: true, text, reason: result.reason || 'provider_unavailable' });
+      res.json({
+        fallback_to_browser: true,
+        text,
+        tts_text: result.tts_text,
+        tts_lang: result.tts_lang,
+        spoken_text: result.spoken_text,
+        script_converted: result.script_converted,
+        recommended_gender: result.recommended_gender,
+        recommended_rate: result.recommended_rate,
+        recommended_pitch: result.recommended_pitch,
+        emotion: result.emotion,
+        provider: result.provider,
+        latency_ms: result.latency_ms,
+        reason: result.reason || 'provider_unavailable',
+      });
       return;
     }
-    res.setHeader('Content-Type', result.mimeType || 'audio/wav');
+    res.setHeader('Content-Type', result.mimeType || 'audio/mpeg');
     res.setHeader('X-TTS-Provider', result.provider || MAYA_TTS_MODEL);
+    res.setHeader('X-TTS-Lang', result.tts_lang);
+    res.setHeader('X-TTS-Cache', result.cached ? 'HIT' : 'MISS');
+    res.setHeader('X-TTS-Latency-Ms', String(result.latency_ms));
     res.setHeader('Cache-Control', 'public, max-age=3600');
     res.send(result.audioBuffer);
   });
@@ -156,15 +204,118 @@ export function createNativeMayaRouter(): Router {
       return;
     }
     const presetKey = req.body?.preset || req.body?.voice_preset;
-    const result = await synthesizeMayaSpeech({ sessionId: sid, text, presetKey });
+    const result = await synthesizeMayaSpeech({
+      sessionId: sid,
+      text,
+      presetKey,
+      providerOverride: req.body?.provider || req.body?.voice_provider,
+      speed: req.body?.speed !== undefined ? Number(req.body.speed) : undefined,
+      pitch: req.body?.pitch,
+      emotion: req.body?.emotion,
+      displayLanguage: req.body?.display_language,
+      spokenLanguage: req.body?.spoken_language || req.body?.language,
+      fullSpeech: Boolean(req.body?.full_speech),
+    });
     if (result.fallback_to_browser || !result.audioBuffer) {
-      res.json({ fallback_to_browser: true, text, reason: result.reason || 'provider_unavailable' });
+      res.json({
+        fallback_to_browser: true,
+        text,
+        tts_text: result.tts_text,
+        tts_lang: result.tts_lang,
+        spoken_text: result.spoken_text,
+        script_converted: result.script_converted,
+        recommended_gender: result.recommended_gender,
+        recommended_rate: result.recommended_rate,
+        recommended_pitch: result.recommended_pitch,
+        emotion: result.emotion,
+        provider: result.provider,
+        latency_ms: result.latency_ms,
+        reason: result.reason || 'provider_unavailable',
+      });
       return;
     }
-    res.setHeader('Content-Type', result.mimeType || 'audio/wav');
+    res.setHeader('Content-Type', result.mimeType || 'audio/mpeg');
     res.setHeader('X-TTS-Provider', result.provider || MAYA_TTS_MODEL);
+    res.setHeader('X-TTS-Lang', result.tts_lang);
+    res.setHeader('X-TTS-Cache', result.cached ? 'HIT' : 'MISS');
+    res.setHeader('X-TTS-Latency-Ms', String(result.latency_ms));
     res.setHeader('Cache-Control', 'public, max-age=3600');
     res.send(result.audioBuffer);
+  });
+
+  router.post('/api/voice/synthesize/stream', async (req: Request, res: Response) => {
+    const sid = getSessionId(req);
+    const text = String(req.body?.text || '').trim();
+    if (!text) {
+      res.status(400).json({ error: 'Text is required' });
+      return;
+    }
+    const result = await synthesizeMayaSpeechStream({
+      sessionId: sid,
+      text,
+      presetKey: req.body?.preset || req.body?.voice_preset,
+      providerOverride: req.body?.provider || req.body?.voice_provider,
+      speed: req.body?.speed !== undefined ? Number(req.body.speed) : undefined,
+      pitch: req.body?.pitch,
+      emotion: req.body?.emotion,
+      displayLanguage: req.body?.display_language,
+      spokenLanguage: req.body?.spoken_language || req.body?.language,
+      fullSpeech: Boolean(req.body?.full_speech),
+    });
+
+    if (result.streaming === true) {
+      res.setHeader('Content-Type', result.mimeType || 'audio/mpeg');
+      res.setHeader('X-TTS-Provider', result.provider);
+      res.setHeader('X-TTS-Lang', result.tts_lang);
+      res.setHeader('X-TTS-Streaming', 'true');
+      res.setHeader('X-TTS-Latency-Ms', String(result.latency_ms));
+      res.setHeader('Cache-Control', 'no-cache');
+      const reader = result.streamResponse.body!.getReader();
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && !res.destroyed) {
+            res.write(Buffer.from(value));
+          } else if (res.destroyed) {
+            await reader.cancel();
+            break;
+          }
+        }
+      } catch {
+        // Client aborted stream cleanly
+      } finally {
+        if (!res.writableEnded) res.end();
+      }
+      return;
+    }
+
+    const buffered = result as Extract<typeof result, { streaming: false }>;
+    if (buffered.fallback_to_browser || !buffered.audioBuffer) {
+      res.json({
+        fallback_to_browser: true,
+        text,
+        tts_text: buffered.tts_text,
+        tts_lang: buffered.tts_lang,
+        spoken_text: buffered.spoken_text,
+        recommended_gender: buffered.recommended_gender,
+        recommended_rate: buffered.recommended_rate,
+        recommended_pitch: buffered.recommended_pitch,
+        emotion: buffered.emotion,
+        provider: buffered.provider,
+        latency_ms: buffered.latency_ms,
+        reason: buffered.reason || 'provider_unavailable',
+      });
+      return;
+    }
+
+    res.setHeader('Content-Type', buffered.mimeType || 'audio/mpeg');
+    res.setHeader('X-TTS-Provider', buffered.provider);
+    res.setHeader('X-TTS-Lang', buffered.tts_lang);
+    res.setHeader('X-TTS-Streaming', 'false');
+    res.setHeader('X-TTS-Cache', buffered.cached ? 'HIT' : 'MISS');
+    res.setHeader('X-TTS-Latency-Ms', String(buffered.latency_ms));
+    res.send(buffered.audioBuffer);
   });
 
   router.post(
@@ -210,7 +361,9 @@ export function createNativeMayaRouter(): Router {
   // ── Voice Session, Context, Health, Vision & Super-Interact ────────────────
   router.post('/api/voice/session', (req: Request, res: Response) => {
     const sid = getSessionId(req);
-    const user = store.ensureUserSession(sid, (newSid) => inventoryService.seedDemoPantryItems(newSid));
+    const user = store.ensureUserSession(sid, (newSid) => {
+      if (!newSid.startsWith('user_')) inventoryService.seedDemoPantryItems(newSid);
+    });
     const systemPrompt = buildMayaSystemPrompt(sid, getSessionActivePage(sid));
     const tools = getFunctionDeclarations();
 
@@ -233,7 +386,9 @@ export function createNativeMayaRouter(): Router {
 
   router.get('/api/voice/context', (req: Request, res: Response) => {
     const sid = getSessionId(req);
-    const user = store.ensureUserSession(sid, (newSid) => inventoryService.seedDemoPantryItems(newSid));
+    const user = store.ensureUserSession(sid, (newSid) => {
+      if (!newSid.startsWith('user_')) inventoryService.seedDemoPantryItems(newSid);
+    });
     const health = store.getOrCreateHealthProfile(sid);
     const pantry = inventoryService.getInventory(sid, null, 'active');
     const expiring = pantry.filter((i) => i.status === 'expired' || (i.days_left !== null && i.days_left <= 3));
@@ -253,13 +408,19 @@ export function createNativeMayaRouter(): Router {
   });
 
   router.get('/api/voice/health', (_req: Request, res: Response) => {
+    const ttsStatus = getTtsProviderStatus();
+    const activeTts = ttsStatus.providers.find((p) => p.id !== 'browser' && p.configured && !p.cooling_down)?.id || 'browser';
     res.json({
       status: 'ok',
-      mode: getGeminiApiKey() ? 'gemini-4-super-hybrid' : 'offline-deterministic-hybrid',
-      engine: 'Kitchen Mate Maya 4.0 Native Super Engine',
+      mode: getGeminiApiKey() ? 'gemini-5-super-hybrid' : 'offline-deterministic-hybrid',
+      engine: 'Kitchen Mate Maya 5.0 Native Super Engine',
       live_model: MAYA_LIVE_MODEL,
       text_model: MAYA_TEXT_MODEL,
       tts_model: MAYA_TTS_MODEL,
+      active_tts_provider: activeTts,
+      tts_providers: ttsStatus.providers,
+      tts_cache_entries: ttsStatus.cache_entries,
+      languages: ['en', 'tanglish', 'ta'],
       gemini_api_key_configured: Boolean(getGeminiApiKey()),
       tool_count: MAYA_TOOLS_REGISTRY.length,
       supported_tools: MAYA_TOOLS_REGISTRY.map((t) => t.name),
@@ -283,6 +444,8 @@ export function createNativeMayaRouter(): Router {
         sessionId: sid,
         currentPage,
         deep,
+        displayLanguageOverride: b.display_language ? String(b.display_language) : undefined,
+        spokenLanguageOverride: b.spoken_language ? String(b.spoken_language) : undefined,
       });
       res.json(result);
     } catch (err: any) {
@@ -412,7 +575,14 @@ export function createNativeMayaRouter(): Router {
         `data: ${JSON.stringify({
           token: '',
           done: true,
-          full_text: finalText,
+          full_text: out.display_text || finalText,
+          display_text: out.display_text || finalText,
+          spoken_text: out.spoken_text || finalText,
+          tts_text: out.tts_text || finalText,
+          tts_lang: out.tts_lang || 'en-IN',
+          detected_language: out.detected_language || 'en',
+          emotion: out.emotion || 'warm',
+          latency_ms: out.latency_ms,
           intent: out.intent,
           engine: out.engine,
           sources: out.sources || [],

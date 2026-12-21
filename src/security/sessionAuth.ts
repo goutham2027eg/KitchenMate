@@ -1,11 +1,18 @@
 import crypto from 'crypto';
 import { sqliteClient } from '../db/sqliteClient.js';
+import { isPlaceholderSecret } from './envValidator.js';
 
 let ephemeralRuntimeSecret: string | null = null;
 
 function getSigningSecret(): string {
   const envSecret = process.env.SECRET_KEY?.trim();
-  if (envSecret && envSecret.length >= 16) return envSecret;
+  if (envSecret && envSecret.length >= 16 && !isPlaceholderSecret(envSecret)) {
+    return envSecret;
+  }
+  const isProduction = String(process.env.NODE_ENV || '').trim().toLowerCase() === 'production';
+  if (isProduction && process.env.KM_NO_LISTEN !== '1') {
+    throw new Error('SECRET_KEY must be configured with at least 32 non-placeholder characters in production.');
+  }
   if (!ephemeralRuntimeSecret) {
     ephemeralRuntimeSecret = crypto.randomBytes(32).toString('hex');
   }
@@ -62,6 +69,19 @@ export function signSessionId(sessionId: string): string {
     .update(sessionId)
     .digest('base64url');
   return `${sessionId}.${sig}`;
+}
+
+/**
+ * Derives a stable, unforgeable per-session CSRF token using a dedicated HMAC domain.
+ * Survives server restarts and stays synchronized across tabs for the same session,
+ * while still rotating whenever sessionId changes (guest -> Firebase user -> logout).
+ */
+export function deriveCsrfToken(sessionId: string): string {
+  return crypto
+    .createHmac('sha256', getSigningSecret())
+    .update(`km-csrf:${sessionId}`)
+    .digest('hex')
+    .slice(0, 32);
 }
 
 export function verifySignedSessionCookie(rawCookie?: string | null): {

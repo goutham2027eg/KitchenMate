@@ -11,6 +11,7 @@ import {
   getCartItems,
   replenishmentService,
   removeCartItem,
+  updateCartItem,
 } from '../services/replenishmentService.js';
 import { mealPlanService } from '../services/mealPlanService.js';
 import { priceService } from '../services/priceService.js';
@@ -19,7 +20,10 @@ import { memoryService } from '../ai/memory/memoryService.js';
 import { autonomousPlanner } from '../ai/planner/autonomousPlanner.js';
 import { searchGroundingService, GroundedSource } from '../services/searchGroundingService.js';
 import { notificationEventService } from '../notifications/NotificationEventService.js';
+import { notificationHistoryService } from '../notifications/NotificationHistoryService.js';
 import { sanitizeUntrustedInput } from '../security/promptGuard.js';
+import { MAYA_VOICE_PRESETS } from './mayaTtsAdapter.js';
+import { normalizeLanguagePref, type MayaLanguageMode, type MayaLanguagePreference } from './mayaLanguageEngine.js';
 
 export interface VoicePreset {
   key: string;
@@ -28,42 +32,32 @@ export interface VoicePreset {
   geminiVoice: string;
   language: string;
   description: string;
+  accent?: string;
+  defaultRate?: number;
+  defaultPitch?: 'low' | 'mid' | 'high';
+  azureVoiceEn?: string;
+  azureVoiceTa?: string;
+  googleVoiceEn?: string;
+  googleVoiceTa?: string;
+  browserVoiceHints?: string[];
 }
 
-export const VOICE_PRESETS: VoicePreset[] = [
-  {
-    key: 'maya_young',
-    label: 'Maya (Chennai Warm & Expressive)',
-    gender: 'girl',
-    geminiVoice: 'Kore',
-    language: 'en-US',
-    description: 'Bright, natural young companion voice for fast kitchen control.',
-  },
-  {
-    key: 'ananya_warm',
-    label: 'Ananya (Melodic Chef Companion)',
-    gender: 'girl',
-    geminiVoice: 'Aoede',
-    language: 'en-US',
-    description: 'Smooth storytelling voice great for step-by-step recipes & Tamil/Tanglish.',
-  },
-  {
-    key: 'ravi_young',
-    label: 'Ravi (Bangalore Friendly Buddy)',
-    gender: 'boy',
-    geminiVoice: 'Puck',
-    language: 'en-US',
-    description: 'Upbeat, witty kitchen buddy for quick cooking & grocery checks.',
-  },
-  {
-    key: 'arjun_pro',
-    label: 'Arjun (Precision Sous-Chef)',
-    gender: 'boy',
-    geminiVoice: 'Fenrir',
-    language: 'en-US',
-    description: 'Calm, confident culinary guide for deep nutritional & safety briefings.',
-  },
-];
+export const VOICE_PRESETS: VoicePreset[] = MAYA_VOICE_PRESETS.map((p) => ({
+  key: p.key,
+  label: p.label,
+  gender: p.gender,
+  geminiVoice: p.geminiVoice,
+  language: p.language,
+  description: p.description,
+  accent: p.accent,
+  defaultRate: p.defaultRate,
+  defaultPitch: p.defaultPitch,
+  azureVoiceEn: p.azureVoiceEn,
+  azureVoiceTa: p.azureVoiceTa,
+  googleVoiceEn: p.googleVoiceEn,
+  googleVoiceTa: p.googleVoiceTa,
+  browserVoiceHints: p.browserVoiceHints,
+}));
 
 export const MAYA_TOOL_GROUPS: Record<string, string[]> = {
   pantry: [
@@ -99,6 +93,7 @@ export const MAYA_TOOL_GROUPS: Record<string, string[]> = {
   cart: [
     'get_replenishment_cart',
     'add_to_replenishment_cart',
+    'update_cart_item_quantity',
     'remove_from_cart',
     'clear_shopping_cart',
     'explain_cart_replacements',
@@ -122,6 +117,8 @@ export const MAYA_TOOL_GROUPS: Record<string, string[]> = {
     'get_daily_kitchen_briefing',
     'web_research',
     'send_notification',
+    'read_notifications',
+    'mark_notifications_read',
   ],
 };
 
@@ -683,6 +680,22 @@ export const MAYA_TOOLS_REGISTRY: MayaToolDeclaration[] = [
     },
   },
   {
+    name: 'update_cart_item_quantity',
+    group: 'cart',
+    side_effects: 'write',
+    requires_confirmation: false,
+    description: 'Updates the quantity or unit of an existing item in Smart Cart.',
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Cart item name to update.' },
+        quantity: { type: 'number', description: 'New numeric quantity (> 0).' },
+        unit: { type: 'string', description: 'Optional unit (kg, g, L, ml, pcs, pack).' },
+      },
+      required: ['name', 'quantity'],
+    },
+  },
+  {
     name: 'remove_from_cart',
     group: 'cart',
     side_effects: 'write',
@@ -944,6 +957,35 @@ export const MAYA_TOOLS_REGISTRY: MayaToolDeclaration[] = [
       required: ['title', 'message'],
     },
   },
+  {
+    name: 'read_notifications',
+    group: 'intelligence',
+    side_effects: 'read',
+    requires_confirmation: false,
+    description: 'Reads unread or recent notifications from the Kitchen Mate Notification Center.',
+    parameters: {
+      type: 'object',
+      properties: {
+        unread_only: { type: 'boolean', description: 'Set true to read only unread notifications (default false).' },
+        limit: { type: 'number', description: 'Maximum notifications to return (default 5).' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'mark_notifications_read',
+    group: 'intelligence',
+    side_effects: 'write',
+    requires_confirmation: false,
+    description: 'Marks all notifications as read in the Notification Center.',
+    parameters: {
+      type: 'object',
+      properties: {
+        category: { type: 'string', description: 'Optional category filter.' },
+      },
+      required: [],
+    },
+  },
 ];
 
 const ROUTE_MAP: Record<string, string> = {
@@ -1042,11 +1084,40 @@ interface UndoEntry {
   undo: () => void;
 }
 
+export interface DialogContextState {
+  pendingType?: 'recipe_servings' | 'clarify_item' | 'confirm_action';
+  recipeName?: string;
+  recipeId?: number | null;
+  guidedRecipeKey?: string | null;
+  lastLanguage?: MayaLanguageMode;
+  expiresAt: number;
+}
+
 const sessionCookingState = new Map<string, CookingSessionState>();
 const sessionPendingConfirmations = new Map<string, PendingConfirmationState>();
 const sessionUndoStacks = new Map<string, UndoEntry[]>();
 const sessionActivePage = new Map<string, string>();
 const sessionLastReferencedItem = new Map<string, string>();
+const sessionDialogContexts = new Map<string, DialogContextState>();
+
+export function setDialogContext(sessionId: string, ctx: Omit<DialogContextState, 'expiresAt'>, ttlMs = 180_000) {
+  if (!sessionId) return;
+  sessionDialogContexts.set(sessionId, { ...ctx, expiresAt: Date.now() + ttlMs });
+}
+
+export function getDialogContext(sessionId: string): DialogContextState | null {
+  const ctx = sessionDialogContexts.get(sessionId);
+  if (!ctx) return null;
+  if (ctx.expiresAt < Date.now()) {
+    sessionDialogContexts.delete(sessionId);
+    return null;
+  }
+  return ctx;
+}
+
+export function clearDialogContext(sessionId: string) {
+  sessionDialogContexts.delete(sessionId);
+}
 
 export function setSessionActivePage(sessionId: string, page: string) {
   if (sessionId && page) sessionActivePage.set(sessionId, page);
@@ -1083,42 +1154,111 @@ function pushUndo(sessionId: string, entry: UndoEntry) {
 export function getUserVoiceSettings(sessionId: string) {
   const db = sqliteClient.getDb();
   const row = db
-    .prepare('SELECT session_id, voice_preset, voice_speed, voice_pitch, voice_provider, updated_at FROM voice_settings WHERE session_id = ?')
+    .prepare(
+      `SELECT session_id, voice_preset, voice_speed, voice_pitch, voice_provider,
+              display_language, spoken_language, auto_detect_language,
+              continuous_mode, wake_word_enabled, voice_personality, updated_at
+       FROM voice_settings WHERE session_id = ?`
+    )
     .get(sessionId) as any;
-  if (row) return row;
+  if (row) {
+    return {
+      session_id: row.session_id,
+      voice_preset: row.voice_preset || 'maya_young',
+      voice_speed: Number(row.voice_speed ?? 0.98) || 0.98,
+      voice_pitch: row.voice_pitch || 'mid',
+      voice_provider: row.voice_provider || 'auto',
+      display_language: normalizeLanguagePref(row.display_language || 'auto'),
+      spoken_language: normalizeLanguagePref(row.spoken_language || 'auto'),
+      auto_detect_language: row.auto_detect_language !== undefined ? Boolean(Number(row.auto_detect_language)) : true,
+      continuous_mode: row.continuous_mode !== undefined ? Boolean(Number(row.continuous_mode)) : true,
+      wake_word_enabled: row.wake_word_enabled !== undefined ? Boolean(Number(row.wake_word_enabled)) : true,
+      voice_personality: row.voice_personality || 'warm_natural',
+      updated_at: row.updated_at || new Date().toISOString(),
+    };
+  }
   return {
     session_id: sessionId,
     voice_preset: 'maya_young',
-    voice_speed: 1.0,
+    voice_speed: 0.98,
     voice_pitch: 'mid',
-    voice_provider: 'gemini_tts',
+    voice_provider: 'auto',
+    display_language: 'auto' as MayaLanguagePreference,
+    spoken_language: 'auto' as MayaLanguagePreference,
+    auto_detect_language: true,
+    continuous_mode: true,
+    wake_word_enabled: true,
+    voice_personality: 'warm_natural',
     updated_at: new Date().toISOString(),
   };
 }
 
 export function updateUserVoiceSettings(
   sessionId: string,
-  patch: { voice_preset?: string; voice_speed?: number; voice_pitch?: string; voice_provider?: string }
+  patch: {
+    voice_preset?: string;
+    voice_speed?: number;
+    voice_pitch?: string;
+    voice_provider?: string;
+    display_language?: string;
+    spoken_language?: string;
+    auto_detect_language?: boolean;
+    continuous_mode?: boolean;
+    wake_word_enabled?: boolean;
+    voice_personality?: string;
+  }
 ) {
   const db = sqliteClient.getDb();
   const current = getUserVoiceSettings(sessionId);
   const next = {
     voice_preset: String(patch.voice_preset ?? current.voice_preset ?? 'maya_young'),
-    voice_speed: Math.max(0.6, Math.min(1.6, Number(patch.voice_speed ?? current.voice_speed ?? 1.0) || 1.0)),
+    voice_speed: Math.max(0.75, Math.min(1.4, Number(patch.voice_speed ?? current.voice_speed ?? 0.98) || 0.98)),
     voice_pitch: String(patch.voice_pitch ?? current.voice_pitch ?? 'mid'),
-    voice_provider: String(patch.voice_provider ?? current.voice_provider ?? 'gemini_tts'),
+    voice_provider: String(patch.voice_provider ?? current.voice_provider ?? 'auto'),
+    display_language: normalizeLanguagePref(patch.display_language ?? current.display_language ?? 'auto'),
+    spoken_language: normalizeLanguagePref(patch.spoken_language ?? current.spoken_language ?? 'auto'),
+    auto_detect_language:
+      patch.auto_detect_language !== undefined ? Boolean(patch.auto_detect_language) : current.auto_detect_language,
+    continuous_mode:
+      patch.continuous_mode !== undefined ? Boolean(patch.continuous_mode) : current.continuous_mode,
+    wake_word_enabled:
+      patch.wake_word_enabled !== undefined ? Boolean(patch.wake_word_enabled) : current.wake_word_enabled,
+    voice_personality: String(patch.voice_personality ?? current.voice_personality ?? 'warm_natural'),
     updated_at: new Date().toISOString(),
   };
   db.prepare(
-    `INSERT INTO voice_settings (session_id, voice_preset, voice_speed, voice_pitch, voice_provider, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO voice_settings (
+       session_id, voice_preset, voice_speed, voice_pitch, voice_provider,
+       display_language, spoken_language, auto_detect_language,
+       continuous_mode, wake_word_enabled, voice_personality, updated_at
+     )
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(session_id) DO UPDATE SET
        voice_preset = excluded.voice_preset,
        voice_speed = excluded.voice_speed,
        voice_pitch = excluded.voice_pitch,
        voice_provider = excluded.voice_provider,
+       display_language = excluded.display_language,
+       spoken_language = excluded.spoken_language,
+       auto_detect_language = excluded.auto_detect_language,
+       continuous_mode = excluded.continuous_mode,
+       wake_word_enabled = excluded.wake_word_enabled,
+       voice_personality = excluded.voice_personality,
        updated_at = excluded.updated_at`
-  ).run(sessionId, next.voice_preset, next.voice_speed, next.voice_pitch, next.voice_provider, next.updated_at);
+  ).run(
+    sessionId,
+    next.voice_preset,
+    next.voice_speed,
+    next.voice_pitch,
+    next.voice_provider,
+    next.display_language,
+    next.spoken_language,
+    next.auto_detect_language ? 1 : 0,
+    next.continuous_mode ? 1 : 0,
+    next.wake_word_enabled ? 1 : 0,
+    next.voice_personality,
+    next.updated_at
+  );
   return { session_id: sessionId, ...next };
 }
 
@@ -1310,7 +1450,9 @@ export async function executeMayaTool(
   args: Record<string, any> = {},
   sessionId: string
 ): Promise<MayaToolOutcome> {
-  store.ensureUserSession(sessionId, (sid) => inventoryService.seedDemoPantryItems(sid));
+  store.ensureUserSession(sessionId, (sid) => {
+    if (!sid.startsWith('user_')) inventoryService.seedDemoPantryItems(sid);
+  });
   const prefs = getJarvisPreferences(sessionId);
 
   if (prefs.jarvis_mode === 'off') {
@@ -1601,11 +1743,25 @@ export async function executeMayaTool(
       const rawName = String(args.recipe_name || '').trim().toLowerCase();
       const rawId = Number(args.recipe_id);
       const recipes = recipeService.getAllRecipes(sessionId);
-      const match =
-        (Number.isFinite(rawId) && recipes.find((r) => r.id === rawId)) ||
-        recipes.find((r) => (r.recipe_name || r.title).toLowerCase().includes(rawName)) ||
-        recipes[0];
-      if (!match) return { success: false, message: 'No recipes available to open yet.' };
+      const hasExplicitId = args.recipe_id !== undefined && args.recipe_id !== null && Number.isFinite(rawId) && rawId > 0;
+      const match = hasExplicitId
+        ? recipes.find((r) => r.id === rawId) || null
+        : rawName
+        ? recipes.find((r) => {
+            const title = (r.recipe_name || r.title).toLowerCase();
+            return title === rawName || title.includes(rawName) || rawName.includes(title);
+          }) || null
+        : recipes[0] || null;
+      if (!match) {
+        const suggestions = recipes.slice(0, 3).map((r) => r.recipe_name || r.title);
+        return {
+          success: false,
+          message: rawName
+            ? `I couldn't find "${args.recipe_name}" in your saved recipes. Available recipes include: ${suggestions.join(', ')}.`
+            : 'No saved recipes available to open yet.',
+          data: { requested: args.recipe_name || null, suggestions },
+        };
+      }
       const steps: string[] = Array.isArray(match.steps) && match.steps.length
         ? match.steps
             .map((s) => (typeof s === 'string' ? s.trim() : String(s?.instruction || '').trim()))
@@ -1754,8 +1910,24 @@ export async function executeMayaTool(
       const factor = servings / baseServings;
       const scaled = (match.ingredients || []).map((ing: any) => {
         if (typeof ing === 'string') return `${ing} (x${factor.toFixed(1)})`;
-        const nextQty = Number(((Number(ing.qty ?? ing.quantity ?? 1) || 1) * factor).toFixed(2));
-        return `${ing.name}: ${nextQty} ${ing.unit || ''}`.trim();
+        const rawQty = String(ing.qty ?? ing.quantity ?? '').trim();
+        const rawUnit = String(ing.unit || '').trim();
+        if (!rawQty) return ing.name;
+        const fracMatch = rawQty.match(/^(\d+)\s*\/\s*(\d+)(?:\s*(.*))?$/);
+        if (fracMatch) {
+          const val = (Number(fracMatch[1]) / Math.max(1, Number(fracMatch[2]))) * factor;
+          const rest = (fracMatch[3] || rawUnit).trim();
+          const numStr = Number.isInteger(val) ? String(val) : String(Number(val.toFixed(2)));
+          return `${ing.name}: ${numStr}${rest ? ` ${rest}` : ''}`.trim();
+        }
+        const leadMatch = rawQty.match(/^(\d+(?:\.\d+)?)(?:\s*(.*))?$/);
+        if (leadMatch) {
+          const val = Number(leadMatch[1]) * factor;
+          const rest = (leadMatch[2] || rawUnit).trim();
+          const numStr = Number.isInteger(val) ? String(val) : String(Number(val.toFixed(2)));
+          return `${ing.name}: ${numStr}${rest ? ` ${rest}` : ''}`.trim();
+        }
+        return `${ing.name}: ${rawQty}${factor !== 1 ? ` (x${Number(factor.toFixed(2))})` : ''}`;
       });
       return {
         success: true,
@@ -1977,16 +2149,30 @@ export async function executeMayaTool(
 
     case 'set_language': {
       const user = store.ensureUserSession(sessionId);
-      const raw = String(args.language || 'en').toLowerCase();
-      const shortLang = raw.startsWith('ta') ? 'ta' : 'en';
+      const pref = normalizeLanguagePref(String(args.language || 'en'));
+      const shortLang = pref === 'auto' ? 'en' : pref;
       user.language = shortLang;
       store.persistSessionToDb(sessionId);
+      updateUserVoiceSettings(sessionId, {
+        display_language: pref,
+        spoken_language: pref,
+        auto_detect_language: pref === 'auto',
+      });
       eventManager.broadcastToSession(sessionId, 'settings.updated', user);
+      const speechLocale = shortLang === 'ta' ? 'ta-IN' : 'en-IN';
+      const msg =
+        pref === 'ta'
+          ? 'சரி! இனி தமிழ்ல பேசலாம்.'
+          : pref === 'tanglish'
+          ? 'Seri! Ini namma Thanglish-la pesalaam.'
+          : pref === 'auto'
+          ? 'Auto language detection enabled! Speak in Tamil, Thanglish, or English.'
+          : 'Sure! Switched language to English.';
       return {
         success: true,
-        message: shortLang === 'ta' ? 'தமிழ் / Tanglish language active!' : 'Switched speech language to English / Tanglish.',
-        data: { language: shortLang, speech_lang: shortLang === 'ta' ? 'ta-IN' : 'en-IN' },
-        ui_event: { action: 'set_language', language: shortLang === 'ta' ? 'ta-IN' : 'en-IN' },
+        message: msg,
+        data: { language: pref, speech_lang: speechLocale },
+        ui_event: { action: 'set_language', language: pref === 'ta' ? 'ta-IN' : pref === 'tanglish' ? 'tanglish' : pref === 'auto' ? 'auto' : 'en-IN' },
       };
     }
 
@@ -2130,10 +2316,38 @@ export async function executeMayaTool(
       };
     }
 
+    case 'update_cart_item_quantity': {
+      const target = String(args.name || getLastReferencedItem(sessionId) || '').trim().toLowerCase();
+      const qty = Number(args.quantity);
+      if (!target || !Number.isFinite(qty) || qty <= 0) {
+        return { success: false, message: 'Please specify the item name and a valid quantity.' };
+      }
+      const items = getCartItems(sessionId);
+      const match = items.find((c: any) => c.name.toLowerCase() === target || c.name.toLowerCase().includes(target) || target.includes(c.name.toLowerCase()));
+      if (!match) {
+        return { success: false, message: `I couldn't find ${args.name || target} in your Smart Cart.` };
+      }
+      const patch: Record<string, any> = { quantity: Number(qty.toFixed(2)) };
+      if (args.unit) patch.unit = String(args.unit).trim();
+      const updated = updateCartItem(sessionId, match.id, patch);
+      if (!updated) {
+        return { success: false, message: `Could not update ${match.name} in your Smart Cart.` };
+      }
+      store.persistSessionToDb(sessionId);
+      setLastReferencedItem(sessionId, updated.name);
+      eventManager.broadcastToSession(sessionId, 'cart.updated', { item: updated });
+      return {
+        success: true,
+        message: `Updated ${updated.name} quantity to ${updated.quantity} ${updated.unit} in your Smart Cart.`,
+        data: { item: updated },
+        ui_event: { action: 'refresh_shopping', toast: `Updated ${updated.name} to ${updated.quantity} ${updated.unit}` },
+      };
+    }
+
     case 'remove_from_cart': {
       const target = String(args.name || '').trim().toLowerCase();
       const items = getCartItems(sessionId);
-      const match = items.find((c: any) => c.name.toLowerCase().includes(target));
+      const match = items.find((c: any) => c.name.toLowerCase().includes(target) || target.includes(c.name.toLowerCase()));
       if (!match) return { success: false, message: `Couldn't find ${args.name} in your Smart Cart.` };
       removeCartItem(sessionId, match.id, true, `Removed ${match.name} via Maya`);
       store.persistSessionToDb(sessionId);
@@ -2495,6 +2709,60 @@ export async function executeMayaTool(
       return {
         success: true,
         message: `Sent notification "${title}" to your Notification Center.`,
+      };
+    }
+
+    case 'read_notifications': {
+      const unreadOnly = Boolean(args.unread_only);
+      const limit = Math.max(1, Math.min(10, Number(args.limit ?? 5) || 5));
+      const res = notificationHistoryService.listNotifications(sessionId, { unreadOnly, limit });
+      const items = res.notifications || [];
+      if (!items.length) {
+        return {
+          success: true,
+          message: unreadOnly
+            ? 'You have no unread notifications right now.'
+            : 'Your Notification Center is all clear right now.',
+          data: { notifications: [], unread_count: res.unread_count, total: res.total },
+        };
+      }
+      const summary = items
+        .slice(0, 4)
+        .map((n) => `${n.title}: ${n.message}`)
+        .join('. ');
+      return {
+        success: true,
+        message: `You have ${res.unread_count} unread notification${res.unread_count === 1 ? '' : 's'}. Latest: ${summary}`,
+        data: { notifications: items, unread_count: res.unread_count, total: res.total },
+        rich_card: {
+          type: 'notifications',
+          title: `Notifications (${res.unread_count} unread)`,
+          items: items.slice(0, 5).map((n) => ({
+            title: n.title,
+            meta: n.message,
+            badge: n.is_read ? 'Read' : n.priority.toUpperCase(),
+          })),
+        },
+      };
+    }
+
+    case 'mark_notifications_read': {
+      const category = args.category ? String(args.category) : null;
+      const count = notificationHistoryService.markAllRead(sessionId, category);
+      const counts = notificationHistoryService.getInboxCounts(sessionId);
+      eventManager.broadcastToSession(sessionId, 'notification.unread_count', {
+        unread_count: counts.unread_count,
+      });
+      eventManager.broadcastToSession(sessionId, 'notification.updated', {
+        action: 'read_all',
+        category,
+        ...counts,
+      });
+      return {
+        success: true,
+        message: count > 0 ? `Marked ${count} notification${count === 1 ? '' : 's'} as read.` : 'All notifications were already read.',
+        data: { marked_count: count },
+        ui_event: { action: 'mark_notifications_read', toast: 'Notifications marked read' },
       };
     }
 

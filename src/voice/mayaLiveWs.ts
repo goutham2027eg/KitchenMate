@@ -7,7 +7,9 @@ import { buildMayaSystemPrompt, processVoiceInteract } from './mayaSuperEngine.j
 import { executeMayaTool, getFunctionDeclarations, getUserVoiceSettings, VOICE_PRESETS } from './mayaTools.js';
 
 export function handleNativeVoiceWebSocket(clientWs: WebSocket, sessionId: string) {
-  const user = store.ensureUserSession(sessionId, (sid) => inventoryService.seedDemoPantryItems(sid));
+  const user = store.ensureUserSession(sessionId, (sid) => {
+    if (!sid.startsWith('user_')) inventoryService.seedDemoPantryItems(sid);
+  });
   const companionName = user.buddy_name || 'Maya';
   const liveAi = getLiveGeminiClient();
   let liveSession: any = null;
@@ -52,7 +54,7 @@ export function handleNativeVoiceWebSocket(clientWs: WebSocket, sessionId: strin
         responseModalities: [Modality.AUDIO],
         speechConfig: {
           voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: preset.geminiVoice || 'Kore' },
+            prebuiltVoiceConfig: { voiceName: preset.geminiVoice || 'Aoede' },
           },
         },
         inputAudioTranscription: {},
@@ -241,6 +243,8 @@ export function handleNativeVoiceWebSocket(clientWs: WebSocket, sessionId: strin
             sessionId,
             currentPage: msg.page || '/assistant',
             deep: Boolean(msg.deep),
+            displayLanguageOverride: msg.display_language ? String(msg.display_language) : undefined,
+            spokenLanguageOverride: msg.spoken_language ? String(msg.spoken_language) : undefined,
           });
           if (closed || turnGen !== activeTurnGeneration) {
             return;

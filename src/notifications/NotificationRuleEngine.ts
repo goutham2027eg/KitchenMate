@@ -1,4 +1,5 @@
 import { store } from '../store.js';
+import { getGmailSmtpConfig } from '../email/emailConfig.js';
 import { notificationHistoryService } from './NotificationHistoryService.js';
 import {
   isValidEmailAddress,
@@ -96,7 +97,13 @@ class NotificationRuleEngine {
     }
 
     const prefs = notificationPreferenceService.ensurePreferences(sessionId);
-    const catPrefs = prefs.categories[input.category];
+    const effectivePrefCategory =
+      input.eventType === 'expiry.expired'
+        ? 'expired'
+        : input.eventType === 'inventory.low_stock'
+        ? 'low_stock'
+        : input.category;
+    const catPrefs = prefs.categories[effectivePrefCategory] || prefs.categories[input.category];
     const inQuietHours = notificationPreferenceService.isInsideQuietHours(prefs, now);
     const quietEndIso = notificationPreferenceService.computeNextQuietHoursEndIso(prefs, now);
     const nowIso = now.toISOString();
@@ -109,7 +116,7 @@ class NotificationRuleEngine {
     const isSecurityCritical = input.category === 'security' || priority === 'critical';
     const useCatPrefs = !input.ignoreCategoryPreference;
 
-    // 1. In-App Channel
+    // 1. In-App Channel (critical security alerts can never be suppressed by user preferences)
     const wantsInApp =
       (!allowedChannelsSet || allowedChannelsSet.has('in_app')) &&
       (input.category === 'security' ||
@@ -120,6 +127,25 @@ class NotificationRuleEngine {
       scheduledFor: nowIso,
       reason: wantsInApp ? 'in_app_enabled' : 'disabled_by_preference',
     });
+
+    // If general in-app notifications and all non-security category channels are disabled, skip persistence?
+    // Keep persisting only when at least one channel is enabled or it is a security notification.
+    if (
+      !isSecurityCritical &&
+      useCatPrefs &&
+      input.eventType !== 'notification.test' &&
+      !prefs.in_app_enabled &&
+      !catPrefs.push &&
+      !catPrefs.email &&
+      !catPrefs.maya
+    ) {
+      return {
+        allowed: false,
+        suppressionReason: 'Notifications disabled by user preference',
+        priority,
+        channels: [],
+      };
+    }
 
     // 2. Browser Push Channel
     const hasPushDevice = notificationPushService.hasActiveSubscriptions(sessionId);
@@ -143,8 +169,14 @@ class NotificationRuleEngine {
         : 'push_enabled',
     });
 
-    // 3. Email Channel
-    const hasValidEmail = Boolean(prefs.email && isValidEmailAddress(prefs.email));
+    // 3. Email Channel (supports verified custom recipient, account email, or configured Gmail SMTP user)
+    const customBlocked = Boolean(prefs.custom_recipient_email && !prefs.custom_recipient_verified);
+    const gmailCfg = getGmailSmtpConfig();
+    const resolvedEmail =
+      prefs.custom_recipient_email && prefs.custom_recipient_verified
+        ? prefs.custom_recipient_email
+        : prefs.email || (gmailCfg.configured ? gmailCfg.user : null);
+    const hasValidEmail = Boolean(!customBlocked && resolvedEmail && isValidEmailAddress(resolvedEmail));
     const unsubBlocked = prefs.email_unsubscribed && input.category !== 'security';
     const wantsEmail =
       (!allowedChannelsSet || allowedChannelsSet.has('email')) &&
@@ -155,7 +187,9 @@ class NotificationRuleEngine {
 
     let emailSchedule = nowIso;
     let emailReason = 'email_enabled';
-    if (!hasValidEmail) {
+    if (customBlocked) {
+      emailReason = 'custom_recipient_unverified';
+    } else if (!hasValidEmail) {
       emailReason = 'missing_email';
     } else if (unsubBlocked) {
       emailReason = 'unsubscribed';
@@ -175,6 +209,42 @@ class NotificationRuleEngine {
       scheduledFor: emailSchedule,
       reason: emailReason,
     });
+
+    // 4. Maya AI Voice Channel (foreground-only, respects mute & preferences, never activates mic)
+    const mayaCatAllowed = !useCatPrefs || catPrefs.maya;
+    const wantsMaya =
+      (!allowedChannelsSet || allowedChannelsSet.has('maya')) &&
+      prefs.maya_enabled &&
+      !prefs.maya_muted &&
+      mayaCatAllowed &&
+      !(inQuietHours && !isSecurityCritical);
+
+    channels.push({
+      channel: 'maya',
+      enabled: wantsMaya,
+      scheduledFor: nowIso,
+      reason: !prefs.maya_enabled
+        ? 'maya_disabled'
+        : prefs.maya_muted
+        ? 'maya_muted'
+        : !mayaCatAllowed
+        ? 'disabled_by_preference'
+        : inQuietHours && !isSecurityCritical
+        ? 'suppressed_quiet_hours'
+        : 'maya_enabled',
+    });
+
+    // If user explicitly turned off in-app notifications for this non-security category (and no override),
+    // avoid creating unread inbox clutter when only in-app is relevant
+    const anyChannelEnabled = channels.some((c) => c.enabled);
+    if (!anyChannelEnabled && input.category !== 'security' && useCatPrefs && !input.channelsOverride) {
+      return {
+        allowed: false,
+        suppressionReason: 'All delivery channels disabled by user preference',
+        priority,
+        channels,
+      };
+    }
 
     return {
       allowed: true,

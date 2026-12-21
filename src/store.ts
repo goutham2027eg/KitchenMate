@@ -90,6 +90,8 @@ export interface InventoryItem {
   cost: number;
   purchase_date: string | null;
   store_name: string | null;
+  storage_location?: string | null;
+  idempotency_key?: string | null;
   added_at: string;
   consumed_at: string | null;
   discarded_at: string | null;
@@ -223,6 +225,8 @@ class InMemoryStore {
   wrongDataReports: WrongDataReport[] = [];
   productCache = new Map<string, any>();
   localProducts = LOCAL_PRODUCTS;
+  private sessionIdempotencyKeys = new Map<string, Record<string, number>>();
+  lastPersistenceError: string | null = null;
 
   private seq = {
     inventory: 1,
@@ -242,6 +246,32 @@ class InMemoryStore {
   bumpSeqAtLeast(key: keyof typeof this.seq, usedId: number): void {
     if (Number.isFinite(usedId) && usedId >= this.seq[key]) {
       this.seq[key] = Math.floor(usedId) + 1;
+    }
+  }
+
+  getIdempotentInventoryItem(sessionId: string, key: string): InventoryItem | null {
+    const clean = String(key || '').trim();
+    if (!clean) return null;
+    const map = this.sessionIdempotencyKeys.get(sessionId);
+    const id = map?.[clean];
+    if (!id) return null;
+    return this.inventory.find((i) => i.session_id === sessionId && i.id === id) || null;
+  }
+
+  recordInventoryIdempotencyKey(sessionId: string, key: string, itemId: number): void {
+    const clean = String(key || '').trim().slice(0, 128);
+    if (!clean || !Number.isFinite(itemId)) return;
+    let map = this.sessionIdempotencyKeys.get(sessionId);
+    if (!map) {
+      map = {};
+      this.sessionIdempotencyKeys.set(sessionId, map);
+    }
+    map[clean] = itemId;
+    const keys = Object.keys(map);
+    if (keys.length > 100) {
+      for (const oldKey of keys.slice(0, keys.length - 100)) {
+        delete map[oldKey];
+      }
     }
   }
 
@@ -310,6 +340,9 @@ class InMemoryStore {
       reminders: this.reminders.filter((i) => i.session_id === sessionId).map((i) => ({ ...i })),
       productScans: this.productScans.filter((i) => i.session_id === sessionId).map((i) => ({ ...i })),
       wrongDataReports: this.wrongDataReports.filter((i) => i.session_id === sessionId).map((i) => ({ ...i })),
+      idempotencyKeys: this.sessionIdempotencyKeys.get(sessionId)
+        ? { ...this.sessionIdempotencyKeys.get(sessionId)! }
+        : {},
     };
   }
 
@@ -358,6 +391,14 @@ class InMemoryStore {
       this.bumpSeqAtLeast('report', Number(wr.id));
       this.wrongDataReports.push({ ...wr, session_id: sessionId });
     }
+    if (snap.idempotencyKeys && typeof snap.idempotencyKeys === 'object') {
+      const cleanMap: Record<string, number> = {};
+      for (const [k, v] of Object.entries(snap.idempotencyKeys)) {
+        const num = Number(v);
+        if (k && Number.isInteger(num) && num > 0) cleanMap[k] = num;
+      }
+      this.sessionIdempotencyKeys.set(sessionId, cleanMap);
+    }
   }
 
   clearMemoryOnly(sessionId: string): void {
@@ -370,13 +411,14 @@ class InMemoryStore {
     this.reminders = this.reminders.filter((i) => i.session_id !== sessionId);
     this.productScans = this.productScans.filter((i) => i.session_id !== sessionId);
     this.wrongDataReports = this.wrongDataReports.filter((i) => i.session_id !== sessionId);
+    this.sessionIdempotencyKeys.delete(sessionId);
     this.healthProfiles.delete(sessionId);
     this.mealPlans.delete(sessionId);
     this.cartSettings.delete(sessionId);
   }
 
-  persistSessionToDb(sessionId: string): void {
-    if (!sessionId || !this.users.has(sessionId)) return;
+  persistSessionToDb(sessionId: string): boolean {
+    if (!sessionId || !this.users.has(sessionId)) return false;
     try {
       const db = sqliteClient.getDb();
       const snap = this.exportSessionSnapshot(sessionId);
@@ -389,8 +431,14 @@ class InMemoryStore {
            DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at`
         ).run(sessionId, JSON.stringify(snap), now);
       });
-    } catch {
-      // Non-fatal persistence guard
+      this.lastPersistenceError = null;
+      return true;
+    } catch (err: any) {
+      const message = String(err?.message || err || 'unknown persistence error');
+      this.lastPersistenceError = message;
+      const sessionKind = sessionId.startsWith('user_') ? 'firebase' : sessionId.startsWith('guest_') ? 'guest' : 'custom';
+      console.error('[Store] persistSessionToDb failed:', { session_kind: sessionKind, error: message });
+      return false;
     }
   }
 
@@ -406,7 +454,9 @@ class InMemoryStore {
       if (!snap || typeof snap !== 'object' || !snap.user) return false;
       this.restoreSessionSnapshot(sessionId, snap);
       return true;
-    } catch {
+    } catch (err: any) {
+      const sessionKind = sessionId.startsWith('user_') ? 'firebase' : sessionId.startsWith('guest_') ? 'guest' : 'custom';
+      console.error('[Store] loadSessionFromDb failed:', { session_kind: sessionKind, error: String(err?.message || err) });
       return false;
     }
   }

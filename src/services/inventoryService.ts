@@ -1,5 +1,7 @@
 import { eventManager } from '../eventManager.js';
 import { notificationEventService } from '../notifications/NotificationEventService.js';
+import { notificationHistoryService } from '../notifications/NotificationHistoryService.js';
+import { notificationPreferenceService } from '../notifications/NotificationPreferenceService.js';
 import { InventoryItem, nowTimestamp, store, todayDateStr } from '../store.js';
 import { round2 } from '../utils/common.js';
 import { priceService } from './priceService.js';
@@ -121,7 +123,32 @@ class InventoryService {
     return { is_low_stock: false, low_stock_reason: null };
   }
 
-  calculateExpiryStatus(expiryStr?: string | null, dateType = 'expiry', warningDays = 3) {
+  private getUserTimezone(sessionId?: string): string {
+    if (!sessionId) return (process.env.DEFAULT_TIMEZONE || 'Asia/Kolkata').trim() || 'Asia/Kolkata';
+    try {
+      const prefs = notificationPreferenceService.ensurePreferences(sessionId);
+      return prefs.preferred_timezone || 'Asia/Kolkata';
+    } catch {
+      return (process.env.DEFAULT_TIMEZONE || 'Asia/Kolkata').trim() || 'Asia/Kolkata';
+    }
+  }
+
+  private getTodayKeyForTz(timeZone?: string): string {
+    try {
+      const tz = timeZone || (process.env.DEFAULT_TIMEZONE || 'Asia/Kolkata').trim() || 'Asia/Kolkata';
+      return notificationPreferenceService.getLocalClockParts(new Date(), tz).dateKey;
+    } catch {
+      return todayDateStr(0);
+    }
+  }
+
+  private computeDaysDiff(expiryKey: string, todayKey: string): number {
+    const [ey, em, ed] = expiryKey.split('-').map(Number);
+    const [ty, tm, td] = todayKey.split('-').map(Number);
+    return Math.round((Date.UTC(ey, em - 1, ed) - Date.UTC(ty, tm - 1, td)) / 86_400_000);
+  }
+
+  calculateExpiryStatus(expiryStr?: string | null, dateType = 'expiry', warningDays = 3, timeZone?: string) {
     if (
       !expiryStr ||
       ['none', 'null', '', 'unknown', 'undefined'].includes(String(expiryStr).trim().toLowerCase())
@@ -149,10 +176,24 @@ class InventoryService {
     }
 
     const [y, m, d] = clean.split('-').map(Number);
-    const expDate = new Date(y, m - 1, d);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const daysLeft = Math.round((expDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    const expDate = new Date(Date.UTC(y, m - 1, d));
+    if (
+      expDate.getUTCFullYear() !== y ||
+      expDate.getUTCMonth() !== m - 1 ||
+      expDate.getUTCDate() !== d
+    ) {
+      return {
+        status: 'unknown',
+        days_left: null as number | null,
+        badge_text: 'Invalid Date',
+        urgency: 'neutral',
+        action_needed: true,
+        message: 'Please re-verify calendar date (YYYY-MM-DD)',
+      };
+    }
+    const todayKey = this.getTodayKeyForTz(timeZone);
+    const daysLeft = this.computeDaysDiff(clean, todayKey);
+    const localExpDisplay = new Date(y, m - 1, d);
     const prefix =
       dateType === 'best_before' ? 'Best before: ' : dateType === 'use_by' ? 'Use by: ' : '';
 
@@ -163,7 +204,7 @@ class InventoryService {
         badge_text: `Expired ${Math.abs(daysLeft)}d ago`,
         urgency: 'danger',
         action_needed: false,
-        message: `${prefix}Expired on ${formatDateNice(expDate)}`,
+        message: `${prefix}Expired on ${formatDateNice(localExpDisplay)}`,
       };
     } else if (daysLeft === 0) {
       return {
@@ -172,7 +213,7 @@ class InventoryService {
         badge_text: 'Expires Today!',
         urgency: 'danger',
         action_needed: false,
-        message: `${prefix}Expires today (${formatDateNice(expDate)})`,
+        message: `${prefix}Expires today (${formatDateNice(localExpDisplay)})`,
       };
     } else if (daysLeft <= Math.max(1, warningDays)) {
       return {
@@ -181,7 +222,7 @@ class InventoryService {
         badge_text: `${daysLeft}d left (Use Soon)`,
         urgency: 'warning',
         action_needed: false,
-        message: `${prefix}Expires in ${daysLeft} days (${formatDateNice(expDate)})`,
+        message: `${prefix}Expires in ${daysLeft} days (${formatDateNice(localExpDisplay)})`,
       };
     } else {
       return {
@@ -190,7 +231,7 @@ class InventoryService {
         badge_text: `${daysLeft}d left`,
         urgency: 'safe',
         action_needed: false,
-        message: `${prefix}Good until ${formatDateNice(expDate)}`,
+        message: `${prefix}Good until ${formatDateNice(localExpDisplay)}`,
       };
     }
   }
@@ -241,13 +282,14 @@ class InventoryService {
 
     const warningDays = this.getExpiryWarningDays(sessionId);
     const lowStockThreshold = this.getLowStockThreshold(sessionId);
+    const userTz = this.getUserTimezone(sessionId);
 
     const cartRows = store.shoppingList.filter(
       (c) => c.session_id === sessionId && c.is_checked === 0
     );
 
     let enriched = rows.map((row) => {
-      const statusInfo = this.calculateExpiryStatus(row.expiry_date, row.date_type || 'expiry', warningDays);
+      const statusInfo = this.calculateExpiryStatus(row.expiry_date, row.date_type || 'expiry', warningDays, userTz);
       const qty = Number(row.quantity || 0);
       const cost = Number(row.cost || 0);
       const initQty = row.initial_quantity > 0 ? row.initial_quantity : qty > 0 ? qty : 1.0;
@@ -350,7 +392,34 @@ class InventoryService {
     cost?: number;
     purchaseDate?: string | null;
     storeName?: string | null;
+    storageLocation?: string | null;
+    idempotencyKey?: string | null;
+    silent?: boolean;
   }) {
+    const cleanIdem = params.idempotencyKey ? String(params.idempotencyKey).trim().slice(0, 128) : '';
+    if (cleanIdem) {
+      const existing = store.getIdempotentInventoryItem(params.sessionId, cleanIdem);
+      if (existing) {
+        const userTz = this.getUserTimezone(params.sessionId);
+        const warningDays = this.getExpiryWarningDays(params.sessionId);
+        const lowStock = this.evaluateLowStock(existing, this.getLowStockThreshold(params.sessionId));
+        const statusInfo = this.calculateExpiryStatus(existing.expiry_date, existing.date_type, warningDays, userTz);
+        return {
+          ...existing,
+          ...statusInfo,
+          expiry_status: statusInfo.status,
+          emoji: getItemEmoji(existing.name, existing.category),
+          image_url: getItemImageUrl(existing.name, existing.category),
+          purchase_price: existing.cost,
+          total_value: existing.cost,
+          current_value: existing.cost,
+          is_low_stock: lowStock.is_low_stock,
+          low_stock_reason: lowStock.low_stock_reason,
+          duplicate_replayed: true,
+        };
+      }
+    }
+
     let cleanExp = params.expiryDate ? String(params.expiryDate).trim() : null;
     if (cleanExp && ['', 'none', 'null', 'undefined'].includes(cleanExp.toLowerCase())) {
       cleanExp = null;
@@ -394,12 +463,17 @@ class InventoryService {
       cost: costVal,
       purchase_date: params.purchaseDate || null,
       store_name: params.storeName || null,
+      storage_location: params.storageLocation ? String(params.storageLocation).trim().slice(0, 60) : null,
+      idempotency_key: cleanIdem || null,
       added_at: nowTimestamp(),
       consumed_at: null,
       discarded_at: null,
     };
 
     store.inventory.push(item);
+    if (cleanIdem) {
+      store.recordInventoryIdempotencyKey(params.sessionId, cleanIdem, item.id);
+    }
 
     if (costVal > 0) {
       try {
@@ -423,9 +497,11 @@ class InventoryService {
       this.scheduleIdempotentReminders(params.sessionId, item.id, cleanExp);
     }
 
+    const userTz = this.getUserTimezone(params.sessionId);
+    const todayKey = this.getTodayKeyForTz(userTz);
     const warningDays = this.getExpiryWarningDays(params.sessionId);
     const lowStock = this.evaluateLowStock(item, this.getLowStockThreshold(params.sessionId));
-    const statusInfo = this.calculateExpiryStatus(item.expiry_date, item.date_type, warningDays);
+    const statusInfo = this.calculateExpiryStatus(item.expiry_date, item.date_type, warningDays, userTz);
     const enriched: any = {
       ...item,
       ...statusInfo,
@@ -441,25 +517,57 @@ class InventoryService {
 
     eventManager.broadcastToSession(params.sessionId, 'inventory.added', enriched);
 
-    if (['today', 'expired', 'soon'].includes(statusInfo.status)) {
-      this.broadcastExpiryAlert(params.sessionId, enriched, statusInfo);
-    }
+    if (!params.silent) {
+      if (['today', 'expired', 'soon'].includes(statusInfo.status)) {
+        this.broadcastExpiryAlert(params.sessionId, enriched, statusInfo);
+      }
 
-    if (lowStock.is_low_stock) {
-      void notificationEventService.emitEvent({
-        sessionId: params.sessionId,
-        category: 'shopping',
-        eventType: 'inventory.low_stock',
-        priority: 'normal',
-        title: `Low stock: ${item.name}`,
-        message: `${item.name} is low (${item.quantity} ${item.unit}). Consider adding it to Smart Cart.`,
-        actionLabel: 'Open Smart Cart',
-        actionUrl: '/cart',
-        dedupeKey: `low_stock:${item.id}:${todayDateStr(0)}`,
-        dedupeWindowMinutes: 24 * 60,
-        sourceEntityType: 'inventory',
-        sourceEntityId: item.id,
-      });
+      if (lowStock.is_low_stock) {
+        void notificationEventService.emitEvent({
+          sessionId: params.sessionId,
+          category: 'low_stock',
+          eventType: 'inventory.low_stock',
+          priority: 'normal',
+          title: `Low stock: ${item.name}`,
+          message: `${item.name} is low (${item.quantity} ${item.unit}). Consider adding it to Smart Cart.`,
+          actionLabel: 'Open Smart Cart',
+          actionUrl: '/cart',
+          dedupeKey: `low_stock:${item.id}:${todayKey}`,
+          dedupeWindowMinutes: 24 * 60,
+          sourceEntityType: 'inventory',
+          sourceEntityId: item.id,
+          metadata: {
+            item_id: item.id,
+            item_name: item.name,
+            quantity: item.quantity,
+            unit: item.unit,
+          },
+        });
+      }
+
+      if (item.expiry_source !== 'smart_cart_checkout' && item.expiry_source !== 'receipt_confirmed') {
+        void notificationEventService.emitEvent({
+          sessionId: params.sessionId,
+          category: 'inventory',
+          eventType: 'inventory.item_added',
+          priority: 'low',
+          title: `Added ${item.name} to pantry`,
+          message: `${item.quantity} ${item.unit} of ${item.name} (${item.category}) added to your kitchen inventory.`,
+          actionLabel: 'View Pantry',
+          actionUrl: '/kitchen',
+          dedupeKey: `inv_added:${item.id}`,
+          dedupeWindowMinutes: 30 * 24 * 60,
+          sourceEntityType: 'inventory',
+          sourceEntityId: item.id,
+          metadata: {
+            item_id: item.id,
+            item_name: item.name,
+            category: item.category,
+            quantity: item.quantity,
+            unit: item.unit,
+          },
+        });
+      }
     }
 
     try {
@@ -480,9 +588,15 @@ class InventoryService {
     const expDate = item.expiry_date;
     const daysLeft = statusInfo.days_left ?? 0;
 
+    const prefs = notificationPreferenceService.ensurePreferences(sessionId);
+    const todayKey = notificationPreferenceService.getLocalClockParts(
+      new Date(),
+      prefs.preferred_timezone
+    ).dateKey;
+
     // Prevent duplicate expiry notifications for identical active item + status + date (bounded map)
     const sigKey = `${sessionId}:${item.id}`;
-    const sigVal = `${expDate || ''}:${st}:${todayDateStr(0)}`;
+    const sigVal = `${expDate || ''}:${st}:${todayKey}`;
     if (this.emittedAlertSignatures.get(sigKey) === sigVal) {
       return;
     }
@@ -499,26 +613,56 @@ class InventoryService {
     }
 
     let msg: string;
+    let titleText: string;
     let urgency: string;
     let actLabel: string;
     let actUrl: string;
+    let milestone: string;
 
-    if (st === 'today') {
-      msg = `🚨 Expiry Alert: ${name} EXPIRES TODAY (${expDate})! Cook it now.`;
+    if (st === 'expired' || daysLeft < 0) {
+      if (prefs.post_expiry_policy === 'off') {
+        return;
+      }
+      milestone = 'expired';
+      titleText = `${name} has expired`;
+      msg = `Expiry Alert: ${name} expired ${Math.abs(daysLeft)} day(s) ago (${expDate}). Inspect and discard safely.`;
+      urgency = 'danger';
+      actLabel = 'Open Food Rescue';
+      actUrl = `/food-rescue?item=${encodeURIComponent(String(item.id))}`;
+    } else if (st === 'today' || daysLeft === 0) {
+      milestone = '0d';
+      titleText = `${name} expires today`;
+      msg = `${name} expires today (${expDate}). Cook or freeze it now!`;
       urgency = 'danger';
       actLabel = 'Cook Now';
-      actUrl = '/food-rescue';
-    } else if (st === 'expired') {
-      msg = `🚨 Expiry Alert: ${name} expired ${Math.abs(daysLeft)}d ago (${expDate})!`;
-      urgency = 'danger';
-      actLabel = 'Cook Now';
-      actUrl = '/food-rescue';
-    } else {
-      msg = `⏳ Expiry Warning: ${name} expires in ${daysLeft} day(s) (${expDate}).`;
+      actUrl = `/food-rescue?item=${encodeURIComponent(String(item.id))}`;
+    } else if (daysLeft === 1) {
+      milestone = '1d';
+      titleText = `${name} expires tomorrow`;
+      msg = `${name} expires in 1 day (${expDate}). Prioritize in today's meal.`;
       urgency = 'warning';
       actLabel = 'View Use First';
-      actUrl = '/use-first';
+      actUrl = `/use-first?item=${encodeURIComponent(String(item.id))}`;
+    } else if (daysLeft === 2) {
+      milestone = '2d';
+      titleText = `${name} expires in 2 days`;
+      msg = `Your ${name} is approaching its expiry date (${expDate}). Please check your inventory and plan to consume it soon.`;
+      urgency = 'warning';
+      actLabel = 'View Use First';
+      actUrl = `/use-first?item=${encodeURIComponent(String(item.id))}`;
+    } else {
+      milestone = `${daysLeft}d`;
+      titleText = `${name} expiring in ${daysLeft} days`;
+      msg = `Expiry Warning: ${name} expires in ${daysLeft} day(s) (${expDate}).`;
+      urgency = 'warning';
+      actLabel = 'View Use First';
+      actUrl = `/use-first?item=${encodeURIComponent(String(item.id))}`;
     }
+
+    const dedupeKey =
+      milestone === 'expired' && prefs.post_expiry_policy === 'daily'
+        ? `expiry:${item.id}:${expDate || 'na'}:expired:${todayKey}`
+        : `expiry:${item.id}:${expDate || 'na'}:${milestone}`;
 
     const payload = {
       title: 'Pantry Expiry Alert',
@@ -536,15 +680,15 @@ class InventoryService {
     void notificationEventService.emitEvent({
       sessionId,
       category: 'expiry',
-      eventType: st === 'today' ? 'expiry.0d' : st === 'expired' ? 'expiry.expired' : `expiry.${daysLeft}d`,
-      priority: st === 'today' || st === 'expired' ? 'critical' : 'high',
-      title: st === 'today' ? `${name} expires today` : st === 'expired' ? `${name} expired` : `${name} expiring soon`,
+      eventType: `expiry.${milestone}`,
+      priority: milestone === '0d' || milestone === 'expired' ? 'critical' : 'high',
+      title: titleText,
       message: msg,
       actionLabel: actLabel,
       actionUrl: actUrl,
-      dedupeKey: `expiry:${item.id}:${st}:${todayDateStr(0)}`,
-      dedupeWindowMinutes: 24 * 60,
-      groupKey: `expiry:${todayDateStr(0)}`,
+      dedupeKey,
+      dedupeWindowMinutes: milestone === 'expired' ? 365 * 24 * 60 : 30 * 24 * 60,
+      groupKey: `expiry:${todayKey}`,
       sourceEntityType: 'inventory',
       sourceEntityId: item.id,
       metadata: {
@@ -552,7 +696,9 @@ class InventoryService {
         item_name: name,
         expiry_date: expDate,
         days_left: daysLeft,
+        milestone,
         status: st,
+        post_expiry_policy: prefs.post_expiry_policy,
       },
     });
   }
@@ -579,15 +725,20 @@ class InventoryService {
       'cost',
       'purchase_date',
       'store_name',
+      'storage_location',
       'initial_quantity',
     ];
 
+    const prevExpiryDate = item.expiry_date;
     let changed = false;
     for (const k of allowed) {
       if (patch[k] !== undefined) {
         if (k === 'expiry_date') {
           const v = patch[k] ? String(patch[k]).trim() : null;
           item.expiry_date = v && !['', 'none', 'null', 'undefined'].includes(v.toLowerCase()) ? v : null;
+        } else if (k === 'storage_location') {
+          const v = patch[k] ? String(patch[k]).trim().slice(0, 60) : null;
+          item.storage_location = v || null;
         } else {
           (item as any)[k] = patch[k];
         }
@@ -620,13 +771,26 @@ class InventoryService {
     if (patch.expiry_date !== undefined || patch.date_type !== undefined || patch.purchase_date !== undefined) {
       this.emittedAlertSignatures.delete(`${sessionId}:${item.id}`);
       if (patch.expiry_date !== undefined) {
+        if (prevExpiryDate !== item.expiry_date) {
+          notificationEventService.cancelEntityNotifications(sessionId, 'inventory', item.id);
+          try {
+            notificationHistoryService.supersedeEntityExpiryNotifications(
+              sessionId,
+              item.id,
+              'expiry_date_changed'
+            );
+          } catch {
+            // Non-fatal supersede annotation
+          }
+        }
         this.scheduleIdempotentReminders(sessionId, item.id, item.expiry_date);
       }
     }
 
+    const userTz = this.getUserTimezone(sessionId);
     const warningDays = this.getExpiryWarningDays(sessionId);
     const lowStock = this.evaluateLowStock(item, this.getLowStockThreshold(sessionId));
-    const statusInfo = this.calculateExpiryStatus(item.expiry_date, item.date_type, warningDays);
+    const statusInfo = this.calculateExpiryStatus(item.expiry_date, item.date_type, warningDays, userTz);
     const qty = Number(item.quantity || 0);
     const initQty = item.initial_quantity > 0 ? item.initial_quantity : qty > 0 ? qty : 1;
     const currentValue = item.cost > 0 && qty > 0 ? round2(item.cost * Math.min(qty / initQty, 1)) : 0;
@@ -693,6 +857,11 @@ class InventoryService {
       (r) => !(r.session_id === sessionId && r.item_id === itemId)
     );
     notificationEventService.cancelEntityNotifications(sessionId, 'inventory', itemId);
+    try {
+      notificationHistoryService.supersedeEntityExpiryNotifications(sessionId, itemId, 'item_consumed');
+    } catch {
+      // Non-fatal supersede annotation
+    }
     eventManager.broadcastToSession(sessionId, 'inventory.consumed', { id: itemId, name: item.name });
     return {
       success: true,
@@ -721,7 +890,7 @@ class InventoryService {
     if (!item) return { success: false, error: 'Active product not found for rescue.' };
 
     const warningDays = this.getExpiryWarningDays(sessionId);
-    const expInfo = this.calculateExpiryStatus(item.expiry_date, item.date_type || 'expiry', warningDays);
+    const expInfo = this.calculateExpiryStatus(item.expiry_date, item.date_type || 'expiry', warningDays, this.getUserTimezone(sessionId));
     if (expInfo.status === 'expired') {
       return {
         success: false,
@@ -778,6 +947,11 @@ class InventoryService {
       (r) => !(r.session_id === sessionId && r.item_id === itemId)
     );
     notificationEventService.cancelEntityNotifications(sessionId, 'inventory', itemId);
+    try {
+      notificationHistoryService.supersedeEntityExpiryNotifications(sessionId, itemId, 'item_discarded');
+    } catch {
+      // Non-fatal supersede annotation
+    }
     eventManager.broadcastToSession(sessionId, 'inventory.discarded', { id: itemId, reason });
     return true;
   }
@@ -791,6 +965,11 @@ class InventoryService {
       (r) => !(r.session_id === sessionId && r.item_id === itemId)
     );
     notificationEventService.cancelEntityNotifications(sessionId, 'inventory', itemId);
+    try {
+      notificationHistoryService.markProductDeleted(sessionId, itemId);
+    } catch {
+      // Non-fatal metadata update
+    }
     eventManager.broadcastToSession(sessionId, 'inventory.removed', { id: itemId });
     return true;
   }
@@ -1055,6 +1234,7 @@ class InventoryService {
         cost: it.cost,
         purchaseDate: todayDateStr(-1),
         storeName: it.storeName,
+        silent: true,
       });
     }
   }

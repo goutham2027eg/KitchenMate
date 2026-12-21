@@ -1,0 +1,645 @@
+/* ==========================================================================
+ * Kitchen Mate — Liquid Glass Design Layer
+ * Vanilla CSS port of rdev/liquid-glass-react (MIT)
+ * Features:
+ *   - Refractive SVG displacement backdrop (Chromium, via #km-lg-filter-*)
+ *   - Calibrated blur + saturation across Light (overLight) & Dark themes
+ *   - Mouse-reactive dual-layer specular rim highlights (--lg-angle/--lg-mx/--lg-my)
+ *   - Ambient culinary light washes so glass visibly bends color & depth
+ *   - Elastic hover/press physics (driven by liquid_glass.js)
+ *   - Firefox/Safari safe fallback (backdrop-filter blur + specular rims)
+ * ========================================================================== */
+
+:root {
+  /* LIGHT THEME (overLight calibration) */
+  --lg-blur-surface: 16px;
+  --lg-blur-chrome: 20px;
+  --lg-blur-modal: 26px;
+  --lg-sat: 155%;
+  --lg-sat-strong: 170%;
+
+  --lg-surface: rgba(255, 255, 255, 0.66);
+  --lg-surface-hover: rgba(255, 255, 255, 0.78);
+  --lg-surface-soft: rgba(237, 232, 220, 0.56);
+  --lg-surface-chrome: rgba(250, 248, 242, 0.68);
+  --lg-surface-modal: rgba(255, 255, 255, 0.80);
+  --lg-surface-pill: rgba(255, 255, 255, 0.72);
+  --lg-surface-input: rgba(245, 242, 234, 0.62);
+
+  --lg-border: rgba(255, 255, 255, 0.72);
+  --lg-border-outer: rgba(38, 61, 50, 0.13);
+  --lg-border-strong: rgba(38, 61, 50, 0.24);
+
+  --lg-specular-top: rgba(255, 255, 255, 0.92);
+  --lg-specular-soft: rgba(255, 255, 255, 0.48);
+  --lg-specular-edge: rgba(38, 61, 50, 0.12);
+  --lg-rim-a1: 0.24;
+  --lg-rim-a2: 0.58;
+  --lg-sheen-opacity: 0.46;
+
+  --lg-shadow-card:
+    0 10px 30px rgba(31, 36, 33, 0.08),
+    0 2px 6px rgba(31, 36, 33, 0.04),
+    inset 0 1px 0 0 var(--lg-specular-top),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.65),
+    inset 0 -1px 2px 0 rgba(38, 61, 50, 0.05);
+
+  --lg-shadow-card-hover:
+    0 16px 40px rgba(31, 36, 33, 0.12),
+    0 4px 10px rgba(38, 61, 50, 0.08),
+    inset 0 1.5px 0 0 rgba(255, 255, 255, 0.96),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.8),
+    inset 0 -1px 3px 0 rgba(38, 61, 50, 0.08);
+
+  --lg-shadow-modal:
+    0 24px 70px rgba(31, 36, 33, 0.22),
+    0 6px 18px rgba(31, 36, 33, 0.08),
+    inset 0 1.5px 0 0 rgba(255, 255, 255, 0.95),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.72),
+    inset 0 -1px 3px 0 rgba(38, 61, 50, 0.08);
+
+  --lg-shadow-btn:
+    0 6px 18px rgba(38, 61, 50, 0.22),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 2px 0 rgba(0, 0, 0, 0.18);
+
+  --lg-shadow-btn-secondary:
+    0 4px 14px rgba(31, 36, 33, 0.07),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.9),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.65);
+
+  --lg-angle: 135deg;
+  --lg-stop1: 33%;
+  --lg-stop2: 66%;
+  --lg-mx: 50%;
+  --lg-my: 0%;
+
+  /* Ambient refractive wash palette (Light) */
+  --lg-wash-1: rgba(60, 110, 88, 0.20);
+  --lg-wash-2: rgba(213, 163, 106, 0.28);
+  --lg-wash-3: rgba(46, 90, 104, 0.17);
+  --lg-wash-4: rgba(106, 168, 139, 0.19);
+}
+
+[data-theme="dark"],
+html.dark {
+  /* DARK THEME */
+  --lg-blur-surface: 16px;
+  --lg-blur-chrome: 22px;
+  --lg-blur-modal: 28px;
+  --lg-sat: 150%;
+  --lg-sat-strong: 168%;
+
+  --lg-surface: rgba(26, 35, 30, 0.60);
+  --lg-surface-hover: rgba(34, 46, 39, 0.72);
+  --lg-surface-soft: rgba(36, 48, 42, 0.52);
+  --lg-surface-chrome: rgba(20, 27, 23, 0.68);
+  --lg-surface-modal: rgba(22, 30, 26, 0.80);
+  --lg-surface-pill: rgba(32, 43, 37, 0.68);
+  --lg-surface-input: rgba(18, 24, 21, 0.62);
+
+  --lg-border: rgba(255, 255, 255, 0.16);
+  --lg-border-outer: rgba(245, 242, 234, 0.13);
+  --lg-border-strong: rgba(106, 168, 139, 0.36);
+
+  --lg-specular-top: rgba(255, 255, 255, 0.26);
+  --lg-specular-soft: rgba(255, 255, 255, 0.10);
+  --lg-specular-edge: rgba(0, 0, 0, 0.45);
+  --lg-rim-a1: 0.18;
+  --lg-rim-a2: 0.42;
+  --lg-sheen-opacity: 0.24;
+
+  --lg-shadow-card:
+    0 12px 36px rgba(0, 0, 0, 0.40),
+    0 2px 8px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0 0 var(--lg-specular-top),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.10),
+    inset 0 -1px 2px 0 rgba(0, 0, 0, 0.35);
+
+  --lg-shadow-card-hover:
+    0 18px 46px rgba(0, 0, 0, 0.52),
+    0 4px 12px rgba(60, 110, 88, 0.20),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.34),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.18),
+    inset 0 -1px 3px 0 rgba(0, 0, 0, 0.40);
+
+  --lg-shadow-modal:
+    0 24px 72px rgba(0, 0, 0, 0.64),
+    0 6px 20px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.30),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.14),
+    inset 0 -1px 3px 0 rgba(0, 0, 0, 0.48);
+
+  --lg-shadow-btn:
+    0 8px 22px rgba(0, 0, 0, 0.42),
+    0 0 0 1px rgba(137, 190, 170, 0.25),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.32),
+    inset 0 -1px 2px 0 rgba(0, 0, 0, 0.28);
+
+  --lg-shadow-btn-secondary:
+    0 6px 18px rgba(0, 0, 0, 0.30),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.20),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+
+  /* Ambient refractive wash palette (Dark) */
+  --lg-wash-1: rgba(60, 110, 88, 0.34);
+  --lg-wash-2: rgba(213, 163, 106, 0.22);
+  --lg-wash-3: rgba(46, 90, 104, 0.28);
+  --lg-wash-4: rgba(106, 168, 139, 0.22);
+}
+
+/* ==========================================================================
+ * 1. AMBIENT REFRACTIVE CANVAS (Gives glass real light & color to bend)
+ * ========================================================================== */
+
+.km-global-bg-container {
+  background:
+    radial-gradient(ellipse 68% 58% at 12% 10%, var(--lg-wash-1) 0%, transparent 66%),
+    radial-gradient(ellipse 60% 52% at 88% 16%, var(--lg-wash-2) 0%, transparent 64%),
+    radial-gradient(ellipse 56% 58% at 76% 86%, var(--lg-wash-3) 0%, transparent 66%),
+    radial-gradient(ellipse 52% 48% at 22% 82%, var(--lg-wash-4) 0%, transparent 68%),
+    var(--km-bg) !important;
+}
+
+.km-global-bg-container::before,
+.km-global-bg-container::after {
+  content: '';
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  filter: blur(64px);
+  opacity: 0.65;
+  will-change: transform;
+}
+
+.km-global-bg-container::before {
+  width: 44vw;
+  height: 44vw;
+  max-width: 620px;
+  max-height: 620px;
+  top: -10vw;
+  right: 8vw;
+  background: radial-gradient(circle, var(--lg-wash-2) 0%, rgba(213, 163, 106, 0.04) 68%, transparent 100%);
+  animation: kmLgDriftA 22s ease-in-out infinite alternate;
+}
+
+.km-global-bg-container::after {
+  width: 48vw;
+  height: 48vw;
+  max-width: 680px;
+  max-height: 680px;
+  bottom: -14vw;
+  left: 10vw;
+  background: radial-gradient(circle, var(--lg-wash-1) 0%, rgba(60, 110, 88, 0.04) 68%, transparent 100%);
+  animation: kmLgDriftB 26s ease-in-out infinite alternate;
+}
+
+@keyframes kmLgDriftA {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to   { transform: translate3d(-4vw, 3vw, 0) scale(1.08); }
+}
+
+@keyframes kmLgDriftB {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to   { transform: translate3d(5vw, -3vw, 0) scale(1.06); }
+}
+
+/* ==========================================================================
+ * 2. CHROME: Sidebar Rail, Sticky Top Bar, Mobile Header & Bottom Nav
+ * ========================================================================== */
+
+aside.md\:flex,
+[data-theme="dark"] aside.md\:flex,
+html.dark aside.md\:flex {
+  background: var(--lg-surface-chrome) !important;
+  backdrop-filter: blur(var(--lg-blur-chrome)) saturate(var(--lg-sat-strong));
+  -webkit-backdrop-filter: blur(var(--lg-blur-chrome)) saturate(var(--lg-sat-strong));
+  border-right: 1px solid var(--lg-border-outer) !important;
+  box-shadow:
+    1px 0 28px rgba(31, 36, 33, 0.07),
+    inset -1px 0 0 0 var(--lg-specular-soft);
+}
+
+#kmMainContent > div.sticky.top-0,
+header.md\:hidden,
+[data-theme="dark"] header.md\:hidden,
+html.dark header.md\:hidden {
+  background: var(--lg-surface-chrome) !important;
+  backdrop-filter: blur(var(--lg-blur-chrome)) saturate(var(--lg-sat-strong));
+  -webkit-backdrop-filter: blur(var(--lg-blur-chrome)) saturate(var(--lg-sat-strong));
+  border-bottom: 1px solid var(--lg-border-outer) !important;
+  box-shadow:
+    0 6px 24px rgba(31, 36, 33, 0.06),
+    inset 0 -1px 0 0 var(--lg-specular-soft);
+}
+
+nav.md\:hidden.fixed.bottom-0,
+[data-theme="dark"] nav.md\:hidden.fixed.bottom-0,
+html.dark nav.md\:hidden.fixed.bottom-0 {
+  background: var(--lg-surface-modal) !important;
+  backdrop-filter: blur(var(--lg-blur-chrome)) saturate(var(--lg-sat-strong));
+  -webkit-backdrop-filter: blur(var(--lg-blur-chrome)) saturate(var(--lg-sat-strong));
+  border-top: 1px solid var(--lg-border-outer) !important;
+  box-shadow:
+    0 -8px 28px rgba(31, 36, 33, 0.12),
+    inset 0 1px 0 0 var(--lg-specular-top);
+}
+
+/* Chromium real SVG displacement refraction on key chrome (safe, text stays crisp) */
+html[data-lg-engine="svg"] aside.md\:flex,
+html[data-lg-engine="svg"] #kmMainContent > div.sticky.top-0,
+html[data-lg-engine="svg"] header.md\:hidden,
+html[data-lg-engine="svg"] nav.md\:hidden.fixed.bottom-0 {
+  backdrop-filter: blur(var(--lg-blur-chrome)) saturate(var(--lg-sat-strong)) url(#km-lg-filter-chrome);
+}
+
+/* Active sidebar & mobile nav glass pill */
+aside nav a[aria-current="page"],
+nav.fixed.bottom-0 a[class*="bg-[var(--km-surface-2)]"],
+nav.fixed.bottom-0 button[class*="bg-[var(--km-surface-2)]"] {
+  background: var(--lg-surface-pill) !important;
+  backdrop-filter: blur(12px) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(12px) saturate(var(--lg-sat));
+  border: 1px solid var(--lg-border-outer);
+  box-shadow: var(--lg-shadow-btn-secondary);
+}
+
+aside nav a:hover:not([aria-current="page"]) {
+  background: var(--lg-surface-soft) !important;
+}
+
+/* ==========================================================================
+ * 3. FLOATING GLASS SURFACES (Modals, Palette, Dropdowns, JARVIS Panel)
+ *    Strongest refraction + chromatic aberration from liquid-glass-react
+ * ========================================================================== */
+
+#kmCommandPaletteModal > div,
+#kmConfirmModal > div,
+#kmMobileMoreModal > div,
+#onboardingModal > div,
+#kmNotifDropdown,
+.jarvis-panel,
+.jarvis-context-menu,
+.jarvis-context-alert,
+[id$="Modal"] > div[class*="rounded-2xl"],
+[id$="Modal"] > div[class*="rounded-xl"],
+[class*="bg-[var(--km-surface)]"][class*="shadow-2xl"] {
+  background: var(--lg-surface-modal) !important;
+  backdrop-filter: blur(var(--lg-blur-modal)) saturate(var(--lg-sat-strong));
+  -webkit-backdrop-filter: blur(var(--lg-blur-modal)) saturate(var(--lg-sat-strong));
+  border: 1px solid var(--lg-border-outer) !important;
+  box-shadow: var(--lg-shadow-modal) !important;
+}
+
+/* Real SVG edge-displacement + RGB chromatic aberration on Chromium */
+html[data-lg-engine="svg"] #kmCommandPaletteModal > div,
+html[data-lg-engine="svg"] #kmConfirmModal > div,
+html[data-lg-engine="svg"] #kmMobileMoreModal > div,
+html[data-lg-engine="svg"] #onboardingModal > div,
+html[data-lg-engine="svg"] #kmNotifDropdown,
+html[data-lg-engine="svg"] .jarvis-panel.open,
+html[data-lg-engine="svg"] .jarvis-context-menu.open {
+  backdrop-filter: blur(var(--lg-blur-modal)) saturate(var(--lg-sat-strong)) url(#km-lg-filter-panel);
+}
+
+/* Translucent modal backdrop dimming so refraction pops */
+#kmCommandPaletteModal,
+#kmConfirmModal,
+#kmMobileMoreModal,
+#onboardingModal,
+[id$="Modal"].fixed.inset-0 {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+/* JARVIS panel inner chrome */
+.jarvis-panel-header,
+.jarvis-panel-footer,
+.jarvis-panel-status-row {
+  background: transparent !important;
+  border-color: var(--lg-border-outer) !important;
+}
+
+.jarvis-3d-label {
+  background: var(--lg-surface-pill) !important;
+  backdrop-filter: blur(14px) saturate(var(--lg-sat-strong));
+  -webkit-backdrop-filter: blur(14px) saturate(var(--lg-sat-strong));
+  border: 1px solid var(--lg-border-outer) !important;
+  box-shadow: var(--lg-shadow-card) !important;
+}
+
+html[data-lg-engine="svg"] .jarvis-3d-label {
+  backdrop-filter: blur(14px) saturate(var(--lg-sat-strong)) url(#km-lg-filter-pill);
+}
+
+/* Modal & Dropdown inner headers/footers keep harmonious translucent tint */
+#kmCommandPaletteModal [class*="bg-[var(--km-surface-2)]"],
+#kmNotifDropdown [class*="bg-[var(--km-surface-2)]"] {
+  background: var(--lg-surface-soft) !important;
+}
+
+/* Toasts */
+#toastContainer > div {
+  background: var(--lg-surface-modal) !important;
+  backdrop-filter: blur(20px) saturate(var(--lg-sat-strong));
+  -webkit-backdrop-filter: blur(20px) saturate(var(--lg-sat-strong));
+  border: 1px solid var(--lg-border-outer) !important;
+  box-shadow: var(--lg-shadow-modal) !important;
+}
+
+/* ==========================================================================
+ * 4. GLOBAL CARDS, PANELS, STAT BOXES & TABLES (All 13 Templates)
+ * ========================================================================== */
+
+.glass-panel,
+.glass-card,
+.lak-panel,
+.lak-card,
+.lak-hero,
+.lak-stat-box,
+.kitchen-card,
+.food-card,
+.km-stat-card,
+.kitchen-sidebar-panel,
+.rescue-recipe-card,
+.settings-section-card,
+.empty-state-card,
+.cook-step,
+.km-table-wrap,
+#textModeSection,
+[class*="bg-[var(--km-surface)]"].rounded-2xl:not(input):not(select):not(textarea):not([class*="shadow-2xl"]),
+[class*="bg-[var(--km-surface)]"].rounded-xl:not(input):not(select):not(textarea):not(button):not([class*="shadow-2xl"]),
+[class*="bg-[var(--surface)]"].rounded-2xl:not(input):not(select):not(textarea),
+[class*="bg-[var(--surface)]"].rounded-xl:not(input):not(select):not(textarea):not(button) {
+  background:
+    radial-gradient(circle at var(--lg-mx) var(--lg-my), rgba(255, 255, 255, var(--lg-sheen-opacity)) 0%, transparent 56%),
+    var(--lg-surface) !important;
+  backdrop-filter: blur(var(--lg-blur-surface)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--lg-blur-surface)) saturate(var(--lg-sat));
+  border-color: var(--lg-border-outer) !important;
+  box-shadow: var(--lg-shadow-card);
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+[data-theme="dark"] .glass-panel,
+[data-theme="dark"] .glass-card,
+[data-theme="dark"] .lak-panel,
+[data-theme="dark"] .lak-card,
+[data-theme="dark"] .lak-hero,
+[data-theme="dark"] .lak-stat-box,
+[data-theme="dark"] .kitchen-card,
+[data-theme="dark"] .food-card,
+[data-theme="dark"] .km-stat-card,
+[data-theme="dark"] .kitchen-sidebar-panel,
+[data-theme="dark"] .rescue-recipe-card,
+[data-theme="dark"] .settings-section-card,
+[data-theme="dark"] .empty-state-card,
+[data-theme="dark"] .cook-step,
+[data-theme="dark"] .km-table-wrap,
+[data-theme="dark"] #textModeSection,
+html.dark [class*="bg-[var(--km-surface)]"].rounded-2xl:not(input):not(select):not(textarea):not([class*="shadow-2xl"]),
+html.dark [class*="bg-[var(--km-surface)]"].rounded-xl:not(input):not(select):not(textarea):not(button):not([class*="shadow-2xl"]) {
+  background:
+    radial-gradient(circle at var(--lg-mx) var(--lg-my), rgba(255, 255, 255, 0.08) 0%, transparent 56%),
+    var(--lg-surface) !important;
+}
+
+.lak-card:hover,
+.lak-stat-box:hover,
+.kitchen-card:hover,
+.food-card:hover,
+.rescue-recipe-card:hover,
+.settings-section-card:hover,
+.cook-step:hover {
+  border-color: var(--lg-border-strong) !important;
+  box-shadow: var(--lg-shadow-card-hover);
+}
+
+/* Data table surface harmonization */
+.km-table thead th {
+  background: var(--lg-surface-soft) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.km-table tbody tr:hover {
+  background: var(--lg-surface-hover) !important;
+}
+
+/* Subtle secondary inset cards */
+.cook-step.active,
+.pantry-chip,
+.jarvis-quick-btn,
+.jarvis-btn-conv-sub {
+  background: var(--lg-surface-soft) !important;
+  backdrop-filter: blur(12px) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(12px) saturate(var(--lg-sat));
+  border-color: var(--lg-border-outer) !important;
+  box-shadow:
+    inset 0 1px 0 0 var(--lg-specular-soft),
+    0 2px 8px rgba(31, 36, 33, 0.04);
+}
+
+.pantry-chip:hover,
+.jarvis-quick-btn:hover,
+.jarvis-btn-conv-sub:hover {
+  background: var(--lg-surface-hover) !important;
+  border-color: var(--lg-border-strong) !important;
+}
+
+/* ==========================================================================
+ * 5. BUTTONS & LIQUID GLASS SPECULAR RIM OVERLAY (Exact repo technique)
+ * ========================================================================== */
+
+.lak-btn-primary {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 60%),
+    linear-gradient(135deg, rgba(38, 61, 50, 0.92) 0%, rgba(60, 110, 88, 0.88) 100%) !important;
+  backdrop-filter: blur(14px) saturate(var(--lg-sat-strong));
+  -webkit-backdrop-filter: blur(14px) saturate(var(--lg-sat-strong));
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  box-shadow: var(--lg-shadow-btn) !important;
+  transition:
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    filter 0.18s ease !important;
+}
+
+.lak-btn-primary:hover {
+  filter: brightness(1.06);
+  box-shadow:
+    0 10px 26px rgba(38, 61, 50, 0.30),
+    inset 0 1.5px 0 0 rgba(255, 255, 255, 0.56),
+    inset 0 -1px 2px 0 rgba(0, 0, 0, 0.18) !important;
+}
+
+[data-theme="dark"] .lak-btn-primary,
+html.dark .lak-btn-primary {
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 62%),
+    linear-gradient(135deg, rgba(60, 110, 88, 0.92) 0%, rgba(86, 148, 120, 0.86) 100%) !important;
+}
+
+.lak-btn-secondary,
+button[class*="bg-[var(--km-surface)]"][class*="border"]:not(#kmNotifBellBtn):not(#themeToggleBtn),
+button[class*="bg-[var(--km-surface-2)]"][class*="border"]:not(#kmNotifMobileBellBtn) {
+  background:
+    radial-gradient(circle at var(--lg-mx) 0%, rgba(255, 255, 255, var(--lg-sheen-opacity)) 0%, transparent 64%),
+    var(--lg-surface-pill) !important;
+  backdrop-filter: blur(14px) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(14px) saturate(var(--lg-sat));
+  border-color: var(--lg-border-outer) !important;
+  box-shadow: var(--lg-shadow-btn-secondary);
+}
+
+.lak-btn-secondary:hover,
+button[class*="bg-[var(--km-surface)]"][class*="border"]:hover:not(#kmNotifBellBtn):not(#themeToggleBtn) {
+  background: var(--lg-surface-hover) !important;
+  border-color: var(--lg-border-strong) !important;
+}
+
+/* Topbar small icon/search buttons keep crisp badge overflow */
+#kmNotifBellBtn,
+#kmNotifMobileBellBtn,
+#themeToggleBtn {
+  background: var(--lg-surface-pill) !important;
+  backdrop-filter: blur(14px) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(14px) saturate(var(--lg-sat));
+  border-color: var(--lg-border-outer) !important;
+  box-shadow: var(--lg-shadow-btn-secondary);
+}
+
+/* Dynamic dual-angle specular rim layer for JS-tracked glass elements */
+.km-lg-pos-rel {
+  position: relative;
+}
+
+.km-lg-rim::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.25px;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(
+    var(--lg-angle, 135deg),
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, var(--lg-rim-a1)) var(--lg-stop1, 33%),
+    rgba(255, 255, 255, var(--lg-rim-a2)) var(--lg-stop2, 66%),
+    rgba(255, 255, 255, 0) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: 0.72;
+  transition: opacity 0.2s ease;
+}
+
+.km-lg-rim:hover::after {
+  opacity: 1;
+}
+
+/* Elastic press feedback for interactive glass buttons/pills */
+.km-lg-elastic {
+  will-change: transform;
+}
+
+.km-lg-elastic:active {
+  transform: scale(0.96) !important;
+}
+
+/* ==========================================================================
+ * 6. FORM CONTROLS (Clean translucent fields with razor-sharp focus)
+ * ========================================================================== */
+
+.km-input,
+.km-select,
+.km-textarea,
+input[class*="bg-[var(--km-surface)]"],
+select[class*="bg-[var(--km-surface)]"],
+textarea[class*="bg-[var(--km-surface)]"] {
+  background: var(--lg-surface-input) !important;
+  backdrop-filter: blur(12px) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(12px) saturate(var(--lg-sat));
+  border-color: var(--lg-border-outer) !important;
+  box-shadow:
+    inset 0 1px 2px rgba(31, 36, 33, 0.05),
+    0 1px 0 0 rgba(255, 255, 255, 0.55);
+}
+
+[data-theme="dark"] .km-input,
+[data-theme="dark"] .km-select,
+[data-theme="dark"] .km-textarea,
+html.dark input[class*="bg-[var(--km-surface)]"],
+html.dark select[class*="bg-[var(--km-surface)]"],
+html.dark textarea[class*="bg-[var(--km-surface)]"] {
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.28),
+    0 1px 0 0 rgba(255, 255, 255, 0.06);
+}
+
+.km-input:focus,
+.km-select:focus,
+.km-textarea:focus,
+input[class*="bg-[var(--km-surface)]"]:focus,
+select[class*="bg-[var(--km-surface)]"]:focus,
+textarea[class*="bg-[var(--km-surface)]"]:focus {
+  background: var(--lg-surface-hover) !important;
+  border-color: var(--km-primary) !important;
+  box-shadow:
+    0 0 0 3px var(--km-focus-ring),
+    inset 0 1px 0 0 var(--lg-specular-soft) !important;
+}
+
+#kmNotifDropdown.km-lg-rim {
+  position: fixed;
+}
+.jarvis-3d-label.km-lg-rim {
+  position: absolute;
+}
+
+/* Status badges get subtle crystalline clarity */
+.lak-badge {
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.35);
+}
+
+/* ==========================================================================
+ * 7. ACCESSIBILITY & REDUCED MOTION
+ * ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .km-global-bg-container::before,
+  .km-global-bg-container::after {
+    animation: none !important;
+  }
+  .km-lg-elastic {
+    transform: none !important;
+  }
+}
+
+/* High-contrast / unsupported backdrop-filter fallback */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-panel,
+  .glass-card,
+  .lak-panel,
+  .lak-card,
+  .lak-stat-box,
+  aside.md\:flex,
+  #kmMainContent > div.sticky.top-0,
+  #kmCommandPaletteModal > div,
+  #kmConfirmModal > div,
+  #kmNotifDropdown,
+  .jarvis-panel {
+    background: var(--km-surface) !important;
+  }
+}

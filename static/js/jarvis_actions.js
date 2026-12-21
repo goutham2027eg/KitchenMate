@@ -338,7 +338,7 @@ class JarvisActionHandler {
                     <span class="text-2xl">🍳</span>
                     <div>
                         <div class="text-xs font-bold uppercase tracking-wider text-amber-400">Cooking Mode Active</div>
-                        <h2 class="text-xl font-extrabold text-white">${dish}</h2>
+                        <h2 class="text-xl font-extrabold text-white">${this.escapeHtml(dish)}</h2>
                     </div>
                 </div>
                 <button onclick="window.jarvisActions.closeCookingMode()" class="px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-xs border border-stone-700">
@@ -348,21 +348,21 @@ class JarvisActionHandler {
 
             <div class="max-w-2xl mx-auto w-full my-auto space-y-6 text-center">
                 <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/20 text-amber-300 font-extrabold text-sm border border-amber-500/30">
-                    <span id="maya-step-badge">Step ${step} of ${total}</span>
+                    <span id="maya-step-badge">Step ${Number(step)} of ${Number(total)}</span>
                 </div>
                 <div id="maya-step-instruction" class="text-2xl md:text-3xl font-extrabold text-stone-100 leading-snug px-4">
-                    ${instruction}
+                    ${this.escapeHtml(instruction)}
                 </div>
                 <div class="flex items-center justify-center gap-3 pt-2 text-xs text-amber-200/80 font-medium">
-                    <span>🎙️ Say <strong>"Next"</strong>, <strong>"Previous"</strong>, <strong>"Set a 5m timer"</strong>, or <strong>"How much salt?"</strong></span>
+                    <span>Say <strong>"Next"</strong>, <strong>"Previous"</strong>, <strong>"Set a 5m timer"</strong>, or <strong>"How much salt?"</strong></span>
                 </div>
             </div>
 
             <div class="flex items-center justify-between max-w-2xl mx-auto w-full border-t border-stone-800 pt-4 gap-4">
-                <button onclick="window.jarvis?.do('prev_cooking_step')" class="flex-1 py-3 px-4 rounded-xl bg-stone-800 hover:bg-stone-700 font-bold text-sm text-stone-300 transition-all">
+                <button onclick="window.jarvis?.do('previous_recipe_step', {})" class="flex-1 py-3 px-4 rounded-xl bg-stone-800 hover:bg-stone-700 font-bold text-sm text-stone-300 transition-all">
                     ◀ Previous Step
                 </button>
-                <button onclick="window.jarvis?.do('next_cooking_step')" class="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 font-extrabold text-stone-950 text-sm transition-all shadow-lg shadow-amber-500/20">
+                <button onclick="window.jarvis?.do('next_recipe_step', {})" class="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 font-extrabold text-stone-950 text-sm transition-all shadow-lg shadow-amber-500/20">
                     Next Step ▶
                 </button>
             </div>

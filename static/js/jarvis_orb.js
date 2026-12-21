@@ -6,7 +6,7 @@
 class JarvisOrbController {
   constructor() {
     this.isOpen = false;
-    this.selectedLang = localStorage.getItem('maya_speech_lang') || 'en-IN';
+    this.selectedLang = localStorage.getItem('maya_spoken_lang') || 'auto';
     this.persona = localStorage.getItem('jarvis_persona') || 'maya';
     this.mode = 'full-control';
     this.longPressTimer = null;
@@ -94,7 +94,8 @@ class JarvisOrbController {
     this.chatFeed = document.getElementById('jarvis-chat-feed');
 
     if (this.langSelect) {
-      this.langSelect.value = this.selectedLang;
+      const optExists = Array.from(this.langSelect.options || []).some((o) => o.value === this.selectedLang);
+      this.langSelect.value = optExists ? this.selectedLang : 'auto';
       this.langSelect.addEventListener('change', (e) => this.setLanguage(e.target.value));
     }
 
@@ -268,16 +269,39 @@ class JarvisOrbController {
   }
 
   setLanguage(lang) {
-    const validLang = lang === 'ta-IN' || lang === 'ta' ? 'ta-IN' : 'en-IN';
-    this.selectedLang = validLang;
-    localStorage.setItem('maya_speech_lang', validLang);
+    const raw = String(lang || 'auto').toLowerCase();
+    const norm =
+      raw === 'ta' || raw === 'ta-in' || raw === 'tamil' ? 'ta' :
+      raw === 'tanglish' || raw === 'thanglish' ? 'tanglish' :
+      raw === 'en' || raw === 'en-in' || raw === 'english' ? 'en' : 'auto';
+    const validSpeechLocale = norm === 'ta' ? 'ta-IN' : 'en-IN';
+    this.selectedLang = norm;
+    localStorage.setItem('maya_speech_lang', validSpeechLocale);
+    localStorage.setItem('maya_display_lang', norm);
+    localStorage.setItem('maya_spoken_lang', norm);
     if (window.mayaVoice) {
-      window.mayaVoice.userSettings.lang = validLang;
-      if (window.mayaVoice.recognition) {
-        window.mayaVoice.recognition.lang = validLang;
+      if (typeof window.mayaVoice.setLanguageMode === 'function') {
+        window.mayaVoice.setLanguageMode(norm, 'both');
+      } else {
+        window.mayaVoice.userSettings.lang = validSpeechLocale;
+        if (window.mayaVoice.recognition) {
+          window.mayaVoice.recognition.lang = validSpeechLocale;
+        }
       }
     }
-    if (this.langSelect) this.langSelect.value = validLang;
+    if (this.langSelect) {
+      const optExists = Array.from(this.langSelect.options || []).some((o) => o.value === norm);
+      this.langSelect.value = optExists ? norm : validSpeechLocale;
+    }
+    fetch('/api/voice/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        display_language: norm,
+        spoken_language: norm,
+        auto_detect_language: norm === 'auto',
+      }),
+    }).catch(() => {});
   }
 
   startListening() {
@@ -436,6 +460,9 @@ class JarvisOrbController {
     if (this.orbBtn) {
       this.orbBtn.className = `jarvis-orb-btn jarvis-3d-companion state-${newState}`;
     }
+    if (this.panel) {
+      this.panel.setAttribute('data-voice-state', newState || 'idle');
+    }
     if (window.jarvisCompanion3D) {
       window.jarvisCompanion3D.setState(newState);
     }
@@ -446,15 +473,20 @@ class JarvisOrbController {
   }
 
   updateVisualControls() {
+    const svgMic = '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>';
+    const svgStop = '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="12" height="12" x="6" y="6" rx="2"/></svg>';
+    const svgPlay = '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>';
+    const svgPause = '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="4" height="16" x="6" y="4"/><rect width="4" height="16" x="14" y="4"/></svg>';
+
     if (this.convToggleBtn) {
       if (this.isContinuous) {
         this.convToggleBtn.className = 'jarvis-btn-conv-toggle state-active';
-        if (this.convIcon) this.convIcon.innerText = '🛑';
+        if (this.convIcon) this.convIcon.innerHTML = svgStop;
         if (this.convLabel) this.convLabel.innerText = 'End Real-Time Call';
         if (this.activeToolsContainer) this.activeToolsContainer.classList.remove('hidden');
       } else {
         this.convToggleBtn.className = 'jarvis-btn-conv-toggle state-start';
-        if (this.convIcon) this.convIcon.innerText = '🎙️';
+        if (this.convIcon) this.convIcon.innerHTML = svgMic;
         if (this.convLabel) this.convLabel.innerText = 'Start Real-Time Conversation';
         if (this.activeToolsContainer) this.activeToolsContainer.classList.add('hidden');
       }
@@ -462,10 +494,10 @@ class JarvisOrbController {
 
     if (this.pauseBtn) {
       if (this.isPaused) {
-        if (this.pauseIcon) this.pauseIcon.innerText = '▶️';
+        if (this.pauseIcon) this.pauseIcon.innerHTML = svgPlay;
         if (this.pauseLabel) this.pauseLabel.innerText = 'Resume';
       } else {
-        if (this.pauseIcon) this.pauseIcon.innerText = '⏸️';
+        if (this.pauseIcon) this.pauseIcon.innerHTML = svgPause;
         if (this.pauseLabel) this.pauseLabel.innerText = 'Pause';
       }
     }

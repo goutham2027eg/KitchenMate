@@ -15,7 +15,7 @@
         </div>
         <h1 class="km-page-title">Notification Preferences</h1>
         <p class="km-page-subtitle">
-          Control In-App alerts, Browser Web Push devices, Email delivery, Quiet Hours, and category channels.
+          Control Gmail SMTP (App Password), local Mailpit dev capture, Browser Web Push devices, In-App alerts, Maya AI voice announcements, Quiet Hours, and category channels.
         </p>
       </div>
       <a href="/notifications" class="lak-btn-secondary text-xs whitespace-nowrap shrink-0">Back to Notifications</a>
@@ -25,7 +25,7 @@
   <!-- 1. Global Delivery Channels -->
   <section class="lak-panel p-5 md:p-6 space-y-4">
     <h2 class="font-display font-bold text-base text-[var(--km-text)]">Delivery Channels</h2>
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
       <label class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] cursor-pointer">
         <div>
           <div class="text-xs font-bold text-[var(--km-text)]">In-App Center</div>
@@ -45,10 +45,188 @@
       <label class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] cursor-pointer">
         <div>
           <div class="text-xs font-bold text-[var(--km-text)]">Email Alerts</div>
-          <div class="text-[11px] text-[var(--km-text-muted)]">Immediate or daily digest</div>
+          <div class="text-[11px] text-[var(--km-text-muted)]">Gmail SMTP / digest</div>
         </div>
         <input id="prefEmailEnabled" type="checkbox" class="w-4 h-4 accent-[var(--km-primary)]" checked>
       </label>
+
+      <label class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] cursor-pointer">
+        <div>
+          <div class="text-xs font-bold text-[var(--km-text)]">Maya Voice</div>
+          <div class="text-[11px] text-[var(--km-text-muted)]">Open-tab speech alerts</div>
+        </div>
+        <input id="prefMayaEnabled" type="checkbox" class="w-4 h-4 accent-[var(--km-primary)]" checked>
+      </label>
+    </div>
+  </section>
+
+  <!-- 1A. Personalized Inbox & Alert Policies -->
+  <section id="inboxPoliciesSection" class="lak-panel p-5 md:p-6 space-y-4">
+    <div class="space-y-1">
+      <h2 class="font-display font-bold text-base text-[var(--km-text)]">Inbox Alert Policies</h2>
+      <p class="text-xs text-[var(--km-text-muted)]">
+        Choose which kitchen alerts appear in your private inbox and which categories belong in your Important tab. Critical account security notifications are always delivered and cannot be suppressed.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <label class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] cursor-pointer">
+        <div>
+          <div class="text-xs font-bold text-[var(--km-text)]">General Notifications</div>
+          <div class="text-[11px] text-[var(--km-text-muted)]">Allow non-security inbox alerts</div>
+        </div>
+        <input id="prefGeneralEnabled" type="checkbox" onchange="const el=document.getElementById('prefInAppEnabled');if(el)el.checked=this.checked;" class="w-4 h-4 accent-[var(--km-primary)]" checked>
+      </label>
+
+      <label class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] cursor-pointer">
+        <div>
+          <div class="text-xs font-bold text-[var(--km-text)]">Expiry Reminders</div>
+          <div class="text-[11px] text-[var(--km-text-muted)]">2-day, 1-day, same-day &amp; expired alerts</div>
+        </div>
+        <input id="prefExpiryRemindersEnabled" type="checkbox" class="w-4 h-4 accent-[var(--km-primary)]" checked>
+      </label>
+
+      <label class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] cursor-pointer">
+        <div>
+          <div class="text-xs font-bold text-[var(--km-text)]">Low-Stock Alerts</div>
+          <div class="text-[11px] text-[var(--km-text-muted)]">Warn when pantry stock runs low</div>
+        </div>
+        <input id="prefLowStockAlertsEnabled" type="checkbox" class="w-4 h-4 accent-[var(--km-primary)]" checked>
+      </label>
+
+      <label class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] cursor-pointer">
+        <div>
+          <div class="text-xs font-bold text-[var(--km-text)]">Inventory Updates</div>
+          <div class="text-[11px] text-[var(--km-text-muted)]">Pantry additions &amp; receipt imports</div>
+        </div>
+        <input id="prefInventoryNotificationsEnabled" type="checkbox" class="w-4 h-4 accent-[var(--km-primary)]" checked>
+      </label>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[var(--border)]">
+      <div>
+        <label for="prefPostExpiryPolicy" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">After-Expiry Reminder Policy</label>
+        <select id="prefPostExpiryPolicy" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] text-xs font-semibold text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
+          <option value="once">Notify once per expired product</option>
+          <option value="daily">Daily reminder while expired item stays in pantry</option>
+          <option value="off">Do not send follow-up alerts after expiry</option>
+        </select>
+      </div>
+      <div class="flex items-end">
+        <div class="w-full p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-[11px] text-rose-700 dark:text-rose-200 font-medium">
+          Security policy: Critical account security alerts always remain enabled even if general notifications are turned off.
+        </div>
+      </div>
+    </div>
+
+    <div class="space-y-2 pt-2 border-t border-[var(--border)]">
+      <div class="text-xs font-bold text-[var(--km-text-muted)] uppercase">Important Notification Categories</div>
+      <div id="prefImportantCategories" class="flex flex-wrap gap-2"></div>
+    </div>
+  </section>
+
+  <!-- 1B. Gmail SMTP (Nodemailer + Google App Password) & Local Mailpit Status -->
+  <section id="gmailSmtpSection" class="lak-panel p-5 md:p-6 space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="space-y-1">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h2 class="font-display font-bold text-base text-[var(--km-text)]">Gmail SMTP (Free App Password)</h2>
+          <span id="gmailSmtpStatusBadge" class="px-2 py-0.5 rounded text-[11px] font-bold bg-slate-500/15 text-[var(--km-text-muted)]">Not Configured</span>
+        </div>
+        <p id="gmailSmtpStatusText" class="text-xs text-[var(--km-text-muted)]">
+          Checking Gmail SMTP status (<code>smtp.gmail.com:587</code> · STARTTLS)...
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button id="verifyGmailSmtpBtn" type="button" onclick="window.kmNotifications.refreshGmailSmtpStatus(true)" class="lak-btn-secondary text-xs whitespace-nowrap">
+          Verify Connection
+        </button>
+        <button id="testGmailSmtpBtn" type="button" onclick="window.kmNotifications.sendGmailSmtpTest()" class="lak-btn-primary text-xs whitespace-nowrap">
+          Send Test Email
+        </button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+      <div class="p-3 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] space-y-1">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-[var(--km-text-muted)]">Sender Email</div>
+        <div id="gmailSmtpSenderEmail" class="font-mono font-semibold text-[var(--km-text)] break-all">Not set</div>
+        <div id="gmailSmtpEndpointInfo" class="text-[11px] text-[var(--km-text-muted)]">smtp.gmail.com:587 · STARTTLS (App Password kept server-side only)</div>
+      </div>
+
+      <div class="p-3 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] space-y-1">
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-[var(--km-text-muted)]">Mailpit (Local Dev)</div>
+          <span id="mailpitStatusBadge" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-500/15 text-[var(--km-text-muted)]">Checking</span>
+        </div>
+        <div id="mailpitStatusText" class="text-[11px] text-[var(--km-text-muted)]">Checking local Mailpit SMTP availability...</div>
+      </div>
+    </div>
+
+    <div id="gmailSmtpErrorBox" class="hidden p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-700 dark:text-rose-200"></div>
+    <div id="gmailSmtpConfigHint" class="hidden p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-200"></div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2 border-t border-[var(--border)]">
+      <div>
+        <label for="prefEmailSenderMode" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Email Sender Mode</label>
+        <select id="prefEmailSenderMode" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] text-xs font-semibold text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
+          <option value="auto">Auto (Gmail SMTP if configured, Mailpit in local dev)</option>
+          <option value="gmail_smtp">Gmail SMTP Only (Never fall back)</option>
+          <option value="mailpit">Local Dev Mailpit SMTP Only</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="prefCustomRecipient" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Custom Notification Recipient (Optional)</label>
+        <div class="flex gap-2">
+          <input id="prefCustomRecipient" type="email" placeholder="Optional verified recipient" class="flex-1 px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] text-xs text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
+          <button type="button" onclick="window.kmNotifications.sendCustomRecipientOtp()" class="lak-btn-secondary text-xs whitespace-nowrap">Send OTP</button>
+        </div>
+        <div id="customRecipientOtpBox" class="hidden mt-2 flex gap-2">
+          <input id="customRecipientOtpInput" type="text" maxlength="6" placeholder="6-digit OTP" class="w-32 px-3 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] text-xs font-mono text-[var(--km-text)]">
+          <button type="button" onclick="window.kmNotifications.verifyCustomRecipientOtp()" class="lak-btn-primary text-xs whitespace-nowrap">Verify Recipient</button>
+        </div>
+        <div id="customRecipientStatus" class="text-[11px] text-[var(--km-text-muted)] mt-1"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1C. Maya Voice Alerts Configuration -->
+  <section class="lak-panel p-5 md:p-6 space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="space-y-1">
+        <h2 class="font-display font-bold text-base text-[var(--km-text)]">Maya AI Voice Notifications</h2>
+        <p class="text-xs text-[var(--km-text-muted)]">
+          Uses your existing Maya 5.0 voice only when Kitchen Mate is actively open. Never activates the microphone automatically.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="toggleMayaMuteBtn" type="button" onclick="window.kmNotifications.toggleMayaMute()" class="lak-btn-secondary text-xs whitespace-nowrap">Mute Maya Alerts</button>
+        <button type="button" onclick="window.kmNotifications.sendTestNotification('maya')" class="lak-btn-secondary text-xs whitespace-nowrap">Test Maya</button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      <div>
+        <label for="prefMayaLanguage" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Announcement Language</label>
+        <select id="prefMayaLanguage" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] text-xs font-semibold text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
+          <option value="auto">Auto (Follow Maya Voice Language)</option>
+          <option value="en">English (Indian English)</option>
+          <option value="ta">Tamil</option>
+          <option value="tanglish">Tanglish (Tamil-English)</option>
+        </select>
+      </div>
+      <div class="flex items-end">
+        <label class="w-full flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] cursor-pointer">
+          <span class="text-xs font-semibold text-[var(--km-text)]">Mute Voice Alerts</span>
+          <input id="prefMayaMuted" type="checkbox" class="w-4 h-4 accent-[var(--km-primary)]">
+        </label>
+      </div>
+    </div>
+
+    <div class="pt-2 border-t border-[var(--border)] space-y-2">
+      <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--km-text-muted)]">Announcement History</div>
+      <div id="mayaAnnouncementHistory" class="space-y-1.5 text-xs text-[var(--km-text-muted)]">Loading...</div>
     </div>
   </section>
 
@@ -106,7 +284,7 @@
       <div class="sm:col-span-2">
         <label for="prefTimezone" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Timezone (IANA)</label>
         <div class="flex gap-2">
-          <input id="prefTimezone" type="text" value="UTC" placeholder="e.g. Asia/Kolkata or America/New_York" class="flex-1 px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] text-xs font-mono text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
+          <input id="prefTimezone" type="text" value="Asia/Kolkata" placeholder="e.g. Asia/Kolkata or America/New_York" class="flex-1 px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] text-xs font-mono text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
           <button type="button" onclick="window.kmNotifications.useBrowserTimezone()" class="lak-btn-secondary text-xs whitespace-nowrap">Detect Local</button>
         </div>
       </div>
@@ -149,7 +327,8 @@
             <th class="pb-2 pr-3">Category</th>
             <th class="pb-2 px-2 text-center">In-App</th>
             <th class="pb-2 px-2 text-center">Push</th>
-            <th class="pb-2 pl-2 text-center">Email</th>
+            <th class="pb-2 px-2 text-center">Email</th>
+            <th class="pb-2 pl-2 text-center">Maya</th>
           </tr>
         </thead>
         <tbody id="prefCategoryMatrix"></tbody>
@@ -172,6 +351,7 @@
         <button type="button" onclick="window.kmNotifications.sendTestNotification('in_app')" class="lak-btn-secondary text-xs">Test In-App</button>
         <button type="button" onclick="window.kmNotifications.sendTestNotification('push')" class="lak-btn-secondary text-xs">Test Push</button>
         <button type="button" onclick="window.kmNotifications.sendTestNotification('email')" class="lak-btn-secondary text-xs">Test Email</button>
+        <button type="button" onclick="window.kmNotifications.sendTestNotification('maya')" class="lak-btn-secondary text-xs">Test Maya</button>
       </div>
     </div>
 
