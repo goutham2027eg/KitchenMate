@@ -1620,8 +1620,10 @@ app.post('/api/search/grounded', async (req, res) => {
     const result = await searchGroundingService.searchKitchenWeb(queryText, mode, region);
     res.json({ success: true, result });
   } catch (err: any) {
+    const statusCode = Number(err?.statusCode);
+    const httpStatus = statusCode >= 400 && statusCode < 600 ? statusCode : 500;
     const msg = err?.message || 'Google Search grounding request failed.';
-    res.status(500).json({ success: false, error: msg });
+    res.status(httpStatus).json({ success: false, error: msg });
   }
 });
 
