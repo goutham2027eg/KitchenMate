@@ -46,7 +46,6 @@ let mailpitAvailable = false;
 
 const savedEnv: Record<string, string | undefined> = {};
 const ENV_KEYS = [
-  'EMAIL_HOST',
   'EMAIL_PORT',
   'EMAIL_SECURE',
   'EMAIL_USER',
@@ -211,7 +210,6 @@ test('UNI-02. Free Gmail SMTP config, STARTTLS, secret redaction, test email, re
 
   // 2. Gmail SMTP config parsing & 16-char App Password space stripping
   const gCfg = getGmailSmtpConfig({
-    EMAIL_HOST: 'smtp.gmail.com',
     EMAIL_PORT: '587',
     EMAIL_SECURE: 'false',
     EMAIL_USER: 'sender@gmail.com',
@@ -228,7 +226,6 @@ test('UNI-02. Free Gmail SMTP config, STARTTLS, secret redaction, test email, re
 
   // Auto-select gmail_smtp when EMAIL_PROVIDER omitted and EMAIL_USER/EMAIL_PASS set
   const autoCfg = getEmailConfig({
-    EMAIL_HOST: 'smtp.gmail.com',
     EMAIL_PORT: '587',
     EMAIL_SECURE: 'false',
     EMAIL_USER: 'sender@gmail.com',
@@ -246,7 +243,6 @@ test('UNI-02. Free Gmail SMTP config, STARTTLS, secret redaction, test email, re
   assert.ok(uncfg.json.gmail_smtp.missing_env_keys.includes('EMAIL_PASS'));
 
   // 4. Configured Gmail SMTP test email delivery + zero password leakage
-  process.env.EMAIL_HOST = 'smtp.gmail.com';
   process.env.EMAIL_PORT = '587';
   process.env.EMAIL_SECURE = 'false';
   process.env.EMAIL_USER = 'chef.sender@gmail.com';

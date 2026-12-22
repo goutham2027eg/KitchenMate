@@ -1,0 +1,521 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — Kitchen Mate{% endblock %}
+
+{% block content %}
+<div class="space-y-6 page-transition ambient-watermark-bg watermark-pantry">
+
+  <!-- Page Header -->
+  <header class="km-page-header">
+    <div class="space-y-1">
+      <h1 class="km-page-title">Dashboard</h1>
+      <p class="km-page-subtitle">Your kitchen at a glance — items to use soon, today's meals, and shopping list.</p>
+    </div>
+
+    <div class="km-page-actions">
+      <button type="button" onclick="openModal('dashAddFoodModal')" class="lak-btn-primary whitespace-nowrap">
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+        <span>Add Food</span>
+      </button>
+      <a href="/kitchen" class="lak-btn-secondary whitespace-nowrap">
+        <span>Open Pantry</span>
+      </a>
+    </div>
+  </header>
+
+  <!-- Unified 4-Column Metric Strip -->
+  <section class="grid grid-cols-2 lg:grid-cols-4 bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl divide-y lg:divide-y-0 lg:divide-x divide-[var(--km-border)] shadow-xs overflow-hidden">
+    <a href="/kitchen" class="p-4 sm:p-5 flex flex-col justify-between gap-1.5 hover:bg-[var(--km-surface-2)]/50 transition-colors">
+      <span class="text-xs font-semibold text-[var(--km-text-muted)]">Pantry Items</span>
+      <span id="dashTotalItems" class="text-2xl sm:text-3xl font-bold font-display tabular-nums text-[var(--km-text)] leading-none">—</span>
+      <span id="dashExpiredSub" class="text-[11px] text-[var(--km-text-muted)] font-mono tabular-nums">Loading stock...</span>
+    </a>
+
+    <a href="/kitchen" class="p-4 sm:p-5 flex flex-col justify-between gap-1.5 hover:bg-[var(--km-surface-2)]/50 transition-colors">
+      <span class="text-xs font-semibold text-amber-700 dark:text-amber-300">Expiring Soon</span>
+      <span id="dashExpiringSoon" class="text-2xl sm:text-3xl font-bold font-display tabular-nums text-amber-700 dark:text-amber-300 leading-none">—</span>
+      <span class="text-[11px] text-[var(--km-text-muted)]">Within next 3 days</span>
+    </a>
+
+    <a href="/cart" class="p-4 sm:p-5 flex flex-col justify-between gap-1.5 hover:bg-[var(--km-surface-2)]/50 transition-colors">
+      <span class="text-xs font-semibold text-[var(--km-text-muted)]">Shopping Cart</span>
+      <span id="dashCartCount" class="text-2xl sm:text-3xl font-bold font-display tabular-nums text-[var(--km-text)] leading-none">—</span>
+      <span id="dashCartTotal" class="text-[11px] text-[var(--km-text-muted)] font-mono tabular-nums">Est. ₹0.00</span>
+    </a>
+
+    <a href="/food-rescue" class="p-4 sm:p-5 flex flex-col justify-between gap-1.5 hover:bg-[var(--km-surface-2)]/50 transition-colors">
+      <span class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Food Saved</span>
+      <span id="dashFoodSaved" class="text-2xl sm:text-3xl font-bold font-display tabular-nums text-emerald-700 dark:text-emerald-300 leading-none">—</span>
+      <span id="dashRecipesReady" class="text-[11px] text-[var(--km-text-muted)] font-mono tabular-nums">Items used on time</span>
+    </a>
+  </section>
+
+  <!-- Main 2-Column Workspace -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+    <!-- Left: Use Soon / Priority Pantry Items -->
+    <section class="lg:col-span-7 lak-card overflow-hidden">
+      <div class="px-5 py-4 border-b border-[var(--km-border-light)] flex items-center justify-between gap-3">
+        <div>
+          <h2 class="font-display font-bold text-base text-[var(--km-text)]">Use Soon</h2>
+          <p class="text-xs text-[var(--km-text-muted)]">Groceries ordered by closest expiry date</p>
+        </div>
+        <a href="/kitchen" class="text-xs font-semibold text-[var(--km-primary)] hover:underline whitespace-nowrap shrink-0">View All &rarr;</a>
+      </div>
+
+      <div id="dashPriorityList" class="divide-y divide-[var(--km-border-light)]">
+        <div class="p-4 space-y-3">
+          <div class="skeleton h-10 rounded-lg"></div>
+          <div class="skeleton h-10 rounded-lg"></div>
+          <div class="skeleton h-10 rounded-lg"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: Today's Meals & Quick Recipe Ideas -->
+    <section class="lg:col-span-5 lak-card overflow-hidden divide-y divide-[var(--km-border-light)]">
+      <!-- Today's Meals -->
+      <div class="p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="font-display font-bold text-base text-[var(--km-text)]">Today's Meals</h2>
+            <p id="dashTodayLabel" class="text-xs text-[var(--km-text-muted)]">Scheduled from your meal plan</p>
+          </div>
+          <a href="/meal-planner" class="text-xs font-semibold text-[var(--km-primary)] hover:underline whitespace-nowrap shrink-0">Planner &rarr;</a>
+        </div>
+
+        <div id="dashTodayMeals" class="divide-y divide-[var(--km-border-light)]">
+          <div class="py-3"><div class="skeleton h-9 rounded-lg"></div></div>
+          <div class="py-3"><div class="skeleton h-9 rounded-lg"></div></div>
+        </div>
+      </div>
+
+      <!-- Ready to Cook Recipes -->
+      <div class="p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="font-display font-bold text-base text-[var(--km-text)]">Ready to Cook</h2>
+            <p class="text-xs text-[var(--km-text-muted)]">Best matches using your current stock</p>
+          </div>
+          <a href="/food-rescue" class="text-xs font-semibold text-[var(--km-primary)] hover:underline whitespace-nowrap shrink-0">Recipes &rarr;</a>
+        </div>
+
+        <div id="dashRecipesList" class="divide-y divide-[var(--km-border-light)]">
+          <div class="py-3"><div class="skeleton h-9 rounded-lg"></div></div>
+          <div class="py-3"><div class="skeleton h-9 rounded-lg"></div></div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Pantry Stock by Category -->
+  <section class="lak-card p-5 space-y-3">
+    <div class="flex items-center justify-between gap-2">
+      <h2 class="font-display font-bold text-base text-[var(--km-text)]">Pantry Overview</h2>
+      <a href="/kitchen" class="text-xs font-semibold text-[var(--km-primary)] hover:underline whitespace-nowrap shrink-0">Manage Categories &rarr;</a>
+    </div>
+    <div id="dashCategoryBars" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+      <div class="skeleton h-10 rounded-lg"></div>
+      <div class="skeleton h-10 rounded-lg"></div>
+      <div class="skeleton h-10 rounded-lg"></div>
+      <div class="skeleton h-10 rounded-lg"></div>
+    </div>
+  </section>
+
+</div>
+
+<!-- Quick Add Food Modal -->
+<div id="dashAddFoodModal" role="dialog" aria-modal="true" aria-labelledby="dashAddFoodTitle" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45">
+  <div class="w-full max-w-md bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl shadow-2xl p-6 space-y-4">
+    <div class="flex items-center justify-between border-b border-[var(--km-border-light)] pb-3">
+      <h3 id="dashAddFoodTitle" class="font-display font-bold text-lg text-[var(--km-text)]">Add Food Item</h3>
+      <button type="button" onclick="window.closeModal('dashAddFoodModal')" class="p-1.5 rounded-lg text-[var(--km-text-muted)] hover:text-[var(--km-text)] text-lg leading-none" aria-label="Close">&times;</button>
+    </div>
+
+    <form id="dashQuickAddForm" onsubmit="window.submitDashQuickAdd(event)" class="space-y-3.5">
+      <div>
+        <label for="dashAddName" class="block text-xs font-semibold text-[var(--km-text-muted)] mb-1">Item Name *</label>
+        <input id="dashAddName" type="text" required placeholder="e.g. Milk, Tomatoes, Bread" class="w-full px-3.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-sm text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
+      </div>
+
+      <div class="grid grid-cols-3 gap-2.5">
+        <div>
+          <label for="dashAddQty" class="block text-xs font-semibold text-[var(--km-text-muted)] mb-1">Qty</label>
+          <input id="dashAddQty" type="number" min="0.1" step="any" value="1" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-sm font-mono tabular-nums text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
+        </div>
+        <div>
+          <label for="dashAddUnit" class="block text-xs font-semibold text-[var(--km-text-muted)] mb-1">Unit</label>
+          <select id="dashAddUnit" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-sm text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
+            <option value="pcs">pcs</option>
+            <option value="kg">kg</option>
+            <option value="g">g</option>
+            <option value="L">L</option>
+            <option value="ml">ml</option>
+            <option value="pack">pack</option>
+          </select>
+        </div>
+        <div>
+          <label for="dashAddCategory" class="block text-xs font-semibold text-[var(--km-text-muted)] mb-1">Category</label>
+          <select id="dashAddCategory" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-sm text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
+            <option value="General">General</option>
+            <option value="Dairy">Dairy</option>
+            <option value="Produce">Produce</option>
+            <option value="Bakery">Bakery</option>
+            <option value="Pantry">Pantry</option>
+            <option value="Snacks">Snacks</option>
+            <option value="Beverages">Beverages</option>
+            <option value="Spices">Spices</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <div>
+          <label for="dashAddExpiry" class="block text-xs font-semibold text-[var(--km-text-muted)] mb-1">Expiry Date (Optional)</label>
+          <input id="dashAddExpiry" type="date" class="w-full px-3.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-sm font-mono tabular-nums text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
+        </div>
+        <div>
+          <label for="dashAddCost" class="block text-xs font-semibold text-[var(--km-text-muted)] mb-1">Price (₹) (Optional)</label>
+          <input id="dashAddCost" type="number" min="0" step="0.5" placeholder="0.00" class="w-full px-3.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-sm font-mono tabular-nums text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button type="button" onclick="window.closeModal('dashAddFoodModal')" class="px-4 py-2 rounded-xl text-xs font-semibold text-[var(--km-text-muted)] hover:text-[var(--km-text)]">Cancel</button>
+        <button type="submit" class="lak-btn-primary">Save to Pantry</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  function esc(val) {
+    return window.escapeHtml ? window.escapeHtml(String(val ?? '')) : String(val ?? '');
+  }
+
+  function formatDaysLabel(item) {
+    if (!item.expiry_date) return 'No expiry date';
+    const d = Number(item.days_remaining);
+    if (Number.isNaN(d)) return item.expiry_date;
+    if (d < 0) return `Expired ${Math.abs(d)}d ago`;
+    if (d === 0) return 'Expires today';
+    if (d === 1) return 'Expires tomorrow';
+    return `${d}d left · ${item.expiry_date}`;
+  }
+
+  function statusTextClass(item) {
+    if (item.status === 'expired') return 'text-rose-700 dark:text-rose-300 font-semibold';
+    if (item.status === 'today' || item.status === 'soon') return 'text-amber-700 dark:text-amber-300 font-semibold';
+    return 'text-[var(--km-text-muted)]';
+  }
+
+  window.loadDashboard = async function () {
+    try {
+      const [statsRes, invRes, cartRes, recipesRes, planRes] = await Promise.all([
+        fetch('/api/stats').catch(() => null),
+        fetch('/api/inventory').catch(() => null),
+        fetch('/api/cart').catch(() => null),
+        fetch('/api/food-rescue').catch(() => null),
+        fetch('/api/meal-planner').catch(() => null),
+      ]);
+
+      const stats = statsRes && statsRes.ok ? await statsRes.json() : {};
+      const items = invRes && invRes.ok ? await invRes.json() : [];
+      const cartData = cartRes && cartRes.ok ? await cartRes.json() : {};
+      const recipes = recipesRes && recipesRes.ok ? await recipesRes.json() : [];
+      const mealPlan = planRes && planRes.ok ? await planRes.json() : null;
+
+      // 1. KPI Strip
+      const totalItems = Number(stats.total_items ?? items.length ?? 0);
+      const expiringSoon = Number(stats.expiring_soon ?? 0);
+      const expiredCount = Number(stats.expired_items ?? 0);
+      const foodSaved = Number(stats.food_saved ?? stats.consumed_count ?? 0);
+
+      const cartItems = Array.isArray(cartData.items) ? cartData.items : [];
+      const cartTotal = Number(cartData.budget?.total_cost ?? 0);
+
+      const elTotal = document.getElementById('dashTotalItems');
+      const elExpiredSub = document.getElementById('dashExpiredSub');
+      const elExpiring = document.getElementById('dashExpiringSoon');
+      const elCartCount = document.getElementById('dashCartCount');
+      const elCartTotal = document.getElementById('dashCartTotal');
+      const elSaved = document.getElementById('dashFoodSaved');
+      const elRecipesReady = document.getElementById('dashRecipesReady');
+
+      if (elTotal) elTotal.textContent = String(totalItems);
+      if (elExpiredSub) {
+        elExpiredSub.textContent = expiredCount > 0 ? `${expiredCount} expired` : 'All stock tracked';
+      }
+      if (elExpiring) elExpiring.textContent = String(expiringSoon);
+      if (elCartCount) elCartCount.textContent = String(cartItems.length);
+      if (elCartTotal) elCartTotal.textContent = `Est. ₹${cartTotal.toFixed(2)}`;
+      if (elSaved) elSaved.textContent = String(foodSaved);
+
+      const cookableCount = Array.isArray(recipes)
+        ? recipes.filter((r) => Number(r.match_percentage || 0) >= 50).length
+        : 0;
+      if (elRecipesReady) {
+        elRecipesReady.textContent = cookableCount > 0 ? `${cookableCount} recipes ready` : 'Items used on time';
+      }
+
+      // 2. Priority "Use Soon" List (top 6 sorted by urgency / soonest expiry)
+      renderPriorityList(Array.isArray(items) ? items : []);
+
+      // 3. Today's Meals
+      renderTodayMeals(mealPlan);
+
+      // 4. Top Ready Recipes
+      renderReadyRecipes(Array.isArray(recipes) ? recipes : []);
+
+      // 5. Category Overview
+      renderCategoryBars(Array.isArray(items) ? items : []);
+    } catch (err) {
+      console.error('[Dashboard] Load error:', err);
+    }
+  };
+
+  function renderPriorityList(items) {
+    const container = document.getElementById('dashPriorityList');
+    if (!container) return;
+
+    if (items.length === 0) {
+      container.innerHTML = `
+        <div class="p-8 text-center space-y-3">
+          <p class="text-sm font-semibold text-[var(--km-text)]">Your pantry is empty</p>
+          <p class="text-xs text-[var(--km-text-muted)]">Add groceries to track expiry dates and get meal suggestions.</p>
+          <button type="button" onclick="openModal('dashAddFoodModal')" class="lak-btn-primary text-xs">Add First Item</button>
+        </div>
+      `;
+      return;
+    }
+
+    const sorted = [...items].sort((a, b) => {
+      const da = a.expiry_date ? Number(a.days_remaining ?? 999) : 9999;
+      const db = b.expiry_date ? Number(b.days_remaining ?? 999) : 9999;
+      return da - db;
+    });
+
+    const topItems = sorted.slice(0, 6);
+    container.innerHTML = topItems.map((it) => {
+      const c = Number(it.cost || 0);
+      const priceText = c > 0 ? `<span aria-hidden="true" class="text-[var(--km-text-muted)]">&middot;</span><span class="font-mono tabular-nums text-[var(--km-text-muted)]">₹${c % 1 === 0 ? c : c.toFixed(2)}</span>` : '';
+      return `
+      <div class="px-5 py-3 flex items-center justify-between gap-3 hover:bg-[var(--km-surface-2)]/40 transition-colors">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-baseline gap-2 flex-wrap">
+            <span class="font-semibold text-sm text-[var(--km-text)] truncate">${esc(it.name)}</span>
+            <span class="text-xs text-[var(--km-text-muted)] font-mono tabular-nums">${Number(it.quantity || 1)} ${esc(it.unit || 'pcs')}</span>
+          </div>
+          <div class="flex items-center gap-1.5 text-xs mt-0.5 flex-wrap">
+            <span class="text-[var(--km-text-muted)]">${esc(it.category || 'General')}</span>
+            ${priceText}
+            <span aria-hidden="true" class="text-[var(--km-text-muted)]">&middot;</span>
+            <span class="font-mono tabular-nums ${statusTextClass(it)}">${esc(formatDaysLabel(it))}</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" onclick="window.dashMarkUsed(${Number(it.id)})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-safe-bg)] text-[var(--km-primary)] hover:opacity-85 transition-opacity whitespace-nowrap">
+            Used
+          </button>
+          <button type="button" onclick="window.dashAddToCart(${Number(it.id)})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] border border-[var(--km-border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors whitespace-nowrap">
+            + Cart
+          </button>
+        </div>
+      </div>
+    `;
+    }).join('');
+  }
+
+  function renderTodayMeals(mealPlan) {
+    const container = document.getElementById('dashTodayMeals');
+    const labelEl = document.getElementById('dashTodayLabel');
+    if (!container) return;
+
+    if (!mealPlan || !Array.isArray(mealPlan.days) || mealPlan.days.length === 0) {
+      container.innerHTML = `
+        <div class="py-4 text-xs text-[var(--km-text-muted)] space-y-2">
+          <p>No weekly meal plan generated yet.</p>
+          <a href="/meal-planner" class="inline-block font-semibold text-[var(--km-primary)] hover:underline">Create 7-Day Plan &rarr;</a>
+        </div>
+      `;
+      return;
+    }
+
+    // JS getDay(): Sun=0, Mon=1..Sat=6 -> plan days start Monday=0
+    const jsDay = new Date().getDay();
+    const mondayIdx = jsDay === 0 ? 6 : jsDay - 1;
+    const todayPlan = mealPlan.days[mondayIdx] || mealPlan.days[0];
+    if (labelEl && todayPlan.day) {
+      labelEl.textContent = `${todayPlan.day}'s schedule`;
+    }
+
+    const slots = ['breakfast', 'lunch', 'dinner']
+      .map((mt) => ({ type: mt, slot: todayPlan[mt] }))
+      .filter((x) => x.slot && x.slot.title);
+
+    if (slots.length === 0) {
+      container.innerHTML = `<div class="py-3 text-xs text-[var(--km-text-muted)]">No meals planned for today.</div>`;
+      return;
+    }
+
+    container.innerHTML = slots.map(({ type, slot }) => `
+      <div class="py-2.5 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-[11px] font-semibold text-[var(--km-text-muted)] capitalize">${esc(type)}</div>
+          <div class="text-sm font-semibold text-[var(--km-text)] truncate ${slot.cooked ? 'line-through opacity-60' : ''}">${esc(slot.title)}</div>
+        </div>
+        <span class="text-xs font-mono tabular-nums text-[var(--km-text-muted)] shrink-0">
+          ${slot.cooked ? 'Cooked' : `${Number(slot.prep_minutes || 20)}m`}
+        </span>
+      </div>
+    `).join('');
+  }
+
+  function renderReadyRecipes(recipes) {
+    const container = document.getElementById('dashRecipesList');
+    if (!container) return;
+
+    const topRecipes = recipes.slice(0, 3);
+    if (topRecipes.length === 0) {
+      container.innerHTML = `<div class="py-3 text-xs text-[var(--km-text-muted)]">Add pantry items to see matching recipes.</div>`;
+      return;
+    }
+
+    container.innerHTML = topRecipes.map((rec) => {
+      const title = rec.title || rec.name || rec.recipe_name || 'Recipe';
+      const pct = Number(rec.match_percentage || 0);
+      const mins = Number(rec.cook_time || rec.cooking_time_minutes || 20);
+      return `
+        <a href="/food-rescue" class="py-2.5 flex items-center justify-between gap-3 hover:opacity-80 transition-opacity">
+          <div class="min-w-0">
+            <div class="text-sm font-semibold text-[var(--km-text)] truncate">${esc(title)}</div>
+            <div class="text-xs text-[var(--km-text-muted)] font-mono tabular-nums">${mins} mins &middot; ${pct}% match</div>
+          </div>
+          <span class="text-xs font-semibold text-[var(--km-primary)] shrink-0">Cook &rarr;</span>
+        </a>
+      `;
+    }).join('');
+  }
+
+  function renderCategoryBars(items) {
+    const container = document.getElementById('dashCategoryBars');
+    if (!container) return;
+
+    if (items.length === 0) {
+      container.innerHTML = `<div class="col-span-full text-xs text-[var(--km-text-muted)]">No categories populated yet.</div>`;
+      return;
+    }
+
+    const counts = {};
+    items.forEach((it) => {
+      const c = it.category || 'General';
+      counts[c] = (counts[c] || 0) + 1;
+    });
+
+    const sorted = Object.entries(counts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8);
+    const total = items.length || 1;
+
+    container.innerHTML = sorted.map(([cat, count]) => {
+      const pct = Math.max(8, Math.round((count / total) * 100));
+      return `
+        <a href="/kitchen" class="space-y-1.5 group block">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold text-[var(--km-text)] group-hover:text-[var(--km-primary)] transition-colors">${esc(cat)}</span>
+            <span class="font-mono tabular-nums text-[var(--km-text-muted)]">${count}</span>
+          </div>
+          <div class="h-1.5 w-full rounded-full bg-[var(--km-surface-2)] overflow-hidden">
+            <div class="h-full rounded-full bg-[var(--km-primary)]" style="width: ${pct}%;"></div>
+          </div>
+        </a>
+      `;
+    }).join('');
+  }
+
+  window.dashMarkUsed = async function (id) {
+    try {
+      const res = await fetch(`/api/inventory/${id}/consume`, { method: 'POST' });
+      if (res.ok) {
+        window.showToast?.('Marked as used!', 'success');
+        window.loadDashboard();
+      }
+    } catch (e) {
+      window.showToast?.('Could not update item', 'error');
+    }
+  };
+
+  window.dashAddToCart = async function (id) {
+    try {
+      const invRes = await fetch('/api/inventory');
+      const items = invRes.ok ? await invRes.json() : [];
+      const item = items.find((x) => x.id === id);
+      if (!item) return;
+      const res = await fetch('/api/cart/quick-add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          inventory_id: item.id,
+          name: item.name,
+          quantity: item.quantity || 1,
+          unit: item.unit || 'pcs',
+          category: item.category || 'General',
+          reason: `Restock ${item.name}`
+        })
+      });
+      if (res.ok) {
+        window.updateNavCartBadge?.();
+        window.showToast?.(`Added ${item.name} to Shopping Cart`, 'success');
+        window.loadDashboard();
+      }
+    } catch (e) {
+      window.showToast?.('Could not add to cart', 'error');
+    }
+  };
+
+  window.submitDashQuickAdd = async function (e) {
+    e.preventDefault();
+    const name = document.getElementById('dashAddName')?.value.trim();
+    if (!name) return;
+    const payload = {
+      name,
+      quantity: Number(document.getElementById('dashAddQty')?.value || 1) || 1,
+      unit: document.getElementById('dashAddUnit')?.value || 'pcs',
+      category: document.getElementById('dashAddCategory')?.value || 'General',
+      expiry_date: document.getElementById('dashAddExpiry')?.value || null,
+      cost: Number(document.getElementById('dashAddCost')?.value || 0) || 0,
+    };
+    try {
+      const res = await fetch('/api/inventory', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not add item');
+      document.getElementById('dashQuickAddForm')?.reset();
+      window.closeModal?.('dashAddFoodModal');
+      window.showToast?.(`Added ${name} to My Kitchen`, 'success');
+      window.loadDashboard();
+    } catch (err) {
+      window.showToast?.(err.message || 'Failed to add item', 'error');
+    }
+  };
+
+  document.addEventListener('DOMContentLoaded', window.loadDashboard);
+  document.addEventListener('km:pageloaded', () => {
+    if (document.getElementById('dashPriorityList')) window.loadDashboard();
+  });
+  window.addEventListener('kitchen:inventory_updated', () => {
+    if (document.getElementById('dashPriorityList')) window.loadDashboard();
+  });
+})();
+</script>
+{% endblock %}

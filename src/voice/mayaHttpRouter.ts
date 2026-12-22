@@ -1,7 +1,7 @@
 import os from 'os';
 import { Router, Request, Response } from 'express';
 import express from 'express';
-import { getGeminiApiKey, MAYA_LIVE_MODEL, MAYA_TEXT_MODEL, MAYA_TTS_MODEL } from '../geminiClient.js';
+import { getGeminiApiKey, MAYA_LIVE_MODEL, MAYA_TEXT_MODEL } from '../geminiClient.js';
 import { store } from '../store.js';
 import { getOllamaConfig, ollamaProvider } from '../ai/providers/ollamaProvider.js';
 import { inventoryService } from '../services/inventoryService.js';
@@ -188,7 +188,7 @@ export function createNativeMayaRouter(): Router {
       return;
     }
     res.setHeader('Content-Type', result.mimeType || 'audio/mpeg');
-    res.setHeader('X-TTS-Provider', result.provider || MAYA_TTS_MODEL);
+    res.setHeader('X-TTS-Provider', result.provider || 'omnivoice');
     res.setHeader('X-TTS-Lang', result.tts_lang);
     res.setHeader('X-TTS-Cache', result.cached ? 'HIT' : 'MISS');
     res.setHeader('X-TTS-Latency-Ms', String(result.latency_ms));
@@ -235,7 +235,7 @@ export function createNativeMayaRouter(): Router {
       return;
     }
     res.setHeader('Content-Type', result.mimeType || 'audio/mpeg');
-    res.setHeader('X-TTS-Provider', result.provider || MAYA_TTS_MODEL);
+    res.setHeader('X-TTS-Provider', result.provider || 'omnivoice');
     res.setHeader('X-TTS-Lang', result.tts_lang);
     res.setHeader('X-TTS-Cache', result.cached ? 'HIT' : 'MISS');
     res.setHeader('X-TTS-Latency-Ms', String(result.latency_ms));
@@ -416,7 +416,7 @@ export function createNativeMayaRouter(): Router {
       engine: 'Kitchen Mate Maya 5.0 Native Super Engine',
       live_model: MAYA_LIVE_MODEL,
       text_model: MAYA_TEXT_MODEL,
-      tts_model: MAYA_TTS_MODEL,
+      tts_model: (process.env.OMNIVOICE_MODEL || 'omnivoice').trim() || 'omnivoice',
       active_tts_provider: activeTts,
       tts_providers: ttsStatus.providers,
       tts_cache_entries: ttsStatus.cache_entries,
@@ -669,7 +669,7 @@ export function createNativeMayaRouter(): Router {
       ollama: {
         online: ollamaOnline,
         active_model: activeModel,
-        installed_models: ollamaModels.length ? ollamaModels : [MAYA_TEXT_MODEL, MAYA_LIVE_MODEL, MAYA_TTS_MODEL],
+        installed_models: ollamaModels.length ? ollamaModels : [MAYA_TEXT_MODEL, MAYA_LIVE_MODEL],
         free_ram_mb: freeMemMb,
       },
       hardware: {

@@ -17,7 +17,6 @@ export interface SafeStartupSummary {
   email_provider: string;
   email_webhook_secret_set: boolean;
   gemini_configured: boolean;
-  groq_configured: boolean;
   local_llm_enabled: boolean;
   default_timezone: string;
 }
@@ -67,7 +66,6 @@ export function getSafeStartupSummary(env: NodeJS.ProcessEnv = process.env): Saf
     email_provider: String(env.EMAIL_PROVIDER || 'mailpit').trim().toLowerCase(),
     email_webhook_secret_set: Boolean(String(env.EMAIL_WEBHOOK_SECRET || '').trim()),
     gemini_configured: Boolean(String(env.GEMINI_API_KEY || '').trim()),
-    groq_configured: Boolean(String(env.GROQ_API_KEY || '').trim()),
     local_llm_enabled: String(env.LOCAL_LLM_ENABLED || '').toLowerCase() === 'true',
     default_timezone: isValidTimezoneOrFallback(defaultTz) ? defaultTz : 'Asia/Kolkata',
   };
@@ -126,7 +124,7 @@ export function validateEnv(env: NodeJS.ProcessEnv = process.env): EnvValidation
     }
   }
 
-  if (!summary.gemini_configured && !summary.groq_configured && !summary.local_llm_enabled) {
+  if (!summary.gemini_configured && !summary.local_llm_enabled) {
     warnings.push('No cloud or local AI provider configured; Maya will operate in deterministic pantry-assistant mode.');
   }
 

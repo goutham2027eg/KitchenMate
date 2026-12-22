@@ -5,29 +5,22 @@
 {% block content %}
 <div class="space-y-8 page-transition max-w-3xl ambient-watermark-bg watermark-wellness">
   
-  <!-- Typographic Atelier Page Header -->
+  <!-- Page Header -->
   <header class="km-page-header">
-    <div class="space-y-1.5">
-      <div class="km-page-kicker">
-        <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-          <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-        </svg>
-        <span>Personalization &amp; Wellness</span>
-      </div>
-      <h1 class="km-page-title">Settings &amp; Health Profile</h1>
+    <div class="space-y-1">
+      <h1 class="km-page-title">Settings</h1>
       <p class="km-page-subtitle">
-        Configure your pantry preferences, dietary rules, allergens, and kitchen data storage.
+        Manage your account, diet preferences, alerts, and backups.
       </p>
     </div>
   </header>
 
-  <!-- Google Account & Firestore Cloud Persistence -->
+  <!-- Google Account & Cloud Sync -->
   <div class="lak-panel p-5 md:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-    <div class="space-y-1.5">
-      <div class="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--km-primary)]">Firebase Auth &amp; Cloud Firestore</div>
+    <div class="space-y-1">
       <h3 class="font-extrabold text-base text-[var(--km-text)] font-display">Google Account &amp; Cloud Sync</h3>
       <p id="settingsCloudStatus" class="text-xs text-[var(--km-text-muted)] leading-relaxed">
-        Not signed in. Sign in with Google to save your pantry, cart, meal plan, and price history to Firestore across devices.
+        Not signed in. Sign in with Google to save your kitchen data across devices.
       </p>
       <div id="settingsCloudHint" class="hidden pt-1">
         <a href="/settings" target="_blank" rel="noopener noreferrer" data-no-pjax="true" class="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--km-primary)] hover:underline">
@@ -40,7 +33,7 @@
         Sign in with Google
       </button>
       <button id="settingsSyncNowBtn" type="button" onclick="window.kmFirebase?.syncNow()" class="hidden lak-btn-secondary whitespace-nowrap">
-        Sync Cloud Now
+        Sync Now
       </button>
       <button id="settingsGoogleSignOutBtn" type="button" onclick="window.kmFirebase?.signOut()" class="hidden px-4 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-bold text-rose-700 dark:text-rose-300 whitespace-nowrap transition-colors">
         Sign Out
@@ -48,83 +41,18 @@
     </div>
   </div>
 
-  <!-- Smart Multi-Channel Notification Preferences -->
+  <!-- Notifications -->
   <div class="lak-panel p-5 md:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div class="space-y-1">
-      <div class="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--km-primary)]">In-App · Web Push · Email</div>
-      <h3 class="font-extrabold text-base text-[var(--km-text)] font-display">Smart Notification Channels &amp; Quiet Hours</h3>
+      <h3 class="font-extrabold text-base text-[var(--km-text)] font-display">Notifications</h3>
       <p class="text-xs text-[var(--km-text-muted)] leading-relaxed">
-        Manage expiry alerts, Browser Push devices, Daily Email Digests, quiet hours, and per-category delivery rules.
+        Manage expiry reminders, email digests, and quiet hours.
       </p>
     </div>
     <div class="flex flex-wrap items-center gap-2 shrink-0">
-      <a href="/notifications" class="lak-btn-secondary whitespace-nowrap">Notification Center</a>
-      <a href="/notifications/settings" class="lak-btn-primary whitespace-nowrap">Configure Alerts</a>
+      <a href="/notifications/settings" class="lak-btn-secondary whitespace-nowrap">Manage Alerts</a>
     </div>
   </div>
-
-  <!-- Profile Readiness & Dietary Safety Indicator -->
-  <section class="lak-panel overflow-hidden">
-    <div class="px-5 py-4 border-b border-[var(--km-border)] flex items-center justify-between flex-wrap gap-2">
-      <div class="flex items-center gap-2.5">
-        <svg class="w-5 h-5 text-[var(--km-primary)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-        </svg>
-        <div>
-          <h3 class="font-extrabold text-base text-[var(--km-text)] font-display">Profile Readiness &amp; Safety Guard</h3>
-          <p class="text-xs text-[var(--km-text-muted)]">Live monitoring of your personalization and diet screening safety</p>
-        </div>
-      </div>
-      <span id="settingsSetupBadge" class="text-xs font-bold text-[var(--km-primary)]">Profile Configured</span>
-    </div>
-
-    <div class="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--km-border)]">
-      <!-- 1. Profile Completion Progress -->
-      <div class="p-4 sm:p-5 flex flex-col justify-between gap-2">
-        <div>
-          <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--km-text-muted)] mb-1">Setup Completeness</div>
-          <div class="flex items-baseline gap-2">
-            <span id="setupScoreVal" class="text-2xl font-black text-[var(--km-primary)] font-display tabular-nums">100%</span>
-            <span class="text-xs text-[var(--km-text-muted)] font-medium">Readiness Index</span>
-          </div>
-        </div>
-        <div class="mt-2">
-          <div class="w-full h-1.5 rounded-full bg-[var(--km-surface-2)] overflow-hidden">
-            <div id="setupProgressBar" class="h-full bg-[var(--km-primary)] rounded-full transition-all duration-500" style="width: 100%;"></div>
-          </div>
-          <div id="setupMissingNotice" class="text-[11px] text-[var(--km-text-muted)] mt-1.5 font-medium">All essential preferences configured</div>
-        </div>
-      </div>
-
-      <!-- 2. Active Dietary Shield -->
-      <div class="p-4 sm:p-5 flex flex-col justify-between gap-2">
-        <div>
-          <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--km-text-muted)] mb-1">Dietary Safety Shield</div>
-          <div id="activeDietDisplay" class="text-base font-extrabold text-[var(--km-text)] capitalize flex items-center gap-1.5">
-            <span id="activeDietText">Vegetarian</span>
-          </div>
-        </div>
-        <div class="mt-2 text-xs text-[var(--km-text-muted)] flex items-center justify-between">
-          <span>Registered allergens:</span>
-          <span id="activeAllergensCount" class="font-extrabold font-mono tabular-nums text-amber-700 dark:text-amber-300">0 Screened</span>
-        </div>
-      </div>
-
-      <!-- 3. Kitchen Pantry Status -->
-      <div class="p-4 sm:p-5 flex flex-col justify-between gap-2">
-        <div>
-          <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--km-text-muted)] mb-1">Kitchen Storage Status</div>
-          <div class="text-base font-extrabold text-[var(--km-text)] flex items-center gap-1.5">
-            <span>Pantry Active</span>
-          </div>
-        </div>
-        <div class="mt-2 text-xs text-[var(--km-text-muted)] flex items-center justify-between">
-          <span>System Engine:</span>
-          <span class="font-extrabold text-[var(--km-primary)]">Online</span>
-        </div>
-      </div>
-    </div>
-  </section>
 
   <!-- 4. Health Profile & Dietary Safety -->
   <div class="lak-panel p-6 md:p-8 space-y-6">
@@ -227,40 +155,8 @@
     </div>
 
     <button onclick="saveAllPreferences()" class="w-full py-3 rounded-xl lak-btn-primary justify-center font-bold text-sm shadow-sm transition-all">
-      Save Health Profile & Preferences
+      Save Preferences
     </button>
-  </div>
-
-  <!-- 4. Personal AI Memory & Hybrid AI Status -->
-  <div class="lak-panel p-6 md:p-8 space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h3 class="font-extrabold text-lg text-[var(--km-text)] font-display">Personal AI Memory & Engine Mode</h3>
-        <p class="text-xs text-[var(--km-text-muted)]">Review, edit, or delete saved AI preferences for your session. Stored strictly isolated from other users.</p>
-      </div>
-      <span id="settingsAiHealthBadge" class="px-3 py-1 rounded-md text-xs font-bold bg-[var(--km-info-bg)] text-[var(--km-info)] border border-[var(--km-border)]">Checking AI engine...</span>
-    </div>
-
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-3 pt-1">
-      <select id="memCatInput" class="px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs font-bold text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
-        <option value="food_preference">Food Preference</option>
-        <option value="favorite_recipe">Favorite Recipe</option>
-        <option value="shopping_preference">Shopping Preference</option>
-        <option value="budget">Budget Target</option>
-        <option value="unit_preference">Unit Preference</option>
-      </select>
-      <input type="text" id="memKeyInput" placeholder="Preference key (e.g. milk_type)" class="px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
-      <input type="text" id="memValInput" placeholder="Preference value (e.g. Oat milk)" class="px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
-      <button type="button" onclick="addPersonalMemoryRecord()" class="lak-btn-primary justify-center text-xs shadow-sm">Save Memory</button>
-    </div>
-
-    <div id="settingsMemoryList" class="space-y-2 text-xs text-[var(--km-text-muted)]">Loading memories...</div>
-
-    <div class="pt-1 flex justify-end">
-      <button type="button" onclick="clearPersonalMemories()" class="px-4 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/25 font-bold text-xs transition-colors">
-        Clear All AI Memories
-      </button>
-    </div>
   </div>
 
   <!-- 5. Data Management -->
@@ -367,63 +263,8 @@
           cb.checked = alls.includes(cb.value.toLowerCase());
         });
       }
-      updateSettingsReadiness();
     } catch(e) {}
   }
-
-  function updateSettingsReadiness() {
-    let score = 0;
-    const maxScore = 2;
-
-    // 1. Diet mode selected
-    const selectedDiet = document.querySelector('input[name="healthDietRadio"]:checked')?.value || 'vegetarian';
-    if (selectedDiet) score++;
-
-    // 2. Conditions & Allergens screened
-    score++;
-
-    const percent = Math.min(100, Math.round((score / maxScore) * 100));
-    const scoreVal = document.getElementById('setupScoreVal');
-    const progressBar = document.getElementById('setupProgressBar');
-    const setupBadge = document.getElementById('settingsSetupBadge');
-    const missingNotice = document.getElementById('setupMissingNotice');
-
-    if (scoreVal) scoreVal.textContent = percent + '%';
-    if (progressBar) progressBar.style.width = percent + '%';
-
-    if (percent === 100) {
-      if (setupBadge) {
-        setupBadge.textContent = 'Profile Complete & Guarded';
-        setupBadge.className = 'text-xs font-bold text-[var(--km-primary)]';
-      }
-      if (missingNotice) missingNotice.textContent = 'All personalization & dietary safety guards active';
-    } else {
-      if (setupBadge) {
-        setupBadge.textContent = 'Setup In Progress';
-        setupBadge.className = 'text-xs font-bold text-amber-700 dark:text-amber-300';
-      }
-      if (missingNotice) missingNotice.textContent = 'Complete recommended settings below';
-    }
-
-    // Active Diet Display
-    const activeDietDisplay = document.getElementById('activeDietDisplay');
-    if (activeDietDisplay) {
-      activeDietDisplay.innerHTML = `<span id="activeDietText" class="capitalize">${selectedDiet}</span>`;
-    }
-
-    // Allergens Count
-    const allergensChecked = document.querySelectorAll('.allergen-cb:checked').length;
-    const activeAllergensCount = document.getElementById('activeAllergensCount');
-    if (activeAllergensCount) {
-      activeAllergensCount.textContent = allergensChecked + ' Screened';
-    }
-  }
-
-  document.addEventListener('change', (e) => {
-    if (e.target.matches('.allergen-cb, .condition-cb, input[name="healthDietRadio"]')) {
-      updateSettingsReadiness();
-    }
-  });
 
   document.addEventListener('DOMContentLoaded', () => {
     loadHealthProfile();
@@ -431,7 +272,6 @@
   document.addEventListener('km:pageloaded', () => {
     if (document.querySelector('input[name="healthDietRadio"]')) {
       loadHealthProfile();
-      loadPersonalMemoryAndAiHealth();
     }
   });
 
@@ -501,88 +341,5 @@
       }
     } catch(e) {}
   }
-
-  async function loadPersonalMemoryAndAiHealth() {
-    const healthBadge = document.getElementById('settingsAiHealthBadge');
-    try {
-      const hRes = await fetch('/api/ai/health');
-      if (hRes.ok && healthBadge) {
-        const h = await hRes.json();
-        const modeLabel = h.activeMode === 'online_cloud'
-          ? `Online Cloud (${h.activeProvider})`
-          : h.activeMode === 'local_ollama'
-          ? 'Local Ollama LLM'
-          : 'Offline Deterministic';
-        healthBadge.textContent = `Mode: ${modeLabel}`;
-      }
-    } catch {}
-
-    const listEl = document.getElementById('settingsMemoryList');
-    if (!listEl) return;
-    try {
-      const res = await fetch('/api/ai/memory');
-      if (!res.ok) return;
-      const data = await res.json();
-      const items = data.memories || [];
-      if (items.length === 0) {
-        listEl.innerHTML = '<div class="p-3 rounded-xl border border-[var(--km-border)] bg-[var(--km-surface-2)]">No saved personal AI memories yet.</div>';
-        return;
-      }
-      listEl.innerHTML = '';
-      items.forEach((m) => {
-        const row = document.createElement('div');
-        row.className = 'flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)]';
-        const info = document.createElement('div');
-        info.innerHTML = `<span class="font-bold text-[var(--km-text)]"></span> <span class="opacity-70"></span>`;
-        info.querySelector('span:first-child').textContent = `${m.mem_key}: ${m.mem_value}`;
-        info.querySelector('span:last-child').textContent = `(${m.category})`;
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-300 font-bold text-[11px]';
-        delBtn.textContent = 'Delete';
-        delBtn.onclick = async () => {
-          await fetch(`/api/ai/memory/${m.id}`, { method: 'DELETE' });
-          loadPersonalMemoryAndAiHealth();
-        };
-        row.appendChild(info);
-        row.appendChild(delBtn);
-        listEl.appendChild(row);
-      });
-    } catch {}
-  }
-
-  async function addPersonalMemoryRecord() {
-    const category = document.getElementById('memCatInput')?.value || 'food_preference';
-    const key = document.getElementById('memKeyInput')?.value?.trim();
-    const value = document.getElementById('memValInput')?.value?.trim();
-    if (!key || !value) {
-      window.showToast('Please enter both memory key and value.', 'warning');
-      return;
-    }
-    const res = await fetch('/api/ai/memory', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ category, key, value }),
-    });
-    if (res.ok) {
-      document.getElementById('memKeyInput').value = '';
-      document.getElementById('memValInput').value = '';
-      window.showToast('Personal AI memory saved.', 'success');
-      loadPersonalMemoryAndAiHealth();
-    } else {
-      const err = await res.json().catch(() => ({}));
-      window.showToast(err.error || 'Could not save memory', 'error');
-    }
-  }
-
-  async function clearPersonalMemories() {
-    const res = await fetch('/api/ai/memory', { method: 'DELETE' });
-    if (res.ok) {
-      window.showToast('Cleared personal AI memories.', 'success');
-      loadPersonalMemoryAndAiHealth();
-    }
-  }
-
-  document.addEventListener('DOMContentLoaded', loadPersonalMemoryAndAiHealth);
 </script>
 {% endblock %}

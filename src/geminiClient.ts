@@ -2,7 +2,6 @@ import { GoogleGenAI } from '@google/genai';
 
 export const MAYA_TEXT_MODEL = 'gemini-4-hydrogen';
 export const MAYA_LIVE_MODEL = 'gemini-4-live';
-export const MAYA_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
 export const MAYA_TRANSCRIBE_MODEL = 'gemini-3.5-transcribe';
 
 let cachedClient: GoogleGenAI | null = null;
@@ -34,8 +33,7 @@ export function getGeminiClient(): GoogleGenAI | null {
 }
 
 /**
- * Live API (`gemini-4-live`), Neural TTS (`gemini-3.8-flash-lite-tts`),
- * and Transcription (`gemini-3.5-transcribe`) require `apiVersion: 'v1beta'`.
+ * Live API (`gemini-4-live`) and Transcription (`gemini-3.5-transcribe`) require `apiVersion: 'v1beta'`.
  */
 export function getBetaGeminiClient(): GoogleGenAI | null {
   const apiKey = getGeminiApiKey();

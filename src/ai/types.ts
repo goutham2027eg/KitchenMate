@@ -2,7 +2,7 @@ export type AIMode = 'online_cloud' | 'local_ollama' | 'offline_deterministic';
 
 export type AIModePreference = 'auto' | AIMode;
 
-export type AIProviderName = 'gemini' | 'groq' | 'ollama' | 'deterministic';
+export type AIProviderName = 'gemini' | 'ollama' | 'deterministic';
 
 export type AIThinkingLevel = 'LOW' | 'MEDIUM' | 'HIGH';
 

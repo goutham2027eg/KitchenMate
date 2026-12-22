@@ -29,16 +29,11 @@ export interface VoicePreset {
   key: string;
   label: string;
   gender: 'girl' | 'boy';
-  geminiVoice: string;
   language: string;
   description: string;
   accent?: string;
   defaultRate?: number;
   defaultPitch?: 'low' | 'mid' | 'high';
-  azureVoiceEn?: string;
-  azureVoiceTa?: string;
-  googleVoiceEn?: string;
-  googleVoiceTa?: string;
   browserVoiceHints?: string[];
 }
 
@@ -46,16 +41,11 @@ export const VOICE_PRESETS: VoicePreset[] = MAYA_VOICE_PRESETS.map((p) => ({
   key: p.key,
   label: p.label,
   gender: p.gender,
-  geminiVoice: p.geminiVoice,
   language: p.language,
   description: p.description,
   accent: p.accent,
   defaultRate: p.defaultRate,
   defaultPitch: p.defaultPitch,
-  azureVoiceEn: p.azureVoiceEn,
-  azureVoiceTa: p.azureVoiceTa,
-  googleVoiceEn: p.googleVoiceEn,
-  googleVoiceTa: p.googleVoiceTa,
   browserVoiceHints: p.browserVoiceHints,
 }));
 

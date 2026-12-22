@@ -16,7 +16,6 @@ No Google Cloud OAuth2 client, consent screen, or paid email provider is require
 5. Add these backend-only variables to `food project/.env` (never commit `.env` or expose `EMAIL_PASS` in frontend JS):
 
 ```env
-EMAIL_HOST=smtp.gmail.com
 EMAIL_PORT=587
 EMAIL_SECURE=false
 EMAIL_USER=your-address@gmail.com

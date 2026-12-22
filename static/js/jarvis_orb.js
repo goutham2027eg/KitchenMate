@@ -188,10 +188,6 @@ class JarvisOrbController {
         window.mayaVoice?.interrupt?.();
         return;
       }
-      if (!this.isContinuous && !this.isLiveDuplex) {
-        this.startConversation();
-        return;
-      }
       this.togglePanel();
     });
 

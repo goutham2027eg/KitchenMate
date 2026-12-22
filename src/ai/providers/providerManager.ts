@@ -8,7 +8,6 @@ import {
   ProviderCircuitStatus,
 } from '../types.js';
 import { geminiProvider } from './geminiProvider.js';
-import { groqProvider } from './groqProvider.js';
 import { ollamaProvider } from './ollamaProvider.js';
 
 interface CircuitState {
@@ -26,7 +25,6 @@ class AIProviderManager {
 
   private testHooks: {
     geminiChat?: (opts: AIChatOptions) => Promise<AIChatResult>;
-    groqChat?: (opts: AIChatOptions) => Promise<AIChatResult>;
     ollamaChat?: (opts: AIChatOptions) => Promise<AIChatResult>;
     ollamaAvailable?: () => Promise<boolean>;
   } = {};
@@ -123,7 +121,6 @@ class AIProviderManager {
     preferredMode: AIModePreference = 'auto'
   ): Promise<AIHealthSnapshot> {
     const geminiConfigured = Boolean(this.testHooks.geminiChat) || geminiProvider.isConfigured();
-    const groqConfigured = Boolean(this.testHooks.groqChat) || groqProvider.isConfigured();
     const forceOllamaProbe = preferredMode === 'local_ollama';
     const ollamaAvail = this.testHooks.ollamaAvailable
       ? await this.testHooks.ollamaAvailable()
@@ -152,7 +149,6 @@ class AIProviderManager {
     const allowOllama = preferredMode !== 'offline_deterministic';
 
     const gStatus = buildStatus('gemini', geminiConfigured, geminiConfigured && allowCloud);
-    const qStatus = buildStatus('groq', groqConfigured, groqConfigured && allowCloud);
     const oStatus = buildStatus('ollama', true, ollamaAvail && allowOllama);
     const dStatus = buildStatus('deterministic', true, true);
 
@@ -165,9 +161,6 @@ class AIProviderManager {
     } else if (allowCloud && gStatus.available) {
       activeMode = 'online_cloud';
       activeProvider = 'gemini';
-    } else if (allowCloud && qStatus.available) {
-      activeMode = 'online_cloud';
-      activeProvider = 'groq';
     } else if (allowOllama && oStatus.available) {
       activeMode = 'local_ollama';
       activeProvider = 'ollama';
@@ -177,14 +170,14 @@ class AIProviderManager {
       activeMode,
       activeProvider,
       privacyModeSupported: true,
-      providers: [gStatus, qStatus, oStatus, dStatus],
+      providers: [gStatus, oStatus, dStatus],
       checkedAt: new Date().toISOString(),
     };
   }
 
   /**
    * Automatic Hybrid Fallback Chain honoring privacyMode & preferredMode:
-   * Online Cloud (Gemini -> Groq) -> Local Ollama -> Deterministic Fallback signal (null)
+   * Online Cloud (Gemini) -> Local Ollama -> Deterministic Fallback signal (null)
    */
   async executeChat(opts: AIChatOptions): Promise<{
     result: AIChatResult | null;
@@ -218,21 +211,6 @@ class AIProviderManager {
           return { result, activeMode: 'online_cloud', activeProvider: 'gemini', errors };
         } catch (err) {
           errors.push(`gemini: ${err instanceof Error ? err.message : String(err)}`);
-        }
-      }
-
-      // 2. Secondary Cloud Provider: Groq
-      const canGroq = (Boolean(this.testHooks.groqChat) || groqProvider.isConfigured()) && !this.isCircuitOpen('groq');
-      if (canGroq) {
-        try {
-          const fn = () =>
-            this.testHooks.groqChat ? this.testHooks.groqChat(opts) : groqProvider.chat(opts);
-          const result = await this.runWithBoundedRetry('groq', fn, maxRetries);
-          result.fallbackUsed = errors.length > 0;
-          result.fallbackReason = errors[0];
-          return { result, activeMode: 'online_cloud', activeProvider: 'groq', errors };
-        } catch (err) {
-          errors.push(`groq: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
     }

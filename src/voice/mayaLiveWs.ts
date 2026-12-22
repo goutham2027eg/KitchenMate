@@ -43,6 +43,7 @@ export function handleNativeVoiceWebSocket(clientWs: WebSocket, sessionId: strin
     try {
       const voiceCfg = getUserVoiceSettings(sessionId);
       const preset = VOICE_PRESETS.find((p) => p.key === voiceCfg.voice_preset) || VOICE_PRESETS[0];
+      const liveVoiceName = preset?.gender === 'boy' ? 'Puck' : 'Aoede';
       const fnDecls = getFunctionDeclarations().slice(0, 24).map((fn) => ({
         name: fn.name,
         description: fn.description,
@@ -54,7 +55,7 @@ export function handleNativeVoiceWebSocket(clientWs: WebSocket, sessionId: strin
         responseModalities: [Modality.AUDIO],
         speechConfig: {
           voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: preset.geminiVoice || 'Aoede' },
+            prebuiltVoiceConfig: { voiceName: liveVoiceName },
           },
         },
         inputAudioTranscription: {},
@@ -72,7 +73,7 @@ export function handleNativeVoiceWebSocket(clientWs: WebSocket, sessionId: strin
         config,
         callbacks: {
           onopen: () => {
-            safeSend({ type: 'live_ready', model: MAYA_LIVE_MODEL, voice: preset.geminiVoice });
+            safeSend({ type: 'live_ready', model: MAYA_LIVE_MODEL, voice: liveVoiceName });
           },
           onmessage: async (message: LiveServerMessage) => {
             if (closed) return;

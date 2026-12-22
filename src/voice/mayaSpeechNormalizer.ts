@@ -358,11 +358,6 @@ export function normalizeForDisplayAndSpeech(input: SpeechNormalizationInput): S
   const hasTamilScript = /[\u0B80-\u0BFF]/.test(spokenText);
   const provider = String(input.ttsProvider || 'browser').toLowerCase();
   const providerSupportsNativeTamilScript =
-    provider.includes('azure') ||
-    provider.includes('google') ||
-    provider.includes('gemini') ||
-    provider.includes('elevenlabs') ||
-    provider.includes('cartesia') ||
     provider.includes('omnivoice') ||
     Boolean(input.tamilScriptForTts);
 

@@ -1668,38 +1668,6 @@ export async function transcribeMayaAudio(params: {
     throw new Error('Empty audio payload');
   }
 
-  const audioAi = getAudioGeminiClient();
-  if (audioAi) {
-    const interaction: any = await (audioAi as any).interactions.create({
-      model: MAYA_TRANSCRIBE_MODEL,
-      input: [
-        { type: 'audio', data: audioBuffer.toString('base64'), mime_type: mimeType },
-        {
-          type: 'text',
-          text: `Transcribe the spoken kitchen command accurately. Language hint: ${languageHint} (may include English, Tamil, or Tanglish words). Return only the plain transcript.`,
-        },
-      ],
-    });
-    const transcript = String(interaction?.output_text || '').trim();
-    return { text: transcript, provider: MAYA_TRANSCRIBE_MODEL };
-  }
-
-  const groqKey = (process.env.GROQ_API_KEY || '').trim();
-  if (groqKey) {
-    const form = new FormData();
-    form.append('model', 'whisper-large-v3-turbo');
-    form.append('file', new Blob([new Uint8Array(audioBuffer)], { type: mimeType }), 'voice.webm');
-    const resp = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${groqKey}` },
-      body: form,
-    });
-    if (resp.ok) {
-      const json: any = await resp.json();
-      return { text: String(json?.text || '').trim(), provider: 'groq-whisper' };
-    }
-  }
-
   const omniUrl = (process.env.OMNIVOICE_API_URL || '').trim().replace(/\/+$/, '');
   if (omniUrl) {
     const form = new FormData();
@@ -1719,7 +1687,23 @@ export async function transcribeMayaAudio(params: {
     }
   }
 
-  throw new Error('Configure OMNIVOICE_API_URL, GEMINI_API_KEY, or GROQ_API_KEY to transcribe recorded studio audio.');
+  const audioAi = getAudioGeminiClient();
+  if (audioAi) {
+    const interaction: any = await (audioAi as any).interactions.create({
+      model: MAYA_TRANSCRIBE_MODEL,
+      input: [
+        { type: 'audio', data: audioBuffer.toString('base64'), mime_type: mimeType },
+        {
+          type: 'text',
+          text: `Transcribe the spoken kitchen command accurately. Language hint: ${languageHint} (may include English, Tamil, or Tanglish words). Return only the plain transcript.`,
+        },
+      ],
+    });
+    const transcript = String(interaction?.output_text || '').trim();
+    return { text: transcript, provider: MAYA_TRANSCRIBE_MODEL };
+  }
+
+  throw new Error('Configure OMNIVOICE_API_URL or GEMINI_API_KEY to transcribe recorded studio audio.');
 }
 
 export function saveChatExchange(params: {

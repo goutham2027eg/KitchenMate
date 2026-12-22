@@ -379,6 +379,11 @@ app.get(['/', '/kitchen'], (req, res) => {
   res.render('kitchen.html', { active_page: 'kitchen', user });
 });
 
+app.get('/dashboard', (req, res) => {
+  const user = store.ensureUserSession(req.kmSessionId);
+  res.render('dashboard.html', { active_page: 'dashboard', user });
+});
+
 app.get('/assistant', (req, res) => {
   const user = store.ensureUserSession(req.kmSessionId);
   res.render('assistant.html', { active_page: 'assistant', user });

@@ -103,7 +103,7 @@ export function redactEmailSecret(raw: unknown, env: NodeJS.ProcessEnv = process
 }
 
 export function getGmailSmtpConfig(env: NodeJS.ProcessEnv = process.env): GmailSmtpRuntimeConfig {
-  const host = (env.EMAIL_HOST || 'smtp.gmail.com').trim();
+  const host = 'smtp.gmail.com';
   const parsedPort = Number(env.EMAIL_PORT || 587);
   const port =
     Number.isFinite(parsedPort) && parsedPort > 0 && parsedPort <= 65535 ? parsedPort : 587;
@@ -169,7 +169,7 @@ export function getEmailConfig(env: NodeJS.ProcessEnv = process.env): EmailRunti
   const gmailCfg = getGmailSmtpConfig(env);
   const mailpitCfg = getMailpitConfig(env);
 
-  const smtpHostRaw = (env.SMTP_HOST || env.EMAIL_HOST || '').trim();
+  const smtpHostRaw = (env.SMTP_HOST || '').trim();
   const defaultPort =
     explicit === 'mailpit' ? 1025 : explicit === 'postfix' ? 25 : 587;
   const parsedPort = Number(env.SMTP_PORT || env.EMAIL_PORT || defaultPort);

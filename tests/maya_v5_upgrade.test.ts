@@ -6,10 +6,6 @@ process.env.KM_NO_LISTEN = '1';
 process.env.KM_FORCE_NATIVE_VOICE = '1';
 process.env.KM_DISABLE_VOICE_SPAWN = '1';
 process.env.GEMINI_API_KEY = '';
-process.env.ELEVENLABS_API_KEY = '';
-process.env.AZURE_SPEECH_KEY = '';
-process.env.GOOGLE_TTS_API_KEY = '';
-process.env.CARTESIA_API_KEY = '';
 process.env.OMNIVOICE_API_URL = '';
 
 const { app } = await import('../server.js');
@@ -228,7 +224,7 @@ test('V5-05. Voice settings v5 persistence, provider safety (zero key leaks), an
   // Verify providers endpoint never exposes secrets
   const provRes = await reqJson('/api/voice/providers', 'GET', undefined, cookie);
   assert.equal(provRes.status, 200);
-  assert.ok(provRes.json.providers.some((p: any) => p.id === 'elevenlabs'));
+  assert.ok(provRes.json.providers.some((p: any) => p.id === 'omnivoice'));
   assert.ok(provRes.json.providers.some((p: any) => p.id === 'browser' && p.free === true));
   assert.ok(!/apiKey|secret|xi-api-key|sk-/i.test(provRes.text), 'Providers endpoint must never expose API keys');
 
@@ -256,65 +252,64 @@ test('V5-05. Voice settings v5 persistence, provider safety (zero key leaks), an
   assert.ok(/[a-zA-Z]/.test(taGreet.json.spoken_text), `Expected Thanglish spoken_text, got: ${taGreet.json.spoken_text}`);
 });
 
-test('V5-06. Provider-independent TTS adapter (mock ElevenLabs, cache hit, streaming, failure fallback)', async () => {
+test('V5-06. OmniVoice-only TTS adapter (mock OmniVoice, cache hit, streaming, failure fallback)', async () => {
   clearTtsAudioCache();
   resetTtsCircuitBreakers();
-  const fakeMp3 = Buffer.from('ID3-FAKE-MP3-AUDIO-DATA');
+  const fakeWav = Buffer.from('RIFF-FAKE-WAV-AUDIO-DATA');
   let fetchCalls = 0;
-  let capturedHeaderKey = '';
 
   const origFetch = globalThis.fetch;
-  process.env.ELEVENLABS_API_KEY = 'test-eleven-secret-key';
-  process.env.TTS_PROVIDER = 'elevenlabs';
+  process.env.OMNIVOICE_API_URL = 'http://127.0.0.1:3905';
+  process.env.OMNIVOICE_MODEL = 'omnivoice';
+  process.env.TTS_PROVIDER = 'omnivoice';
 
   try {
     globalThis.fetch = (async (input: any, init?: any) => {
       const url = String(input);
-      if (url.includes('api.elevenlabs.io')) {
+      if (url === 'http://127.0.0.1:3905/v1/audio/speech') {
         fetchCalls += 1;
-        capturedHeaderKey = String(init?.headers?.['xi-api-key'] || '');
-        if (url.includes('/stream')) {
+        if (fetchCalls === 2) {
           return new Response(new ReadableStream({
             start(controller) {
-              controller.enqueue(new Uint8Array(fakeMp3.subarray(0, 10)));
-              controller.enqueue(new Uint8Array(fakeMp3.subarray(10)));
+              controller.enqueue(new Uint8Array(fakeWav.subarray(0, 10)));
+              controller.enqueue(new Uint8Array(fakeWav.subarray(10)));
               controller.close();
             },
-          }), { status: 200, headers: { 'Content-Type': 'audio/mpeg' } });
+          }), { status: 200, headers: { 'Content-Type': 'audio/wav' } });
         }
-        return new Response(fakeMp3, { status: 200, headers: { 'Content-Type': 'audio/mpeg' } });
+        return new Response(fakeWav, { status: 200, headers: { 'Content-Type': 'audio/wav' } });
       }
       return origFetch(input, init);
     }) as any;
 
     const status = getTtsProviderStatus();
-    assert.equal(status.providers.find((p) => p.id === 'elevenlabs')?.configured, true);
-    assert.ok(!JSON.stringify(status).includes('test-eleven-secret-key'), 'Secret key must never leak in provider status');
+    assert.equal(status.providers.length, 2);
+    assert.deepEqual(status.providers.map((p) => p.id), ['omnivoice', 'browser']);
+    assert.equal(status.providers.find((p) => p.id === 'omnivoice')?.configured, true);
 
-    // First call hits mock ElevenLabs
+    // First call hits mock OmniVoice
     const s1 = await synthesizeWithAdapter({ text: 'Seri! Inniku enna samaikka poringa?', presetKey: 'maya_young', spokenLanguage: 'tanglish' });
     assert.equal(s1.fallback_to_browser, false);
-    assert.equal(s1.provider, 'elevenlabs');
+    assert.equal(s1.provider, 'omnivoice');
     assert.equal(s1.cached, false);
-    assert.equal(capturedHeaderKey, 'test-eleven-secret-key');
-    assert.equal(s1.audioBuffer?.toString(), fakeMp3.toString());
+    assert.equal(s1.audioBuffer?.toString(), fakeWav.toString());
 
     // Second identical call hits SQLite cache (no extra network call)
     const s2 = await synthesizeWithAdapter({ text: 'Seri! Inniku enna samaikka poringa?', presetKey: 'maya_young', spokenLanguage: 'tanglish' });
     assert.equal(s2.cached, true);
     assert.equal(fetchCalls, 1);
 
-    // Streaming synthesis
+    // Stream adapter returns buffered OmniVoice WAV cleanly
     const st = await synthesizeStreamWithAdapter({ text: 'Chicken biryani ready panren!', presetKey: 'maya_young', spokenLanguage: 'tanglish' });
-    assert.equal(st.streaming, true);
-    if (st.streaming === true) {
-      const streamedBuf = Buffer.from(await st.streamResponse.arrayBuffer());
-      assert.equal(streamedBuf.toString(), fakeMp3.toString());
+    assert.equal(st.streaming, false);
+    if (st.streaming === false) {
+      assert.equal(st.provider, 'omnivoice');
+      assert.equal(st.audioBuffer?.toString(), fakeWav.toString());
     }
 
     // Provider failure falls back cleanly to browser speech without throwing
     globalThis.fetch = (async (input: any, init?: any) => {
-      if (String(input).includes('api.elevenlabs.io')) {
+      if (String(input).includes('/v1/audio/speech')) {
         return new Response('rate limit', { status: 429 });
       }
       return origFetch(input, init);
@@ -326,7 +321,7 @@ test('V5-06. Provider-independent TTS adapter (mock ElevenLabs, cache hit, strea
     assert.ok(failRes.tts_text.includes('Unique phrase'));
   } finally {
     globalThis.fetch = origFetch;
-    process.env.ELEVENLABS_API_KEY = '';
+    process.env.OMNIVOICE_API_URL = '';
     process.env.TTS_PROVIDER = 'auto';
     resetTtsCircuitBreakers();
   }

@@ -38,30 +38,7 @@ Return ONLY JSON:
 
         structured = None
 
-        # 1. Try Groq API (Primary ultra-fast inference)
-        if Config.GROQ_API_KEY:
-            try:
-                url = "https://api.groq.com/openai/v1/chat/completions"
-                headers = {"Authorization": f"Bearer {Config.GROQ_API_KEY}", "Content-Type": "application/json"}
-                payload = {
-                    "model": Config.GROQ_MODEL,
-                    "messages": [
-                        {"role": "system", "content": "You are a professional Indian chef assistant. Output valid JSON only, without markdown wrappers."},
-                        {"role": "user", "content": prompt}
-                    ],
-                    "temperature": 0.2,
-                    "max_tokens": 450
-                }
-                res = requests.post(url, json=payload, headers=headers, timeout=3.5)
-                if res.status_code == 200:
-                    raw_text = res.json()["choices"][0]["message"]["content"]
-                    clean_json = cls._extract_json(raw_text)
-                    if clean_json:
-                        structured = json.loads(clean_json)
-            except Exception as e:
-                print(f"[RecipeService] Groq structuring error: {e}")
-
-        # 2. Try Google Gemini API (if valid Google AI Studio key provided)
+        # Try Google Gemini API (if valid Google AI Studio key provided)
         if not structured and Config.GEMINI_API_KEY and Config.GEMINI_API_KEY.startswith("AIza"):
             try:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={Config.GEMINI_API_KEY}"
@@ -282,30 +259,7 @@ Return ONLY valid JSON matching this exact structure:
 
         structured = None
 
-        # 1. Try Groq API (Primary ultra-fast inference)
-        if Config.GROQ_API_KEY:
-            try:
-                url = "https://api.groq.com/openai/v1/chat/completions"
-                headers = {"Authorization": f"Bearer {Config.GROQ_API_KEY}", "Content-Type": "application/json"}
-                payload = {
-                    "model": Config.GROQ_MODEL,
-                    "messages": [
-                        {"role": "system", "content": "You are Chef Maya, an expert zero-waste chef. Output raw valid JSON only matching the schema, with no markdown tags."},
-                        {"role": "user", "content": prompt}
-                    ],
-                    "temperature": 0.3,
-                    "max_tokens": 500
-                }
-                res = requests.post(url, json=payload, headers=headers, timeout=3.5)
-                if res.status_code == 200:
-                    raw_text = res.json()["choices"][0]["message"]["content"]
-                    clean_json = cls._extract_json(raw_text)
-                    if clean_json:
-                        structured = json.loads(clean_json)
-            except Exception as e:
-                print(f"[RecipeService] Groq rescue generation error: {e}")
-
-        # 2. Try Gemini API (only if valid Google AI key provided)
+        # Try Gemini API (only if valid Google AI key provided)
         if not structured and Config.GEMINI_API_KEY and Config.GEMINI_API_KEY.startswith("AIza"):
             try:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{Config.GEMINI_MODEL}:generateContent?key={Config.GEMINI_API_KEY}"

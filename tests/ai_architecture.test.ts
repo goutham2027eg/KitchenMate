@@ -66,28 +66,28 @@ test('AI-01. Hybrid AI fallback chain (Cloud Gemini -> Cloud Groq -> Local Ollam
   assert.equal(cloudRes.activeProvider, 'gemini');
   assert.equal(cloudRes.result?.text, 'Gemini response');
 
-  // 2. Gemini throws error -> fails over to Groq automatically
+  // 2. Gemini throws error -> fails over to Local Ollama automatically
   aiProviderManager.setTestHooks({
     geminiChat: async () => {
       throw new Error('Gemini unavailable');
     },
-    groqChat: async () => ({
-      provider: 'groq',
-      mode: 'online_cloud',
-      model: 'llama-3.3-70b',
-      text: 'Groq failover response',
+    ollamaAvailable: async () => true,
+    ollamaChat: async () => ({
+      provider: 'ollama',
+      mode: 'local_ollama',
+      model: 'llama3.2',
+      text: 'Ollama failover response',
       toolCalls: [],
       latencyMs: 18,
       fallbackUsed: false,
     }),
-    ollamaAvailable: async () => true,
   });
-  const groqFailover = await aiProviderManager.executeChat({ messages: [{ role: 'user', content: 'Hi' }], privacyMode: false });
-  assert.equal(groqFailover.activeMode, 'online_cloud');
-  assert.equal(groqFailover.activeProvider, 'groq');
-  assert.equal(groqFailover.result?.fallbackUsed, true);
+  const ollamaFailover = await aiProviderManager.executeChat({ messages: [{ role: 'user', content: 'Hi' }], privacyMode: false });
+  assert.equal(ollamaFailover.activeMode, 'local_ollama');
+  assert.equal(ollamaFailover.activeProvider, 'ollama');
+  assert.equal(ollamaFailover.result?.fallbackUsed, true);
 
-  // 3. Privacy mode or both clouds failing -> Local Ollama fallback
+  // 3. Privacy mode -> Local Ollama fallback
   aiProviderManager.setTestHooks({
     ollamaAvailable: async () => true,
     ollamaChat: async () => ({

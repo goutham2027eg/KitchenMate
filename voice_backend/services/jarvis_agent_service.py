@@ -24,7 +24,6 @@ from database import (
 from services.inventory_service import inventory_service
 from services.recipe_service import recipe_service
 from services.jarvis_action_service import jarvis_action_service
-from services.groq_service import groq_service
 from routes.products import get_or_create_health_profile
 import requests
 
@@ -145,7 +144,6 @@ class JarvisAgentService:
     """
 
     def __init__(self):
-        self.groq_key = Config.GROQ_API_KEY
         self.gemini_key = Config.GEMINI_API_KEY
 
     # ----------------------------------------------------
@@ -1470,24 +1468,7 @@ class JarvisAgentService:
         except Exception as e:
             print(f"[JarvisAgentService] Local LLM note: {e}")
 
-        # 1. Try Groq conversational pipeline (if configured)
-        if Config.GROQ_API_KEY:
-            try:
-                generator = groq_service.stream_chat(
-                    messages=[{"role": "user", "content": user_message}],
-                    buddy_name=buddy_name,
-                    language="tanglish" if is_tanglish_query else "en",
-                    user_allergies=profile.get("allergies", []),
-                    diet_mode=profile.get("diet", "non-veg"),
-                    kitchen_items=inv
-                )
-                resp = "".join(list(generator)).strip()
-                if resp:
-                    return resp
-            except Exception as e:
-                print(f"[JarvisAgentService] Groq query error: {e}")
-
-        # 2. Try Gemini API fallback (if configured)
+        # Try Gemini API fallback (if configured)
         if Config.GEMINI_API_KEY:
             try:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{Config.GEMINI_MODEL}:generateContent?key={Config.GEMINI_API_KEY}"

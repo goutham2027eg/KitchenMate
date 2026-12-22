@@ -916,11 +916,11 @@ window.kmSmoothRouter = {
         const svg = a.querySelector('svg');
         if (isActive) {
           a.setAttribute('aria-current', 'page');
-          a.className = "flex items-center gap-3 px-3 py-2 rounded-lg text-[13.5px] transition-colors whitespace-nowrap bg-[var(--km-surface-2)] text-[var(--km-text)] font-semibold";
+          a.className = "flex items-center gap-3 px-3 py-2.5 rounded-lg text-[13.5px] transition-colors whitespace-nowrap bg-[var(--km-surface-2)] text-[var(--km-text)] font-semibold";
           if (svg) svg.classList.add('text-[var(--km-primary)]');
         } else {
           a.removeAttribute('aria-current');
-          a.className = "flex items-center gap-3 px-3 py-2 rounded-lg text-[13.5px] transition-colors whitespace-nowrap text-[var(--km-text-muted)] font-medium hover:bg-[var(--km-surface-2)]/60 hover:text-[var(--km-text)]";
+          a.className = "flex items-center gap-3 px-3 py-2.5 rounded-lg text-[13.5px] transition-colors whitespace-nowrap text-[var(--km-text-muted)] font-medium hover:bg-[var(--km-surface-2)]/60 hover:text-[var(--km-text)]";
           if (svg) svg.classList.remove('text-[var(--km-primary)]');
         }
       } catch(e) {}
@@ -929,6 +929,7 @@ window.kmSmoothRouter = {
     // Update desktop top bar page title breadcrumb
     const pageTitleMap = {
       '/': 'My Kitchen',
+      '/dashboard': 'Dashboard',
       '/kitchen': 'My Kitchen',
       '/use-first': 'Use First',
       '/cart': 'Smart Cart',
@@ -953,10 +954,10 @@ window.kmSmoothRouter = {
         const isActive = (aPath === path) || (path === '/' && aPath === '/kitchen');
         if (isActive) {
           a.setAttribute('aria-current', 'page');
-          a.className = "flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-1 rounded-xl text-[11px] whitespace-nowrap text-[var(--km-primary)] bg-[var(--km-surface-2)] font-semibold";
+          a.className = "flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-0.5 rounded-xl text-[10px] whitespace-nowrap text-[var(--km-primary)] bg-[var(--km-surface-2)] font-semibold";
         } else {
           a.removeAttribute('aria-current');
-          a.className = "flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-1 rounded-xl text-[11px] whitespace-nowrap text-[var(--km-text-muted)] font-medium";
+          a.className = "flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-0.5 rounded-xl text-[10px] whitespace-nowrap text-[var(--km-text-muted)] font-medium";
         }
       } catch(e) {}
     });
@@ -1042,6 +1043,8 @@ window.kmSmoothRouter = {
     if (path === '/' || path === '/kitchen') {
       if (typeof window.loadInventory === 'function') window.loadInventory();
       if (typeof window.loadSidebarData === 'function') window.loadSidebarData();
+    } else if (path === '/dashboard') {
+      if (typeof window.loadDashboard === 'function') window.loadDashboard();
     } else if (path === '/use-first') {
       if (typeof window.loadUseFirst === 'function') window.loadUseFirst();
     } else if (path === '/food-rescue') {

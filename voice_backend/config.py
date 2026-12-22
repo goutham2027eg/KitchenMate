@@ -38,17 +38,15 @@ class Config:
     LOCAL_LLM_MODEL = os.environ.get("LOCAL_LLM_MODEL", "qwen2.5:3b")
     LOCAL_LLM_TIMEOUT = float(os.environ.get("LOCAL_LLM_TIMEOUT", "20.0"))
 
-    # Remote AI APIs (Optional — Zero API keys required for local offline features)
-    GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
-    GROQ_MODEL = os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile")
-
+    # Remote AI API (Optional — Zero API keys required for local offline features)
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-    GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-1.5-flash")
-    GEMINI_TTS_MODEL = os.environ.get("GEMINI_TTS_MODEL", "gemini-1.5-flash")
+    GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
 
-    # Ultra-Low Latency Natural TTS APIs (Cartesia Sonic + Google Cloud TTS fallback)
-    CARTESIA_API_KEY = os.environ.get("CARTESIA_API_KEY", "").strip()
-    GOOGLE_TTS_API_KEY = os.environ.get("GOOGLE_TTS_API_KEY", "").strip()
+    # OmniVoice Studio API (Local/Self-hosted TTS + Whisper STT; falls back to free Browser Web Speech API)
+    OMNIVOICE_API_URL = os.environ.get("OMNIVOICE_API_URL", "").strip().rstrip("/")
+    OMNIVOICE_MODEL = os.environ.get("OMNIVOICE_MODEL", "omnivoice").strip() or "omnivoice"
+    OMNIVOICE_VOICE_ID = os.environ.get("OMNIVOICE_VOICE_ID", "").strip()
+    OMNIVOICE_ASR_MODEL = os.environ.get("OMNIVOICE_ASR_MODEL", "whisper-1").strip() or "whisper-1"
 
     VOICE_PRESETS = {
         "maya_local": {
@@ -62,60 +60,60 @@ class Config:
             "speed": 1.0,
             "sample_rate": 22050,
         },
-        "maya_gemini": {
-            "display_name": "Maya — Natural Voice (Gemini Aoede)",
-            "provider": "gemini",
-            "voice_id": "Aoede",
-            "fallback_provider": "google",
-            "fallback_voice_id": "en-IN-Wavenet-D",
+        "maya_young": {
+            "display_name": "Maya — Young (20, Chennai)",
+            "provider": "omnivoice",
+            "voice_id": "maya_young",
+            "fallback_provider": "browser",
+            "fallback_voice_id": "auto",
             "gender": "female",
             "pitch": "mid",
             "speed": 1.0,
             "sample_rate": 24000,
         },
-        "maya_young": {
-            "display_name": "Maya — Young (20, Chennai)",
-            "provider": "cartesia",
-            "voice_id": "79a125e8-cd45-4c13-8a67-188112f4dd22",
-            "fallback_provider": "gemini",
-            "fallback_voice_id": "Aoede",
+        "ananya_warm": {
+            "display_name": "Ananya — Soft Melodic Female",
+            "provider": "omnivoice",
+            "voice_id": "ananya_warm",
+            "fallback_provider": "browser",
+            "fallback_voice_id": "auto",
             "gender": "female",
             "pitch": "mid",
-            "speed": 1.05,
-            "sample_rate": 44100,
+            "speed": 0.96,
+            "sample_rate": 24000,
         },
         "maya_warm": {
             "display_name": "Maya — Warm & Gentle",
-            "provider": "cartesia",
-            "voice_id": "a0e99841-438c-4a64-b679-ae501e7d6091",
-            "fallback_provider": "google",
-            "fallback_voice_id": "en-IN-Neural2-A",
+            "provider": "omnivoice",
+            "voice_id": "maya_warm",
+            "fallback_provider": "browser",
+            "fallback_voice_id": "auto",
             "gender": "female",
             "pitch": "mid",
             "speed": 1.0,
-            "sample_rate": 44100,
+            "sample_rate": 24000,
         },
         "ravi_young": {
             "display_name": "Ravi — Young (20, Bangalore)",
-            "provider": "cartesia",
-            "voice_id": "69267136-1bdc-410f-ad71-7840d8282402",
-            "fallback_provider": "google",
-            "fallback_voice_id": "en-IN-Wavenet-B",
-            "gender": "male",
-            "pitch": "mid",
-            "speed": 1.05,
-            "sample_rate": 44100,
-        },
-        "ravi_casual": {
-            "display_name": "Ravi — Casual & Chill",
-            "provider": "cartesia",
-            "voice_id": "829ccd10-f8b3-43cd-a8c0-96aa3e1e45b7",
-            "fallback_provider": "google",
-            "fallback_voice_id": "en-IN-Neural2-B",
+            "provider": "omnivoice",
+            "voice_id": "ravi_young",
+            "fallback_provider": "browser",
+            "fallback_voice_id": "auto",
             "gender": "male",
             "pitch": "mid",
             "speed": 1.0,
-            "sample_rate": 44100,
+            "sample_rate": 24000,
+        },
+        "ravi_casual": {
+            "display_name": "Ravi — Casual & Chill",
+            "provider": "omnivoice",
+            "voice_id": "ravi_casual",
+            "fallback_provider": "browser",
+            "fallback_voice_id": "auto",
+            "gender": "male",
+            "pitch": "mid",
+            "speed": 1.0,
+            "sample_rate": 24000,
         },
     }
 

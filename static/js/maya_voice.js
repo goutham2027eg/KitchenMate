@@ -40,9 +40,9 @@ class MayaVoiceEngine {
     this.activeTurnId = 0;
     this.activeAbortController = null;
     this.deepMode = localStorage.getItem('maya_deep_mode') === 'true';
-    this.autoVoiceEnabled = localStorage.getItem('maya_auto_voice') !== 'false';
-    this.continuousMode = localStorage.getItem('maya_continuous_mode') !== 'false';
-    this.wakeWordEnabled = localStorage.getItem('maya_wake_word_enabled') !== 'false';
+    this.autoVoiceEnabled = localStorage.getItem('maya_auto_voice') === 'true';
+    this.continuousMode = localStorage.getItem('maya_continuous_mode') === 'true';
+    this.wakeWordEnabled = localStorage.getItem('maya_wake_word_enabled') === 'true';
     this.autoDetectLanguage = localStorage.getItem('maya_auto_detect_lang') !== 'false';
     this.displayLanguage = localStorage.getItem('maya_display_lang') || 'auto';
     this.spokenLanguage = localStorage.getItem('maya_spoken_lang') || 'auto';
@@ -2408,48 +2408,12 @@ class MayaVoiceEngine {
   }
 
   async enableAutoVoiceOnEntry() {
+    // Manual-start by default: never auto-start mic on page load or random page clicks
     if (!this.autoVoiceEnabled || sessionStorage.getItem('maya_manual_stop') === '1') {
       return;
     }
     if (sessionStorage.getItem('maya_continuous_active') === 'true') {
       this.startContinuous({ silent: true });
-      return;
-    }
-
-    // If microphone permission is already granted, activate full hands-free voice immediately on entry!
-    try {
-      if (navigator.permissions && typeof navigator.permissions.query === 'function') {
-        const perm = await navigator.permissions.query({ name: 'microphone' });
-        this.micPermissionState = perm.state;
-        if (perm.state === 'granted') {
-          if (this.continuousMode) {
-            this.startContinuous({ silent: true });
-          } else if (this.wakeWordEnabled) {
-            this.setState(this.STATES.WAKE_WORD_DETECTION);
-            this.startListening();
-          }
-          return;
-        }
-        if (perm.state === 'denied') {
-          return;
-        }
-      }
-    } catch (e) {}
-
-    // Otherwise arm a one-time gesture activator so the user's first tap starts full hands-free control cleanly
-    if (!this.firstGestureArmed) {
-      this.firstGestureArmed = true;
-      const activateOnGesture = (ev) => {
-        if (sessionStorage.getItem('maya_manual_stop') === '1' || this.isContinuous || this.isLiveDuplex) {
-          window.removeEventListener('pointerdown', activateOnGesture, true);
-          return;
-        }
-        const tag = (ev.target?.tagName || '').toLowerCase();
-        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-        window.removeEventListener('pointerdown', activateOnGesture, true);
-        this.startContinuous({ silent: true });
-      };
-      window.addEventListener('pointerdown', activateOnGesture, { capture: true, passive: true });
     }
   }
 
@@ -2479,8 +2443,7 @@ class MayaVoiceEngine {
       }
     });
 
-    // Auto-activate full hands-free voice control on app entry
-    setTimeout(() => this.enableAutoVoiceOnEntry(), 180);
+    // Voice stays idle until user clicks the orb or a mic/conversation button
   }
 
   // =========================================================

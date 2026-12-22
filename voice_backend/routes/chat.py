@@ -1,7 +1,8 @@
 import json
+import requests
 from flask import Blueprint, request, Response, session, jsonify, stream_with_context
+from config import Config
 from database import get_db_connection, ensure_user_session
-from services.groq_service import groq_service
 from services.inventory_service import inventory_service
 from services.event_manager import event_manager
 
@@ -85,9 +86,8 @@ def get_chat_history():
 @chat_bp.route("/api/voice/transcribe", methods=["POST"])
 def transcribe_voice():
     """
-    Receives raw recorded audio blob from client browser MediaRecorder,
-    transcribes it via Groq Whisper API (sub-100ms), and returns the transcribed text.
-    Works 100% reliably regardless of IP address, HTTP/HTTPS origin, or browser restrictions.
+    Receives raw recorded audio blob from client browser MediaRecorder and
+    transcribes it via configured OMNIVOICE_API_URL (/v1/audio/transcriptions).
     """
     if "audio" not in request.files:
         return jsonify({"error": "Audio file required", "text": ""}), 400
@@ -97,6 +97,21 @@ def transcribe_voice():
     if not audio_bytes:
         return jsonify({"error": "Empty audio payload", "text": ""}), 400
 
-    text = groq_service.transcribe_audio(audio_bytes, audio_file.filename or "audio.webm")
-    return jsonify({"text": text, "success": bool(text)})
+    omni_url = getattr(Config, "OMNIVOICE_API_URL", "").strip().rstrip("/")
+    if not omni_url:
+        return jsonify({"error": "OMNIVOICE_API_URL not configured", "text": "", "success": False}), 503
+
+    try:
+        resp = requests.post(
+            f"{omni_url}/v1/audio/transcriptions",
+            data={"model": getattr(Config, "OMNIVOICE_ASR_MODEL", "whisper-1")},
+            files={"file": (audio_file.filename or "audio.webm", audio_bytes, audio_file.mimetype or "audio/webm")},
+            timeout=30.0,
+        )
+        if resp.ok:
+            text = str((resp.json() or {}).get("text") or "").strip()
+            return jsonify({"text": text, "success": bool(text), "provider": "omnivoice-whisper"})
+        return jsonify({"error": f"OmniVoice STT error {resp.status_code}", "text": "", "success": False}), 502
+    except Exception as e:
+        return jsonify({"error": str(e), "text": "", "success": False}), 502
 

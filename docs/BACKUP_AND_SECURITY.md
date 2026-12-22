@@ -64,6 +64,6 @@ Rotating secrets is manual so existing user sessions and push subscriptions are 
    - Impact: Update any webhook sender simultaneously to avoid `401` rejections.
 4. **`KM_INTERNAL_SECRET`:**
    - Generate a 32-byte hex string if using the optional Python voice backend proxy.
-5. **External API / SMTP credentials (`GEMINI_API_KEY`, `GROQ_API_KEY`, `EMAIL_PASS`, `SMTP_PASS`):**
+5. **External API / SMTP credentials (`GEMINI_API_KEY`, `EMAIL_PASS`, `SMTP_PASS`):**
    - If any key was ever committed or shared in a zip archive, revoke and regenerate it in the provider console and place only in local/deployment `.env`.
    - Note: `NODE_ENV=production` refuses startup if `SECRET_KEY` is missing, placeholder, or shorter than 32 characters.
