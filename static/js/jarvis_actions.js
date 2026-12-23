@@ -5,7 +5,6 @@
 
 class JarvisActionHandler {
     constructor() {
-        this.activeTimer = null;
         this.init();
     }
 
@@ -221,66 +220,12 @@ class JarvisActionHandler {
         }
     }
 
-    startTimer(minutes, label = 'Kitchen Timer') {
-        this.cancelTimer();
-        const durationSec = Math.round(minutes * 60);
-        let remaining = durationSec;
-
-        let widget = document.getElementById('jarvis-timer-widget');
-        if (!widget) {
-            widget = document.createElement('div');
-            widget.id = 'jarvis-timer-widget';
-            document.body.appendChild(widget);
-        }
-
-        const updateDisplay = () => {
-            const mins = Math.floor(remaining / 60);
-            const secs = remaining % 60;
-            const timeStr = `${mins}:${secs.toString().padStart(2, '0')}`;
-            widget.innerHTML = `
-                <div class="flex items-center gap-2">
-                    <span class="animate-pulse text-amber-400">⏱️</span>
-                    <div>
-                        <div class="text-xs text-amber-200">${label}</div>
-                        <div class="text-lg font-bold font-mono text-white">${timeStr}</div>
-                    </div>
-                    <button onclick="window.jarvisActions.cancelTimer()" class="ml-2 text-xs text-slate-400 hover:text-white px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700">✕</button>
-                </div>
-            `;
-        };
-
-        updateDisplay();
-        this.showToast(`⏱️ Timer set for ${minutes} min`, 'success');
-
-        this.activeTimer = setInterval(() => {
-            remaining--;
-            if (remaining <= 0) {
-                clearInterval(this.activeTimer);
-                this.activeTimer = null;
-                if (widget) widget.remove();
-                this.showToast(`🔔 Time's up for: ${label}!`, 'success');
-                // Play subtle beep if audio context available
-                try {
-                    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-                    const osc = ctx.createOscillator();
-                    osc.connect(ctx.destination);
-                    osc.frequency.setValueAtTime(880, ctx.currentTime);
-                    osc.start();
-                    osc.stop(ctx.currentTime + 0.6);
-                } catch (e) {}
-            } else {
-                updateDisplay();
-            }
-        }, 1000);
+    startTimer(minutes, label) {
+        this.showToast(window.mayaKitchen.start(minutes * 60000, label), 'info');
     }
 
     cancelTimer() {
-        if (this.activeTimer) {
-            clearInterval(this.activeTimer);
-            this.activeTimer = null;
-        }
-        const widget = document.getElementById('jarvis-timer-widget');
-        if (widget) widget.remove();
+        this.showToast(window.mayaKitchen.cancel(), 'info');
     }
 
     toggleTheme(mode) {

@@ -132,6 +132,14 @@
       </div>
     </div>
 
+    <div class="maya-examples">
+      <strong>Try a kitchen command</strong>
+      <button type="button" data-maya-example="Set a 10 minute timer for rice">Rice timer</button>
+      <button type="button" data-maya-example="How much time is left?">Check timers</button>
+      <button type="button" data-maya-example="Convert 1/2 cup to ml">Measure ingredients</button>
+      <button type="button" data-maya-example="Convert 180 Celsius to Fahrenheit">Oven temperature</button>
+      <small>Say “pause rice timer” or “resume rice timer”. Keep this tab open for alerts.</small>
+    </div>
     <div id="chatMessages" class="space-y-3.5 px-5 py-4 max-h-80 overflow-y-auto bg-[var(--km-surface)]">
       <div class="flex items-end gap-2.5 justify-start">
         <img src="{% if user.buddy_gender == 'boy' %}/static/img/ravi.jpg{% else %}/assets/canva/maya_portrait.webp{% endif %}" alt="Avatar" class="w-7 h-7 rounded-full object-cover border border-[var(--km-border)] flex-shrink-0">
@@ -307,7 +315,7 @@ async function loadHudPantryItems() {
   try {
     const [invRes, recRes] = await Promise.allSettled([
       fetch('/api/inventory'),
-      fetch('/api/recipes/discover')
+      fetch('/api/food-rescue')
     ]);
 
     if (invRes.status === 'fulfilled' && invRes.value.ok) {
@@ -396,11 +404,18 @@ async function loadHudPantryItems() {
         const metaEl = document.getElementById('hudTopRecipeMeta');
         const tagEl = document.getElementById('hudTopRecipeTag');
         const imgEl = document.getElementById('hudTopRecipeImg');
-        if (titleEl && top.name) titleEl.textContent = top.name;
+        const recTitle = top.title || top.name || top.recipe_name;
+        const recMins = Number(top.cooking_time_minutes || top.cook_time || top.prep_time || 20);
+        const recMatch = Number(top.match_percentage ?? top.match_score ?? 0);
+        if (titleEl && recTitle) titleEl.textContent = recTitle;
         if (descEl && top.description) descEl.textContent = top.description;
-        if (tagEl && top.dietary_type) tagEl.textContent = top.dietary_type;
-        if (metaEl) metaEl.textContent = `${top.prep_time || 25} mins · ${top.match_score ? Math.round(top.match_score) + '% pantry match' : 'Ready to cook'}`;
-        if (imgEl && top.image_url) imgEl.src = top.image_url;
+        if (tagEl && (top.dietary_type || top.category)) tagEl.textContent = top.dietary_type || top.category;
+        if (metaEl) metaEl.textContent = `${recMins} mins · ${recMatch > 0 ? Math.round(recMatch) + '% pantry match' : 'Ready to cook'}`;
+        if (imgEl && top.image_url) {
+          imgEl.src = top.image_url.startsWith('/') || top.image_url.startsWith('http')
+            ? top.image_url
+            : `/static/img/${top.image_url}.jpg`;
+        }
       }
     }
   } catch (e) {

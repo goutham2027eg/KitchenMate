@@ -395,10 +395,10 @@ button:active:not(:disabled), .btn-action:active:not(:disabled) {
   }
 }
 
-/* Toast System */
+/* Toast System (top-right below sticky bar so it never collides with Maya orb/alert) */
 #toastContainer {
   position: fixed;
-  bottom: 124px;
+  top: 64px;
   right: 16px;
   z-index: 99999;
   display: flex;
@@ -409,7 +409,7 @@ button:active:not(:disabled), .btn-action:active:not(:disabled) {
 
 @media (min-width: 768px) {
   #toastContainer {
-    bottom: 84px;
+    top: 70px;
     right: 24px;
   }
 }

@@ -169,7 +169,7 @@ class MayaVoiceEngine {
 
   applyRecognitionLocale() {
     if (!this.recognition) return;
-    const targetLocale = this.spokenLanguage === 'ta' || this.userSettings.lang === 'ta-IN' ? 'ta-IN' : 'en-IN';
+    const targetLocale = this.spokenLanguage === 'ta' || (this.spokenLanguage === 'auto' && this.userSettings.lang === 'ta-IN') ? 'ta-IN' : 'en-IN';
     this.userSettings.lang = targetLocale;
     try {
       this.recognition.lang = targetLocale;
@@ -734,7 +734,8 @@ class MayaVoiceEngine {
         this.isMicActive = true;
         this.isStartingRecognition = false;
         if (this.state !== this.STATES.SPEAKING && this.state !== this.STATES.THINKING && !this.isPaused) {
-          this.setState(this.STATES.LISTENING);
+          this.setState(this.wakeWordEnabled && !this.isContinuous && !this.awaitingWakeCommand
+            ? this.STATES.WAKE_WORD_DETECTION : this.STATES.LISTENING);
         }
       };
 
@@ -765,7 +766,7 @@ class MayaVoiceEngine {
         // 0. Passive Wake-Word Gate (only when continuous mode is off and wake-word mode is active)
         if (this.state === this.STATES.WAKE_WORD_DETECTION && this.wakeWordEnabled && !this.awaitingWakeCommand) {
           const wakeMatch = candidate.match(/^(?:(?:hey|hi|hello|ok|okay|ஏய்|ஹே|ஹாய்|ஹலோ)\s+)?(?:maya|ravi|jarvis|மாயா|ரவி)(?:[\s,:\-!.]+(.*))?$/i);
-          if (!wakeMatch) {
+          if (!wakeMatch || !finalText.trim()) {
             return;
           }
           const trailing = (wakeMatch[1] || '').trim();
@@ -784,7 +785,8 @@ class MayaVoiceEngine {
                 this.setState(this.STATES.WAKE_WORD_DETECTION);
               }
             }, 10000);
-            void this.speak(this.spokenLanguage === 'ta' ? 'சொல்லுங்க!' : this.spokenLanguage === 'tanglish' ? 'Sollunga!' : 'Yes, listening!');
+            // Speaking here cancels the wake timeout and interrupts the command window.
+            this.updateTranscript(this.spokenLanguage === 'ta' ? 'சொல்லுங்க!' : this.spokenLanguage === 'tanglish' ? 'Sollunga!' : 'Yes, listening!');
           }
           return;
         }
@@ -813,7 +815,7 @@ class MayaVoiceEngine {
             } else {
               clearTimeout(this.silenceTimer);
               this.silenceTimer = setTimeout(() => {
-                if (candidate.trim().length >= 3) this.processInput(candidate.trim());
+                if (candidate.trim().length >= 3 && !/\btimers?\b/i.test(candidate)) this.processInput(candidate.trim());
               }, 260);
             }
           }
@@ -834,6 +836,8 @@ class MayaVoiceEngine {
           this.processInput(finalText.trim());
         } else if (interimText.trim().length >= 3) {
           clearTimeout(this.silenceTimer);
+          // Wait for the final duration and label before starting a timer.
+          if (/\btimers?\b/i.test(interimText)) return;
           const words = interimText.trim().split(/\s+/).length;
           const waitMs = words >= 3 ? 280 : 450;
           this.silenceTimer = setTimeout(() => {
@@ -849,10 +853,14 @@ class MayaVoiceEngine {
 
       this.recognition.onerror = (event) => {
         console.warn('[MayaVoice] Recognition error:', event.error);
-        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(event.error)) {
           this.isContinuous = false;
-          this.setState(this.STATES.ERROR, { message: 'Microphone blocked. Please allow mic access in your browser.' });
-          window.showToast?.('Microphone blocked. Allow microphone in browser address bar.', 'warning');
+          sessionStorage.removeItem('maya_continuous_active');
+          const message = event.error === 'audio-capture'
+            ? 'No microphone available. Connect a microphone or type your command.'
+            : 'Microphone blocked. Allow microphone access in your browser or use text chat.';
+          this.setState(this.STATES.ERROR, { message });
+          window.showToast?.(message, 'warning');
         } else if (event.error === 'network') {
           this.stopListening();
           this.recordAndTranscribeFallback();
@@ -869,7 +877,7 @@ class MayaVoiceEngine {
         this.isMicActive = false;
         this.isStartingRecognition = false;
 
-        // Keep recognition alive continuously during hands-free calls so turns flow in real time
+        if (this.isFallbackRecording || this.state === this.STATES.ERROR) return;
         if (this.isContinuous && !this.isPaused && !this.isLiveDuplex) {
           clearTimeout(this.restartDebounceTimer);
           this.restartDebounceTimer = setTimeout(() => {
@@ -892,10 +900,7 @@ class MayaVoiceEngine {
       this.recordAndTranscribeFallback();
       return;
     }
-    if (this.isMicActive || this.isStartingRecognition) return;
-    if (this.state === this.STATES.SPEAKING) {
-      this.stopSpeaking();
-    }
+    if (this.isMicActive || this.isStartingRecognition || this.isFallbackRecording || this.state === this.STATES.SPEAKING) return;
 
     this.isStartingRecognition = true;
     try {
@@ -906,6 +911,8 @@ class MayaVoiceEngine {
   }
 
   stopListening() {
+    clearTimeout(this.wakeCommandTimer);
+    this.awaitingWakeCommand = false;
     clearTimeout(this.silenceTimer);
     clearTimeout(this.restartDebounceTimer);
     if (this.isFallbackRecording && this.fallbackRecorder && this.fallbackRecorder.state !== 'inactive') {
@@ -942,9 +949,11 @@ class MayaVoiceEngine {
       return;
     }
 
-    if (this.state === this.STATES.LISTENING) {
+    if (this.state === this.STATES.LISTENING || this.state === this.STATES.WAKE_WORD_DETECTION) {
       this.stopListening();
       this.setState(this.STATES.IDLE);
+    } else if (this.continuousMode) {
+      this.startContinuous();
     } else {
       this.startListening();
     }
@@ -1244,6 +1253,12 @@ class MayaVoiceEngine {
 
     // 3. Instant 0ms Full-App Voice Control (Navigate FIRST, speak concurrently without blocking!)
     const stripped = cleanLower.replace(/[.!?]+$/g, '').trim();
+    const local = window.mayaKitchen?.command(stripped);
+    if (local) {
+      await this.speak(local);
+      if (turnId === this.activeTurnId) this.resumeOrIdle();
+      return;
+    }
     const ROUTE_ALIASES = [
       [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+|en\s+)?(?:inventory|pantry|kitchen|stock)$|^(?:en\s+)?(?:inventory|pantry|kitchen)\s*(?:-?ku\s+po|open\s+pannu|thora|kaattu)$/i, '/kitchen', 'Opening your pantry.'],
       [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+)?(?:use[\s-]?first|expiring(?:\s+items)?)$/i, '/use-first', 'Opening Use First.'],

@@ -78,7 +78,7 @@ class ProductLookupManager {
       if (local.length > 0) {
         html += `<div class="px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-stone-400 bg-stone-100/60 dark:bg-stone-800/60">Verified Products</div>`;
         local.forEach(p => {
-          const allergens = p.common_allergens && p.common_allergens.length > 0 ? `• <span class="text-rose-500">${p.common_allergens.join(', ')}</span>` : '';
+          const allergens = p.common_allergens && p.common_allergens.length > 0 ? `• <span class="text-rose-500">${this.escapeHtml(p.common_allergens.join(', '))}</span>` : '';
           html += `
             <div class="product-suggest-item px-4 py-2.5 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer flex items-center justify-between border-b border-[var(--border)] last:border-0" data-name="${this.escapeHtml(p.product_name)}">
               <div>
@@ -162,7 +162,7 @@ class ProductLookupManager {
     const titleEl = document.getElementById('resProductName');
     const sourceEl = document.getElementById('resProductSource');
     if (titleEl) titleEl.textContent = data.product_name || 'Product';
-    if (sourceEl) sourceEl.textContent = `Source: ${data.source || 'Gemini 1.5 Flash AI'} • Confidence: ${(data.confidence || 'high').toUpperCase()}`;
+    if (sourceEl) sourceEl.textContent = `Source: ${data.source || 'Verified Catalog'} • Confidence: ${(data.confidence || 'high').toUpperCase()}`;
 
     // Price intelligence hint lookup
     try {

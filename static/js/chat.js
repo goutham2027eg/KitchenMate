@@ -182,6 +182,12 @@ class ChatManager {
     if (this.isStreaming || !messageText.trim()) return;
 
     this.appendMessage('user', messageText);
+    const local = window.mayaKitchen?.command(messageText);
+    if (local) {
+      this.appendMessage('assistant', local);
+      void window.mayaVoice?.speak(local, {alreadyAppended: true});
+      return;
+    }
 
     if (window.jarvisCompanion3D) {
       window.jarvisCompanion3D.setState(window.mayaVoice?.deepMode ? 'reasoning' : 'processing');

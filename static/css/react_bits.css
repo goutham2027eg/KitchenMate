@@ -1,0 +1,226 @@
+/* ==========================================================================
+ * Kitchen Mate — React Bits Vanilla Port Layer
+ * Adapted from DavidHDev/react-bits (MIT + Commons Clause)
+ * Ported components:
+ *   1. ClickSpark     (canvas burst overlay, #rbClickSparkCanvas)
+ *   2. BlurText       (word-by-word de-blur reveal on titles)
+ *   3. ShinyText      (sweeping sunlight shimmer on eyebrows/accents)
+ *   4. CountUp        (spring-eased counter roll-up on live KPI numbers)
+ *   5. Magnet         (spring pointer pull via CSS `translate` property)
+ *   6. SpotlightCard  (Gaussian pointer-tracked border & surface glow)
+ *   7. StarBorder     (orbiting amber/emerald light border via @property)
+ * ========================================================================== */
+
+@property --rb-star-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+:root {
+  --rb-shiny-base: #263D32;
+  --rb-shiny-shine: #D5A36A;
+  --rb-spot-color: rgba(60, 110, 88, 0.22);
+  --rb-spot-edge: rgba(213, 163, 106, 0.56);
+  --rb-star-a: #D5A36A;
+  --rb-star-b: #3C6E58;
+  --rb-star-c: #6AA88B;
+}
+
+[data-theme="dark"],
+html.dark {
+  --rb-shiny-base: #B8D8C8;
+  --rb-shiny-shine: #FFF3D1;
+  --rb-spot-color: rgba(106, 168, 139, 0.26);
+  --rb-spot-edge: rgba(226, 182, 131, 0.62);
+  --rb-star-a: #E2B683;
+  --rb-star-b: #6AA88B;
+  --rb-star-c: #FDE68A;
+}
+
+/* ---------- 1. ClickSpark Canvas Overlay ---------- */
+#rbClickSparkCanvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* ---------- 2. BlurText Word-by-Word Reveal ---------- */
+.rb-blur-word {
+  display: inline-block;
+  will-change: transform, opacity, filter;
+  opacity: 0;
+  filter: blur(8px);
+  transform: translate3d(0, 14px, 0) scale(0.98);
+  transition:
+    opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1) var(--rb-bw-delay, 0ms),
+    filter 0.56s cubic-bezier(0.22, 1, 0.36, 1) var(--rb-bw-delay, 0ms),
+    transform 0.58s cubic-bezier(0.22, 1, 0.36, 1) var(--rb-bw-delay, 0ms);
+}
+
+.rb-blur-ready .rb-blur-word {
+  opacity: 1;
+  filter: blur(0px);
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+/* ---------- 3. ShinyText Sweeping Specular Gradient ---------- */
+.rb-shiny,
+.s3d-hero-eyebrow > span:not(.s3d-hero-dot),
+#kmTopPageTitle {
+  background-image: linear-gradient(
+    115deg,
+    var(--rb-shiny-base) 0%,
+    var(--rb-shiny-base) 38%,
+    var(--rb-shiny-shine) 50%,
+    var(--rb-shiny-base) 62%,
+    var(--rb-shiny-base) 100%
+  );
+  background-size: 260% 100%;
+  background-position: 120% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  animation: rbShinySweep 5.2s ease-in-out infinite;
+}
+
+@keyframes rbShinySweep {
+  0%   { background-position: 130% 0; }
+  55%  { background-position: -30% 0; }
+  100% { background-position: -30% 0; }
+}
+
+/* ---------- 4. SpotlightCard Gaussian Border & Halo ---------- */
+.rb-spotlight {
+  --rb-sx: 50%;
+  --rb-sy: 50%;
+  --rb-sa: 0;
+}
+
+.rb-spotlight-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 4;
+  padding: 1.5px;
+  opacity: var(--rb-sa, 0);
+  transition: opacity 0.28s ease;
+  background: radial-gradient(
+    280px circle at var(--rb-sx, 50%) var(--rb-sy, 50%),
+    var(--rb-spot-edge) 0%,
+    var(--rb-spot-color) 36%,
+    transparent 70%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+/* ---------- 5. StarBorder Orbiting Edge Beam ---------- */
+.rb-star-border {
+  position: relative;
+}
+
+.rb-star-border::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.75px;
+  pointer-events: none;
+  z-index: 5;
+  background: conic-gradient(
+    from var(--rb-star-angle, 0deg),
+    transparent 0deg,
+    transparent 62deg,
+    var(--rb-star-b) 82deg,
+    var(--rb-star-a) 96deg,
+    var(--rb-star-c) 108deg,
+    transparent 128deg,
+    transparent 242deg,
+    var(--rb-star-b) 262deg,
+    var(--rb-star-a) 278deg,
+    var(--rb-star-c) 292deg,
+    transparent 312deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: rbStarOrbit 6.8s linear infinite;
+  opacity: 0.85;
+}
+
+@keyframes rbStarOrbit {
+  from { --rb-star-angle: 0deg; }
+  to   { --rb-star-angle: 360deg; }
+}
+
+/* ---------- 6. Magnet Individual Transform Smoothing ---------- */
+.rb-magnet {
+  will-change: translate;
+}
+
+/* ---------- 7. CountUp Subtle Scale Pop ---------- */
+.rb-count-pop {
+  display: inline-block;
+  animation: rbCountPop 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes rbCountPop {
+  0%   { scale: 1; }
+  45%  { scale: 1.09; }
+  100% { scale: 1; }
+}
+
+/* ---------- 8. Toggle-Off & Reduced Motion Safeguards ---------- */
+html.s3d-off #rbClickSparkCanvas,
+html.s3d-off .rb-spotlight-ring,
+html.s3d-off .rb-star-border::before {
+  display: none !important;
+}
+
+html.s3d-off .rb-shiny,
+html.s3d-off .s3d-hero-eyebrow > span:not(.s3d-hero-dot),
+html.s3d-off #kmTopPageTitle {
+  animation: none !important;
+  -webkit-text-fill-color: currentColor;
+  color: inherit;
+  background-image: none;
+}
+
+html.s3d-off .rb-blur-word {
+  opacity: 1 !important;
+  filter: none !important;
+  transform: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #rbClickSparkCanvas,
+  .rb-spotlight-ring,
+  .rb-star-border::before {
+    display: none !important;
+  }
+  .rb-shiny,
+  .s3d-hero-eyebrow > span:not(.s3d-hero-dot),
+  #kmTopPageTitle {
+    animation: none !important;
+    -webkit-text-fill-color: currentColor;
+    color: inherit;
+    background-image: none;
+  }
+  .rb-blur-word {
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}

@@ -17,7 +17,17 @@
 - **Automation & Memory (`src/ai/workflows/`, `src/ai/memory/`):** Persistent stateful multi-step workflows (`PENDING -> RUNNING -> WAITING_FOR_CONFIRMATION -> COMPLETED / FAILED / CANCELLED`) with TTL expiry and session-isolated user memory CRUD (`/api/ai/memory`, `/settings`).
 - **Security (`src/security/`):** Cryptographic RS256 Firebase ID Token verification (`firebaseTokenVerifier.ts`), isolated random `guest_<hex>` sessions with SQLite expiration and logout revocation, HMAC-signed `HttpOnly` cookies (`SECRET_KEY`), CSP + security headers, HTML-safe `tojson` serialization and XSS escaping, bounded rate limiters (`auth`, `api`, `ai`, `scan`), prompt-injection defense, and explicit non-default confirmations + snapshot-backed atomic backup imports.
 
-> **Entry Point Note:** Always run the TypeScript/Express server inside `food project/` (`npm run dev` or `npm run build && npm start`). Any outer root-level `app.py` launcher is a stale legacy v1 Python wrapper referencing a removed Flask entrypoint and should not be used.
+Run the TypeScript server inside `food project/` with `npm run dev`, or run `npm run build` followed by `npm start`. The parent `app.py` also launches this server.
+
+## Maya cooking commands
+
+Open /settings to choose spoken and written languages, preview browser voices and enable hands-free or wake-word input. Tap the microphone to begin. On /assistant, open text mode to use the same commands without a microphone.
+
+- “Set a ten minute timer for rice” and “Start a 90 second timer for tea”
+- “Pause rice timer”, “Resume rice timer”, “List timers” and “Cancel tea timer”
+- “Convert half a cup to ml”, “180 Celsius to Fahrenheit” and “Say that again”
+
+These commands run in the browser after transcription. Speech recognition and neural speech may require a connection. A cup is 240 ml, a tablespoon is 15 ml and a teaspoon is 5 ml. Timers use tab session storage and survive reloads when storage is available. Keep the tab open and device awake for timely alerts. Closing the tab ends these timers.
 
 ---
 

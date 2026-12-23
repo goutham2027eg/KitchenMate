@@ -709,6 +709,12 @@ app.get('/api/stats/waste', (req, res) => {
   res.json({ category_summary: categorySummary, recent_waste: recentWaste });
 });
 
+app.get('/api/stats/waste-intelligence', (req, res) => {
+  const months = Number(req.query.months || 6) || 6;
+  const category = req.query.category ? String(req.query.category) : null;
+  res.json(insightsService.getWasteIntelligence(req.kmSessionId, months, category));
+});
+
 app.get('/api/use-first', (req, res) => {
   res.json(inventoryService.getUseFirstItems(req.kmSessionId));
 });
@@ -906,8 +912,16 @@ app.post('/api/food-rescue/rescue', (req, res) => {
 app.post('/api/food-rescue/generate', async (req, res) => {
   try {
     const itemId = req.body?.item_id;
-    const recipe = await recipeService.generatePantryRescueRecipe(req.kmSessionId, itemId);
-    res.status(201).json({ status: 'ok', recipe });
+    if (!req.kmHasEstablishedSession) {
+      res.status(401).json({ error: 'Session required to suggest recipes from your My Kitchen inventory.' });
+      return;
+    }
+    const recipes = recipeService.suggestFromKitchen(req.kmSessionId, itemId);
+    if (!recipes.length) {
+      res.status(422).json({ error: 'No verified recipe fits these ingredients. Check quantities, units, expiry dates and dietary settings in My Kitchen.' });
+      return;
+    }
+    res.status(201).json({ status: 'ok', recipe: recipes[0], recipes });
   } catch (err: any) {
     const msg = err?.message || 'Failed to generate food rescue recipe';
     res.status(msg.includes('No pantry items') ? 400 : 500).json({ error: msg });
@@ -965,6 +979,15 @@ app.post('/api/recipes/:recipeId/mark-cooked', (req, res) => {
   const recipe = matched.find((r) => Number(r.id) === recipeId);
   if (!recipe) {
     res.status(404).json({ error: 'Recipe not found' });
+    return;
+  }
+  if (recipe.source_person === 'My Kitchen') {
+    if (!recipeService.cookSuggestion(sessionId, recipe)) {
+      res.status(409).json({ error: 'Kitchen changed. Suggest recipes again.' });
+      return;
+    }
+    res.json({ success: true, consumed_count: recipe.ingredients.length,
+      consumed_names: recipe.ingredients.map(i => i.name), message: 'Updated My Kitchen.' });
     return;
   }
   const activeItems = inventoryService.getInventory(sessionId, null, 'active');
@@ -1442,6 +1465,23 @@ app.delete('/api/cart/:itemId', (req, res) => {
 
 app.get('/api/price-intelligence/summary', (req, res) => {
   res.json(priceService.getPriceIntelligenceSummary(req.kmSessionId));
+});
+
+app.get('/api/price-intelligence/benchmark/:productName', (req, res) => {
+  const productName = String(req.params.productName || '').trim();
+  if (!productName) {
+    res.status(400).json({ error: 'Product name is required.' });
+    return;
+  }
+  const qty = Number(req.query.quantity || 1) || 1;
+  const unit = String(req.query.unit || 'pcs');
+  const [price, priceType, meta] = priceService.getBenchmarkForProduct(req.kmSessionId, productName, qty, unit);
+  res.json({
+    product_name: productName,
+    price,
+    price_type: priceType,
+    meta,
+  });
 });
 
 app.get('/api/price-intelligence/pantry-value', (req, res) => {
@@ -3798,9 +3838,10 @@ app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
 });
 
 export { app };
+export default app;
 
 const PORT = Number(process.env.PORT) || 3000;
-if (process.env.KM_NO_LISTEN !== '1') {
+if (process.env.KM_NO_LISTEN !== '1' && !process.env.VERCEL) {
   const httpServer = http.createServer(app);
   httpServer.on('error', (err: NodeJS.ErrnoException) => {
     console.error(`[KitchenMate] Failed to listen on port ${PORT}:`, err.message);

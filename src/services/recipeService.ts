@@ -1,15 +1,156 @@
-import { ThinkingLevel } from '@google/genai';
-import { getGeminiClient, MAYA_TEXT_MODEL } from '../geminiClient.js';
 import { RecipeRecord } from '../catalog.js';
 import { notificationEventService } from '../notifications/NotificationEventService.js';
 import { nowTimestamp, store } from '../store.js';
-import { extractJson } from '../utils/common.js';
 import { inventoryService } from './inventoryService.js';
 
 const STOPWORDS = new Set([
   'and', 'or', 'fresh', 'powder', 'leaves', 'seeds', 'oil', 'water',
   'pinch', 'tsp', 'tbsp', 'cup', 'cups',
 ]);
+
+type Stock = ReturnType<typeof inventoryService.getInventory>[number];
+type Portion = { name: string; quantity: string; notes: string; stockId: number; amount: number };
+const source = 'My Kitchen';
+const noMatch = 'No verified recipe fits your current quantities, expiry dates and dietary preferences. Check the amounts, units and dates in My Kitchen.';
+
+// Each requirement is a distinct food. Counts and weights are independent serving
+// options, never inferred conversions between pieces and grams.
+const foods = {
+  tomato: ['tomato', 'tomatoes'], cucumber: ['cucumber', 'cucumbers'],
+  onion: ['onion', 'onions'], potato: ['potato', 'potatoes'],
+  carrot: ['carrot', 'carrots'], spinach: ['spinach', 'palak'],
+  apple: ['apple', 'apples'], banana: ['banana', 'bananas'],
+  mango: ['mango', 'mangoes'], milk: ['milk', 'cow milk'],
+  egg: ['egg', 'eggs'], rice: ['rice'], water: ['water'],
+  oats: ['rolled oats', 'oats'], yogurt: ['plain yogurt', 'plain yoghurt', 'curd'],
+  paneer: ['paneer'], cooked: ['cooked rice']
+};
+type Food = keyof typeof foods;
+type Need = [Food, number, number?]; // grams or millilitres, optional whole pieces
+type Plan = [string, Need[], number, string[]];
+const plans: Plan[] = [
+  ['Tomato cucumber salad', [['tomato',100,1],['cucumber',100,1]], 5,
+    ['Dice the tomato and cucumber.', 'Toss together and serve.']],
+  ['Tomato onion relish', [['tomato',100,1],['onion',50,1]], 8,
+    ['Finely chop the onion and dice the tomato.', 'Mix and rest for five minutes.']],
+  ['Cucumber carrot ribbons', [['cucumber',100,1],['carrot',80,1]], 6,
+    ['Shave the cucumber and carrot into ribbons.', 'Twist together and serve.']],
+  ['Cucumber raita', [['cucumber',100,1],['yogurt',100]], 5,
+    ['Grate the cucumber.', 'Whisk the dairy base until smooth and fold in the cucumber.']],
+  ['Wilted spinach', [['spinach',100,1]], 5,
+    ['Place the spinach in a covered nonstick pan over low heat.', 'Turn frequently until fully wilted.']],
+  ['Spinach paneer skillet', [['spinach',100,1],['paneer',80]], 12,
+    ['Wilt chopped spinach in a covered nonstick pan.', 'Stir in diced paneer and heat through.']],
+  ['Baked potato', [['potato',150,1]], 60,
+    ['Prick the potato with a fork.', 'Bake at 200°C until tender throughout, then split open.']],
+  ['Roasted potato and carrot', [['potato',150,1],['carrot',80,1]], 35,
+    ['Cut both vegetables into small cubes.', 'Spread on a lined tray and roast at 200°C until tender, turning halfway.']],
+  ['Soft scrambled eggs', [['egg',0,2]], 7,
+    ['Beat the eggs.', 'Stir gently in a nonstick pan over low heat until fully set.']],
+  ['Tomato egg scramble', [['tomato',100,1],['egg',0,2]], 10,
+    ['Soften diced tomato in a covered nonstick pan.', 'Add beaten eggs and stir until fully set.']],
+  ['Banana egg pancakes', [['banana',100,1],['egg',0,2]], 12,
+    ['Mash banana and whisk with the eggs.', 'Cook small rounds in a nonstick pan over medium-low heat, flipping until fully cooked through.']],
+  ['Steamed rice', [['rice',100],['water',200]], 25,
+    ['Bring rice and water to a boil.', 'Cover and simmer gently until tender and absorbed. Rest covered for five minutes.']],
+  ['Curd rice', [['cooked',150],['yogurt',100]], 4,
+    ['Loosen the cooked rice with a fork.', 'Fold in the dairy base and serve.']],
+  ['Apple oat porridge', [['apple',100,1],['oats',40],['milk',200]], 12,
+    ['Grate the apple.', 'Simmer with oats and milk, stirring until tender.']],
+  ['Banana milkshake', [['banana',100,1],['milk',200]], 3,
+    ['Peel and slice the banana.', 'Blend with the milk until smooth.']],
+  ['Mango yogurt bowl', [['mango',120,1],['yogurt',100]], 4,
+    ['Dice the mango flesh.', 'Mash half into the dairy base and top with the remaining fruit.']],
+  ['Frozen banana cream', [['banana',100,1]], 185,
+    ['Peel, slice and freeze the banana until solid.', 'Pulse in a food processor until creamy.']],
+  ['Baked apple slices', [['apple',120,1]], 22,
+    ['Core and slice the apple.', 'Bake on a lined tray at 180°C until soft.']],
+  ['Apple banana fruit bowl', [['apple',100,1],['banana',100,1]], 5,
+    ['Core and dice the apple.', 'Peel and slice the banana and toss with the apple.']]
+];
+
+function allowedFoods(sessionId: string) {
+  const user = store.ensureUserSession(sessionId);
+  const profile = store.getOrCreateHealthProfile(sessionId);
+  const allowed = new Set(Object.keys(foods) as Food[]);
+  const exclude = (...keys: Food[]) => keys.forEach(key => allowed.delete(key));
+  for (const value of [user.diet_mode, profile.diet]) {
+    const norm = String(value || '').toLowerCase().replace(/[ _-]/g, '');
+    if (!norm) continue;
+    switch (norm) {
+      case 'all': case 'nonveg': case 'nonvegetarian': case 'omnivore':
+      case 'none': case 'balanced': case 'pescatarian': break;
+      case 'jain': exclude('egg','potato','onion','carrot'); break;
+      case 'veg': case 'vegetarian': exclude('egg'); break;
+      case 'vegan': case 'plantbased': exclude('milk','paneer','yogurt','egg'); break;
+      case 'glutenfree': exclude('oats'); break;
+      case 'dairyfree': exclude('milk','paneer','yogurt'); break;
+      default: allowed.clear();
+    }
+  }
+  for (const entry of [...(user.allergies || []), ...(profile.allergies || [])]) {
+    const key = String(entry || '').trim().toLowerCase().replace(/ allergy$/, '');
+    if (!key) continue;
+    if (/^(milk|dairy|cow milk|lactose|lactose intolerance|casein|whey)$/.test(key)) exclude('milk','paneer','yogurt');
+    else if (/^(gluten|wheat|oat|oats)$/.test(key)) exclude('oats');
+    else if (/^(nuts?|tree nuts?|peanuts?|soy|soya|fish|shellfish|sesame|none)$/.test(key)) continue;
+    else if (/^(rice|cooked rice)$/.test(key)) exclude('rice','cooked');
+    else {
+      const food = (Object.keys(foods) as Food[]).find(f => foods[f].includes(key));
+      if (food) exclude(food);
+      else allowed.clear(); // unknown free-text restriction
+    }
+  }
+  return allowed;
+}
+
+function measure(item: Stock, [food, base, count]: Need): Portion | undefined {
+  if (!foods[food].includes(item.name.trim().toLowerCase())) return;
+  const unit = item.unit.trim().toLowerCase();
+  const liquid = food === 'milk' || food === 'water';
+  let amount: number | undefined;
+  if (/^(pcs?|pieces?|units?|nos?|each)$/.test(unit) || (food === 'spinach' && /^bunch(es)?$/.test(unit))) amount = count;
+  else if (liquid ? /^(ml|millilitres?|milliliters?)$/.test(unit) : /^(g|gm|grams?)$/.test(unit)) amount = base;
+  else if (liquid ? /^(l|litres?|liters?)$/.test(unit) : /^(kg|kilograms?)$/.test(unit)) amount = base / 1000;
+  if (!amount || !Number.isFinite(item.quantity) || item.quantity < amount) return;
+  return { stockId: item.id, amount, name: item.name, quantity: amount + ' ' + item.unit,
+    notes: 'Expires ' + item.expiry_date };
+}
+
+function candidates(sessionId: string, focus?: number) {
+  const allowed = allowedFoods(sessionId);
+  const stock = inventoryService.getInventory(sessionId, null, 'active')
+    .filter(i => i.days_left != null && i.days_left >= 0 && i.expiry_date &&
+      Number.isFinite(Date.parse(i.expiry_date)) && new Date(i.expiry_date).toISOString().slice(0,10) === i.expiry_date)
+    .sort((a,b) => a.days_left! - b.days_left!);
+  return plans.flatMap(([title, needs, minutes, steps]) => {
+    const ingredients: Portion[] = [];
+    let first = Infinity;
+    for (const need of needs) {
+      if (!allowed.has(need[0])) return [];
+      const item = stock.find(i => (!focus || i.id === focus) && measure(i, need))
+        || stock.find(i => measure(i, need));
+      if (!item) return [];
+      first = Math.min(first, item.days_left!);
+      ingredients.push(measure(item, need)!);
+    }
+    if (focus !== undefined && !ingredients.some(i => i.stockId === focus)) return [];
+    return [{ title, ingredients, minutes, steps, first }];
+  }).sort((a,b) => a.first - b.first || b.ingredients.length - a.ingredients.length);
+}
+
+function verified(recipe: RecipeRecord, stock: Stock[], allowed: Set<Food>) {
+  const plan = plans.find(([title]) => title === recipe.title);
+  if (!plan || plan[1].length !== recipe.ingredients.length) return false;
+  return plan[1].every((need, index) => {
+    const part = recipe.ingredients[index] as Portion;
+    const row = stock.find(i => i.id === part.stockId);
+    if (!row || !allowed.has(need[0]) || row.days_left == null || row.days_left < 0) return false;
+    const current = measure(row, need);
+    return current && current.amount === part.amount && current.name === part.name &&
+      current.quantity === part.quantity && current.notes === part.notes;
+  });
+}
 
 class RecipeService {
   getAllRecipes(sessionId?: string): RecipeRecord[] {
@@ -26,7 +167,9 @@ class RecipeService {
     const allActive = inventoryService.getInventory(sessionId);
     // Exclude expired items so unsafe expired stock is never matched as cookable ingredients
     const safeItems = allActive.filter((it) => it.status !== 'expired');
-    const recipes = this.getAllRecipes(sessionId);
+    const allowed = allowedFoods(sessionId);
+    const recipes = this.getAllRecipes(sessionId).filter(r =>
+      r.source_person !== source || verified(r, safeItems, allowed));
 
     const results = recipes.map((rec) => {
       const ingList = rec.ingredients || [];
@@ -36,6 +179,13 @@ class RecipeService {
       const expiringMatchedSet = new Set<string>();
 
       for (const ing of ingList) {
+        if (rec.source_person === source) {
+          const item = safeItems.find(i => i.id === (ing as Portion).stockId)!;
+          availableItems.push(item.name);
+          matchedCount++;
+          if (item.status === 'today' || item.status === 'soon') expiringMatchedSet.add(item.name);
+          continue;
+        }
         const rawName = typeof ing === 'object' && ing ? ing.name || '' : String(ing);
         const cleanName = rawName.toLowerCase().replace(/\(.*?\)/g, '').trim();
 
@@ -200,202 +350,49 @@ class RecipeService {
     };
   }
 
-  async generatePantryRescueRecipe(sessionId: string, focusItemId?: number | string | null) {
-    const userItems = inventoryService.getInventory(sessionId);
-    if (userItems.length === 0) {
-      throw new Error('No pantry items available to rescue. Please add grocery items first!');
-    }
-
-    let primaryItem: any = null;
-    if (focusItemId !== undefined && focusItemId !== null && String(focusItemId).trim() !== '') {
-      primaryItem = userItems.find((it) => String(it.id) === String(focusItemId)) || null;
-      if (primaryItem && primaryItem.status === 'expired') {
-        throw new Error(`Safety Block: ${primaryItem.name} is expired and cannot be converted into a safe recipe.`);
-      }
-    }
-
-    const safeUserItems = userItems.filter((it) => it.status !== 'expired');
-    if (safeUserItems.length === 0) {
-      throw new Error('Only expired items remain in pantry. Please discard expired items safely rather than cooking them.');
-    }
-
-    if (!primaryItem) {
-      const priority = (st: string) => (st === 'today' ? 0 : st === 'soon' ? 1 : 2);
-      primaryItem = [...safeUserItems].sort((a, b) => priority(a.status) - priority(b.status))[0];
-    }
-
-    const primaryName: string = primaryItem.name || 'Pantry Item';
-    const otherNames = safeUserItems
-      .filter((it) => it.id !== primaryItem.id)
-      .map((it) => it.name)
-      .slice(0, 6);
-    const otherStr = otherNames.length ? otherNames.join(', ') : 'Standard kitchen spices and water';
-
-    let structured: any = null;
-
-    const ai = getGeminiClient();
-    if (ai) {
-      try {
-        const prompt = `You are an expert Indian home chef and zero-waste food rescue specialist.
-Create an authentic, creative, and delicious food rescue recipe specifically designed to use:
-- Primary Ingredient to Rescue: ${primaryName}
-- Other Available Pantry Items: ${otherStr}
-
-Return ONLY valid JSON with keys: recipe_name, category, occasion, description, ingredients (array of {name, quantity, notes}), steps (array of {step_number, instruction, duration_minutes, tips}), cooking_time_minutes, serves, tips (array of strings), difficulty.`;
-
-        const resp = await ai.models.generateContent({
-          model: MAYA_TEXT_MODEL,
-          contents: prompt,
-          config: {
-            responseMimeType: 'application/json',
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          },
-        });
-        const clean = extractJson(resp.text || '');
-        if (clean) {
-          structured = JSON.parse(clean);
-        }
-      } catch {
-        // Fallback to instant culinary heuristics
-      }
-    }
-
-    if (!structured) {
-      const lower = primaryName.toLowerCase();
-      if (['complan', 'chocolate', 'horlicks', 'bournvita', 'cocoa', 'malt'].some((w) => lower.includes(w))) {
-        structured = {
-          recipe_name: `Creamy ${primaryName} Comfort Mug Pudding & Thickshake`,
-          category: 'Dessert / Beverages',
-          occasion: 'Food Rescue',
-          description: `Rescue your ${primaryName} into a luxurious warm chocolate pudding or velvety chilled thickshake in under 10 minutes.`,
-          ingredients: [
-            { name: primaryName, quantity: '3-4 tbsp', notes: 'Hero pantry ingredient' },
-            { name: 'Milk or Warm Water', quantity: '1 cup', notes: 'To dissolve and thicken' },
-            { name: 'Sugar or Jaggery', quantity: '1 tsp', notes: 'To taste' },
-            { name: 'Pinch of Cinnamon or Nutmeg', quantity: '1 pinch', notes: 'Aromatic touch' },
-          ],
-          steps: [
-            { step_number: 1, instruction: 'In a saucepan or microwave mug, warm 1 cup of milk or water over gentle heat.', duration_minutes: 3, tips: 'Do not overheat or boil rapidly.' },
-            { step_number: 2, instruction: `Whisk in 3-4 tbsp of ${primaryName} continuously until smooth and creamy with zero lumps.`, duration_minutes: 2, tips: 'Whisking vigorously creates a cafe-style frothy head.' },
-            { step_number: 3, instruction: 'Simmer for 2 minutes on low flame to thicken into a comforting dessert, or chill for 15 minutes for a thickshake.', duration_minutes: 3, tips: 'Garnish with crushed nuts or biscuit crumbs.' },
-          ],
-          cooking_time_minutes: 8,
-          serves: 2,
-          tips: [`Zero-waste hack: Uses up ${primaryName} quickly while tasting like a bakery dessert!`],
-          difficulty: 'Easy',
-        };
-      } else if (['lays', 'chips', 'crisp', 'kurkure', 'snack'].some((w) => lower.includes(w))) {
-        structured = {
-          recipe_name: `Crunchy ${primaryName} Street-Style Bhel Chaat`,
-          category: 'Snacks',
-          occasion: 'Food Rescue',
-          description: `Transform ${primaryName} into an irresistible street-style crunchy chaat tossed with fresh aromatics.`,
-          ingredients: [
-            { name: primaryName, quantity: '1 packet (50g)', notes: 'Crushed lightly' },
-            { name: 'Finely Chopped Onion', quantity: '1 small', notes: 'For crunch' },
-            { name: 'Finely Chopped Tomato', quantity: '1 small', notes: 'Deseeded' },
-            { name: 'Fresh Lemon Juice', quantity: '1 tsp', notes: 'For tanginess' },
-            { name: 'Chaat Masala or Red Chilli', quantity: '1/2 tsp', notes: 'Street spices' },
-          ],
-          steps: [
-            { step_number: 1, instruction: `Crush ${primaryName} lightly inside a mixing bowl for bite-sized crunchy shards.`, duration_minutes: 1, tips: 'Do not powder; keep chunks for texture.' },
-            { step_number: 2, instruction: 'Add chopped onions, tomatoes, and a sprinkle of chaat masala or chilli powder.', duration_minutes: 2, tips: 'Toss in boiled potatoes or sev if available.' },
-            { step_number: 3, instruction: 'Drizzle fresh lemon juice, toss gently for 10 seconds, and eat immediately while crisp!', duration_minutes: 1, tips: 'Serve right away so chips stay crunchy.' },
-          ],
-          cooking_time_minutes: 5,
-          serves: 2,
-          tips: ['Zero waste, 5-minute snack that turns packaged chips into fresh chaat!'],
-          difficulty: 'Easy',
-        };
-      } else if (lower.includes('milk')) {
-        structured = {
-          recipe_name: `Cardamom ${primaryName} Instant Kheer`,
-          category: 'Dessert',
-          occasion: 'Food Rescue',
-          description: `Simmer ${primaryName} with pantry staples into a fragrant, creamy cardamom kheer before it spoils.`,
-          ingredients: [
-            { name: primaryName, quantity: '2 cups', notes: 'Hero pantry ingredient' },
-            { name: 'Basmati Rice or Vermicelli', quantity: '3 tbsp', notes: 'Thickener' },
-            { name: 'Sugar or Jaggery', quantity: '3 tbsp', notes: 'To taste' },
-            { name: 'Cardamom Powder', quantity: '1/4 tsp', notes: 'Aromatic spice' },
-          ],
-          steps: [
-            { step_number: 1, instruction: `Bring ${primaryName} to a gentle simmer in a heavy-bottomed pan.`, duration_minutes: 4, tips: 'Stir frequently to prevent scorching.' },
-            { step_number: 2, instruction: 'Add rinsed rice or roasted vermicelli and cook on low heat until tender and creamy.', duration_minutes: 8, tips: 'Keep flame low for rich reduction.' },
-            { step_number: 3, instruction: 'Stir in sugar and cardamom powder, simmer 2 minutes, and serve warm or chilled.', duration_minutes: 3, tips: 'Top with toasted nuts if available.' },
-          ],
-          cooking_time_minutes: 15,
-          serves: 2,
-          tips: ['Boiling and reducing milk immediately extends enjoyment and prevents dairy waste.'],
-          difficulty: 'Easy',
-        };
-      } else {
-        structured = {
-          recipe_name: `Homestyle Pan-Roasted ${primaryName} Delight`,
-          category: 'Comfort Food',
-          occasion: 'Food Rescue',
-          description: `A quick 15-minute zero-waste pan roast utilizing ${primaryName} with Indian tempering spices.`,
-          ingredients: [
-            { name: primaryName, quantity: 'Portion available', notes: 'Pantry rescue' },
-            { name: 'Cooking Oil or Ghee', quantity: '1 tbsp', notes: 'For sautéing' },
-            { name: 'Mustard Seeds & Cumin', quantity: '1/2 tsp each', notes: 'Tempering' },
-            { name: 'Turmeric & Salt', quantity: 'to taste', notes: 'Seasoning' },
-          ],
-          steps: [
-            { step_number: 1, instruction: `Prepare ${primaryName} by cutting or portioning into uniform bite-sized pieces.`, duration_minutes: 3, tips: 'Uniform sizing ensures even cooking.' },
-            { step_number: 2, instruction: `Heat oil in a kadai. Sizzle cumin seeds and aromatics, then add ${primaryName} with turmeric and salt.`, duration_minutes: 5, tips: 'Toss gently to preserve texture.' },
-            { step_number: 3, instruction: 'Cover and cook on medium flame for 5-7 minutes until hot and aromatic. Serve steaming!', duration_minutes: 7, tips: 'Pairs well with warm rice, rotis, or as a quick meal.' },
-          ],
-          cooking_time_minutes: 15,
-          serves: 2,
-          tips: ['Simple homestyle method to ensure zero pantry waste.'],
-          difficulty: 'Easy',
-        };
-      }
-    }
-
-    const recipeName = structured.recipe_name || `Pantry Rescue ${primaryName}`;
-    const tipsList = Array.isArray(structured.tips)
-      ? structured.tips
-      : structured.tips
-      ? [String(structured.tips)]
-      : ['Zero waste recipe'];
-
-    const newRecipe: RecipeRecord = {
-      id: store.nextId('recipes'),
-      family_id: sessionId,
-      source_person: 'AI Food Rescue',
-      recipe_name: recipeName,
-      title: recipeName,
-      name: recipeName,
-      description: structured.description || `Quick zero-waste recipe using ${primaryName}.`,
-      category: structured.category || 'Food Rescue',
-      occasion: 'Food Rescue',
-      ingredients: structured.ingredients || [],
-      steps: structured.steps || [],
-      cooking_time_minutes: Number(structured.cooking_time_minutes || 15),
-      cook_time: Number(structured.cooking_time_minutes || 15),
-      serves: Number(structured.serves || 2),
-      tips: tipsList,
-      tips_list: tipsList,
-      difficulty: structured.difficulty || 'Easy',
-      image_url: 'food_rescue',
-      created_at: nowTimestamp(),
-    };
-
-    store.recipes.push(newRecipe);
-    void notificationEventService.emitEvent({
-      sessionId,
-      category: 'recipes',
-      eventType: 'recipe.rescue_generated',
-      priority: 'normal',
-      title: `New Rescue Recipe: ${newRecipe.title}`,
-      message: `Created a ${newRecipe.cooking_time_minutes}-min rescue recipe using ${primaryName}.`,
-      actionLabel: 'Cook Now',
-      actionUrl: '/food-rescue',
-      dedupeKey: `recipe_gen:${newRecipe.id}`,
+  suggestFromKitchen(sessionId: string, focusItemId?: number | string | null) {
+    const focus = focusItemId == null ? undefined : Number(focusItemId);
+    const options = candidates(sessionId, focus).slice(0, 8);
+    if (!options.length) return [];
+    const records = options.map(({title, ingredients, minutes, steps}) => {
+      const existing = store.recipes.find(r => r.family_id === sessionId &&
+        r.source_person === source && r.title === title &&
+        JSON.stringify(r.ingredients) === JSON.stringify(ingredients));
+      if (existing) return existing;
+      const record: RecipeRecord = {
+        id: store.nextId('recipes'), family_id: sessionId, source_person: source,
+        title, name: title, recipe_name: title, category: source, occasion: 'Food Rescue',
+        description: ingredients.map(i => i.quantity + ' ' + i.name).join(' · '),
+        ingredients, steps: steps.map((instruction, i) => ({step_number: i+1, instruction})),
+        cooking_time_minutes: minutes, cook_time: minutes, serves: 1,
+        tips: [], tips_list: [], difficulty: 'Easy', image_url: 'food_rescue',
+        created_at: nowTimestamp(),
+      };
+      store.recipes.push(record);
+      return record;
     });
-    return newRecipe;
+    void notificationEventService.emitEvent({
+      sessionId, category: 'recipes', eventType: 'recipe.rescue_generated',
+      priority: 'normal', title: records[0].title,
+      message: 'Recipe suggestions from My Kitchen are ready.',
+      actionLabel: 'View recipes', actionUrl: '/food-rescue',
+      dedupeKey: 'recipe_gen:' + records[0].id,
+    });
+    return records;
+  }
+
+  async generatePantryRescueRecipe(sessionId: string, focusItemId?: number | string | null) {
+    const [recipe] = this.suggestFromKitchen(sessionId, focusItemId);
+    if (!recipe) throw new Error(noMatch);
+    return recipe;
+  }
+
+  cookSuggestion(sessionId: string, recipe: RecipeRecord) {
+    if (!verified(recipe, inventoryService.getInventory(sessionId), allowedFoods(sessionId))) return false;
+    for (const part of recipe.ingredients as Portion[]) {
+      inventoryService.consumeItem(sessionId, part.stockId, part.amount);
+    }
+    return true;
   }
 }
 

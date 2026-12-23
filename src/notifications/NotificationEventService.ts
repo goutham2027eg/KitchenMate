@@ -142,7 +142,9 @@ class NotificationEventService {
     // Fire-and-forget immediate dispatch so API requests stay fast & non-blocking
     if (jobIdsToDispatchNow.length > 0) {
       void notificationDispatcher.dispatchJobsByIds(jobIdsToDispatchNow).catch((err) => {
-        console.warn('[NotificationEventService] Async dispatch error:', err?.message || err);
+        const msg = String(err?.message || err || '');
+        if (/database is not open/i.test(msg)) return;
+        console.warn('[NotificationEventService] Async dispatch error:', msg);
       });
     }
 

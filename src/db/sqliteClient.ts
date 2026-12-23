@@ -31,6 +31,7 @@ class SQLiteManager {
     }
     const configured = process.env.DATABASE_PATH?.trim();
     if (configured) return path.resolve(configured);
+    if (process.env.VERCEL) return path.join('/tmp', 'kitchenmate.db');
     return path.join(process.cwd(), 'kitchenmate.db');
   }
 

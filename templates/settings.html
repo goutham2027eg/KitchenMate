@@ -159,6 +159,43 @@
     </button>
   </div>
 
+  <section class="lak-panel p-6 md:p-8 space-y-4">
+    <h2 class="text-lg font-bold">Maya voice settings</h2>
+    <form id="mayaPreferences" class="space-y-4">
+      <fieldset disabled class="maya-options">
+        <label>Voice provider
+          <select id="voiceProviderSelect" name="voice_provider" class="km-input">
+            <option value="auto">Automatic</option>
+            <option value="browser">Browser voice</option>
+            <option value="omnivoice">OmniVoice</option>
+          </select>
+        </label>
+        <label>Written replies
+          <select id="voiceDisplayLangSelect" name="display_language" class="km-input">
+            <option value="auto">Automatic</option><option value="en">English</option>
+            <option value="ta">தமிழ்</option><option value="tanglish">Thanglish</option>
+          </select>
+        </label>
+        <label>Spoken replies
+          <select id="voiceSpokenLangSelect" name="spoken_language" class="km-input">
+            <option value="auto">Automatic</option><option value="en">English</option>
+            <option value="ta">தமிழ்</option><option value="tanglish">Thanglish</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="voiceAutoDetectToggle" name="auto_detect_language"> Detect language automatically</label>
+        <label><input type="checkbox" id="voiceContinuousToggle" name="continuous_mode"> Start hands-free mode on mic tap</label>
+        <label><input type="checkbox" id="voiceWakeWordToggle" name="wake_word_enabled"> Wait for “Hey Maya” on single mic tap</label>
+        <div class="maya-examples">
+          <button type="button" data-preview="en">Preview English</button>
+          <button type="button" data-preview="ta">Preview Tamil</button>
+          <button type="button" data-preview="tanglish">Preview Thanglish</button>
+          <button type="submit">Save voice settings</button>
+        </div>
+      </fieldset>
+      <p role="status" class="text-sm">Loading voice settings…</p>
+    </form>
+  </section>
+
   <!-- 5. Data Management -->
   <div class="lak-panel p-6 md:p-8 space-y-4">
     <div class="flex items-center gap-2">

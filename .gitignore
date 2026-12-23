@@ -39,6 +39,7 @@ Thumbs.db
 .pytest_cache/
 cookies.txt
 *.log
+.vercel
 
 # IDEs and AI Agents
 .vscode/

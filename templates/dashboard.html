@@ -26,6 +26,54 @@
     </div>
   </header>
 
+  <!-- Interactive 3D Spatial Kitchen Hero Stage -->
+  <section class="s3d-hero-stage" aria-label="Live 3D Kitchen Overview">
+    <div class="s3d-hero-copy space-y-3">
+      <span class="s3d-hero-eyebrow">
+        <span class="s3d-hero-dot" aria-hidden="true"></span>
+        <span>Spatial Kitchen Engine &middot; Live</span>
+      </span>
+      <h2 class="font-display font-extrabold text-2xl sm:text-3xl tracking-tight text-[var(--km-text)] leading-tight">
+        Your Smart Pantry,<br>in Living 3D Depth
+      </h2>
+      <p class="text-xs sm:text-sm text-[var(--km-text-muted)] max-w-md leading-relaxed">
+        Track freshness windows, rescue expiring ingredients, and orchestrate meals hands-free with {{ user.buddy_name or 'Maya' }} Voice AI.
+      </p>
+      <div class="flex flex-wrap items-center gap-2.5 pt-1">
+        <button type="button" onclick="window.jarvisOrb?.openPanel()" class="lak-btn-primary text-xs">
+          <span>Talk to {{ user.buddy_name or 'Maya' }}</span>
+        </button>
+        <a href="/food-rescue" class="lak-btn-secondary text-xs">
+          <span>Explore Recipes</span>
+        </a>
+      </div>
+    </div>
+
+    <div class="s3d-hero-viewport" aria-hidden="true">
+      <div class="s3d-gyro-assembly">
+        <div class="s3d-gyro-ring r1"></div>
+        <div class="s3d-gyro-ring r2"></div>
+        <div class="s3d-gyro-ring r3"></div>
+        <div class="s3d-core-sphere">
+          <span class="font-display font-extrabold text-2xl tabular-nums leading-none" id="s3dHeroTotal">0</span>
+          <span class="text-[9px] uppercase tracking-widest opacity-85 mt-1">Items</span>
+        </div>
+        <div class="s3d-float-chip c1">
+          <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+          <span><strong class="font-mono tabular-nums" id="s3dHeroSoon">0</strong> soon</span>
+        </div>
+        <div class="s3d-float-chip c2">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span><strong class="font-mono tabular-nums" id="s3dHeroSaved">0</strong> saved</span>
+        </div>
+        <div class="s3d-float-chip c3">
+          <span class="w-2 h-2 rounded-full bg-[var(--km-primary)]"></span>
+          <span class="font-mono">3D Live</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Unified 4-Column Metric Strip -->
   <section class="grid grid-cols-2 lg:grid-cols-4 bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl divide-y lg:divide-y-0 lg:divide-x divide-[var(--km-border)] shadow-xs overflow-hidden">
     <a href="/kitchen" class="p-4 sm:p-5 flex flex-col justify-between gap-1.5 hover:bg-[var(--km-surface-2)]/50 transition-colors">
@@ -51,6 +99,138 @@
       <span id="dashFoodSaved" class="text-2xl sm:text-3xl font-bold font-display tabular-nums text-emerald-700 dark:text-emerald-300 leading-none">—</span>
       <span id="dashRecipesReady" class="text-[11px] text-[var(--km-text-muted)] font-mono tabular-nums">Items used on time</span>
     </a>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- FOOD WASTE INTELLIGENCE (Monthly Waste, Savings, Products) -->
+  <!-- ========================================================= -->
+  <section id="dashWasteIntelSection" class="lak-card overflow-hidden" aria-label="Food Waste Intelligence">
+    <!-- Header & Controls -->
+    <div class="px-5 py-4 border-b border-[var(--km-border-light)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="space-y-0.5">
+        <div class="flex items-center gap-2">
+          <span class="rb-shiny text-[10.5px] font-bold uppercase tracking-[0.14em]">Food Waste Intelligence</span>
+          <span id="fwiRangeBadge" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[var(--km-surface-2)] border border-[var(--km-border)] text-[var(--km-text-muted)]">6M</span>
+        </div>
+        <h2 class="font-display font-bold text-lg text-[var(--km-text)]">Monthly Waste, Money Saved &amp; Top Wasted Items</h2>
+        <p class="text-xs text-[var(--km-text-muted)]">Real-time analysis of what gets wasted, what you save, and how to cut grocery loss.</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <div class="inline-flex items-center gap-0.5 p-1 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)]" role="group" aria-label="Waste analysis metric">
+          <button type="button" data-fwi-mode="cost" onclick="window.setWasteMetricMode('cost')" class="fwi-mode-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--km-primary)] text-white transition-colors">Money (₹)</button>
+          <button type="button" data-fwi-mode="count" onclick="window.setWasteMetricMode('count')" class="fwi-mode-btn px-2.5 py-1 rounded-lg text-[11px] font-medium text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors">Items</button>
+        </div>
+
+        <div class="inline-flex items-center gap-0.5 p-1 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)]" role="group" aria-label="Waste analysis period">
+          <button type="button" data-fwi-months="3" onclick="window.loadWasteIntelligence(3)" class="fwi-month-btn px-2.5 py-1 rounded-lg text-[11px] font-medium text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors">3M</button>
+          <button type="button" data-fwi-months="6" onclick="window.loadWasteIntelligence(6)" class="fwi-month-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--km-primary)] text-white transition-colors">6M</button>
+          <button type="button" data-fwi-months="12" onclick="window.loadWasteIntelligence(12)" class="fwi-month-btn px-2.5 py-1 rounded-lg text-[11px] font-medium text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors">12M</button>
+        </div>
+
+        <a href="/insights" class="text-xs font-semibold text-[var(--km-primary)] hover:underline whitespace-nowrap pl-1">Full Report &rarr;</a>
+      </div>
+    </div>
+
+    <!-- 4 Mini Intelligence KPIs -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--km-border-light)] border-b border-[var(--km-border-light)]">
+      <div class="p-4 space-y-1">
+        <div class="text-[11px] font-semibold text-rose-700 dark:text-rose-300">Monthly Food Waste</div>
+        <div class="flex items-baseline gap-2 flex-wrap">
+          <span id="fwiMonthWaste" class="font-display font-bold text-xl sm:text-2xl tabular-nums text-rose-700 dark:text-rose-300 leading-none">₹0</span>
+          <span id="fwiMonthWasteCount" class="text-[11px] font-mono tabular-nums text-[var(--km-text-muted)]">0 items</span>
+        </div>
+        <div id="fwiMonthDelta" class="text-[11px] font-mono tabular-nums text-[var(--km-text-muted)]">This month</div>
+      </div>
+
+      <div class="p-4 space-y-1">
+        <div class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Money Saved</div>
+        <div class="flex items-baseline gap-2 flex-wrap">
+          <span id="fwiMoneySaved" class="font-display font-bold text-xl sm:text-2xl tabular-nums text-emerald-700 dark:text-emerald-300 leading-none">₹0</span>
+          <span id="fwiNetSavings" class="text-[11px] font-mono tabular-nums text-[var(--km-text-muted)]">Net ₹0</span>
+        </div>
+        <div id="fwiMonthSaved" class="text-[11px] font-mono tabular-nums text-[var(--km-text-muted)]">This month: ₹0</div>
+      </div>
+
+      <div class="p-4 space-y-1">
+        <div class="text-[11px] font-semibold text-[var(--km-text-muted)]">Waste Efficiency</div>
+        <div class="flex items-baseline gap-2 flex-wrap">
+          <span id="fwiEfficiency" class="font-display font-bold text-xl sm:text-2xl tabular-nums text-[var(--km-text)] leading-none">100%</span>
+          <span class="text-[11px] text-[var(--km-text-muted)]">used on time</span>
+        </div>
+        <div class="h-1.5 w-full rounded-full bg-[var(--km-surface-2)] overflow-hidden mt-1">
+          <div id="fwiEfficiencyBar" class="h-full rounded-full bg-emerald-600 dark:bg-emerald-400 transition-all duration-500" style="width: 100%;"></div>
+        </div>
+      </div>
+
+      <div class="p-4 space-y-1">
+        <div class="text-[11px] font-semibold text-amber-700 dark:text-amber-300">Value at Risk</div>
+        <div class="flex items-baseline gap-2 flex-wrap">
+          <span id="fwiAtRisk" class="font-display font-bold text-xl sm:text-2xl tabular-nums text-amber-700 dark:text-amber-300 leading-none">₹0</span>
+          <span id="fwiAtRiskCount" class="text-[11px] font-mono tabular-nums text-[var(--km-text-muted)]">0 items</span>
+        </div>
+        <a href="/food-rescue" class="text-[11px] font-semibold text-[var(--km-primary)] hover:underline inline-block">Cook before expiry &rarr;</a>
+      </div>
+    </div>
+
+    <!-- Main 2-Column Analytics Body -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[var(--km-border-light)]">
+      <!-- Left: Monthly Saved vs Wasted Dual-Bar Chart -->
+      <div class="lg:col-span-7 p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h3 class="font-display font-bold text-sm text-[var(--km-text)]">Monthly Trend: Saved vs Wasted</h3>
+            <p id="fwiChartSubtitle" class="text-[11px] text-[var(--km-text-muted)]">Hover any month bar for exact figures</p>
+          </div>
+          <div class="flex items-center gap-3 text-[11px] font-semibold text-[var(--km-text-muted)]">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-sm bg-emerald-600 dark:bg-emerald-400"></span>
+              Saved
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-sm bg-rose-500 dark:bg-rose-400"></span>
+              Wasted
+            </span>
+          </div>
+        </div>
+
+        <div id="fwiMonthlyChart" class="min-h-[196px] flex flex-col justify-end">
+          <div class="space-y-3 py-4">
+            <div class="skeleton h-32 rounded-xl"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Most Wasted Products Breakdown -->
+      <div class="lg:col-span-5 p-5 space-y-3.5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="font-display font-bold text-sm text-[var(--km-text)]">Most Wasted Products</h3>
+            <p class="text-[11px] text-[var(--km-text-muted)]">Products causing the highest loss</p>
+          </div>
+          <span id="fwiReasonsPill" class="hidden text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20"></span>
+        </div>
+
+        <div id="fwiTopWastedList" class="space-y-2.5">
+          <div class="skeleton h-10 rounded-lg"></div>
+          <div class="skeleton h-10 rounded-lg"></div>
+          <div class="skeleton h-10 rounded-lg"></div>
+        </div>
+
+        <div id="fwiCategoryChips" class="hidden pt-2 border-t border-[var(--km-border-light)] flex flex-wrap gap-1.5"></div>
+      </div>
+    </div>
+
+    <!-- Actionable Recommendation Strip -->
+    <div class="px-5 py-3.5 bg-[var(--km-surface-2)]/60 border-t border-[var(--km-border-light)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div class="flex items-start sm:items-center gap-2.5 min-w-0">
+        <span class="w-6 h-6 rounded-lg bg-[var(--km-safe-bg)] text-[var(--km-primary)] flex items-center justify-center shrink-0">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 1 7 7c0 2.5-1.4 4.7-3.5 5.9-.5.3-.9.9-1 1.5l-.2 1.1H9.7l-.2-1.1c-.1-.6-.5-1.2-1-1.5A7 7 0 0 1 5 9a7 7 0 0 1 7-7Z"/><path d="M9 21h6"/></svg>
+        </span>
+        <p id="fwiInsightTip" class="text-xs font-medium text-[var(--km-text)] leading-relaxed">Analyzing your monthly food waste and savings...</p>
+      </div>
+      <a href="/food-rescue" class="text-xs font-semibold text-[var(--km-primary)] hover:underline whitespace-nowrap shrink-0">Rescue Recipes &rarr;</a>
+    </div>
   </section>
 
   <!-- Main 2-Column Workspace -->
@@ -202,8 +382,9 @@
 
   function formatDaysLabel(item) {
     if (!item.expiry_date) return 'No expiry date';
-    const d = Number(item.days_remaining);
-    if (Number.isNaN(d)) return item.expiry_date;
+    const rawDays = item.days_left ?? item.days_remaining;
+    const d = Number(rawDays);
+    if (rawDays === null || rawDays === undefined || Number.isNaN(d)) return item.expiry_date;
     if (d < 0) return `Expired ${Math.abs(d)}d ago`;
     if (d === 0) return 'Expires today';
     if (d === 1) return 'Expires tomorrow';
@@ -258,6 +439,13 @@
       if (elCartTotal) elCartTotal.textContent = `Est. ₹${cartTotal.toFixed(2)}`;
       if (elSaved) elSaved.textContent = String(foodSaved);
 
+      const heroTotal = document.getElementById('s3dHeroTotal');
+      const heroSoon = document.getElementById('s3dHeroSoon');
+      const heroSaved = document.getElementById('s3dHeroSaved');
+      if (heroTotal) heroTotal.textContent = String(totalItems);
+      if (heroSoon) heroSoon.textContent = String(expiringSoon);
+      if (heroSaved) heroSaved.textContent = String(foodSaved);
+
       const cookableCount = Array.isArray(recipes)
         ? recipes.filter((r) => Number(r.match_percentage || 0) >= 50).length
         : 0;
@@ -276,10 +464,267 @@
 
       // 5. Category Overview
       renderCategoryBars(Array.isArray(items) ? items : []);
+
+      // 6. Food Waste Intelligence (live monthly waste, money saved, wasted products)
+      window.loadWasteIntelligence?.(window.__fwiMonths || 6);
     } catch (err) {
       console.error('[Dashboard] Load error:', err);
     }
   };
+
+  /* =====================================================================
+   * Food Waste Intelligence Controller
+   * ===================================================================== */
+  window.__fwiMonths = 6;
+  window.__fwiMode = 'cost';
+  window.__fwiData = null;
+
+  function fmtInr(n) {
+    const num = Number(n || 0);
+    if (!Number.isFinite(num)) return '₹0';
+    return '₹' + (num % 1 === 0 ? num.toFixed(0) : num.toFixed(2));
+  }
+
+  window.setWasteMetricMode = function (mode) {
+    window.__fwiMode = mode === 'count' ? 'count' : 'cost';
+    document.querySelectorAll('.fwi-mode-btn').forEach((btn) => {
+      const active = btn.dataset.fwiMode === window.__fwiMode;
+      btn.className = active
+        ? 'fwi-mode-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--km-primary)] text-white transition-colors'
+        : 'fwi-mode-btn px-2.5 py-1 rounded-lg text-[11px] font-medium text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors';
+    });
+    if (window.__fwiData) renderMonthlyWasteChart(window.__fwiData);
+  };
+
+  window.loadWasteIntelligence = async function (months) {
+    const m = [3, 6, 12].includes(Number(months)) ? Number(months) : 6;
+    window.__fwiMonths = m;
+
+    const badge = document.getElementById('fwiRangeBadge');
+    if (badge) badge.textContent = `${m}M`;
+
+    document.querySelectorAll('.fwi-month-btn').forEach((btn) => {
+      const active = Number(btn.dataset.fwiMonths) === m;
+      btn.className = active
+        ? 'fwi-month-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--km-primary)] text-white transition-colors'
+        : 'fwi-month-btn px-2.5 py-1 rounded-lg text-[11px] font-medium text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors';
+    });
+
+    try {
+      const res = await fetch(`/api/stats/waste-intelligence?months=${m}`);
+      if (!res.ok) throw new Error('Waste intelligence fetch failed');
+      const data = await res.json();
+      window.__fwiData = data;
+      renderWasteIntelligence(data);
+    } catch (err) {
+      console.error('[Dashboard] Waste intelligence error:', err);
+      const tip = document.getElementById('fwiInsightTip');
+      if (tip) tip.textContent = 'Could not load waste analytics right now.';
+    }
+  };
+
+  function renderWasteIntelligence(data) {
+    if (!data) return;
+    const cm = data.current_month || {};
+    const totals = data.totals || {};
+
+    const elMonthWaste = document.getElementById('fwiMonthWaste');
+    const elMonthWasteCount = document.getElementById('fwiMonthWasteCount');
+    const elMonthDelta = document.getElementById('fwiMonthDelta');
+    const elMoneySaved = document.getElementById('fwiMoneySaved');
+    const elNetSavings = document.getElementById('fwiNetSavings');
+    const elMonthSaved = document.getElementById('fwiMonthSaved');
+    const elEff = document.getElementById('fwiEfficiency');
+    const elEffBar = document.getElementById('fwiEfficiencyBar');
+    const elAtRisk = document.getElementById('fwiAtRisk');
+    const elAtRiskCount = document.getElementById('fwiAtRiskCount');
+    const elTip = document.getElementById('fwiInsightTip');
+
+    if (elMonthWaste) elMonthWaste.textContent = fmtInr(cm.wasted_cost || 0);
+    if (elMonthWasteCount) {
+      const wc = Number(cm.wasted_count || 0);
+      elMonthWasteCount.textContent = `${wc} ${wc === 1 ? 'item' : 'items'}`;
+    }
+    if (elMonthDelta) {
+      if (cm.waste_delta_pct === null || cm.waste_delta_pct === undefined) {
+        elMonthDelta.textContent = `${cm.full_label || 'This month'} · Total loss ${fmtInr(totals.food_wasted_cost || 0)}`;
+        elMonthDelta.className = 'text-[11px] font-mono tabular-nums text-[var(--km-text-muted)]';
+      } else if (cm.waste_delta_pct <= 0) {
+        elMonthDelta.textContent = `${cm.waste_delta_pct}% vs last month (improved)`;
+        elMonthDelta.className = 'text-[11px] font-mono tabular-nums text-emerald-700 dark:text-emerald-300 font-semibold';
+      } else {
+        elMonthDelta.textContent = `+${cm.waste_delta_pct}% vs last month`;
+        elMonthDelta.className = 'text-[11px] font-mono tabular-nums text-rose-700 dark:text-rose-300 font-semibold';
+      }
+    }
+
+    if (elMoneySaved) elMoneySaved.textContent = fmtInr(totals.food_saved_cost || 0);
+    if (elNetSavings) {
+      const net = Number(totals.net_savings || 0);
+      elNetSavings.textContent = `Net ${net >= 0 ? '+' : '-'}${fmtInr(Math.abs(net))}`;
+    }
+    if (elMonthSaved) {
+      elMonthSaved.textContent = `This month: ${fmtInr(cm.saved_cost || 0)} (${Number(cm.saved_count || 0)} used)`;
+    }
+
+    const eff = Math.max(0, Math.min(100, Number(totals.efficiency_pct ?? 100)));
+    if (elEff) elEff.textContent = `${eff % 1 === 0 ? eff.toFixed(0) : eff.toFixed(1)}%`;
+    if (elEffBar) elEffBar.style.width = `${eff}%`;
+
+    if (elAtRisk) elAtRisk.textContent = fmtInr(totals.value_at_risk || 0);
+    if (elAtRiskCount) {
+      const arc = Number(totals.at_risk_count || 0);
+      elAtRiskCount.textContent = `${arc} ${arc === 1 ? 'item' : 'items'}`;
+    }
+    if (elTip && data.insight_tip) elTip.textContent = data.insight_tip;
+
+    // Also mirror saved money cleanly into the top KPI card sub-label if available
+    const topRecipesReady = document.getElementById('dashRecipesReady');
+    if (topRecipesReady && Number(totals.food_saved_cost || 0) > 0) {
+      topRecipesReady.textContent = `${fmtInr(totals.food_saved_cost)} saved`;
+    }
+
+    renderMonthlyWasteChart(data);
+    renderTopWastedProducts(data);
+  }
+
+  function renderMonthlyWasteChart(data) {
+    const container = document.getElementById('fwiMonthlyChart');
+    const sub = document.getElementById('fwiChartSubtitle');
+    if (!container) return;
+
+    const trend = Array.isArray(data.monthly_trend) ? data.monthly_trend : [];
+    const mode = window.__fwiMode || 'cost';
+    const isCost = mode === 'cost';
+
+    if (sub) {
+      sub.textContent = isCost
+        ? 'Monthly grocery value saved vs wasted (₹) — hover a bar for details'
+        : 'Monthly items used on time vs discarded — hover a bar for details';
+    }
+
+    const values = trend.flatMap((m) =>
+      isCost ? [Number(m.saved_cost || 0), Number(m.wasted_cost || 0)] : [Number(m.saved_count || 0), Number(m.wasted_count || 0)]
+    );
+    const maxVal = Math.max(...values, 0);
+
+    if (maxVal === 0) {
+      container.innerHTML = `
+        <div class="rounded-xl border border-dashed border-[var(--km-border)] bg-[var(--km-surface-2)]/40 p-6 text-center space-y-2">
+          <div class="text-sm font-semibold text-[var(--km-text)]">No monthly history yet</div>
+          <p class="text-xs text-[var(--km-text-muted)] max-w-sm mx-auto">
+            Mark groceries as <strong>Used</strong> or <strong>Waste</strong> from Use Soon / My Kitchen to populate your live monthly trend.
+          </p>
+          <div class="flex items-center justify-center gap-4 pt-1 text-[11px] font-mono text-[var(--km-text-muted)]">
+            ${trend.slice(-6).map((m) => `<span>${esc(m.label)}</span>`).join('')}
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const barMaxPx = 128;
+    const cols = trend.map((m) => {
+      const savedV = isCost ? Number(m.saved_cost || 0) : Number(m.saved_count || 0);
+      const wastedV = isCost ? Number(m.wasted_cost || 0) : Number(m.wasted_count || 0);
+      const savedH = savedV > 0 ? Math.max(8, Math.round((savedV / maxVal) * barMaxPx)) : 2;
+      const wastedH = wastedV > 0 ? Math.max(8, Math.round((wastedV / maxVal) * barMaxPx)) : 2;
+      const savedTip = isCost ? fmtInr(savedV) : `${savedV} items`;
+      const wastedTip = isCost ? fmtInr(wastedV) : `${wastedV} items`;
+      const title = `${m.full_label}: Saved ${savedTip} · Wasted ${wastedTip}`;
+      const isCurrent = m.month_key === (data.current_month?.month_key || '');
+
+      return `
+        <div class="flex-1 min-w-[34px] flex flex-col items-center gap-1.5 group relative" title="${esc(title)}">
+          <div class="opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity absolute -top-9 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap px-2 py-1 rounded-lg bg-[var(--km-text)] text-[var(--km-surface)] text-[10px] font-mono shadow-lg">
+            +${esc(savedTip)} / -${esc(wastedTip)}
+          </div>
+          <div class="w-full flex items-end justify-center gap-1 px-0.5" style="height: ${barMaxPx + 6}px;">
+            <div class="flex-1 max-w-[18px] rounded-t-md bg-emerald-600 dark:bg-emerald-400 transition-all duration-500 ${savedV > 0 ? 'opacity-95 group-hover:opacity-100' : 'opacity-20'}" style="height: ${savedH}px;"></div>
+            <div class="flex-1 max-w-[18px] rounded-t-md bg-rose-500 dark:bg-rose-400 transition-all duration-500 ${wastedV > 0 ? 'opacity-95 group-hover:opacity-100' : 'opacity-20'}" style="height: ${wastedH}px;"></div>
+          </div>
+          <span class="text-[10.5px] font-mono ${isCurrent ? 'font-bold text-[var(--km-primary)]' : 'text-[var(--km-text-muted)]'}">${esc(m.label)}</span>
+        </div>
+      `;
+    }).join('');
+
+    container.innerHTML = `
+      <div class="pt-9 overflow-x-auto no-scrollbar">
+        <div class="flex items-end justify-between gap-2 border-b border-[var(--km-border-light)] pb-2 min-w-[300px]">
+          ${cols}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderTopWastedProducts(data) {
+    const list = document.getElementById('fwiTopWastedList');
+    const reasonsPill = document.getElementById('fwiReasonsPill');
+    const catChips = document.getElementById('fwiCategoryChips');
+    if (!list) return;
+
+    const products = Array.isArray(data.top_wasted_products) ? data.top_wasted_products : [];
+    const reasons = Array.isArray(data.waste_reasons) ? data.waste_reasons : [];
+    const cats = Array.isArray(data.by_category) ? data.by_category : [];
+
+    if (reasonsPill) {
+      if (reasons.length > 0) {
+        reasonsPill.textContent = `Top: ${reasons[0].reason} (${reasons[0].pct}%)`;
+        reasonsPill.classList.remove('hidden');
+      } else {
+        reasonsPill.classList.add('hidden');
+      }
+    }
+
+    if (products.length === 0) {
+      list.innerHTML = `
+        <div class="rounded-xl border border-dashed border-[var(--km-border)] bg-[var(--km-surface-2)]/40 p-5 text-center space-y-1.5">
+          <div class="text-sm font-semibold text-emerald-700 dark:text-emerald-300">Zero Wasted Products</div>
+          <p class="text-xs text-[var(--km-text-muted)]">No discarded items recorded yet. Keep cooking expiring items first!</p>
+        </div>
+      `;
+      if (catChips) catChips.classList.add('hidden');
+      return;
+    }
+
+    list.innerHTML = products.slice(0, 5).map((p, idx) => {
+      const pct = Math.max(6, Math.min(100, Number(p.share_pct || 0)));
+      return `
+        <div class="space-y-1">
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <div class="min-w-0 flex items-center gap-2">
+              <span class="font-mono text-[10px] font-bold text-[var(--km-text-muted)] w-4 shrink-0">#${idx + 1}</span>
+              <span class="font-semibold text-[var(--km-text)] truncate">${esc(p.name)}</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-[var(--km-surface-2)] text-[var(--km-text-muted)] shrink-0">${esc(p.primary_reason)}</span>
+            </div>
+            <div class="font-mono tabular-nums text-right shrink-0">
+              <span class="font-bold text-rose-700 dark:text-rose-300">${fmtInr(p.total_loss)}</span>
+              <span class="text-[10px] text-[var(--km-text-muted)] ml-1">×${Number(p.count)}</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="flex-1 h-1.5 rounded-full bg-[var(--km-surface-2)] overflow-hidden">
+              <div class="h-full rounded-full bg-rose-500 dark:bg-rose-400 transition-all duration-500" style="width: ${pct}%;"></div>
+            </div>
+            <span class="text-[10px] font-mono tabular-nums text-[var(--km-text-muted)] w-8 text-right">${pct}%</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    if (catChips) {
+      if (cats.length > 0) {
+        catChips.innerHTML = cats.slice(0, 4).map((c) => `
+          <span class="px-2 py-1 rounded-lg text-[10.5px] font-medium bg-[var(--km-surface-2)] border border-[var(--km-border)] text-[var(--km-text-muted)]">
+            <strong class="text-[var(--km-text)]">${esc(c.category)}</strong> &middot; ${fmtInr(c.total_loss)} (${c.count})
+          </span>
+        `).join('');
+        catChips.classList.remove('hidden');
+      } else {
+        catChips.classList.add('hidden');
+      }
+    }
+  }
 
   function renderPriorityList(items) {
     const container = document.getElementById('dashPriorityList');
@@ -297,8 +742,8 @@
     }
 
     const sorted = [...items].sort((a, b) => {
-      const da = a.expiry_date ? Number(a.days_remaining ?? 999) : 9999;
-      const db = b.expiry_date ? Number(b.days_remaining ?? 999) : 9999;
+      const da = a.expiry_date ? Number(a.days_left ?? a.days_remaining ?? 999) : 9999;
+      const db = b.expiry_date ? Number(b.days_left ?? b.days_remaining ?? 999) : 9999;
       return da - db;
     });
 
@@ -323,6 +768,9 @@
         <div class="flex items-center gap-1.5 shrink-0">
           <button type="button" onclick="window.dashMarkUsed(${Number(it.id)})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-safe-bg)] text-[var(--km-primary)] hover:opacity-85 transition-opacity whitespace-nowrap">
             Used
+          </button>
+          <button type="button" onclick="window.dashMarkWasted(${Number(it.id)}, '${esc(it.name).replace(/'/g, '&#39;')}')" class="px-2 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 transition-colors whitespace-nowrap" title="Record as food waste">
+            Waste
           </button>
           <button type="button" onclick="window.dashAddToCart(${Number(it.id)})" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] border border-[var(--km-border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors whitespace-nowrap">
             + Cart
@@ -449,6 +897,28 @@
       }
     } catch (e) {
       window.showToast?.('Could not update item', 'error');
+    }
+  };
+
+  window.dashMarkWasted = async function (id, name) {
+    const ok = window.kmConfirm
+      ? await window.kmConfirm('Record Food Waste', `Mark "${name}" as discarded? This will update your Food Waste Intelligence analytics.`, 'Record Waste', 'danger')
+      : true;
+    if (!ok) return;
+    try {
+      const res = await fetch(`/api/inventory/${id}/discard`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: 'Expired' }),
+      });
+      if (res.ok) {
+        window.showToast?.(`Recorded ${name} in Food Waste Intelligence`, 'warning');
+        window.loadDashboard();
+      } else {
+        window.showToast?.('Could not record waste', 'error');
+      }
+    } catch (e) {
+      window.showToast?.('Could not record waste', 'error');
     }
   };
 

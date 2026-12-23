@@ -194,9 +194,9 @@ test('QA-03. Food Rescue recipes & 7-Day Meal Planner APIs', async () => {
   store.resetSession(sid);
   store.ensureUserSession(sid);
 
-  // Empty pantry rescue generation returns 400
+  // Empty pantry rescue generation returns 422 (strict inventory-verified recipes)
   const emptyGen = await reqJson('/api/food-rescue/generate', 'POST', {}, sid);
-  assert.equal(emptyGen.status, 400);
+  assert.equal(emptyGen.status, 422);
 
   // Add pantry ingredients
   const tom = inventoryService.addItem({

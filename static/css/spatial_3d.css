@@ -1,0 +1,839 @@
+/* ==========================================================================
+ * Kitchen Mate — Spatial 3D Animation & Depth System
+ * Hardware-accelerated CSS 3D perspective + Three.js ambient stage integration
+ * Compatible with Light (Warm Ivory) & Dark (Pine Charcoal) themes,
+ * liquid_glass.css (::after rims), and prefers-reduced-motion.
+ * ========================================================================== */
+
+:root {
+  --s3d-perspective: 1400px;
+  --s3d-card-perspective: 1050px;
+  --s3d-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --s3d-ease-pop: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Light Theme 3D Depth Tokens */
+  --s3d-grid-line: rgba(38, 61, 50, 0.085);
+  --s3d-grid-fade: rgba(245, 242, 234, 0.96);
+  --s3d-glare-color: rgba(255, 255, 255, 0.42);
+  --s3d-glare-amber: rgba(213, 163, 106, 0.16);
+  --s3d-ring-color: rgba(38, 61, 50, 0.22);
+  --s3d-ring-accent: rgba(213, 163, 106, 0.48);
+  --s3d-depth-shadow: rgba(31, 36, 33, 0.16);
+  --s3d-depth-glow: rgba(60, 110, 88, 0.18);
+  --s3d-bevel-primary: rgba(20, 36, 29, 0.45);
+  --s3d-bevel-secondary: rgba(38, 61, 50, 0.14);
+  --s3d-hero-bg:
+    radial-gradient(ellipse 75% 70% at 15% 20%, rgba(213, 163, 106, 0.22) 0%, transparent 62%),
+    radial-gradient(ellipse 72% 68% at 85% 78%, rgba(60, 110, 88, 0.24) 0%, transparent 62%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.72) 0%, rgba(245, 242, 234, 0.60) 100%);
+  --s3d-chip-bg: rgba(255, 255, 255, 0.78);
+  --s3d-chip-border: rgba(38, 61, 50, 0.14);
+}
+
+[data-theme="dark"],
+html.dark {
+  --s3d-grid-line: rgba(106, 168, 139, 0.13);
+  --s3d-grid-fade: rgba(18, 23, 20, 0.96);
+  --s3d-glare-color: rgba(255, 255, 255, 0.16);
+  --s3d-glare-amber: rgba(213, 163, 106, 0.22);
+  --s3d-ring-color: rgba(106, 168, 139, 0.34);
+  --s3d-ring-accent: rgba(213, 163, 106, 0.56);
+  --s3d-depth-shadow: rgba(0, 0, 0, 0.52);
+  --s3d-depth-glow: rgba(106, 168, 139, 0.22);
+  --s3d-bevel-primary: rgba(6, 12, 9, 0.72);
+  --s3d-bevel-secondary: rgba(255, 255, 255, 0.08);
+  --s3d-hero-bg:
+    radial-gradient(ellipse 75% 70% at 18% 22%, rgba(213, 163, 106, 0.18) 0%, transparent 62%),
+    radial-gradient(ellipse 72% 68% at 86% 78%, rgba(60, 110, 88, 0.36) 0%, transparent 62%),
+    linear-gradient(135deg, rgba(26, 36, 31, 0.78) 0%, rgba(16, 22, 19, 0.68) 100%);
+  --s3d-chip-bg: rgba(24, 34, 29, 0.80);
+  --s3d-chip-border: rgba(106, 168, 139, 0.24);
+}
+
+/* ==========================================================================
+ * 1. FULL-VIEWPORT 3D AMBIENT STAGE (WebGL + CSS Fallback Perspective Grid)
+ * ========================================================================== */
+
+/* Spec-safe root stacking: z-index:-2/-1 backgrounds paint above body bg
+   and strictly BELOW unpositioned content inside #kmMainContent, while
+   keeping #kmMainContent free of perspective/z-index modal traps! */
+body {
+  isolation: isolate;
+}
+
+#kmGlobalBackground.km-global-bg-container {
+  z-index: -2 !important;
+}
+
+#kmSpatial3DStage {
+  position: fixed;
+  inset: 0;
+  z-index: -1 !important;
+  pointer-events: none;
+  overflow: hidden;
+  perspective: 900px;
+}
+
+#kmSpatial3DCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0.92;
+  transition: opacity 0.45s ease;
+}
+
+/* Subtle Architectural 3D Horizon Grid (complements WebGL & powers fallback) */
+.s3d-horizon-grid {
+  position: absolute;
+  left: -30%;
+  right: -30%;
+  bottom: -24%;
+  height: 68vh;
+  transform-origin: 50% 100%;
+  transform: perspective(680px) rotateX(68deg);
+  background-image:
+    linear-gradient(to right, var(--s3d-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--s3d-grid-line) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.22) 45%, transparent 92%);
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.22) 45%, transparent 92%);
+  animation: s3dGridGlide 18s linear infinite;
+  opacity: 0.78;
+}
+
+@keyframes s3dGridGlide {
+  from { background-position: 0 0, 0 0; }
+  to   { background-position: 0 56px, 0 56px; }
+}
+
+/* Pure CSS 3D Floating Gyro Rings (visible if WebGL is unavailable) */
+.s3d-fallback-orbs {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  transform-style: preserve-3d;
+}
+
+html.s3d-webgl-fallback .s3d-fallback-orbs {
+  opacity: 1;
+}
+
+html.s3d-webgl-fallback #kmSpatial3DCanvas {
+  opacity: 0;
+}
+
+.s3d-fallback-ring {
+  position: absolute;
+  border-radius: 9999px;
+  border: 1.5px solid var(--s3d-ring-color);
+  box-shadow:
+    inset 0 0 28px rgba(213, 163, 106, 0.08),
+    0 0 42px rgba(60, 110, 88, 0.08);
+  transform-style: preserve-3d;
+}
+
+.s3d-fallback-ring-1 {
+  width: 340px;
+  height: 340px;
+  top: 6%;
+  right: 4%;
+  border-color: var(--s3d-ring-accent);
+  animation: s3dOrbitA 24s linear infinite;
+}
+
+.s3d-fallback-ring-2 {
+  width: 240px;
+  height: 240px;
+  bottom: 12%;
+  left: 16%;
+  border-width: 2px;
+  animation: s3dOrbitB 19s linear infinite reverse;
+}
+
+.s3d-fallback-ring-3 {
+  width: 160px;
+  height: 160px;
+  top: 42%;
+  right: 14%;
+  border-style: dashed;
+  animation: s3dOrbitC 16s linear infinite;
+}
+
+@keyframes s3dOrbitA {
+  0%   { transform: rotateX(62deg) rotateY(14deg) rotateZ(0deg); }
+  50%  { transform: rotateX(54deg) rotateY(32deg) rotateZ(180deg); }
+  100% { transform: rotateX(62deg) rotateY(14deg) rotateZ(360deg); }
+}
+
+@keyframes s3dOrbitB {
+  0%   { transform: rotateX(70deg) rotateY(-20deg) rotateZ(0deg); }
+  50%  { transform: rotateX(48deg) rotateY(18deg) rotateZ(180deg); }
+  100% { transform: rotateX(70deg) rotateY(-20deg) rotateZ(360deg); }
+}
+
+@keyframes s3dOrbitC {
+  0%   { transform: rotateX(42deg) rotateY(50deg) rotateZ(0deg); }
+  100% { transform: rotateX(42deg) rotateY(50deg) rotateZ(360deg); }
+}
+
+/* Softly reduce background photo opacity so 3D sculptures pop cleanly through glass */
+.km-global-bg-image {
+  opacity: 0.14 !important;
+  transition: opacity 0.35s ease;
+}
+
+[data-theme="dark"] .km-global-bg-image,
+html.dark .km-global-bg-image {
+  opacity: 0.10 !important;
+}
+
+/* Keep workspace above z-0 backgrounds without creating a fixed/z-index trap for modals */
+#kmMainContent {
+  position: relative;
+  z-index: auto !important;
+  perspective: none !important;
+}
+
+/* Guarantee full-viewport fixed modals always rise cleanly above sidebar & corner orb */
+[id$="Modal"].fixed.inset-0:not(.hidden),
+[id$="-modal"].fixed.inset-0:not(.hidden) {
+  z-index: 60 !important;
+}
+
+#kmConfirmModal.fixed.inset-0:not(.hidden) {
+  z-index: 70 !important;
+}
+
+/* Keep chrome crisp and layered slightly above content */
+aside.md\:flex {
+  z-index: 30;
+  box-shadow:
+    6px 0 34px rgba(31, 36, 33, 0.08),
+    inset -1px 0 0 0 rgba(255, 255, 255, 0.48) !important;
+}
+
+[data-theme="dark"] aside.md\:flex,
+html.dark aside.md\:flex {
+  box-shadow:
+    8px 0 40px rgba(0, 0, 0, 0.38),
+    inset -1px 0 0 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Slight glass translucency bump so 3D objects visibly glide behind cards */
+html:not(.s3d-off) {
+  --lg-surface: rgba(255, 255, 255, 0.60);
+  --lg-surface-hover: rgba(255, 255, 255, 0.74);
+  --lg-surface-chrome: rgba(250, 248, 242, 0.62);
+}
+
+html:not(.s3d-off)[data-theme="dark"],
+html:not(.s3d-off).dark {
+  --lg-surface: rgba(24, 33, 28, 0.56);
+  --lg-surface-hover: rgba(32, 44, 37, 0.70);
+  --lg-surface-chrome: rgba(18, 25, 21, 0.62);
+}
+
+/* ==========================================================================
+ * 2. 3D PAGE TRANSITIONS & HEADER DEPTH
+ * ========================================================================== */
+
+html:not(.s3d-off) .page-transition {
+  animation: s3dPageEnter 0.52s var(--s3d-ease-pop) backwards;
+  transform-origin: 50% 18%;
+}
+
+@keyframes s3dPageEnter {
+  from {
+    opacity: 0;
+    transform: perspective(1200px) translate3d(0, 22px, -42px) rotateX(3.5deg) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+html:not(.s3d-off) .pjax-transitioning-out {
+  opacity: 0 !important;
+  transform: perspective(1200px) translate3d(0, -14px, -36px) rotateX(-2.5deg) scale(0.985) !important;
+  transition: opacity 150ms ease, transform 180ms cubic-bezier(0.4, 0, 1, 1) !important;
+}
+
+.km-page-header {
+  transform-style: preserve-3d;
+  animation: s3dHeaderDrop 0.6s var(--s3d-ease-pop) backwards;
+}
+
+@keyframes s3dHeaderDrop {
+  from {
+    opacity: 0;
+    transform: perspective(900px) translate3d(0, -14px, -24px) rotateX(8deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.km-page-title {
+  text-shadow: 0 2px 18px var(--s3d-depth-glow);
+}
+
+/* ==========================================================================
+ * 3. INTERACTIVE 3D TILT GLASS CARDS & OPTICAL GLARE
+ *    Note: uses a dedicated .s3d-glare child so ::after stays free for
+ *    liquid_glass.css specular rims!
+ * ========================================================================== */
+
+.s3d-tilt-card {
+  position: relative;
+  transform-style: preserve-3d;
+  will-change: transform, box-shadow;
+  transform:
+    perspective(var(--s3d-card-perspective))
+    rotateX(var(--s3d-rx, 0deg))
+    rotateY(var(--s3d-ry, 0deg))
+    translate3d(0, var(--s3d-ty, 0px), var(--s3d-tz, 0px));
+  transition:
+    transform 0.16s var(--s3d-ease-spring),
+    box-shadow 0.24s var(--s3d-ease-spring),
+    border-color 0.2s ease;
+}
+
+.s3d-tilt-card.s3d-tilting {
+  transition:
+    transform 0.055s linear,
+    box-shadow 0.12s linear,
+    border-color 0.2s ease;
+  box-shadow:
+    calc(var(--s3d-ry, 0deg) * -2.1)
+    calc(var(--s3d-rx, 0deg) * 2.1 + 18px)
+    42px -12px var(--s3d-depth-shadow),
+    0 6px 18px -6px var(--s3d-depth-glow),
+    inset 0 1.5px 0 0 rgba(255, 255, 255, 0.55) !important;
+  z-index: 6;
+}
+
+[data-theme="dark"] .s3d-tilt-card.s3d-tilting,
+html.dark .s3d-tilt-card.s3d-tilting {
+  box-shadow:
+    calc(var(--s3d-ry, 0deg) * -2.4)
+    calc(var(--s3d-rx, 0deg) * 2.4 + 22px)
+    48px -12px var(--s3d-depth-shadow),
+    0 0 28px -8px var(--s3d-depth-glow),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.22) !important;
+}
+
+.s3d-glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.s3d-glare::before {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  background: radial-gradient(
+    circle 260px at var(--s3d-gx, 50%) var(--s3d-gy, 50%),
+    var(--s3d-glare-color) 0%,
+    var(--s3d-glare-amber) 30%,
+    transparent 68%
+  );
+  opacity: 0.72;
+}
+
+[data-theme="dark"] .s3d-glare,
+html.dark .s3d-glare {
+  mix-blend-mode: screen;
+}
+
+html:not([data-theme="dark"]):not(.dark) .s3d-glare {
+  mix-blend-mode: soft-light;
+}
+
+.s3d-tilt-card.s3d-tilting > .s3d-glare {
+  opacity: 1;
+}
+
+/* Subtle Z-depth pop for inner card badges, counters & media on hover */
+.s3d-tilt-card .card-banner-header,
+.s3d-tilt-card .empty-state-art {
+  transition: transform 0.28s var(--s3d-ease-spring);
+}
+
+.s3d-tilt-card.s3d-tilting .card-banner-header,
+.s3d-tilt-card.s3d-tilting .empty-state-art {
+  transform: translate3d(
+    calc(var(--s3d-ry, 0deg) * 0.45px),
+    calc(var(--s3d-rx, 0deg) * -0.45px),
+    12px
+  );
+}
+
+/* Stat Strip 3D Deck Styling (Dashboard & My Kitchen) */
+section.grid.rounded-2xl.divide-x,
+section.grid.rounded-2xl.divide-y {
+  transform-style: preserve-3d;
+  box-shadow:
+    0 18px 40px -16px var(--s3d-depth-shadow),
+    0 4px 12px -4px var(--s3d-depth-glow),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.55);
+}
+
+section.grid.rounded-2xl > a,
+section.grid.rounded-2xl > button,
+section.grid.rounded-2xl > div {
+  transition: transform 0.24s var(--s3d-ease-spring), background-color 0.2s ease, box-shadow 0.24s ease;
+  transform-origin: center center;
+}
+
+html:not(.s3d-off) section.grid.rounded-2xl > a:hover,
+html:not(.s3d-off) section.grid.rounded-2xl > button:hover {
+  transform: perspective(700px) translate3d(0, -3px, 14px) rotateX(2deg);
+  box-shadow: 0 12px 26px -10px var(--s3d-depth-shadow);
+  z-index: 4;
+  position: relative;
+}
+
+/* ==========================================================================
+ * 4. SCROLL-DRIVEN 3D CASCADE REVEAL
+ * ========================================================================== */
+
+html:not(.s3d-off) .s3d-reveal {
+  opacity: 0;
+  transform: perspective(1000px) translate3d(0, 26px, -28px) rotateX(9deg) scale(0.975);
+  transition:
+    opacity 0.52s var(--s3d-ease-pop) var(--s3d-delay, 0ms),
+    transform 0.58s var(--s3d-ease-pop) var(--s3d-delay, 0ms);
+}
+
+html:not(.s3d-off) .s3d-reveal.s3d-revealed {
+  opacity: 1;
+  transform: perspective(1000px) translate3d(0, 0, 0) rotateX(0deg) scale(1);
+}
+
+/* ==========================================================================
+ * 5. 3D TACTILE BUTTONS, SIDEBAR LINKS & BRAND EMBLEM
+ * ========================================================================== */
+
+/* Brand mark gentle 3D badge tilt on hover */
+aside a[href="/"] img {
+  transition: transform 0.42s var(--s3d-ease-pop), box-shadow 0.3s ease;
+  transform-style: preserve-3d;
+}
+
+html:not(.s3d-off) aside a[href="/"]:hover img {
+  transform: perspective(400px) rotateY(16deg) rotateX(8deg) scale(1.09) translateZ(8px);
+  box-shadow: -6px 10px 22px -6px var(--s3d-depth-glow);
+}
+
+/* Tactile 3D extruded bevel on primary & secondary buttons */
+html:not(.s3d-off) .lak-btn-primary {
+  box-shadow:
+    0 4px 0 0 var(--s3d-bevel-primary),
+    0 12px 24px -8px rgba(38, 61, 50, 0.36),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.42) !important;
+  transition: transform 0.16s var(--s3d-ease-spring), box-shadow 0.18s ease, filter 0.16s ease !important;
+}
+
+html:not(.s3d-off) .lak-btn-primary:hover {
+  transform: translateY(-2px) !important;
+  box-shadow:
+    0 6px 0 0 var(--s3d-bevel-primary),
+    0 18px 30px -10px rgba(38, 61, 50, 0.42),
+    inset 0 1.5px 0 0 rgba(255, 255, 255, 0.56) !important;
+}
+
+html:not(.s3d-off) .lak-btn-primary:active {
+  transform: translateY(2px) scale(0.985) !important;
+  box-shadow:
+    0 1px 0 0 var(--s3d-bevel-primary),
+    0 4px 10px -4px rgba(38, 61, 50, 0.32),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.28) !important;
+}
+
+/* Sidebar nav links slide slightly forward in Z-space */
+html:not(.s3d-off) aside nav a {
+  transition: transform 0.22s var(--s3d-ease-spring), background-color 0.18s ease, color 0.18s ease, box-shadow 0.22s ease;
+}
+
+html:not(.s3d-off) aside nav a:hover {
+  transform: perspective(600px) translate3d(4px, -1px, 10px);
+}
+
+html:not(.s3d-off) aside nav a[aria-current="page"] {
+  box-shadow:
+    0 8px 18px -8px var(--s3d-depth-shadow),
+    0 0 0 1px rgba(255, 255, 255, 0.28),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.52) !important;
+}
+
+/* 3D Modal Panel Emerge (inner panel ONLY — never transforms fixed backdrop!) */
+html:not(.s3d-off) [id$="Modal"]:not(.hidden) > div[class*="rounded-"],
+html:not(.s3d-off) #kmCommandPaletteModal:not(.hidden) > div,
+html:not(.s3d-off) #kmConfirmModal:not(.hidden) > div {
+  animation: s3dModalEmerge 0.38s var(--s3d-ease-pop) both;
+  transform-origin: 50% 42%;
+}
+
+@keyframes s3dModalEmerge {
+  from {
+    opacity: 0;
+    transform: perspective(1100px) translate3d(0, 26px, -68px) rotateX(-11deg) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(1100px) translate3d(0, 0, 0) rotateX(0deg) scale(1);
+  }
+}
+
+/* ==========================================================================
+ * 6. DASHBOARD 3D SPATIAL HERO SHOWCASE DECK
+ * ========================================================================== */
+
+.s3d-hero-stage {
+  position: relative;
+  border-radius: 24px;
+  padding: 28px;
+  background: var(--s3d-hero-bg);
+  border: 1px solid var(--lg-border-outer);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  box-shadow:
+    0 24px 60px -20px var(--s3d-depth-shadow),
+    0 6px 20px -8px var(--s3d-depth-glow),
+    inset 0 1.5px 0 0 rgba(255, 255, 255, 0.58);
+  perspective: 1200px;
+  transform-style: preserve-3d;
+  overflow: visible;
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 24px;
+  align-items: center;
+}
+
+@media (max-width: 900px) {
+  .s3d-hero-stage {
+    grid-template-columns: 1fr;
+    padding: 22px;
+  }
+}
+
+.s3d-hero-copy {
+  position: relative;
+  z-index: 3;
+  transform: translateZ(26px);
+  transform-style: preserve-3d;
+}
+
+.s3d-hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--km-primary);
+  background: var(--s3d-chip-bg);
+  border: 1px solid var(--s3d-chip-border);
+  box-shadow: 0 6px 18px -8px var(--s3d-depth-shadow);
+  margin-bottom: 14px;
+}
+
+[data-theme="dark"] .s3d-hero-eyebrow,
+html.dark .s3d-hero-eyebrow {
+  color: var(--km-lime-light);
+}
+
+.s3d-hero-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--km-accent);
+  box-shadow: 0 0 12px var(--km-accent);
+  animation: s3dPulseDot 2.4s ease-in-out infinite;
+}
+
+@keyframes s3dPulseDot {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50%      { transform: scale(1.38); opacity: 1; }
+}
+
+/* Interactive 3D Gyroscopic Kitchen Core */
+.s3d-hero-viewport {
+  position: relative;
+  height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-style: preserve-3d;
+  perspective: 900px;
+  z-index: 3;
+}
+
+@media (max-width: 900px) {
+  .s3d-hero-viewport {
+    height: 195px;
+  }
+}
+
+.s3d-gyro-assembly {
+  position: relative;
+  width: 184px;
+  height: 184px;
+  transform-style: preserve-3d;
+  animation: s3dFloatBob 5.8s ease-in-out infinite;
+}
+
+@keyframes s3dFloatBob {
+  0%, 100% { transform: translateY(0px) rotateX(var(--s3d-hero-rx, 10deg)) rotateY(var(--s3d-hero-ry, -10deg)); }
+  50%      { transform: translateY(-10px) rotateX(var(--s3d-hero-rx, 14deg)) rotateY(var(--s3d-hero-ry, -4deg)); }
+}
+
+.s3d-gyro-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 1.5px solid var(--s3d-ring-color);
+  transform-style: preserve-3d;
+  box-shadow:
+    inset 0 0 22px rgba(213, 163, 106, 0.14),
+    0 0 28px rgba(60, 110, 88, 0.16);
+}
+
+.s3d-gyro-ring.r1 {
+  border-color: var(--s3d-ring-accent);
+  animation: s3dSpin1 14s linear infinite;
+}
+
+.s3d-gyro-ring.r2 {
+  inset: 14px;
+  border-width: 2px;
+  animation: s3dSpin2 11s linear infinite reverse;
+}
+
+.s3d-gyro-ring.r3 {
+  inset: 30px;
+  border-style: dashed;
+  border-color: var(--s3d-ring-accent);
+  animation: s3dSpin3 9s linear infinite;
+}
+
+@keyframes s3dSpin1 {
+  from { transform: rotateX(68deg) rotateY(18deg) rotateZ(0deg); }
+  to   { transform: rotateX(68deg) rotateY(18deg) rotateZ(360deg); }
+}
+
+@keyframes s3dSpin2 {
+  from { transform: rotateX(52deg) rotateY(-46deg) rotateZ(0deg); }
+  to   { transform: rotateX(52deg) rotateY(-46deg) rotateZ(360deg); }
+}
+
+@keyframes s3dSpin3 {
+  from { transform: rotateX(22deg) rotateY(64deg) rotateZ(0deg); }
+  to   { transform: rotateX(22deg) rotateY(64deg) rotateZ(360deg); }
+}
+
+/* Central Frosted 3D Sphere Emblem */
+.s3d-core-sphere {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 82px;
+  height: 82px;
+  margin-top: -41px;
+  margin-left: -41px;
+  border-radius: 9999px;
+  transform: translateZ(34px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 30% 28%, rgba(255, 255, 255, 0.72) 0%, rgba(213, 163, 106, 0.34) 36%, rgba(38, 61, 50, 0.88) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.56);
+  box-shadow:
+    0 18px 34px -8px rgba(38, 61, 50, 0.45),
+    0 0 38px rgba(213, 163, 106, 0.32),
+    inset 0 2px 10px rgba(255, 255, 255, 0.65);
+  color: #F5F2EA;
+}
+
+/* Floating Depth Metric Chips orbiting the 3D sphere */
+.s3d-float-chip {
+  position: absolute;
+  padding: 7px 12px;
+  border-radius: 14px;
+  background: var(--s3d-chip-bg);
+  border: 1px solid var(--s3d-chip-border);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow:
+    0 14px 28px -10px var(--s3d-depth-shadow),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.6);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--km-text);
+  transform-style: preserve-3d;
+}
+
+.s3d-float-chip.c1 {
+  top: 8px;
+  left: 0;
+  transform: translateZ(56px);
+  animation: s3dChipFloatA 4.6s ease-in-out infinite;
+}
+
+.s3d-float-chip.c2 {
+  bottom: 14px;
+  right: -6px;
+  transform: translateZ(68px);
+  animation: s3dChipFloatB 5.2s ease-in-out infinite;
+}
+
+.s3d-float-chip.c3 {
+  top: 56%;
+  left: -14px;
+  transform: translateZ(44px);
+  animation: s3dChipFloatC 6.0s ease-in-out infinite;
+}
+
+@keyframes s3dChipFloatA {
+  0%, 100% { transform: translateZ(56px) translateY(0); }
+  50%      { transform: translateZ(56px) translateY(-7px); }
+}
+
+@keyframes s3dChipFloatB {
+  0%, 100% { transform: translateZ(68px) translateY(0); }
+  50%      { transform: translateZ(68px) translateY(6px); }
+}
+
+@keyframes s3dChipFloatC {
+  0%, 100% { transform: translateZ(44px) translateY(0); }
+  50%      { transform: translateZ(44px) translateY(-5px); }
+}
+
+/* ==========================================================================
+ * 7. 3D MODE TOGGLE PILL BUTTON
+ * ========================================================================== */
+
+#km3dToggleBtn {
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid var(--lg-border-outer);
+  background: var(--lg-surface-pill);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  color: var(--km-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  box-shadow: var(--lg-shadow-btn-secondary);
+  transition: transform 0.16s var(--s3d-ease-spring), border-color 0.2s ease, color 0.2s ease;
+}
+
+[data-theme="dark"] #km3dToggleBtn,
+html.dark #km3dToggleBtn {
+  color: var(--km-lime-light);
+}
+
+#km3dToggleBtn:hover {
+  transform: translateY(-1px);
+  border-color: var(--km-primary);
+}
+
+#km3dToggleBtn .s3d-toggle-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--km-primary);
+  box-shadow: 0 0 8px var(--s3d-depth-glow);
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+[data-theme="dark"] #km3dToggleBtn .s3d-toggle-dot,
+html.dark #km3dToggleBtn .s3d-toggle-dot {
+  background: var(--km-lime-light);
+}
+
+html.s3d-off #km3dToggleBtn {
+  color: var(--km-text-muted);
+}
+
+html.s3d-off #km3dToggleBtn .s3d-toggle-dot {
+  background: var(--km-text-subtle);
+  box-shadow: none;
+}
+
+/* ==========================================================================
+ * 8. OFF SWITCH & REDUCED MOTION SAFEGUARDS
+ * ========================================================================== */
+
+html.s3d-off #kmSpatial3DStage {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.35s ease, visibility 0.35s ease;
+}
+
+html.s3d-off .s3d-tilt-card,
+html.s3d-off .s3d-tilt-card.s3d-tilting {
+  transform: none !important;
+  box-shadow: var(--lg-shadow-card) !important;
+}
+
+html.s3d-off .s3d-glare {
+  display: none !important;
+}
+
+html.s3d-off .s3d-gyro-ring,
+html.s3d-off .s3d-gyro-assembly,
+html.s3d-off .s3d-float-chip,
+html.s3d-off .s3d-horizon-grid,
+html.s3d-off .s3d-fallback-ring,
+html.s3d-off .s3d-hero-dot {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s3d-horizon-grid,
+  .s3d-fallback-ring,
+  .s3d-gyro-ring,
+  .s3d-gyro-assembly,
+  .s3d-float-chip,
+  .s3d-hero-dot,
+  .km-page-header,
+  .page-transition {
+    animation: none !important;
+  }
+  .s3d-tilt-card,
+  .s3d-reveal {
+    transform: none !important;
+    opacity: 1 !important;
+    transition: none !important;
+  }
+  .s3d-glare {
+    display: none !important;
+  }
+}
