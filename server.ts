@@ -65,6 +65,7 @@ import { notificationHistoryService } from './src/notifications/NotificationHist
 import { notificationPreferenceService } from './src/notifications/NotificationPreferenceService.js';
 import { notificationPushService } from './src/notifications/NotificationPushService.js';
 import { notificationEmailService } from './src/notifications/NotificationEmailService.js';
+import { gmailOAuthService } from './src/notifications/GmailOAuthService.js';
 import { gmailSmtpService } from './src/notifications/GmailSmtpService.js';
 import { notificationQueue } from './src/notifications/NotificationQueue.js';
 import { notificationScheduler } from './src/notifications/NotificationScheduler.js';
@@ -3215,11 +3216,21 @@ app.delete('/api/notifications/:id', (req, res) => {
   res.json({ success: true, id: notifId, ...counts });
 });
 
+function getRequestOrigin(req: express.Request): string {
+  const fwdProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  const proto = fwdProto === 'https' || req.secure ? 'https' : req.protocol === 'https' ? 'https' : 'http';
+  const rawHost = String(req.headers['x-forwarded-host'] || req.get('host') || 'localhost').split(',')[0].trim();
+  const safeHost = /^[a-zA-Z0-9.\-:[\]]+$/.test(rawHost) ? rawHost : 'localhost';
+  return `${proto}://${safeHost}`;
+}
+
 app.get('/api/notifications/preferences', async (req, res) => {
   const sessionId = req.kmSessionId;
   const prefs = notificationPreferenceService.ensurePreferences(sessionId);
   const vapid = notificationPushService.getVapidConfig();
   const emailStatus = notificationEmailService.getProviderStatus();
+  const origin = getRequestOrigin(req);
+  const gmailApiStatus = gmailOAuthService.getPublicStatus(sessionId, origin);
   const gmailSmtpStatus = await gmailSmtpService.getPublicStatus({ verifyLive: false });
   const subscriptions = notificationPushService.listSubscriptions(sessionId);
   res.json({
@@ -3232,10 +3243,11 @@ app.get('/api/notifications/preferences', async (req, res) => {
         reason: vapid.reason || null,
       },
       email: {
-        configured: emailStatus.configured,
-        provider: emailStatus.provider,
+        configured: emailStatus.configured || gmailApiStatus.status === 'connected',
+        provider: gmailApiStatus.status === 'connected' ? 'gmail_api' : emailStatus.provider,
         reason: emailStatus.reason || null,
       },
+      gmail_api: gmailApiStatus,
       gmail_smtp: gmailSmtpStatus,
       maya: {
         enabled: prefs.maya_enabled,
@@ -3250,8 +3262,192 @@ app.get('/api/notifications/preferences', async (req, res) => {
 
 app.get('/api/notifications/gmail/status', async (req, res) => {
   const verifyLive = req.query.verify === '1' || req.query.verify === 'true';
+  const origin = getRequestOrigin(req);
+  const gmailApi = gmailOAuthService.getPublicStatus(req.kmSessionId, origin);
   const gmailSmtp = await gmailSmtpService.getPublicStatus({ verifyLive });
-  res.json({ gmail_smtp: gmailSmtp });
+  res.json({ gmail_api: gmailApi, gmail_smtp: gmailSmtp });
+});
+
+app.get('/api/notifications/gmail/oauth/status', (req, res) => {
+  const origin = getRequestOrigin(req);
+  res.json({ gmail_api: gmailOAuthService.getPublicStatus(req.kmSessionId, origin) });
+});
+
+app.get('/api/notifications/gmail/connect', (req, res) => {
+  const origin = getRequestOrigin(req);
+  const returnTo = req.query.return_to ? String(req.query.return_to) : '/notifications/settings';
+  const out = gmailOAuthService.createAuthorizationUrl({
+    sessionId: req.kmSessionId,
+    requestOrigin: origin,
+    returnTo,
+  });
+  const wantsJson = req.query.json === '1' || req.accepts(['json', 'html']) === 'json' || String(req.headers.accept || '').includes('application/json');
+  if (!out.ok || !out.authUrl) {
+    res.status(out.status || 400).json({
+      success: false,
+      code: out.code || 'GMAIL_CONNECT_FAILED',
+      error: out.error || 'Unable to start Gmail authorization.',
+      gmail_api: gmailOAuthService.getPublicStatus(req.kmSessionId, origin),
+    });
+    return;
+  }
+  if (wantsJson) {
+    res.json({ success: true, auth_url: out.authUrl, redirect_uri: out.redirectUri });
+    return;
+  }
+  res.redirect(302, out.authUrl);
+});
+
+app.get('/api/notifications/gmail/callback', async (req, res) => {
+  const result = await gmailOAuthService.handleCallback({
+    sessionId: req.kmSessionId,
+    code: req.query.code ? String(req.query.code) : null,
+    state: req.query.state ? String(req.query.state) : null,
+    error: req.query.error ? String(req.query.error) : null,
+    errorDescription: req.query.error_description ? String(req.query.error_description) : null,
+  });
+
+  if (result.ok) {
+    notificationPreferenceService.updatePreferences(req.kmSessionId, {
+      email_enabled: true,
+      email_unsubscribed: false,
+      email_sender_mode: 'gmail_api',
+    });
+    void notificationEventService.emitEvent({
+      sessionId: req.kmSessionId,
+      category: 'security',
+      eventType: 'gmail_api.connected',
+      priority: 'normal',
+      title: 'Gmail Notifications Connected',
+      message: `Gmail API send permission was authorized for ${result.gmailEmail || 'your Google account'}. You can disconnect anytime without signing out.`,
+      actionLabel: 'Notification Settings',
+      actionUrl: '/notifications/settings',
+      dedupeKey: `gmail_connected:${new Date().toISOString().slice(0, 16)}`,
+      channelsOverride: ['in_app'],
+    });
+  }
+
+  const dest = new URL(result.returnTo || '/notifications/settings', getRequestOrigin(req));
+  dest.searchParams.set('gmail_oauth', result.outcome);
+  if (!result.ok && result.errorMessage) {
+    dest.searchParams.set('reason', result.errorMessage.slice(0, 180));
+  }
+  res.redirect(302, `${dest.pathname}${dest.search}`);
+});
+
+app.post('/api/notifications/gmail/oauth/disconnect', async (req, res) => {
+  const sessionId = req.kmSessionId;
+  const out = await gmailOAuthService.disconnect(sessionId);
+  const origin = getRequestOrigin(req);
+  const gmailApi = gmailOAuthService.getPublicStatus(sessionId, origin);
+  res.json({
+    success: out.ok,
+    revoked_remote: out.revokedRemote,
+    message: 'Gmail notifications disconnected. Your Google Sign-In session remains active.',
+    gmail_api: gmailApi,
+    preferences: notificationPreferenceService.ensurePreferences(sessionId),
+  });
+});
+
+app.post('/api/notifications/gmail/oauth/test', notifTestRateLimiter, async (req, res) => {
+  const sessionId = req.kmSessionId;
+  const origin = getRequestOrigin(req);
+  const rec = notificationEmailService.resolveRecipientForSession(sessionId);
+  if (!rec.recipient || !isValidEmailAddress(rec.recipient)) {
+    res.status(400).json({
+      success: false,
+      code: 'NO_VERIFIED_RECIPIENT',
+      error: rec.reason || 'Connect Gmail or sign in with Google first.',
+    });
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  const sampleRendered = notificationEmailService.renderSingleNotificationEmail({
+    notification: {
+      id: `gmail_api_test_${Date.now()}`,
+      session_id: sessionId,
+      user_id: sessionId,
+      owner_uid: sessionId.startsWith('user_') ? sessionId.slice(5) : null,
+      product_id: null,
+      category: 'system',
+      type: 'system',
+      event_type: 'gmail_api.test',
+      priority: 'normal',
+      title: 'Kitchen Mate Gmail API Test',
+      message: `Your incremental Gmail API authorization is active and delivering Inventory, Fridge, Pantry, Expiry, and Maya AI notifications to ${rec.recipient}.`,
+      action_label: 'Open Notification Settings',
+      action_url: '/notifications/settings',
+      dedupe_key: null,
+      group_key: null,
+      source_entity_type: null,
+      source_entity_id: null,
+      metadata: {},
+      is_read: false,
+      is_important: false,
+      read_at: null,
+      deleted_at: null,
+      expires_at: null,
+      created_at: nowIso,
+      updated_at: nowIso,
+    },
+    unsubscribeUrl: null,
+  });
+
+  const sendOut = await gmailOAuthService.sendEmail({
+    sessionId,
+    to: rec.recipient,
+    subject: sampleRendered.subject,
+    html: sampleRendered.html,
+    text: sampleRendered.text,
+  });
+
+  const gmailApi = gmailOAuthService.getPublicStatus(sessionId, origin);
+  if (!sendOut.ok) {
+    const httpStatus =
+      sendOut.status === 'skipped_unconfigured'
+        ? 409
+        : sendOut.errorCode === 'GMAIL_HOURLY_LIMIT' || sendOut.errorCode === 'GMAIL_RATE_LIMITED'
+        ? 429
+        : sendOut.errorCode === 'GMAIL_DAILY_QUOTA_EXCEEDED' || sendOut.errorCode === 'GMAIL_QUOTA_EXCEEDED'
+        ? 429
+        : 502;
+    res.status(httpStatus).json({
+      success: false,
+      error: sendOut.errorMessage || 'Failed to send test email via Gmail API.',
+      code: sendOut.errorCode || 'GMAIL_API_SEND_FAILED',
+      gmail_api: gmailApi,
+    });
+    return;
+  }
+
+  // Record successful send in notification_deliveries so free-tier quota tracking stays accurate
+  try {
+    const db = sqliteClient.getDb();
+    db.prepare(
+      `INSERT INTO notification_deliveries (
+        id, job_id, notification_id, session_id, channel, recipient_or_endpoint,
+        provider, status, provider_message_id, error_code, error_message, attempt_number, created_at
+      ) VALUES (?, ?, ?, ?, 'email', ?, 'gmail_api', 'sent', ?, NULL, NULL, 1, ?)`
+    ).run(
+      `ntfd_${crypto.randomBytes(10).toString('hex')}`,
+      'test_manual',
+      'gmail_api_test',
+      sessionId,
+      rec.recipient,
+      sendOut.messageId || null,
+      nowIso
+    );
+  } catch {}
+
+  res.json({
+    success: true,
+    provider: 'gmail_api',
+    from: sendOut.fromEmail || rec.recipient,
+    to: rec.recipient,
+    message_id: sendOut.messageId || null,
+    gmail_api: gmailOAuthService.getPublicStatus(sessionId, origin),
+  });
 });
 
 app.post('/api/notifications/gmail/test', notifTestRateLimiter, async (req, res) => {

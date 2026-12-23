@@ -191,21 +191,27 @@ test('UNI-01. Migration 007 schema, maya channel CHECK, Asia/Kolkata default & l
   assert.equal(prefs.maya_enabled, true);
   assert.equal(prefs.maya_muted, false);
 
-  // Legacy 'gmail_oauth' DB value maps cleanly to 'gmail_smtp'
+  // Legacy 'gmail_oauth' DB value maps cleanly to 'gmail_api'
   db.prepare(`UPDATE notification_preferences SET email_sender_mode = 'gmail_oauth' WHERE session_id = ?`).run(
     sid
   );
-  assert.equal(notificationPreferenceService.ensurePreferences(sid).email_sender_mode, 'gmail_smtp');
+  assert.equal(notificationPreferenceService.ensurePreferences(sid).email_sender_mode, 'gmail_api');
 });
 
-test('UNI-02. Free Gmail SMTP config, STARTTLS, secret redaction, test email, retry, rate limit & OAuth2 routes removed', async () => {
+test('UNI-02. Free Gmail SMTP config, STARTTLS, secret redaction, test email, retry, rate limit & incremental OAuth guard', async () => {
   const sid = 'qa_uni_smtp_user';
   store.resetSession(sid);
   store.ensureUserSession(sid);
 
-  // 1. OAuth2 routes must no longer exist
-  assert.equal((await reqJson('/api/notifications/gmail/connect', 'GET', undefined, sid)).status, 404);
-  assert.equal((await reqJson('/api/notifications/gmail/callback', 'GET', undefined, sid)).status, 404);
+  // 1. Legacy OAuth disconnect route stays absent; incremental Gmail API routes guard non-Google sessions
+  assert.equal((await reqJson('/api/notifications/gmail/connect', 'GET', undefined, sid)).status, 401);
+  const cbRes = await fetch(`${baseUrl}/api/notifications/gmail/callback`, {
+    method: 'GET',
+    redirect: 'manual',
+    headers: { Cookie: `km_session_id=${sid}` },
+  });
+  assert.equal(cbRes.status, 302);
+  assert.ok((cbRes.headers.get('location') || '').includes('gmail_oauth=invalid_state'));
   assert.equal((await reqJson('/api/notifications/gmail/disconnect', 'POST', {}, sid)).status, 404);
 
   // 2. Gmail SMTP config parsing & 16-char App Password space stripping
@@ -703,7 +709,7 @@ test('UNI-07. Medicine & System categories, Gmail SMTP UI card (no OAuth/passwor
   assert.ok(nPage.text.includes('data-notif-cat="medicine"'));
   assert.ok(nPage.text.includes('data-notif-cat="system"'));
   assert.ok(nPage.text.includes('mayaAnnouncementHistory'));
-  assert.ok(nPage.text.includes('/static/js/notifications.js?v=2.1'));
+  assert.ok(nPage.text.includes('/static/js/notifications.js?v=2.2'));
 
   const sPage = await reqText('/notifications/settings', sid);
   assert.equal(sPage.status, 200);

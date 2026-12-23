@@ -38,8 +38,15 @@ export type NotificationPriority = 'critical' | 'high' | 'normal' | 'low';
 export type NotificationChannel = 'in_app' | 'push' | 'email' | 'maya';
 export type FrequencyMode = 'immediate' | 'daily_digest';
 export type MayaAnnouncementLanguage = 'auto' | 'en' | 'ta' | 'tanglish';
-export type EmailSenderMode = 'auto' | 'gmail_smtp' | 'mailpit';
+export type EmailSenderMode = 'auto' | 'gmail_api' | 'gmail_smtp' | 'mailpit';
 export type GmailSmtpStatus = 'connected' | 'not_configured' | 'error';
+export type GmailOAuthStatus =
+  | 'connected'
+  | 'revoked'
+  | 'expired'
+  | 'error'
+  | 'disconnected'
+  | 'not_configured';
 export type JobStatus =
   | 'pending'
   | 'processing'
@@ -87,6 +94,32 @@ export interface NotificationPreferencesRecord {
   inventory_notifications_enabled: boolean;
   categories: CategoryPreferencesMap;
   updated_at: string;
+}
+
+export interface GmailOAuthPublicStatus {
+  configured: boolean;
+  auth_required: boolean;
+  status: GmailOAuthStatus;
+  client_id_hint: string | null;
+  reuses_google_signin_client: boolean;
+  redirect_uri: string;
+  gmail_email: string | null;
+  has_refresh_token: boolean;
+  has_send_scope: boolean;
+  scope: string | null;
+  token_expiry: string | null;
+  connected_at: string | null;
+  last_verified_at: string | null;
+  last_error: string | null;
+  last_error_code: string | null;
+  missing_env_keys: string[];
+  quota: {
+    sent_today: number;
+    daily_limit: number;
+    remaining_today: number;
+    sent_hour: number;
+    hourly_limit: number;
+  };
 }
 
 export interface GmailSmtpPublicStatus {

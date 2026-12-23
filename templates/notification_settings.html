@@ -15,7 +15,7 @@
         </div>
         <h1 class="km-page-title">Notification Preferences</h1>
         <p class="km-page-subtitle">
-          Control Gmail SMTP (App Password), local Mailpit dev capture, Browser Web Push devices, In-App alerts, Maya AI voice announcements, Quiet Hours, and category channels.
+          Control Gmail API notifications (via your existing Google Sign-In), optional Gmail SMTP / Mailpit fallback, Browser Web Push, In-App alerts, Maya AI voice announcements, Quiet Hours, and category channels.
         </p>
       </div>
       <a href="/notifications" class="lak-btn-secondary text-xs whitespace-nowrap shrink-0">Back to Notifications</a>
@@ -45,7 +45,7 @@
       <label class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] cursor-pointer">
         <div>
           <div class="text-xs font-bold text-[var(--km-text)]">Email Alerts</div>
-          <div class="text-[11px] text-[var(--km-text-muted)]">Gmail SMTP / digest</div>
+          <div class="text-[11px] text-[var(--km-text-muted)]">Gmail API / SMTP / digest</div>
         </div>
         <input id="prefEmailEnabled" type="checkbox" class="w-4 h-4 accent-[var(--km-primary)]" checked>
       </label>
@@ -125,7 +125,65 @@
     </div>
   </section>
 
-  <!-- 1B. Gmail SMTP (Nodemailer + Google App Password) & Local Mailpit Status -->
+  <!-- 1B. Gmail API Incremental OAuth2 (Reuses Existing Google Sign-In Account) -->
+  <section id="gmailApiSection" class="lak-panel p-5 md:p-6 space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="space-y-1">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h2 class="font-display font-bold text-base text-[var(--km-text)]">Gmail Notifications (Google Account)</h2>
+          <span id="gmailApiStatusBadge" class="px-2 py-0.5 rounded text-[11px] font-bold bg-slate-500/15 text-[var(--km-text-muted)]">Checking...</span>
+        </div>
+        <p id="gmailApiStatusText" class="text-xs text-[var(--km-text-muted)]">
+          Reuses your existing Google Sign-In account to request send-only Gmail API permission (<code>gmail.send</code>) — no separate login needed.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button id="connectGmailApiBtn" type="button" onclick="window.kmNotifications.connectGmailApi()" class="lak-btn-primary text-xs whitespace-nowrap">
+          Connect Gmail
+        </button>
+        <button id="testGmailApiBtn" type="button" onclick="window.kmNotifications.sendGmailApiTest()" class="hidden lak-btn-secondary text-xs whitespace-nowrap">
+          Send Test Email
+        </button>
+        <button id="disconnectGmailApiBtn" type="button" onclick="window.kmNotifications.disconnectGmailApi()" class="hidden px-3 py-2 rounded-xl text-xs font-semibold bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/25 whitespace-nowrap transition-colors">
+          Disconnect Gmail
+        </button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+      <div class="p-3 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] space-y-1">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-[var(--km-text-muted)]">Connected Gmail</div>
+        <div id="gmailApiEmail" class="font-mono font-semibold text-[var(--km-text)] break-all">Not connected</div>
+        <div id="gmailApiClientHint" class="text-[10.5px] text-[var(--km-text-muted)]">Scope: gmail.send (send only)</div>
+      </div>
+
+      <div class="p-3 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] space-y-1">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-[var(--km-text-muted)]">Daily Free Limit</div>
+        <div id="gmailApiQuotaText" class="font-mono font-semibold text-[var(--km-text)]">0 / 100 today</div>
+        <div class="h-1.5 w-full rounded-full bg-[var(--km-surface)] overflow-hidden">
+          <div id="gmailApiQuotaBar" class="h-full rounded-full bg-[var(--km-primary)] transition-all duration-300" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <div class="p-3 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] space-y-1">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-[var(--km-text-muted)]">Alert Coverage</div>
+        <div class="font-semibold text-[var(--km-text)]">Inventory &middot; Fridge &middot; Pantry</div>
+        <div class="text-[10.5px] text-[var(--km-text-muted)]">Expiry Tracking &amp; Maya AI alerts</div>
+      </div>
+    </div>
+
+    <div id="gmailApiErrorBox" class="hidden p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-700 dark:text-rose-200"></div>
+    <div id="gmailApiSetupHint" class="hidden p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-200 break-words"></div>
+    <div class="flex items-center justify-between gap-3 pt-2 border-t border-[var(--border)] text-[11px] text-[var(--km-text-muted)]">
+      <span>Disconnecting Gmail only revokes email-sending access — your Google Sign-In stays active.</span>
+      <label class="inline-flex items-center gap-2 font-semibold text-[var(--km-text)] cursor-pointer shrink-0">
+        <input id="gmailApiQuickEnableToggle" type="checkbox" class="w-4 h-4 accent-[var(--km-primary)]" onchange="const main=document.getElementById('prefEmailEnabled'); if(main){main.checked=this.checked;} window.kmNotifications.saveSettings();">
+        <span>Email Enabled</span>
+      </label>
+    </div>
+  </section>
+
+  <!-- 1C. Gmail SMTP Fallback (Nodemailer + Google App Password) & Local Mailpit Status -->
   <section id="gmailSmtpSection" class="lak-panel p-5 md:p-6 space-y-4">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div class="space-y-1">
@@ -170,8 +228,9 @@
       <div>
         <label for="prefEmailSenderMode" class="block text-xs font-bold text-[var(--km-text-muted)] uppercase mb-1">Email Sender Mode</label>
         <select id="prefEmailSenderMode" class="w-full px-3 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--border)] text-xs font-semibold text-[var(--km-text)] outline-none focus:border-[var(--km-primary)]">
-          <option value="auto">Auto (Gmail SMTP if configured, Mailpit in local dev)</option>
-          <option value="gmail_smtp">Gmail SMTP Only (Never fall back)</option>
+          <option value="auto">Auto (Gmail API if connected → Gmail SMTP → Mailpit)</option>
+          <option value="gmail_api">Gmail API Only (Connected Google Account)</option>
+          <option value="gmail_smtp">Gmail SMTP Only (App Password, never fall back)</option>
           <option value="mailpit">Local Dev Mailpit SMTP Only</option>
         </select>
       </div>

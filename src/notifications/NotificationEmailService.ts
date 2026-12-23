@@ -7,6 +7,7 @@ import {
 } from '../email/emailConfig.js';
 import { classifySmtpError } from '../email/emailRetry.js';
 import { emailTransportManager, TestEmailTransportFn } from '../email/emailTransport.js';
+import { gmailOAuthService } from './GmailOAuthService.js';
 import { gmailSmtpService } from './GmailSmtpService.js';
 import {
   isValidEmailAddress,
@@ -441,6 +442,11 @@ class NotificationEmailService {
       return { recipient: prefs.email };
     }
 
+    const connectedGmail = gmailOAuthService.getConnectedEmail(sessionId);
+    if (connectedGmail && isValidEmailAddress(connectedGmail)) {
+      return { recipient: connectedGmail };
+    }
+
     const gmailCfg = getGmailSmtpConfig();
     if (gmailCfg.configured && isValidEmailAddress(gmailCfg.user)) {
       return { recipient: gmailCfg.user };
@@ -502,7 +508,35 @@ class NotificationEmailService {
       headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click';
     }
 
-    // Free Gmail SMTP (Nodemailer + Google App Password) vs local Mailpit dev transport
+    // Priority 1: Gmail API via incremental OAuth2 (reusing user's existing Google account)
+    const gmailApiConnected = gmailOAuthService.isConnected(notification.session_id);
+    const useGmailApi =
+      !emailTransportManager.hasTestTransport() &&
+      (prefs.email_sender_mode === 'gmail_api' ||
+        (prefs.email_sender_mode === 'auto' && gmailApiConnected));
+
+    if (useGmailApi) {
+      const apiOut = await gmailOAuthService.sendEmail({
+        sessionId: notification.session_id,
+        to: recipient,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
+        headers,
+      });
+      return {
+        ok: apiOut.ok,
+        status: apiOut.status,
+        provider: apiOut.provider,
+        providerMessageId: apiOut.messageId || null,
+        recipient,
+        retryable: apiOut.retryable,
+        errorCode: apiOut.errorCode || null,
+        errorMessage: apiOut.errorMessage || null,
+      };
+    }
+
+    // Priority 2: Free Gmail SMTP (Nodemailer + Google App Password) vs local Mailpit dev transport
     const gmailCfg = getGmailSmtpConfig();
     const useGmailSmtp =
       !emailTransportManager.hasTestTransport() &&

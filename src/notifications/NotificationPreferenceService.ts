@@ -187,7 +187,9 @@ class NotificationPreferenceService {
         : 'auto';
     const rawSenderMode = String(row.email_sender_mode || 'auto');
     const senderMode: EmailSenderMode =
-      rawSenderMode === 'gmail_smtp' || rawSenderMode === 'gmail_oauth'
+      rawSenderMode === 'gmail_api' || rawSenderMode === 'gmail_oauth'
+        ? 'gmail_api'
+        : rawSenderMode === 'gmail_smtp'
         ? 'gmail_smtp'
         : rawSenderMode === 'mailpit'
         ? 'mailpit'
@@ -340,10 +342,12 @@ class NotificationPreferenceService {
     }
 
     const nextSenderMode: EmailSenderMode =
-      patch.email_sender_mode === 'gmail_smtp' ||
+      patch.email_sender_mode === 'gmail_api' ||
       (patch.email_sender_mode as string) === 'gmail_oauth'
-        ? 'gmail_smtp'
-        : patch.email_sender_mode === 'mailpit' || patch.email_sender_mode === 'auto'
+        ? 'gmail_api'
+        : patch.email_sender_mode === 'gmail_smtp' ||
+          patch.email_sender_mode === 'mailpit' ||
+          patch.email_sender_mode === 'auto'
         ? patch.email_sender_mode
         : current.email_sender_mode;
 

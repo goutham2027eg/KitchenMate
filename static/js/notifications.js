@@ -898,12 +898,204 @@
         const data = await res.json();
         this.prefsCache = data.preferences;
         this.renderSettingsForm(data);
+        this.refreshGmailApiUiState(data.providers?.gmail_api);
         this.refreshGmailSmtpUiState(data.providers?.gmail_smtp);
+        this.handleGmailOAuthReturnParams();
         this.refreshPushUiState(data.providers?.push, data.subscriptions || []);
         this.loadQueueStatus();
         this.loadMayaHistory();
       } catch {
         window.showToast?.('Failed to load notification settings.', 'error');
+      }
+    },
+
+    handleGmailOAuthReturnParams() {
+      const params = new URLSearchParams(window.location.search);
+      const outcome = params.get('gmail_oauth');
+      if (!outcome) return;
+      const reason = params.get('reason') || '';
+      if (outcome === 'connected') {
+        window.showToast?.('Gmail notifications connected using your Google account!', 'success');
+      } else if (outcome === 'denied') {
+        window.showToast?.(reason || 'Gmail permission declined. Your Google Sign-In remains active.', 'warning');
+      } else if (outcome === 'mismatch') {
+        window.showToast?.(reason || 'Please authorize the same Google account you are signed in with.', 'warning');
+      } else {
+        window.showToast?.(reason || 'Could not complete Gmail connection. Please try again.', 'error');
+      }
+      params.delete('gmail_oauth');
+      params.delete('reason');
+      const next = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
+      window.history.replaceState({}, '', next);
+    },
+
+    refreshGmailApiUiState(api) {
+      const badge = document.getElementById('gmailApiStatusBadge');
+      const text = document.getElementById('gmailApiStatusText');
+      const emailEl = document.getElementById('gmailApiEmail');
+      const hintEl = document.getElementById('gmailApiClientHint');
+      const quotaText = document.getElementById('gmailApiQuotaText');
+      const quotaBar = document.getElementById('gmailApiQuotaBar');
+      const errBox = document.getElementById('gmailApiErrorBox');
+      const setupHint = document.getElementById('gmailApiSetupHint');
+      const connectBtn = document.getElementById('connectGmailApiBtn');
+      const testBtn = document.getElementById('testGmailApiBtn');
+      const disconnectBtn = document.getElementById('disconnectGmailApiBtn');
+      const quickToggle = document.getElementById('gmailApiQuickEnableToggle');
+      if (!badge || !text) return;
+
+      const st = api?.status || 'not_configured';
+      const quota = api?.quota || { sent_today: 0, daily_limit: 100 };
+      const pct = Math.min(100, Math.round((Number(quota.sent_today || 0) / Math.max(1, Number(quota.daily_limit || 100))) * 100));
+
+      if (quotaText) quotaText.textContent = `${Number(quota.sent_today || 0)} / ${Number(quota.daily_limit || 100)} today`;
+      if (quotaBar) quotaBar.style.width = `${pct}%`;
+      if (emailEl) emailEl.textContent = api?.gmail_email || (api?.auth_required ? 'Sign in with Google first' : 'Not connected');
+      if (hintEl) {
+        const reuseNote = api?.reuses_google_signin_client ? 'Reuses Google Sign-In client' : 'Custom OAuth client';
+        hintEl.textContent = `${reuseNote} · Scope: gmail.send`;
+      }
+      if (quickToggle) {
+        quickToggle.checked = Boolean(document.getElementById('prefEmailEnabled')?.checked);
+      }
+
+      if (connectBtn) connectBtn.classList.remove('hidden');
+      if (testBtn) testBtn.classList.add('hidden');
+      if (disconnectBtn) disconnectBtn.classList.add('hidden');
+      errBox?.classList.add('hidden');
+      setupHint?.classList.add('hidden');
+
+      if (api?.auth_required) {
+        badge.textContent = 'Sign In Required';
+        badge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300';
+        text.textContent = 'Use the existing "Sign in with Google" button in the sidebar first, then authorize Gmail send access here.';
+        if (connectBtn) {
+          connectBtn.textContent = 'Connect Gmail';
+          connectBtn.disabled = false;
+        }
+        return;
+      }
+
+      if (!api?.configured) {
+        badge.textContent = 'Server Setup Needed';
+        badge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-slate-500/15 text-[var(--km-text-muted)]';
+        text.textContent = 'Reuses your existing Google OAuth Client ID automatically. Add the server secret below to enable one-click Gmail authorization.';
+        if (connectBtn) {
+          connectBtn.textContent = 'Connect Gmail';
+          connectBtn.disabled = true;
+          connectBtn.classList.add('opacity-60');
+        }
+        if (setupHint) {
+          const missing = (api?.missing_env_keys || ['GOOGLE_OAUTH_CLIENT_SECRET']).join(', ');
+          setupHint.textContent = `Set ${missing} in backend environment variables (server-side only). Register redirect URI in Google Cloud Console: ${api?.redirect_uri || (window.location.origin + '/api/notifications/gmail/callback')}`;
+          setupHint.classList.remove('hidden');
+        }
+        return;
+      }
+
+      if (connectBtn) {
+        connectBtn.disabled = false;
+        connectBtn.classList.remove('opacity-60');
+      }
+
+      if (st === 'connected') {
+        badge.textContent = 'Gmail API: Connected';
+        badge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
+        const verifiedNote = api?.last_verified_at ? ` · Verified ${formatRelativeTime(api.last_verified_at)}` : '';
+        text.textContent = `Sending alerts via Gmail API as ${api?.gmail_email || 'your Google account'}${verifiedNote}.`;
+        if (connectBtn) connectBtn.classList.add('hidden');
+        if (testBtn) testBtn.classList.remove('hidden');
+        if (disconnectBtn) disconnectBtn.classList.remove('hidden');
+      } else if (st === 'revoked' || st === 'expired' || st === 'error') {
+        badge.textContent = st === 'revoked' ? 'Reconnect Required' : st === 'expired' ? 'Token Expired' : 'Authorization Error';
+        badge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300';
+        text.textContent = 'Your Gmail sending permission needs attention. Your Google Sign-In remains active.';
+        if (connectBtn) connectBtn.textContent = 'Reconnect Gmail';
+        if (disconnectBtn) disconnectBtn.classList.remove('hidden');
+        if (errBox) {
+          errBox.textContent = api?.last_error || 'Gmail authorization error. Reconnect to resume email notifications.';
+          errBox.classList.remove('hidden');
+        }
+      } else {
+        badge.textContent = 'Not Connected';
+        badge.className = 'px-2 py-0.5 rounded text-[11px] font-bold bg-slate-500/15 text-[var(--km-text-muted)]';
+        text.textContent = 'Authorize send-only Gmail access using your existing Google account without creating another login.';
+        if (connectBtn) connectBtn.textContent = 'Connect Gmail';
+      }
+    },
+
+    async connectGmailApi() {
+      try {
+        const res = await fetch('/api/notifications/gmail/connect?json=1', {
+          headers: { Accept: 'application/json' },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.auth_url) {
+          if (data.gmail_api) this.refreshGmailApiUiState(data.gmail_api);
+          window.showToast?.(data.error || 'Could not start Gmail authorization.', res.status === 401 ? 'warning' : 'error');
+          return;
+        }
+        window.location.assign(data.auth_url);
+      } catch (err) {
+        window.showToast?.(err.message || 'Unable to start Gmail authorization.', 'error');
+      }
+    },
+
+    async sendGmailApiTest() {
+      const btn = document.getElementById('testGmailApiBtn');
+      const outEl = document.getElementById('notifTestResultBox');
+      if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+      if (outEl) {
+        outEl.classList.remove('hidden');
+        outEl.textContent = 'Sending test email via Gmail API...';
+      }
+      try {
+        const res = await fetch('/api/notifications/gmail/oauth/test', { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (data.gmail_api) this.refreshGmailApiUiState(data.gmail_api);
+        if (!res.ok || !data.success) {
+          const msg = data.error || 'Gmail API test email failed.';
+          if (outEl) outEl.textContent = `gmail_api: failed (${msg})`;
+          window.showToast?.(msg, 'error');
+          return;
+        }
+        if (outEl) outEl.textContent = `gmail_api: sent from ${data.from} to ${data.to}`;
+        window.showToast?.(`Test email sent via Gmail API to ${data.to}!`, 'success');
+      } catch (err) {
+        window.showToast?.(err.message || 'Gmail API test error', 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Send Test Email'; }
+      }
+    },
+
+    async disconnectGmailApi() {
+      const ok = window.kmConfirm
+        ? await window.kmConfirm(
+            'Disconnect Gmail Notifications',
+            'Revoke Kitchen Mate’s Gmail sending permission? Your Google Sign-In account will remain signed in.',
+            'Disconnect Gmail',
+            'danger'
+          )
+        : true;
+      if (!ok) return;
+      try {
+        const res = await fetch('/api/notifications/gmail/oauth/disconnect', { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Failed to disconnect Gmail.');
+        if (data.gmail_api) this.refreshGmailApiUiState(data.gmail_api);
+        if (data.preferences) {
+          const modeEl = document.getElementById('prefEmailSenderMode');
+          if (modeEl && data.preferences.email_sender_mode) {
+            modeEl.value = String(data.preferences.email_sender_mode);
+          }
+          const emailToggle = document.getElementById('prefEmailEnabled');
+          const quickToggle = document.getElementById('gmailApiQuickEnableToggle');
+          if (emailToggle) emailToggle.checked = Boolean(data.preferences.email_enabled && !data.preferences.email_unsubscribed);
+          if (quickToggle) quickToggle.checked = Boolean(data.preferences.email_enabled && !data.preferences.email_unsubscribed);
+        }
+        window.showToast?.('Gmail notifications disconnected. Google Sign-In remains active.', 'info');
+      } catch (err) {
+        window.showToast?.(err.message || 'Could not disconnect Gmail.', 'error');
       }
     },
 
@@ -1140,6 +1332,7 @@
 
       setChecked('prefPushEnabled', prefs.push_enabled);
       setChecked('prefEmailEnabled', prefs.email_enabled && !prefs.email_unsubscribed);
+      setChecked('gmailApiQuickEnableToggle', prefs.email_enabled && !prefs.email_unsubscribed);
       setChecked('prefMayaEnabled', prefs.maya_enabled !== false);
       setChecked('prefMayaMuted', Boolean(prefs.maya_muted));
       setVal('prefMayaLanguage', prefs.maya_language || 'auto');
