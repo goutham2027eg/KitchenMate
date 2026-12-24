@@ -17,7 +17,7 @@ import {
   synthesizeMayaSpeechStream,
   transcribeMayaAudio,
 } from './mayaSuperEngine.js';
-import { getTtsProviderStatus } from './mayaTtsAdapter.js';
+import { getTtsProviderStatusAsync } from './mayaTtsAdapter.js';
 import {
   addComplaint,
   executeMayaTool,
@@ -118,8 +118,8 @@ export function createNativeMayaRouter(): Router {
     res.json({ status: 'ok', presets: VOICE_PRESETS });
   });
 
-  router.get('/api/voice/providers', (_req: Request, res: Response) => {
-    const status = getTtsProviderStatus();
+  router.get('/api/voice/providers', async (_req: Request, res: Response) => {
+    const status = await getTtsProviderStatusAsync();
     res.json({ status: 'ok', ...status });
   });
 
@@ -407,9 +407,12 @@ export function createNativeMayaRouter(): Router {
     });
   });
 
-  router.get('/api/voice/health', (_req: Request, res: Response) => {
-    const ttsStatus = getTtsProviderStatus();
-    const activeTts = ttsStatus.providers.find((p) => p.id !== 'browser' && p.configured && !p.cooling_down)?.id || 'browser';
+  router.get('/api/voice/health', async (_req: Request, res: Response) => {
+    const ttsStatus = await getTtsProviderStatusAsync();
+    const activeTts =
+      ttsStatus.providers.find(
+        (p) => p.id !== 'browser' && p.configured && !p.cooling_down && p.reachable !== false
+      )?.id || 'browser';
     res.json({
       status: 'ok',
       mode: getGeminiApiKey() ? 'gemini-5-super-hybrid' : 'offline-deterministic-hybrid',

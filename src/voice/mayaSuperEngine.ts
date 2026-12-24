@@ -492,8 +492,13 @@ async function trySingleDeterministicClause(
     };
   }
 
+  // Strip leftover conversational lead-in before commands (e.g. "hey open settings", "ok please show cart")
+  const cmdLower = cleanLower
+    .replace(/^(?:(?:hey|hi|hello|ok|okay|yo|excuse\s+me|please|maya|ravi|jarvis|ஏய்|ஹே|ஹாய்|ஹலோ|மாயா|ரவி)[\s,:\-!.]+)+(?=\S)/i, '')
+    .trim();
+
   // 3. Undo
-  if (/^(?:undo(?:\s+that|\s+last(?:\s+action)?)?|revert)$/i.test(cleanLower)) {
+  if (/^(?:undo(?:\s+that|\s+last(?:\s+action)?)?|revert)$/i.test(cmdLower)) {
     const out = await executeMayaTool('undo_last_action', {}, sessionId);
     return {
       intent: 'UNDO',
@@ -558,18 +563,47 @@ async function trySingleDeterministicClause(
     };
   }
 
-  // 8. Navigation (English + Tanglish)
-  if (/^(?:en\s+)?(?:inventory|pantry|kitchen|stock)\s*(?:-?ku\s+po|open\s+pannu|thora|kaattu)$/i.test(cleanLower) ||
-      /^(?:open|go\s+to|show|navigate\s+to)\s+(?:the\s+|my\s+|en\s+)?(?:inventory|pantry|kitchen|stock)$/i.test(cleanLower)) {
+  // 8. Navigation (English + Tanglish + Tamil; strip trailing punctuation & conversational lead-in)
+  const navText = cmdLower.replace(/[.!?,;:।]+$/g, '').trim();
+  if (/^(?:open|ஓபன்|திற)$/i.test(navText)) {
+    return {
+      intent: 'NAVIGATION_CLARIFY',
+      response: 'Which page should I open — Settings, Kitchen, Recipes, Cart, Meal Planner, or Dashboard?',
+    };
+  }
+  if (/^(?:en\s+)?(?:inventory|pantry|kitchen|stock|கிச்சன்|பேன்ட்ரி)\s*(?:-?ku\s+po|open\s+pannu|thora|kaattu|ஓபன்|திற|காட்டு)?$/i.test(navText) &&
+      /(?:po|open|thora|kaattu|ஓபன்|திற|காட்டு)/i.test(navText) ||
+      /^(?:open|go\s+to|show|navigate\s+to)\s+(?:the\s+|my\s+|en\s+)?(?:inventory|pantry|kitchen|stock)(?:\s+(?:page|tab|screen))?$/i.test(navText)) {
     const out = await executeMayaTool('navigate_to', { page: '/kitchen' }, sessionId);
     return { intent: 'NAVIGATION', response: 'Opening your kitchen pantry!', ui_event: out.ui_event || null };
   }
-  const navGeneric = cleanLower.match(/^(?:open|go\s+to|show|navigate\s+to)\s+(?:the\s+|my\s+)?(dashboard|home|recipes|food[\s-]?rescue|use[\s-]?first|cart|shopping(?:\s+list)?|meal[\s-]?planner|meals|price[\s-]?intelligence|prices|insights|analytics|notifications|alerts|settings|assistant)$/i);
+  const navTamilMap: Array<[RegExp, string]> = [
+    [/(?:செட்டிங்(?:ஸ்|்)?|அமைப்பு(?:கள்)?|voice\s*settings?)/i, 'settings'],
+    [/(?:ரெசிபி(?:ஸ்|கள்)?|சமையல்)/i, 'recipes'],
+    [/(?:கார்ட்|ஷாப்பிங்(?:\s*லிஸ்ட்)?)/i, 'cart'],
+    [/(?:டாஷ்போர்டு|முகப்பு)/i, 'dashboard'],
+    [/(?:அறிவிப்பு(?:கள்)?|நோட்டிஃபிகேஷன்(?:ஸ்)?)/i, 'notifications'],
+    [/(?:கிச்சன்|பேன்ட்ரி)/i, 'kitchen'],
+  ];
+  for (const [rx, targetPage] of navTamilMap) {
+    if (rx.test(navText) && /(?:open|go|show|navigate|po|pannu|thora|kaattu|ஓபன்|திற|காட்டு|போ|^(?:செட்டிங்(?:ஸ்|்)?|அமைப்பு(?:கள்)?|voice\s*settings?)$)/i.test(navText)) {
+      const out = await executeMayaTool('navigate_to', { page: targetPage }, sessionId);
+      return { intent: 'NAVIGATION', response: out.message, ui_event: out.ui_event || null };
+    }
+  }
+  const navGeneric =
+    navText.match(/^(?:(?:please|can\s+you|could\s+you)\s+)?(?:open|go\s+to|show|navigate\s+to|take\s+me\s+to)\s+(?:the\s+|my\s+|voice\s+)?(dashboard|home|recipes|food[\s-]?rescue|use[\s-]?first|cart|shopping(?:\s+(?:cart|list))?|meal[\s-]?planner|meals|price[\s-]?intelligence|prices|insights|analytics|notifications|alerts|settings?|assistant)(?:\s+(?:page|tab|section|screen))?$/i) ||
+    navText.match(/^(dashboard|recipes|food[\s-]?rescue|use[\s-]?first|cart|shopping(?:\s+(?:cart|list))?|meal[\s-]?planner|price[\s-]?intelligence|insights|notifications|settings?)\s+(?:open(?:\s+pannu)?|page|tab|-?ku\s+po)$/i);
   if (navGeneric) {
-    const out = await executeMayaTool('navigate_to', { page: navGeneric[1] }, sessionId);
+    const rawTarget = navGeneric[1].toLowerCase().trim();
+    const mapped =
+      rawTarget === 'setting' ? 'settings' :
+      rawTarget === 'shopping cart' ? 'cart' :
+      rawTarget;
+    const out = await executeMayaTool('navigate_to', { page: mapped }, sessionId);
     return { intent: 'NAVIGATION', response: out.message, ui_event: out.ui_event || null };
   }
-  if (/^(?:go\s+back|previous\s+page|pinnaadi\s+po)$/i.test(cleanLower)) {
+  if (/^(?:go\s+back|previous\s+page|pinnaadi\s+po)$/i.test(navText)) {
     const out = await executeMayaTool('go_back', {}, sessionId);
     return { intent: 'NAVIGATION', response: out.message, ui_event: out.ui_event || null };
   }

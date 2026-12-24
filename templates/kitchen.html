@@ -1132,11 +1132,16 @@
     }
   }
 
-  document.addEventListener('DOMContentLoaded', initKitchenPage);
-  document.addEventListener('km:pageloaded', () => {
-    if (document.getElementById('inventoryGrid')) initKitchenPage();
-  });
-  window.addEventListener('km:inventory-updated', () => window.loadInventory?.());
-  window.addEventListener('inventory-updated', () => window.loadInventory?.());
+  if (!window.__kmKitchenListenersBound) {
+    window.__kmKitchenListenersBound = true;
+    document.addEventListener('DOMContentLoaded', initKitchenPage);
+    document.addEventListener('km:pageloaded', () => {
+      if (document.getElementById('inventoryGrid')) initKitchenPage();
+    });
+    window.addEventListener('km:inventory-updated', () => window.loadInventory?.());
+    window.addEventListener('inventory-updated', () => window.loadInventory?.());
+  } else if (document.getElementById('inventoryGrid')) {
+    initKitchenPage();
+  }
 </script>
 {% endblock %}

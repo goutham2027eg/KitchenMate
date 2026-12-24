@@ -1212,21 +1212,35 @@ onAuthStateChanged(auth, async (user) => {
 
     const cloudData = await loadCloudSnapshot(user.uid);
     if (cloudData) {
-      const hydrateResp = await nativeFetch('/api/cloud/hydrate', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRFToken': getCsrfToken(),
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({ ...cloudData, mode: 'merge' }),
-      });
+      let hydrateResp: Response | null = null;
+      const maxHydrateAttempts = 3;
+      for (let attempt = 1; attempt <= maxHydrateAttempts; attempt++) {
+        hydrateResp = await nativeFetch('/api/cloud/hydrate', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCsrfToken(),
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ ...cloudData, mode: 'merge' }),
+        });
+        if (hydrateResp.status !== 429 || attempt === maxHydrateAttempts) {
+          break;
+        }
+        const retryAfterSec = Number(hydrateResp.headers.get('Retry-After') || 0);
+        const delayMs =
+          Number.isFinite(retryAfterSec) && retryAfterSec > 0
+            ? Math.min(10000, retryAfterSec * 1000)
+            : 1500 * attempt;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
       state.isHydrating = false;
 
-      if (!hydrateResp.ok) {
-        const hErr = await hydrateResp.json().catch(() => ({}));
-        state.syncError = hErr?.error || `Cloud hydrate failed (${hydrateResp.status})`;
+      if (!hydrateResp || !hydrateResp.ok) {
+        const status = hydrateResp?.status || 0;
+        const hErr = hydrateResp ? await hydrateResp.json().catch(() => ({})) : {};
+        state.syncError = hErr?.error || `Cloud hydrate failed (${status})`;
         state.lastSyncedAt = 'Sync failed';
         notifyToast(`Cloud restore error: ${state.syncError}`, 'error');
       } else {

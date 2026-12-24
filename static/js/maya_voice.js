@@ -139,9 +139,9 @@ class MayaVoiceEngine {
       if (pRes.status === 'fulfilled' && pRes.value.ok) {
         const pData = await pRes.value.json();
         this.providerStatus = pData;
-        const activeCloud = (pData.providers || []).find((p) => p.id !== 'browser' && p.configured && !p.cooling_down);
+        const activeCloud = (pData.providers || []).find((p) => p.id !== 'browser' && p.configured && !p.cooling_down && p.reachable !== false);
         this.neuralTtsAvailable = Boolean(activeCloud);
-        this.activeStreamingProvider = (pData.providers || []).find((p) => p.supports_streaming && p.configured && !p.cooling_down)?.id || null;
+        this.activeStreamingProvider = (pData.providers || []).find((p) => p.supports_streaming && p.configured && !p.cooling_down && p.reachable !== false)?.id || null;
       }
       if (sRes.status === 'fulfilled' && sRes.value.ok) {
         const sData = await sRes.value.json();
@@ -170,10 +170,24 @@ class MayaVoiceEngine {
   applyRecognitionLocale() {
     if (!this.recognition) return;
     const targetLocale = this.spokenLanguage === 'ta' || (this.spokenLanguage === 'auto' && this.userSettings.lang === 'ta-IN') ? 'ta-IN' : 'en-IN';
+    const prevLocale = this.recognition.lang;
     this.userSettings.lang = targetLocale;
     try {
       this.recognition.lang = targetLocale;
     } catch {}
+    // Chrome ignores recognition.lang changes on an active session until stopped & restarted
+    if (prevLocale && prevLocale !== targetLocale && this.isMicActive && !this.isLiveDuplex) {
+      try {
+        this.recognition.stop();
+      } catch {}
+      this.isMicActive = false;
+      clearTimeout(this.restartDebounceTimer);
+      this.restartDebounceTimer = setTimeout(() => {
+        if (this.isContinuous || this.state === this.STATES.LISTENING || this.state === this.STATES.WAKE_WORD_DETECTION) {
+          this.startListening();
+        }
+      }, 160);
+    }
   }
 
   setLanguageMode(mode, target = 'both') {
@@ -827,7 +841,7 @@ class MayaVoiceEngine {
           this.emitConversationInterim(interimText.trim());
         }
 
-        // Instant End-of-speech execution (0ms on final transcript, smart pause detection on interim)
+        // Instant End-of-speech execution (0ms on final transcript, forgiving pause detection on interim)
         if (finalText.trim().length > 0) {
           clearTimeout(this.silenceTimer);
           clearTimeout(this.wakeCommandTimer);
@@ -836,16 +850,20 @@ class MayaVoiceEngine {
           this.processInput(finalText.trim());
         } else if (interimText.trim().length >= 3) {
           clearTimeout(this.silenceTimer);
-          // Wait for the final duration and label before starting a timer.
-          if (/\btimers?\b/i.test(interimText)) return;
-          const words = interimText.trim().split(/\s+/).length;
-          const waitMs = words >= 3 ? 280 : 450;
+          const trimmedInterim = interimText.trim();
+          // Wait for full phrase on timers or dangling verb fragments (e.g. "open", "ஓபன்")
+          if (/\btimers?\b/i.test(trimmedInterim)) return;
+          if (/^(?:open|go(?:\s+to)?|show|navigate(?:\s+to)?|add|remove|delete|find|check|set|turn(?:\s+on|\s+off)?|switch(?:\s+to)?|ஓபன்|திற|காட்டு|போ)$/i.test(trimmedInterim)) {
+            return;
+          }
+          const words = trimmedInterim.split(/\s+/).length;
+          const waitMs = words >= 3 ? 950 : 1400;
           this.silenceTimer = setTimeout(() => {
-            if ((this.state === this.STATES.LISTENING || this.isContinuous) && interimText.trim().length >= 3) {
+            if ((this.state === this.STATES.LISTENING || this.isContinuous) && trimmedInterim.length >= 3) {
               clearTimeout(this.wakeCommandTimer);
               this.awaitingWakeCommand = false;
               this.emitConversationInterim('');
-              this.processInput(interimText.trim());
+              this.processInput(trimmedInterim);
             }
           }, waitMs);
         }
@@ -1055,6 +1073,7 @@ class MayaVoiceEngine {
         try {
           const res = await fetch(`/api/voice/transcribe?lang=${encodeURIComponent(this.userSettings.lang || 'en-IN')}`, {
             method: 'POST',
+            headers: { 'X-CSRFToken': window.csrfToken || '' },
             body: fd,
           });
           const data = await res.json();
@@ -1806,30 +1825,35 @@ class MayaVoiceEngine {
 
     // 0. Zero-latency hit on memory cache
     if (this.neuralAudioCache.has(cacheKey)) {
-      const played = await playDecodedBuffer(this.neuralAudioCache.get(cacheKey), 'gemini-neural-cache');
+      const cachedEntry = this.neuralAudioCache.get(cacheKey);
+      const cachedBuf = cachedEntry && cachedEntry.buffer ? cachedEntry.buffer : cachedEntry;
+      const cachedLabel = cachedEntry && cachedEntry.provider ? `${cachedEntry.provider}-cache` : 'omnivoice-cache';
+      const played = await playDecodedBuffer(cachedBuf, cachedLabel);
       if (played && played.success) return played;
       if (requestId !== this.speechRequestId) return { success: false, reason: 'cancelled' };
     }
 
-    // 1. Only hit server neural TTS when a cloud provider is configured (or forceNeural) AND user did not pick local browser voice
+    // 1. Hit server neural TTS when configured OR explicitly selected as OmniVoice (unless user chose local browser voice)
+    const effectiveProvider = options.provider || this.voiceProvider;
     const forceBrowser =
       Boolean(options.browserOnly) ||
       this.voicePreset === 'maya_local' ||
-      this.voiceProvider === 'browser';
+      effectiveProvider === 'browser';
 
+    const explicitOmniVoice = effectiveProvider === 'omnivoice';
     const useNeuralNetworkFetch =
       !forceBrowser &&
-      (options.forceNeural || this.neuralTtsAvailable === true) &&
-      this.ttsMode !== 'fast';
+      (explicitOmniVoice || options.forceNeural || this.neuralTtsAvailable === true) &&
+      (explicitOmniVoice || this.ttsMode !== 'fast');
 
     if (useNeuralNetworkFetch) {
       try {
         this.ttsAbortController = new AbortController();
-        const activeConfigured = this.providerStatus?.providers?.find((p) => p.id !== 'browser' && p.configured && !p.cooling_down);
+        const activeConfigured = this.providerStatus?.providers?.find((p) => p.id !== 'browser' && p.configured && !p.cooling_down && p.reachable !== false);
         const usingOmniVoice =
-          this.voiceProvider === 'omnivoice' ||
-          (this.voiceProvider === 'auto' && activeConfigured?.id === 'omnivoice');
-        const timeoutMs = usingOmniVoice ? 22000 : (this.neuralTtsAvailable === true ? 5200 : 1400);
+          explicitOmniVoice ||
+          (effectiveProvider === 'auto' && activeConfigured?.id === 'omnivoice');
+        const timeoutMs = usingOmniVoice ? 25000 : (this.neuralTtsAvailable === true ? 5200 : 1400);
         const raceTimer = setTimeout(() => {
           try { this.ttsAbortController?.abort(); } catch (e) {}
         }, timeoutMs);
@@ -1841,11 +1865,14 @@ class MayaVoiceEngine {
 
         const res = await fetch(endpoint, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': window.csrfToken || '',
+          },
           body: JSON.stringify({
             text: spokenText,
             preset: options.preset || this.voicePreset,
-            provider: this.voiceProvider,
+            provider: effectiveProvider,
             speed: typeof options.rate === 'number' ? options.rate : this.userSettings.rate,
             pitch: this.voicePitchLabel || 'mid',
             emotion: options.emotion || 'warm',
@@ -1862,7 +1889,7 @@ class MayaVoiceEngine {
         }
 
         const ct = (res.headers.get('content-type') || '').toLowerCase();
-        const headerProvider = res.headers.get('x-tts-provider') || 'neural-tts';
+        const headerProvider = res.headers.get('x-tts-provider') || 'omnivoice';
         if (res.ok && ct.startsWith('audio/')) {
           this.neuralTtsAvailable = true;
           const arrayBuf = await res.arrayBuffer();
@@ -1878,12 +1905,12 @@ class MayaVoiceEngine {
             if (this.neuralAudioCache.size > 40) {
               this.neuralAudioCache.delete(this.neuralAudioCache.keys().next().value);
             }
-            this.neuralAudioCache.set(cacheKey, decoded);
+            this.neuralAudioCache.set(cacheKey, { buffer: decoded, provider: headerProvider });
             return await playDecodedBuffer(decoded, headerProvider);
           }
         } else if (res.ok && ct.includes('json')) {
           const fallbackMeta = await res.json().catch(() => null);
-          if (fallbackMeta?.reason === 'provider_unavailable') {
+          if (fallbackMeta?.reason === 'provider_unavailable' && !explicitOmniVoice) {
             this.neuralTtsAvailable = false;
           }
           if (fallbackMeta?.tts_text) {

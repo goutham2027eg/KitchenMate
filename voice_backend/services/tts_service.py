@@ -68,14 +68,20 @@ class OmniVoiceProvider(BaseTTSProvider):
             return b"", "audio/wav"
 
         spd = max(0.7, min(1.5, float(speed or 1.0)))
-        resolved_voice = getattr(Config, "OMNIVOICE_VOICE_ID", "").strip() or (voice_id or "female, young adult, warm")
+        resolved_voice = getattr(Config, "OMNIVOICE_VOICE_ID", "").strip() or "default"
+        has_tamil = any("\u0b80" <= ch <= "\u0bff" for ch in clean_text)
+        pitch_label = "low pitch" if str(pitch).lower() == "low" else ("high pitch" if str(pitch).lower() == "high" else "moderate pitch")
+        instruct = f"female, young adult, {pitch_label}" if has_tamil else f"female, young adult, {pitch_label}, indian accent"
         payload = {
             "model": self.model,
             "input": clean_text,
             "voice": resolved_voice,
+            "language": "ta" if has_tamil else "en",
             "speed": spd,
             "response_format": "wav",
         }
+        if self.model == "omnivoice":
+            payload["instruct"] = instruct
 
         resp = requests.post(
             f"{self.api_url}/v1/audio/speech",

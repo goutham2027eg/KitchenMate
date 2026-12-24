@@ -55,6 +55,15 @@ export function createRateLimiter(opts: {
 
     if (b.timestamps.length >= opts.maxRequests) {
       const retryAfterSec = Math.max(1, Math.ceil((b.timestamps[0] + opts.windowMs - now) / 1000));
+      if (process.env.KM_NO_LISTEN !== '1') {
+        console.warn('[RateLimit] 429', {
+          prefix: opts.prefix,
+          method: req.method,
+          path: req.originalUrl,
+          retry_after_seconds: retryAfterSec,
+          count: b.timestamps.length,
+        });
+      }
       res.setHeader('Retry-After', String(retryAfterSec));
       res.status(429).json({
         error: 'Rate limit exceeded. Please wait briefly before retrying.',

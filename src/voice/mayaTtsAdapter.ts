@@ -150,13 +150,57 @@ export interface TtsProviderInfo {
   supports_pitch: boolean;
   cooling_down: boolean;
   model?: string;
+  reachable?: boolean;
+  model_loaded?: boolean;
+  model_loading?: boolean;
+  device?: string | null;
+  gpu_name?: string | null;
+  ffmpeg_available?: boolean;
+  voices?: string[];
 }
 
 const PROVIDER_COOLDOWN_MS = 60_000;
 const CACHE_MAX_ENTRIES = 250;
 const CACHE_MAX_AGE_DAYS = 7;
+const HEALTH_CACHE_MS = 5_000;
 
 const providerFailures = new Map<string, number>();
+let cachedOmniHealth: { url: string; checkedAt: number; data: Partial<TtsProviderInfo> } | null = null;
+
+async function probeOmniVoiceHealth(omniUrl: string): Promise<Partial<TtsProviderInfo>> {
+  if (!omniUrl) return { reachable: false };
+  if (process.env.KM_NO_LISTEN === '1') return {};
+  const now = Date.now();
+  if (cachedOmniHealth && cachedOmniHealth.url === omniUrl && now - cachedOmniHealth.checkedAt < HEALTH_CACHE_MS) {
+    return cachedOmniHealth.data;
+  }
+  let data: Partial<TtsProviderInfo> = { reachable: false };
+  try {
+    const resp = await fetch(`${omniUrl}/health`, {
+      method: 'GET',
+      signal: AbortSignal.timeout(1500),
+    });
+    if (resp.ok) {
+      const json: any = await resp.json().catch(() => ({}));
+      data = {
+        reachable: json?.status === 'ok',
+        model_loaded: Boolean(json?.loaded),
+        model_loading: Boolean(json?.loading),
+        device: json?.device ? String(json.device) : null,
+        gpu_name: json?.gpu_name ? String(json.gpu_name) : null,
+        ffmpeg_available: Boolean(json?.ffmpeg_available),
+        voices: Array.isArray(json?.voices) ? json.voices.map((v: unknown) => String(v)).slice(0, 32) : [],
+      };
+      if (data.reachable) {
+        clearProviderFailure('omnivoice');
+      }
+    }
+  } catch {
+    data = { reachable: false };
+  }
+  cachedOmniHealth = { url: omniUrl, checkedAt: now, data };
+  return data;
+}
 
 function isCoolingDown(providerId: string): boolean {
   const until = providerFailures.get(providerId) || 0;
@@ -318,6 +362,20 @@ export function getTtsProviderStatus(): {
   };
 }
 
+export async function getTtsProviderStatusAsync(): Promise<ReturnType<typeof getTtsProviderStatus>> {
+  const base = getTtsProviderStatus();
+  const omniUrl = getOmniVoiceApiUrl();
+  const omni = base.providers.find((p) => p.id === 'omnivoice');
+  if (omni && omniUrl) {
+    const live = await probeOmniVoiceHealth(omniUrl);
+    Object.assign(omni, live);
+    if (live.reachable === true) {
+      omni.cooling_down = false;
+    }
+  }
+  return base;
+}
+
 function getCandidateProviders(preset: TtsPresetProfile, requestedProvider?: string): string[] {
   if (preset.key === 'maya_local') return [];
   const normReq = normalizeProviderId(requestedProvider);
@@ -363,6 +421,10 @@ async function synthOmniVoice(
   };
   if (model === 'omnivoice') {
     payload.instruct = instruct;
+  }
+  const envSteps = Number(process.env.OMNIVOICE_NUM_STEP || 0);
+  if (Number.isInteger(envSteps) && envSteps >= 8 && envSteps <= 64) {
+    payload.num_step = envSteps;
   }
 
   const resp = await fetch(`${baseUrl}/v1/audio/speech`, {
@@ -457,6 +519,46 @@ export async function synthesizeWithAdapter(req: TtsSynthesisRequest): Promise<T
         provider: cached.provider || providerId,
         cached: true,
         fallback_to_browser: false,
+        latency_ms: Math.round(performance.now() - t0),
+        tts_text: normalized.tts_text,
+        tts_lang: normalized.tts_lang,
+        spoken_text: normalized.spoken_text,
+        script_converted: normalized.script_converted,
+        recommended_gender: preset.gender === 'boy' ? 'male' : 'female',
+        recommended_rate: speed,
+        recommended_pitch: pitchNum,
+        emotion,
+      };
+    }
+  }
+
+  const omniBaseUrl = getOmniVoiceApiUrl();
+  if (candidates.includes('omnivoice') && omniBaseUrl && process.env.KM_NO_LISTEN !== '1') {
+    const live = await probeOmniVoiceHealth(omniBaseUrl);
+    if (live.reachable === false) {
+      return {
+        provider: 'browser',
+        fallback_to_browser: true,
+        reason: 'provider_unreachable',
+        latency_ms: Math.round(performance.now() - t0),
+        tts_text: normalized.tts_text,
+        tts_lang: normalized.tts_lang,
+        spoken_text: normalized.spoken_text,
+        script_converted: normalized.script_converted,
+        recommended_gender: preset.gender === 'boy' ? 'male' : 'female',
+        recommended_rate: speed,
+        recommended_pitch: pitchNum,
+        emotion,
+      };
+    }
+    if (live.model_loaded === false) {
+      if (!live.model_loading) {
+        void fetch(`${omniBaseUrl}/warmup`, { method: 'POST', signal: AbortSignal.timeout(1500) }).catch(() => {});
+      }
+      return {
+        provider: 'browser',
+        fallback_to_browser: true,
+        reason: 'omnivoice_loading',
         latency_ms: Math.round(performance.now() - t0),
         tts_text: normalized.tts_text,
         tts_lang: normalized.tts_lang,

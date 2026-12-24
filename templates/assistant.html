@@ -305,7 +305,11 @@ function toggleSection(sectionId) {
 }
 
 function changeVoicePreset(preset) {
+  localStorage.setItem('maya_voice_preset', preset);
   localStorage.setItem('maya_voice_preset_choice', preset);
+  if (window.mayaVoice) {
+    window.mayaVoice.voicePreset = preset;
+  }
   if (window.showToast) {
     window.showToast(`Voice switched to: ${preset}`, 'info');
   }
