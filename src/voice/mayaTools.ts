@@ -16,6 +16,7 @@ import {
 import { mealPlanService } from '../services/mealPlanService.js';
 import { priceService } from '../services/priceService.js';
 import { insightsService } from '../services/insightsService.js';
+import { aiAuditLogger } from '../ai/orchestrator/auditLogger.js';
 import { memoryService } from '../ai/memory/memoryService.js';
 import { autonomousPlanner } from '../ai/planner/autonomousPlanner.js';
 import { searchGroundingService, GroundedSource } from '../services/searchGroundingService.js';
@@ -142,6 +143,7 @@ export const MAYA_TOOLS_REGISTRY: MayaToolDeclaration[] = [
         unit: { type: 'string', description: 'Unit such as kg, g, L, ml, pcs, pack (default pcs).' },
         category: { type: 'string', description: 'Produce, Dairy, Pantry, Bakery, Spices, Meat & Eggs, Frozen, Beverages, Snacks, General.' },
         expiry: { type: 'string', description: 'Expiry date YYYY-MM-DD or relative +3d / tomorrow.' },
+        request_id: { type: 'string', description: 'Optional unique inventory add request ID for retries.' },
       },
       required: ['name'],
     },
@@ -151,12 +153,12 @@ export const MAYA_TOOLS_REGISTRY: MayaToolDeclaration[] = [
     group: 'pantry',
     side_effects: 'destructive',
     requires_confirmation: true,
-    description: 'Deletes an item from the user pantry. Requires explicit user confirmation (confirm: true).',
+    description: 'Deletes an item from the user pantry. The server asks the user for confirmation.',
     parameters: {
       type: 'object',
       properties: {
         name: { type: 'string', description: 'Name of item to remove.' },
-        confirm: { type: 'boolean', description: 'Must be true once user confirms deletion.' },
+        confirm: { type: 'boolean', description: 'Legacy flag, ignored by the server.' },
       },
       required: ['name'],
     },
@@ -260,6 +262,7 @@ export const MAYA_TOOLS_REGISTRY: MayaToolDeclaration[] = [
       type: 'object',
       properties: {
         query: { type: 'string', description: 'Optional ingredient or dish keyword.' },
+        exclude: { type: 'string', description: 'Ingredient to exclude from the results.' },
       },
       required: [],
     },
@@ -664,7 +667,7 @@ export const MAYA_TOOLS_REGISTRY: MayaToolDeclaration[] = [
         name: { type: 'string', description: 'Grocery item name.' },
         quantity: { type: 'number', description: 'Quantity (default 1).' },
         unit: { type: 'string', description: 'Unit (default pcs).' },
-        force: { type: 'boolean', description: 'Set true to bypass duplicate-in-pantry check.' },
+        force: { type: 'boolean', description: 'Legacy flag, ignored by the server.' },
       },
       required: ['name'],
     },
@@ -1075,7 +1078,7 @@ interface UndoEntry {
 }
 
 export interface DialogContextState {
-  pendingType?: 'recipe_servings' | 'clarify_item' | 'confirm_action';
+  pendingType?: 'recipe_choices' | 'recipe_servings' | 'clarify_item' | 'confirm_action';
   recipeName?: string;
   recipeId?: number | null;
   guidedRecipeKey?: string | null;
@@ -1084,7 +1087,7 @@ export interface DialogContextState {
 }
 
 const sessionCookingState = new Map<string, CookingSessionState>();
-const sessionPendingConfirmations = new Map<string, PendingConfirmationState>();
+const sessionPendingConfirmations = new Map<string, PendingConfirmationState & { expires: number; id: string }>();
 const sessionUndoStacks = new Map<string, UndoEntry[]>();
 const sessionActivePage = new Map<string, string>();
 const sessionLastReferencedItem = new Map<string, string>();
@@ -1119,11 +1122,14 @@ export function getSessionActivePage(sessionId: string): string {
 
 export function setSessionPendingConfirmation(sessionId: string, conf: PendingConfirmationState | null) {
   if (!conf) sessionPendingConfirmations.delete(sessionId);
-  else sessionPendingConfirmations.set(sessionId, conf);
+  else sessionPendingConfirmations.set(sessionId, { ...conf, id: crypto.randomUUID(), expires: Date.now() + 90000 });
 }
 
-export function getSessionPendingConfirmation(sessionId: string): PendingConfirmationState | null {
-  return sessionPendingConfirmations.get(sessionId) || null;
+export function getSessionPendingConfirmation(sessionId: string): (PendingConfirmationState & { id: string }) | null {
+  const pending = sessionPendingConfirmations.get(sessionId);
+  if (pending && pending.expires > Date.now()) return pending;
+  sessionPendingConfirmations.delete(sessionId);
+  return null;
 }
 
 export function setLastReferencedItem(sessionId: string, itemName: string) {
@@ -1423,6 +1429,7 @@ export interface MayaToolOutcome {
     title: string;
     message: string;
     action: string;
+    request_id?: string;
     primary_btn?: string;
     secondary_btn?: string;
   };
@@ -1440,6 +1447,64 @@ export async function executeMayaTool(
   args: Record<string, any> = {},
   sessionId: string
 ): Promise<MayaToolOutcome> {
+  const declaration = MAYA_TOOLS_REGISTRY.find(t => t.name === toolName);
+  if (!sessionId?.trim() || !declaration || !args || typeof args !== 'object' || Array.isArray(args)) {
+    return { success: false, message: 'Invalid session, tool or arguments.' };
+  }
+  if (['lookup_product_ingredients', 'get_product_verdict', 'web_research'].includes(toolName)
+      && memoryService.getAiPreferences(sessionId).privacy_mode) {
+    return { success: false, message: 'Online lookups are paused in privacy mode.' };
+  }
+  const { properties, required } = declaration.parameters;
+  for (const key of required) {
+    if (!Object.hasOwn(args, key) || args[key] == null || !String(args[key]).trim()) {
+      return { success: false, message: `Please specify ${key.replaceAll('_', ' ')}.` };
+    }
+  }
+  for (const [key, value] of Object.entries(args)) {
+    const field = Object.hasOwn(properties, key) && properties[key];
+    const numericUpdate = toolName === 'update_inventory_item' && key === 'new_value' && args.field === 'quantity' && Number.isFinite(value);
+    if (!field || (value !== undefined && typeof value !== field.type && !numericUpdate)
+        || (typeof value === 'string' && value.length > 2000)
+        || (typeof value === 'number' && (!Number.isFinite(value) || (['quantity', 'servings'].includes(key) && value <= 0)))) {
+      return { success: false, message: 'Please check the details. I could not validate this request.' };
+    }
+  }
+  return runTool(toolName, { ...args }, sessionId);
+}
+
+export function answerPendingAction(sessionId: string, action: string, approved: boolean, name?: string, requestId?: string): Promise<MayaToolOutcome> {
+  const pending = getSessionPendingConfirmation(sessionId);
+  if (!pending || (requestId !== undefined && pending.id !== requestId) || pending.action !== action || (name && pending.args.name !== name)) {
+    return Promise.resolve({ success: false, message: 'No matching request. Please ask again.' });
+  }
+  setSessionPendingConfirmation(sessionId, null);
+  if (!approved) return Promise.resolve({ success: true, message: 'Cancelled. Nothing changed.' });
+  return runTool(pending.tool, pending.args, sessionId, true);
+}
+
+async function runTool(toolName: string, args: Record<string, any>, sessionId: string, approved = false): Promise<MayaToolOutcome> {
+  const start = Date.now();
+  let result: MayaToolOutcome;
+  try {
+    result = await dispatchTool(toolName, args, sessionId, approved);
+    if (result.confirmation) result.confirmation.request_id = getSessionPendingConfirmation(sessionId)?.id;
+  } catch {
+    result = { success: false, message: 'I could not verify that action. Please check before retrying.' };
+  }
+  try {
+    aiAuditLogger.logToolExecution({
+      sessionId, toolName, args: { fields: Object.keys(args), approved },
+      status: result.requires_confirmation ? 'pending' : result.success ? 'success' : 'failed',
+      provider: 'deterministic', aiMode: 'offline_deterministic', durationMs: Date.now() - start,
+    });
+  } catch {
+    console.warn('Maya could not record tool execution', toolName);
+  }
+  return result;
+}
+
+async function dispatchTool(toolName: string, args: Record<string, any>, sessionId: string, approved = false): Promise<MayaToolOutcome> {
   store.ensureUserSession(sessionId, (sid) => {
     if (!sid.startsWith('user_')) inventoryService.seedDemoPantryItems(sid);
   });
@@ -1452,6 +1517,12 @@ export async function executeMayaTool(
     };
   }
 
+  if (!approved && ['clear_shopping_cart', 'clear_chat_history', 'remove_from_cart', 'remove_allergy'].includes(toolName)) {
+    const description = toolName.replaceAll('_', ' ') + (args.name || args.allergy ? ' ' + (args.name || args.allergy) : '');
+    setSessionPendingConfirmation(sessionId, { action: toolName, tool: toolName, args, description });
+    const message = `Should I ${description}? Say yes or no.`;
+    return { success: false, requires_confirmation: true, message, confirmation: { title: 'Confirm change', action: toolName, message } };
+  }
   switch (toolName) {
     // ── PANTRY ───────────────────────────────────────────────────────────────
     case 'add_inventory_item': {
@@ -1461,6 +1532,17 @@ export async function executeMayaTool(
       const unit = String(args.unit || 'pcs').trim() || 'pcs';
       const category = String(args.category || 'General').trim() || 'General';
       const expiryDate = parseRelativeExpiry(args.expiry || args.expiry_date);
+      if (args.request_id !== undefined && !/^[a-zA-Z0-9_-]{1,100}$/.test(args.request_id)) {
+        return { success: false, message: 'Invalid request ID.' };
+      }
+      const idempotencyKey = args.request_id ? 'maya:' + args.request_id : undefined;
+      const prior = idempotencyKey && store.getIdempotentInventoryItem(sessionId, idempotencyKey);
+      if (prior) {
+        if (prior.name.toLowerCase() !== name.toLowerCase() || prior.quantity !== qty || prior.unit !== unit) {
+          return { success: false, message: 'That request ID was already used. Check your pantry first.' };
+        }
+        return { success: true, message: 'Already added. No extra stock was added.', data: { item: prior, duplicate_replayed: true }, ui_event: { action: 'refresh_inventory' } };
+      }
       const item = inventoryService.addItem({
         sessionId,
         name,
@@ -1471,6 +1553,7 @@ export async function executeMayaTool(
         dateType: 'expiry',
         expiryConfidence: expiryDate ? 'manual' : 'estimated',
         expirySource: 'voice',
+        idempotencyKey,
       });
       store.persistSessionToDb(sessionId);
       setLastReferencedItem(sessionId, item.name);
@@ -1502,18 +1585,20 @@ export async function executeMayaTool(
       if (!match) {
         return { success: false, message: `I couldn't find ${name || 'that item'} in your active pantry.` };
       }
-      const confirm = Boolean(args.confirm);
-      if (!confirm && prefs.destructive_confirm_level !== 'never') {
+      if (approved && (args.id !== match.id || args.quantity !== match.quantity || args.unit !== match.unit || args.name !== match.name)) {
+        return { success: false, message: 'Your pantry changed. Please check the item and ask again.' };
+      }
+      if (!approved) {
         setSessionPendingConfirmation(sessionId, {
           action: 'confirm_delete',
           tool: 'remove_inventory_item',
-          args: { name: match.name },
+          args: { name: match.name, id: match.id, quantity: match.quantity, unit: match.unit },
           description: `delete ${match.name}`,
         });
         return {
           success: false,
           requires_confirmation: true,
-          message: `Are you sure you want to remove ${match.name} from your pantry? Say yes to confirm.`,
+          message: `Are you sure you want to remove all ${match.quantity} ${match.unit} of ${match.name} from your pantry? Say yes to confirm.`,
           confirmation: {
             title: `Remove ${match.name}?`,
             message: `This will permanently delete ${match.name} (${match.quantity} ${match.unit}) from your active pantry.`,
@@ -1706,24 +1791,36 @@ export async function executeMayaTool(
         const filtered = recipes.filter((r: any) =>
           `${r.title} ${r.recipe_name} ${JSON.stringify(r.ingredients || [])}`.toLowerCase().includes(q)
         );
-        if (filtered.length) recipes = filtered;
+        recipes = filtered;
       }
-      const top = recipes.slice(0, 4);
+      const exclude = String(args.exclude || '').trim().toLowerCase();
+      const profile = store.getOrCreateHealthProfile(sessionId);
+      const restrictions = [exclude, ...(profile.allergies || []), ...(store.ensureUserSession(sessionId).allergies || [])]
+        .map(x => x.toLowerCase().trim().replace(/ allergy$/, '')).filter(x => x && x !== 'none');
+      const top = recipes.filter(recipe => {
+        const ingredients = [recipe.title, recipe.recipe_name, ...recipe.ingredients.map(i =>
+          typeof i === 'string' ? i : i.name)].join(' ').toLowerCase();
+        return !restrictions.some(term => ingredients.includes(term));
+      }).slice(0, 4);
+      if (toolName === 'find_recipes_by_ingredients') {
+        setDialogContext(sessionId, { pendingType: 'recipe_choices' });
+      }
       if (!top.length) {
-        return { success: true, message: 'No matching recipes found yet. Add a few staples to unlock pantry matches!', data: { recipes: [] } };
+        return { success: true, message: 'I couldn?t find a matching recipe with those filters. Try a different ingredient.', data: { recipes: [] } };
       }
-      const topNames = top.map((r: any) => `${r.recipe_name || r.title} (${r.match_pct ?? 80}% match)`).join(', ');
+      const topNames = top.map((r: any) => `${r.recipe_name || r.title} (${r.match_percentage}% match)`).join(', ');
       return {
         success: true,
-        message: `Here are your best matches right now: ${topNames}. Say "Open ${top[0].recipe_name || top[0].title}" to cook step-by-step!`,
+        message: `Here are your best matches right now: ${topNames}. Say "Open ${top[0].recipe_name || top[0].title} recipe" to cook step-by-step!`,
         data: { recipes: top },
         rich_card: {
           type: 'recipes',
           title: 'Recommended Pantry Recipes',
           items: top.map((r: any) => ({
             title: r.recipe_name || r.title,
-            meta: `${r.cooking_time_minutes || 20} mins`,
-            badge: `${r.match_pct ?? 80}% pantry match`,
+            meta: r.missing_items.length ? 'Missing: ' + r.missing_items.join(', ') :
+              r.uses_expiring_items.length ? 'Use soon: ' + r.uses_expiring_items.join(', ') : 'All ingredients listed in your pantry',
+            badge: `${r.match_percentage}% pantry match`,
           })),
         },
       };
@@ -2258,7 +2355,7 @@ export async function executeMayaTool(
     case 'add_to_replenishment_cart': {
       const name = String(args.name || '').trim();
       if (!name) return { success: false, message: 'Tell me what to add to your shopping list.' };
-      const force = Boolean(args.force);
+      const force = approved;
       const qty = Math.max(0.1, Number(args.quantity ?? 1) || 1);
       const unit = String(args.unit || 'pcs').trim() || 'pcs';
 
@@ -2513,7 +2610,7 @@ export async function executeMayaTool(
 
     case 'create_autonomous_plan': {
       const goal = String(args.goal || 'Plan my whole week kitchen and prevent food waste');
-      const plan = await autonomousPlanner.startPlan({ sessionId, goal, userRole: 'owner' });
+      const plan = await autonomousPlanner.startPlan({ sessionId, goal, userRole: sessionId.startsWith('user_') ? 'member' : 'guest' });
       return {
         success: true,
         message: plan.result_summary || `Autonomous agent started plan: ${plan.goal}.`,

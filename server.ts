@@ -2969,6 +2969,7 @@ app.post('/api/ai/plans', async (req, res) => {
   const plan = await autonomousPlanner.startPlan({
     sessionId: req.kmSessionId,
     goal,
+    userRole: req.kmSessionId.startsWith('user_') ? 'member' : 'guest',
     goalType: data.goal_type || undefined,
     startPaused,
     budget,
@@ -3000,7 +3001,7 @@ app.post('/api/ai/plans/:planId/pause', (req, res) => {
 });
 
 app.post('/api/ai/plans/:planId/resume', async (req, res) => {
-  const out = await autonomousPlanner.resumePlan(req.kmSessionId, String(req.params.planId));
+  const out = await autonomousPlanner.resumePlan(req.kmSessionId, String(req.params.planId), req.kmSessionId.startsWith('user_') ? 'member' : 'guest');
   if (!out.ok) {
     res.status(out.status || 400).json({ error: out.error, plan: out.plan });
     return;
@@ -3017,7 +3018,8 @@ app.post('/api/ai/plans/:planId/confirm', async (req, res) => {
   const out = await autonomousPlanner.confirmPendingStep(
     req.kmSessionId,
     String(req.params.planId),
-    decision as 'yes' | 'no'
+    decision as 'yes' | 'no',
+    req.kmSessionId.startsWith('user_') ? 'member' : 'guest'
   );
   if (!out.ok) {
     res.status(out.status || 400).json({ error: out.error, plan: out.plan });

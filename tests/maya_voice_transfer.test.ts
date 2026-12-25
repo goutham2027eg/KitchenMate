@@ -496,3 +496,83 @@ test('MAYA-06. Multi-turn conversational context, Tamil stop/milk queries, prono
 });
 
 
+
+test('Maya validates writes and consumes only a matching session approval once', async () => {
+  const session = async () => (await fetch(baseUrl + '/api/inventory')).headers.get('set-cookie')!.split(';')[0];
+  const a = await session();
+  const b = await session();
+  const tool = async (tool_name: string, args: object) =>
+    (await reqJson('/api/jarvis/action', 'POST', { tool_name, args }, a)).json;
+  const name = 'Purple basil';
+  let request_id = '';
+  const confirm = (cookie: string, choice?: string, target = name) =>
+    reqJson('/api/voice/action-confirm', 'POST', { action: 'confirm_delete', name: target, choice, request_id }, cookie);
+  const exists = async () => (await reqJson('/api/inventory', 'GET', undefined, a)).json.some(
+    (item: any) => item.name.toLowerCase() === name.toLowerCase());
+  assert.equal((await tool('unknown_tool', {})).success, false);
+  for (const args of [{ name, quantity: -2 }, { name, quantity: '2' }, { name, sessionId: b }]) {
+    assert.equal((await tool('add_inventory_item', args)).success, false);
+  }
+  assert.equal(await exists(), false);
+  const add = { name, quantity: 2, request_id: 'stock-1' };
+  assert.equal((await tool('add_inventory_item', add)).success, true);
+  assert.equal((await tool('add_inventory_item', add)).data.duplicate_replayed, true);
+  assert.equal((await tool('add_inventory_item', { ...add, quantity: 3 })).success, false);
+  assert.equal((await confirm(a, 'yes')).status, 409);
+  const request = async () => {
+    const result = await tool('remove_inventory_item', { name, confirm: true });
+    request_id = result.confirmation.request_id;
+    return result;
+  };
+  assert.equal((await request()).requires_confirmation, true);
+  assert.equal((await confirm(a)).status, 400);
+  assert.equal((await confirm(b, 'yes')).status, 409);
+  assert.equal((await confirm(a, 'yes', 'Salt')).status, 409);
+  assert.equal((await confirm(a, 'no')).status, 200);
+  assert.equal((await confirm(a, 'yes')).status, 409);
+  assert.equal(await exists(), true);
+  await request();
+  assert.equal((await confirm(a, 'yes')).json.success, true);
+  assert.equal(await exists(), false);
+  assert.equal((await confirm(a, 'yes')).status, 409);
+});
+
+test('Privacy mode blocks cloud media per session and retains local inventory commands', async () => {
+  const cookie = (await fetch(baseUrl + '/api/inventory')).headers.get('set-cookie')!.split(';')[0];
+  await reqJson('/api/ai/preferences', 'POST', { privacy_mode: true }, cookie);
+  for (const route of ['vision', 'transcribe']) {
+    assert.equal((await reqJson('/api/voice/' + route, 'POST', {}, cookie)).status, 403);
+  }
+  const result = await reqJson('/api/voice/interact', 'POST', { query: 'add 2 kg carrots' }, cookie);
+  assert.equal(result.json.ui_event?.action, 'refresh_inventory');
+});
+
+test('Recipe follow-ups filter the current kitchen and show actual match scores', async () => {
+  const cookie = (await fetch(baseUrl + '/api/inventory')).headers.get('set-cookie')!.split(';')[0];
+  const ask = async (query: string) => (await reqJson('/api/voice/interact', 'POST', { query }, cookie)).json;
+  const fixture = (id: number, title: string, name: string) => ({
+    id, title, name: title, recipe_name: title, family_id: null, source_person: 'test',
+    ingredients: [{ name }], steps: [], serves: 2, cooking_time_minutes: 10, cook_time: 10,
+    description: '', category: '', occasion: '', tips: '', tips_list: [], difficulty: '', image_url: '', created_at: '',
+  });
+  const saved = store.recipes.splice(0);
+  try {
+    store.recipes.push(fixture(900001, 'Wild rice bowl', 'Zizania palustris'), fixture(900002, 'Millet bowl', 'Foxtail millet'));
+    const first = await ask('What can I cook today?');
+    assert.equal(first.intent, 'RECIPE_SUGGESTION');
+    assert.ok(first.rich_card.items.some((item: any) => item.title === 'Wild rice bowl' && item.badge === '0% pantry match'), JSON.stringify(first.rich_card));
+    const next = await ask('Something without rice.');
+    assert.ok(next.rich_card.items.some((item: any) => item.title === 'Millet bowl'));
+    assert.doesNotMatch(JSON.stringify(next.rich_card), /rice/i);
+  } finally {
+    store.recipes.splice(0, 2, ...saved);
+  }
+});
+
+test('Maya refuses credential-shaped preferences before conversation processing', async () => {
+  const cookie = (await fetch(baseUrl + '/api/inventory')).headers.get('set-cookie')!.split(';')[0];
+  const result = await reqJson('/api/voice/interact', 'POST', { query: 'remember my API key is not-a-real-key' }, cookie);
+  assert.equal(result.json.intent, 'PRIVATE_INPUT');
+  const memories = await reqJson('/api/ai/memory', 'GET', undefined, cookie);
+  assert.doesNotMatch(JSON.stringify(memories.json), /not-a-real-key/);
+});

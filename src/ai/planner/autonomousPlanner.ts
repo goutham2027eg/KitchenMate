@@ -819,11 +819,12 @@ class AutonomousPlanner {
 
   private async executeAvailableSteps(
     plan: AutonomousPlan,
-    _userRole: PlannerUserRole,
+    userRole: PlannerUserRole,
     approvedWriteStep: boolean
   ): Promise<void> {
     if (['COMPLETED', 'CANCELLED', 'FAILED'].includes(plan.state)) return;
 
+    const approvedId = approvedWriteStep ? plan.pending_approval_step_id : undefined;
     const runStart = Date.now();
     plan.state = 'RUNNING';
     plan.pending_approval_step_id = undefined;
@@ -858,6 +859,14 @@ class AutonomousPlanner {
 
       // Dynamic payload hydration + approval gate for write step (prepare_shopping_list)
       if (step.permission === 'write') {
+        // Guests may approve only their own demo cart. Shared-kitchen writes need a verified membership.
+        if (userRole === 'guest' && (plan.session_id.startsWith('user_') || step.commandId !== 'add_to_cart')) {
+          step.status = 'failed';
+          plan.state = 'FAILED';
+          plan.result_summary = step.error = 'This write is unavailable to guests.';
+          break;
+        }
+        approvedWriteStep = approvedId === step.id && approvedWriteStep;
         if (plan.budget.writesExecuted >= plan.budget.maxWrites) {
           step.status = 'skipped';
           step.summary = 'Skipped write step because write budget was reached.';
@@ -1043,7 +1052,9 @@ class AutonomousPlanner {
       return { ok: false, error: plan.result_summary, status: 410, plan };
     }
 
-    const pendingStep = plan.steps.find((s) => s.id === plan.pending_approval_step_id || s.status === 'awaiting_approval');
+    const pendingStep = plan.steps.find(s => s.id === plan.pending_approval_step_id &&
+      s.status === 'awaiting_approval' && s.permission === 'write');
+    if (!pendingStep) return { ok: false, status: 409, error: 'No matching write awaiting approval.' };
     if (decision === 'no') {
       if (pendingStep) {
         pendingStep.status = 'skipped';

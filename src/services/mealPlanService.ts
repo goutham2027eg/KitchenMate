@@ -1,3 +1,4 @@
+import { memoryService } from '../ai/memory/memoryService.js';
 import { ThinkingLevel } from '@google/genai';
 import { getGeminiClient, MAYA_TEXT_MODEL } from '../geminiClient.js';
 import { MealPlanDay, MealSlot, nowTimestamp, store, WeeklyMealPlan } from '../store.js';
@@ -33,7 +34,7 @@ class MealPlanService {
       .map((i) => `${i.name} (${i.quantity} ${i.unit}, ${i.badge_text})`);
     const allPantryNames = items.map((i) => i.name);
 
-    const ai = getGeminiClient();
+    const ai = memoryService.getAiPreferences(sessionId).privacy_mode ? null : getGeminiClient();
     if (ai) {
       try {
         const prompt = `Create a practical, appetizing 7-day Indian & global homestyle weekly meal plan for a Kitchen Mate household.
@@ -293,7 +294,7 @@ Include all 7 days Monday through Sunday.`;
     const urgent = items.filter((i) => i.status === 'expired' || i.status === 'today' || i.status === 'soon');
     const rising = priceSummary.rising_products || [];
 
-    const ai = getGeminiClient();
+    const ai = memoryService.getAiPreferences(sessionId).privacy_mode ? null : getGeminiClient();
     if (ai) {
       try {
         const prompt = `You are a practical Kitchen Mate nutrition, budgeting, and zero-waste coach.

@@ -912,7 +912,17 @@ class MayaVoiceEngine {
     }
   }
 
-  startListening() {
+  async allowVoiceMedia() {
+    try {
+      const response = await fetch('/api/ai/preferences', { cache: 'no-store' });
+      if (response.ok && (await response.json()).privacy_mode === false) return true;
+    } catch { /* Keep media local when preferences are unavailable. */ }
+    this.setState(this.STATES.IDLE, { message: 'Voice and camera paused for privacy. You can still type.' });
+    return false;
+  }
+
+  async startListening() {
+    if (!await this.allowVoiceMedia()) return;
     if (this.isLiveDuplex) return;
     if (!this.recognition) {
       this.recordAndTranscribeFallback();
@@ -978,6 +988,7 @@ class MayaVoiceEngine {
   }
 
   async recordAndTranscribeFallback() {
+    if (!await this.allowVoiceMedia()) return;
     if (this.isFallbackRecording || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       this.setState(this.STATES.ERROR, { message: 'Speech recognition unavailable. Use text box or upload audio.' });
       return;
@@ -1071,6 +1082,7 @@ class MayaVoiceEngine {
         fd.append('audio', blob, 'voice.webm');
         this.setState(this.STATES.THINKING, { message: 'Transcribing speech...' });
         try {
+          if (!await this.allowVoiceMedia()) return;
           const res = await fetch(`/api/voice/transcribe?lang=${encodeURIComponent(this.userSettings.lang || 'en-IN')}`, {
             method: 'POST',
             headers: { 'X-CSRFToken': window.csrfToken || '' },
@@ -1234,15 +1246,10 @@ class MayaVoiceEngine {
       const isYes = /^(?:yes|confirm|sure|do it|okay|ok|aama|podu|delete)$/i.test(cleanLower);
       const isNo = /^(?:no|cancel|stop|don't|vendam|nevermind|abort)$/i.test(cleanLower);
 
-      if (isYes) {
+      if (isYes || isNo) {
         const item = this.pendingConfirmation;
         this.pendingConfirmation = null;
-        await this.executeAuthorizedAction(item.tool, { ...item.args, confirm: true }, `Confirmed ${item.description}`);
-        return;
-      } else if (isNo) {
-        this.pendingConfirmation = null;
-        await this.speak("Action cancelled. Your kitchen data is unchanged.");
-        this.resumeOrIdle();
+        await this.executeAuthorizedAction(item.tool, item.args, '', { ...item.confirmation, choice: isYes ? 'yes' : 'no' });
         return;
       }
     }
@@ -1431,17 +1438,17 @@ class MayaVoiceEngine {
     this.resumeOrIdle();
   }
 
-  async executeAuthorizedAction(toolName, args, successMessage) {
+  async executeAuthorizedAction(toolName, args, successMessage, decision = null) {
     const turnId = this.activeTurnId;
     try {
       const csrfToken = window.csrfToken || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-      const res = await fetch('/api/jarvis/action', {
+      const res = await fetch(decision ? '/api/voice/action-confirm' : '/api/jarvis/action', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'X-CSRFToken': csrfToken
         },
-        body: JSON.stringify({ tool_name: toolName, args: args }),
+        body: JSON.stringify(decision || { tool_name: toolName, args: args }),
         signal: this.activeAbortController?.signal
       });
 
@@ -1449,13 +1456,14 @@ class MayaVoiceEngine {
 
       const data = await res.json();
       if (data.requires_confirmation) {
-        this.pendingConfirmation = { tool: toolName, args: args, description: args.name || 'item' };
+        this.pendingConfirmation = { confirmation: data.confirmation, tool: toolName, args: args, description: args.name || 'item' };
         await this.speak(data.message || `Are you sure you want to delete this? Please say yes to confirm.`);
         this.resumeOrIdle();
         return;
       }
 
-      if (data.success !== false) {
+      if (res.ok && data.success === true) {
+        if (decision) data.ui_event = data.action_result?.ui_event;
         const msg = data.message || successMessage || "Action completed successfully.";
         this.updateTranscript(msg);
         if (data.ui_event) {
@@ -2107,6 +2115,7 @@ class MayaVoiceEngine {
   }
 
   async startLiveDuplex() {
+    if (!await this.allowVoiceMedia()) return;
     if (this.isLiveDuplex) return;
     if (!navigator.mediaDevices?.getUserMedia) {
       window.showToast?.('Live microphone requires a modern browser over HTTPS or localhost.', 'warning');
@@ -2317,6 +2326,7 @@ class MayaVoiceEngine {
         img.src = String(dataUrl);
       });
 
+      if (!await this.allowVoiceMedia()) return;
       if (this.isLiveDuplex && this.liveWs && this.liveWs.readyState === WebSocket.OPEN) {
         this.liveWs.send(JSON.stringify({ type: 'video', data: base64, mimeType: 'image/jpeg' }));
         this.liveWs.send(JSON.stringify({ type: 'text', text: 'What did I just show you in my kitchen camera?' }));

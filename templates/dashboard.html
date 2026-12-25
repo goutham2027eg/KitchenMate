@@ -983,6 +983,9 @@
   document.addEventListener('km:pageloaded', () => {
     if (document.getElementById('dashPriorityList')) window.loadDashboard();
   });
+  window.addEventListener('km:inventory-updated', () => {
+    if (document.getElementById('dashPriorityList')) window.loadDashboard();
+  });
   window.addEventListener('kitchen:inventory_updated', () => {
     if (document.getElementById('dashPriorityList')) window.loadDashboard();
   });

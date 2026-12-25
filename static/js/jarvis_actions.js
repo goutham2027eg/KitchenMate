@@ -393,7 +393,7 @@ class JarvisActionHandler {
         const action = conf.action || 'generic_confirm';
 
         return `
-            <div id="mayaActiveConfirmationCard" class="maya-confirmation-card">
+            <div id="mayaActiveConfirmationCard" class="maya-confirmation-card" data-request-id="${this.escapeHtml(conf.request_id || '')}">
                 <div class="maya-confirmation-header">
                     <span>⚠️</span>
                     <span>${this.escapeHtml(title)}</span>
@@ -427,11 +427,19 @@ class JarvisActionHandler {
                     'Content-Type': 'application/json',
                     'X-CSRFToken': csrfToken
                 },
-                body: JSON.stringify({ action: action, choice: choice })
+                body: JSON.stringify({ action: action, choice: choice, request_id: card?.dataset.requestId })
             });
 
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                if (card) card.textContent = data.message || 'Please ask again.';
+                this.showToast(data.message || 'Please ask again.', 'error');
+                return;
+            }
+            if (data.action_result?.ui_event) {
+                window.dispatchEvent(new CustomEvent('jarvis-action-event', { detail: data.action_result.ui_event }));
+            }
             if (res.ok) {
-                const data = await res.json();
                 this.showToast(data.message || 'Choice recorded', 'success');
                 if (window.mayaVoice && data.message) {
                     window.mayaVoice.speak(data.message);

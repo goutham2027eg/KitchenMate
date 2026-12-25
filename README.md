@@ -57,7 +57,7 @@ cp .env.example .env
 
 - **Online Cloud Mode:** Set `GEMINI_API_KEY` in `.env` for cloud tool calling, receipt/package vision OCR, and grounded web search. For self-hosted neural voice TTS/STT, set `OMNIVOICE_API_URL`.
 - **Offline Local LLM Mode (Ollama):** Install Ollama, pull a model (e.g., `ollama pull llama3.2`), and set `LOCAL_LLM_ENABLED=true` in `.env`. If cloud keys are unset or fail, Maya switches to `Local LLM`.
-- **Zero-Dependency Deterministic Offline Mode & Privacy Mode:** Works with no keys and no local model. Toggling **Voice Privacy Mode** inside Maya Settings guarantees zero audio or prompt uploads leave the device (`403` enforced on `/api/maya/transcribe`).
+- **Maya privacy controls** are in Text Studio under Privacy and saved preferences. Local text commands still go to the Kitchen Mate server. Privacy mode blocks Maya cloud chat, online lookups, voice synthesis, transcription and vision. The server returns 403 on /api/voice/transcribe and /api/voice/vision. Saved preferences and chat history are separate.
 
 ---
 

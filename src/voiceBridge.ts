@@ -20,6 +20,7 @@ import {
   replenishmentService,
 } from './services/replenishmentService.js';
 import { verifySignedSessionCookie } from './security/sessionAuth.js';
+import { memoryService } from './ai/memory/memoryService.js';
 import { createNativeMayaRouter } from './voice/mayaHttpRouter.js';
 import { handleNativeVoiceWebSocket } from './voice/mayaLiveWs.js';
 
@@ -438,7 +439,9 @@ function dispatchNative(req: Request, res: Response, next: () => void): void {
 }
 
 function proxyToVoiceBackend(req: Request, res: Response, next: () => void): void {
-  if (process.env.KM_FORCE_NATIVE_VOICE === '1') {
+  const path = req.originalUrl.split('?')[0].toLowerCase().replace(/\/$/, '');
+  const protectedRoute = /^\/api\/(?:jarvis\/|chat$|voice\/(?:interact|action-confirm|tool-call|vision|transcribe)$)/.test(path);
+  if (protectedRoute || memoryService.getAiPreferences(req.kmSessionId).privacy_mode || process.env.KM_FORCE_NATIVE_VOICE === '1') {
     dispatchNative(req, res, next);
     return;
   }
@@ -551,11 +554,15 @@ export function attachVoiceWebSocketProxy(server: http.Server): void {
 
     const cookies = parseCookies(req.headers.cookie);
     const verified = verifySignedSessionCookie(cookies.km_session_id);
+    if (verified.tampered || verified.expiredOrRevoked || !cookies.km_session_id) {
+      socket.destroy();
+      return;
+    }
     const sessionId = verified.sessionId;
 
     wss.handleUpgrade(req, socket, head, async (clientWs) => {
       const usePython =
-        process.env.KM_FORCE_NATIVE_VOICE !== '1' && (await isVoiceBackendListeningCached(200));
+        !memoryService.getAiPreferences(sessionId).privacy_mode && process.env.KM_FORCE_NATIVE_VOICE !== '1' && (await isVoiceBackendListeningCached(200));
 
       if (!usePython) {
         handleNativeVoiceWebSocket(clientWs, sessionId);
@@ -589,6 +596,10 @@ export function attachVoiceWebSocketProxy(server: http.Server): void {
 
       clientWs.on('message', (data, isBinary) => {
         if (switchedToNative) return;
+        if (memoryService.getAiPreferences(sessionId).privacy_mode) {
+          clientWs.close(1008, 'Privacy mode enabled');
+          return;
+        }
         if (upstreamWs.readyState === WebSocket.OPEN) {
           upstreamWs.send(data, { binary: isBinary });
         } else if (upstreamWs.readyState === WebSocket.CONNECTING) {

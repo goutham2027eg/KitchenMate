@@ -1,3 +1,4 @@
+import { memoryService } from '../ai/memory/memoryService.js';
 import os from 'os';
 import { Router, Request, Response } from 'express';
 import express from 'express';
@@ -20,6 +21,7 @@ import {
 import { getTtsProviderStatusAsync } from './mayaTtsAdapter.js';
 import {
   addComplaint,
+  answerPendingAction,
   executeMayaTool,
   getComplaints,
   getFunctionDeclarations,
@@ -94,6 +96,14 @@ export function createNativeMayaRouter(): Router {
     const page = String(req.body?.page || '/assistant');
     setSessionActivePage(sid, page);
     res.json({ status: 'ok', current_page: page });
+  });
+
+  router.use(['/api/voice/transcribe', '/api/voice/vision', '/api/voice/synthesize', '/api/voice/preview'], (req, res, next) => {
+    if (memoryService.getAiPreferences(getSessionId(req)).privacy_mode) {
+      res.status(403).json({ success: false, error: 'Privacy mode blocks cloud audio and image processing.' });
+      return;
+    }
+    next();
   });
 
   router.post('/api/jarvis/action', async (req: Request, res: Response) => {
@@ -494,27 +504,19 @@ export function createNativeMayaRouter(): Router {
   router.post('/api/voice/action-confirm', async (req: Request, res: Response) => {
     const sid = getSessionId(req);
     const actionType = String(req.body?.action || '');
-    const choice = String(req.body?.choice || 'yes').toLowerCase();
-
-    if (choice !== 'yes') {
-      res.json({ status: 'ok', success: true, message: 'Kept current options. No changes made.', choice });
+    const choice = String(req.body?.choice || '').toLowerCase();
+    if (choice !== 'yes' && choice !== 'no') {
+      res.status(400).json({ success: false, error: 'Please choose yes or no.' });
       return;
     }
 
-    if (['curd_alternative', 'find_alternative', 'substitute_ingredient'].includes(actionType)) {
+    if (choice === 'yes' && ['curd_alternative', 'find_alternative', 'substitute_ingredient'].includes(actionType)) {
       const out = await executeMayaTool('suggest_ingredient_substitute', { ingredient: req.body?.ingredient || 'curd' }, sid);
-      res.json({ status: 'ok', success: true, message: out.message, action_result: out });
-      return;
-    }
-    if (actionType === 'confirm_delete') {
-      const itemName = String(req.body?.name || '');
-      const out = await executeMayaTool('remove_inventory_item', { name: itemName, confirm: true }, sid);
       res.json({ status: 'ok', success: out.success, message: out.message, action_result: out });
       return;
     }
-
-    const reply = await processVoiceInteract({ query: 'yes', sessionId: sid });
-    res.json({ status: 'ok', success: true, message: reply.response, action_result: reply });
+    const out = await answerPendingAction(sid, actionType, choice === 'yes', req.body?.name, req.body?.request_id || '');
+    res.status(out.success ? 200 : 409).json({ status: out.success ? 'ok' : 'error', success: out.success, message: out.message, action_result: out });
   });
 
   router.post('/api/voice/session/save', (req: Request, res: Response) => {
@@ -556,7 +558,7 @@ export function createNativeMayaRouter(): Router {
       });
 
       const finalText = out.response || "I'm right here with you in the kitchen!";
-      saveChatExchange({
+      if (out.intent !== 'PRIVATE_INPUT') saveChatExchange({
         sessionId: sid,
         userMessage,
         assistantMessage: finalText,

@@ -1,3 +1,4 @@
+import { memoryService } from '../ai/memory/memoryService.js';
 import { Behavior, InteractionStatus, LiveServerMessage, Modality, ThinkingLevel } from '@google/genai';
 import type { WebSocket } from 'ws';
 import { getLiveGeminiClient, MAYA_LIVE_MODEL } from '../geminiClient.js';
@@ -11,7 +12,7 @@ export function handleNativeVoiceWebSocket(clientWs: WebSocket, sessionId: strin
     if (!sid.startsWith('user_')) inventoryService.seedDemoPantryItems(sid);
   });
   const companionName = user.buddy_name || 'Maya';
-  const liveAi = getLiveGeminiClient();
+  const liveAi = memoryService.getAiPreferences(sessionId).privacy_mode ? null : getLiveGeminiClient();
   let liveSession: any = null;
   let connectingLive = false;
   let closed = false;
@@ -153,6 +154,10 @@ export function handleNativeVoiceWebSocket(clientWs: WebSocket, sessionId: strin
   }
 
   clientWs.on('message', async (rawData) => {
+    if (liveAi && memoryService.getAiPreferences(sessionId).privacy_mode) {
+      clientWs.close(1008, 'Privacy mode enabled');
+      return;
+    }
     try {
       const msg = JSON.parse(rawData.toString());
       const type = String(msg?.type || '').toLowerCase();

@@ -38,6 +38,11 @@ const VALID_CATEGORIES = new Set<MemoryCategory>([
 
 const SENSITIVE_KEY_WORDS = ['password', 'secret', 'token', 'api_key', 'apikey', 'credit_card', 'cvv', 'ssn'];
 
+export function containsCredential(key: string, value: string) {
+  return SENSITIVE_KEY_WORDS.some(word => key.includes(word)) ||
+    /\b(?:password|secret|token|api[ _-]?key|credit[ _-]?card|cvv|ssn)\s*(?:[:=]|is\b)|\b(?:bearer\s+\S+|sk-[\w-]{16,}|AIza[\w-]{30,}|ghp_\w{30,})/i.test(key + ' ' + value);
+}
+
 class MemoryService {
   listMemories(sessionId: string, category?: string): MemoryRecord[] {
     const db = sqliteClient.getDb();
@@ -72,7 +77,7 @@ class MemoryService {
     if (!key || !val) {
       throw new Error('Memory key and value are required.');
     }
-    if (SENSITIVE_KEY_WORDS.some((kw) => key.includes(kw) || val.toLowerCase().includes(`${kw}=`))) {
+    if (containsCredential(key, val)) {
       throw new Error('Sensitive credentials cannot be stored in personal AI memory.');
     }
 
@@ -117,7 +122,7 @@ class MemoryService {
     if (!nextKey || !nextValue) {
       throw new Error('Memory key and value cannot be empty.');
     }
-    if (SENSITIVE_KEY_WORDS.some((kw) => nextKey.includes(kw) || nextValue.toLowerCase().includes(`${kw}=`))) {
+    if (containsCredential(nextKey, nextValue)) {
       throw new Error('Sensitive credentials cannot be stored in personal AI memory.');
     }
 

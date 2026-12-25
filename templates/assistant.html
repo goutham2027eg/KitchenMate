@@ -62,12 +62,12 @@
       <div class="lg:col-span-5 relative min-h-[240px] lg:min-h-full bg-[var(--km-surface-2)] border-t lg:border-t-0 lg:border-l border-[var(--km-border)] flex items-center justify-center p-6 overflow-hidden">
         <img src="/assets/canva/kitchen_hero.webp" alt="" aria-hidden="true" class="absolute inset-0 w-full h-full object-cover opacity-20 dark:opacity-15 pointer-events-none">
         <div class="relative z-10 flex flex-col items-center text-center gap-3">
-          <div id="assistantCharacterAvatar" onclick="window.jarvisOrb?.openPanel()" class="relative w-36 h-36 sm:w-44 sm:h-44 rounded-full p-1.5 bg-[var(--km-surface)] border-2 border-[var(--km-accent)] shadow-[var(--km-shadow-lg)] cursor-pointer transition-transform hover:scale-[1.03]" title="Open Maya Voice Panel">
+          <button type="button" id="assistantCharacterAvatar" onclick="window.jarvisOrb?.openPanel()" class="relative w-36 h-36 sm:w-44 sm:h-44 rounded-full p-1.5 bg-[var(--km-surface)] border-2 border-[var(--km-accent)] shadow-[var(--km-shadow-lg)] cursor-pointer transition-transform hover:scale-[1.03]" title="Open Maya Voice Panel">
             <img src="{% if user.buddy_gender == 'boy' %}/static/img/ravi.jpg{% else %}/assets/canva/maya_portrait.webp{% endif %}"
                  alt="{{ user.buddy_name or 'Maya' }}"
                  class="w-full h-full rounded-full object-cover">
             <span class="absolute bottom-2 right-2 w-4 h-4 rounded-full bg-[var(--km-safe)] ring-2 ring-[var(--km-surface)]"></span>
-          </div>
+          </button>
           <button type="button" onclick="window.jarvisOrb?.openPanel()" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--km-surface)] border border-[var(--km-border)] shadow-xs text-xs font-semibold text-[var(--km-text)] hover:border-[var(--km-primary)] transition-colors">
             <span class="text-[var(--km-primary)]">{{ user.buddy_name or 'Maya' }}</span>
             <span class="text-[var(--km-text-muted)]">&middot; Open Companion Panel</span>
@@ -150,6 +150,16 @@
     </div>
 
     <div class="p-4 border-t border-[var(--km-border)] bg-[var(--km-surface-2)]">
+      <details id="mayaPrivacyPanel" class="mb-3 text-sm">
+        <summary class="cursor-pointer font-semibold">Privacy and saved preferences</summary>
+        <label class="flex gap-2 items-center mt-3">
+          <input id="mayaPrivateMode" type="checkbox" disabled> Use local text commands only
+        </label>
+        <p id="mayaPrivacyStatus" role="status" class="text-xs mt-1 text-[var(--km-text-muted)]"></p>
+        <h4 class="font-semibold mt-3">What Maya remembers</h4>
+        <p class="text-xs text-[var(--km-text-muted)]">Forgetting a preference keeps your chat history.</p>
+        <ul id="mayaMemoryList" class="max-h-48 overflow-auto mt-2"></ul>
+      </details>
       <div class="flex items-center gap-2.5">
         <input type="text" id="chatTextInput" placeholder="Ask Maya about recipes, ingredients, substitutions..." class="km-input flex-1">
         <button id="chatSendBtn" type="button" class="lak-btn-primary shrink-0">
@@ -288,6 +298,77 @@
 <!-- 6. HUD DASHBOARD SCRIPTS & LIVE STATE SYNCHRONIZATION     -->
 <!-- ========================================================= -->
 <script>
+function setupMayaPrivacy() {
+  const panel = document.getElementById('mayaPrivacyPanel');
+  if (!panel || panel.dataset.ready) return;
+  panel.dataset.ready = 'true';
+  const toggle = panel.querySelector('#mayaPrivateMode');
+  const status = panel.querySelector('#mayaPrivacyStatus');
+  const list = panel.querySelector('#mayaMemoryList');
+  const headers = { 'Content-Type': 'application/json', 'X-CSRFToken': window.csrfToken || '' };
+  async function request(url, options = {}) {
+    const response = await fetch(url, { cache: 'no-store', headers, ...options });
+    if (!response.ok) throw new Error('Request failed');
+    return response.json();
+  }
+  function displayMode(enabled) {
+    toggle.checked = enabled;
+    toggle.disabled = false;
+    status.textContent = enabled ? 'Cloud chat, microphone and camera are paused for Maya.' :
+      'Maya can use cloud services for chat, voice and photos.';
+  }
+  toggle.onchange = async () => {
+    toggle.disabled = true;
+    if (toggle.checked) {
+      window.mayaVoice?.stopLiveDuplex();
+      window.mayaVoice?.stopListening();
+      window.mayaVoice?.cancelSpeech();
+    }
+    try {
+      const data = await request('/api/ai/preferences', { method: 'POST', body: JSON.stringify({ privacy_mode: toggle.checked }) });
+      displayMode(data.preferences.privacy_mode);
+    } catch {
+      toggle.checked = !toggle.checked;
+      toggle.disabled = false;
+      status.textContent = 'Could not verify the change. Reopen this panel to check.';
+    }
+  };
+  panel.ontoggle = async () => {
+    list.replaceChildren();
+    if (!panel.open) return;
+    try {
+      displayMode((await request('/api/ai/preferences')).privacy_mode);
+      const { memories } = await request('/api/ai/memory');
+      if (!panel.open) return;
+      if (!memories.length) list.textContent = 'No preferences saved yet.';
+      for (const item of memories) {
+        const row = document.createElement('li');
+        row.className = 'flex justify-between items-center gap-3 py-2';
+        const label = document.createElement('span');
+        label.textContent = item.mem_key + ' ? ' + item.mem_value;
+        const forget = document.createElement('button');
+        forget.type = 'button';
+        forget.className = 'underline font-semibold';
+        forget.textContent = 'Forget';
+        forget.onclick = async () => {
+          if (!window.confirm('Forget this preference? ' + item.mem_value)) return;
+          forget.disabled = true;
+          try {
+            await request('/api/ai/memory/' + item.id, { method: 'DELETE' });
+            row.remove();
+            if (!list.children.length) list.textContent = 'No preferences saved yet.';
+          } catch {
+            forget.disabled = false;
+            status.textContent = 'Unable to remove this preference. Try again.';
+          }
+        };
+        row.append(label, forget);
+        list.append(row);
+      }
+    } catch { status.textContent = 'Unable to load settings. Reopen this panel to retry.'; }
+  };
+}
+
 function escapeHudHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -492,10 +573,12 @@ window.addEventListener('jarvis-action-event', (e) => {
 });
 
 document.addEventListener('DOMContentLoaded', () => {
+  setupMayaPrivacy();
   loadHudPantryItems();
   loadComplaintsList();
 });
 document.addEventListener('km:pageloaded', () => {
+  setupMayaPrivacy();
   loadHudPantryItems();
   loadComplaintsList();
 });
