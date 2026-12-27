@@ -938,8 +938,6 @@ window.kmSmoothRouter = {
       '/price-intelligence': 'Price Intelligence',
       '/insights': 'Insights',
       '/settings': 'Settings',
-      '/notifications': 'Notifications',
-      '/notifications/settings': 'Notification Settings',
       '/assistant': 'Maya Assistant',
     };
     const breadcrumbEl = document.getElementById('kmTopPageTitle');
@@ -1057,12 +1055,11 @@ window.kmSmoothRouter = {
       if (typeof window.loadKitchenCoach === 'function') window.loadKitchenCoach();
     } else if (path === '/settings') {
       if (typeof window.loadHealthProfile === 'function') window.loadHealthProfile();
+      window.kmBrowserPopup?.renderSettingsCard?.();
     } else if (path === '/price-intelligence') {
       if (typeof window.loadPriceIntelligence === 'function') window.loadPriceIntelligence();
     } else if (path === '/cart') {
       if (typeof window.loadCartData === 'function') window.loadCartData();
-    } else if (path === '/notifications' || path === '/notifications/settings') {
-      window.kmNotifications?.initPage();
     }
   },
 

@@ -1,5 +1,4 @@
 import { RecipeRecord } from '../catalog.js';
-import { notificationEventService } from '../notifications/NotificationEventService.js';
 import { nowTimestamp, store } from '../store.js';
 import { inventoryService } from './inventoryService.js';
 
@@ -370,13 +369,6 @@ class RecipeService {
       };
       store.recipes.push(record);
       return record;
-    });
-    void notificationEventService.emitEvent({
-      sessionId, category: 'recipes', eventType: 'recipe.rescue_generated',
-      priority: 'normal', title: records[0].title,
-      message: 'Recipe suggestions from My Kitchen are ready.',
-      actionLabel: 'View recipes', actionUrl: '/food-rescue',
-      dedupeKey: 'recipe_gen:' + records[0].id,
     });
     return records;
   }

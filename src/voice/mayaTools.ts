@@ -19,8 +19,6 @@ import { insightsService } from '../services/insightsService.js';
 import { memoryService } from '../ai/memory/memoryService.js';
 import { autonomousPlanner } from '../ai/planner/autonomousPlanner.js';
 import { searchGroundingService, GroundedSource } from '../services/searchGroundingService.js';
-import { notificationEventService } from '../notifications/NotificationEventService.js';
-import { notificationHistoryService } from '../notifications/NotificationHistoryService.js';
 import { sanitizeUntrustedInput } from '../security/promptGuard.js';
 import { MAYA_VOICE_PRESETS } from './mayaTtsAdapter.js';
 import { normalizeLanguagePref, type MayaLanguageMode, type MayaLanguagePreference } from './mayaLanguageEngine.js';
@@ -106,9 +104,6 @@ export const MAYA_TOOL_GROUPS: Record<string, string[]> = {
     'manage_voice_routine',
     'get_daily_kitchen_briefing',
     'web_research',
-    'send_notification',
-    'read_notifications',
-    'mark_notifications_read',
   ],
 };
 
@@ -509,7 +504,7 @@ export const MAYA_TOOLS_REGISTRY: MayaToolDeclaration[] = [
     group: 'navigation',
     side_effects: 'write',
     requires_confirmation: false,
-    description: 'Navigates the Kitchen Mate app smoothly to any screen (/kitchen, /recipes, /cart, /meal-planner, /food-rescue, /price-intelligence, /use-first, /insights, /notifications, /settings, /assistant).',
+    description: 'Navigates the Kitchen Mate app smoothly to any screen (/kitchen, /recipes, /cart, /meal-planner, /food-rescue, /price-intelligence, /use-first, /insights, /settings, /assistant).',
     parameters: {
       type: 'object',
       properties: {
@@ -932,50 +927,6 @@ export const MAYA_TOOLS_REGISTRY: MayaToolDeclaration[] = [
       required: ['query'],
     },
   },
-  {
-    name: 'send_notification',
-    group: 'intelligence',
-    side_effects: 'write',
-    requires_confirmation: false,
-    description: 'Sends a kitchen reminder/notification into the user Kitchen Mate Notification Center.',
-    parameters: {
-      type: 'object',
-      properties: {
-        title: { type: 'string', description: 'Notification title.' },
-        message: { type: 'string', description: 'Notification body.' },
-      },
-      required: ['title', 'message'],
-    },
-  },
-  {
-    name: 'read_notifications',
-    group: 'intelligence',
-    side_effects: 'read',
-    requires_confirmation: false,
-    description: 'Reads unread or recent notifications from the Kitchen Mate Notification Center.',
-    parameters: {
-      type: 'object',
-      properties: {
-        unread_only: { type: 'boolean', description: 'Set true to read only unread notifications (default false).' },
-        limit: { type: 'number', description: 'Maximum notifications to return (default 5).' },
-      },
-      required: [],
-    },
-  },
-  {
-    name: 'mark_notifications_read',
-    group: 'intelligence',
-    side_effects: 'write',
-    requires_confirmation: false,
-    description: 'Marks all notifications as read in the Notification Center.',
-    parameters: {
-      type: 'object',
-      properties: {
-        category: { type: 'string', description: 'Optional category filter.' },
-      },
-      required: [],
-    },
-  },
 ];
 
 const ROUTE_MAP: Record<string, string> = {
@@ -1001,8 +952,8 @@ const ROUTE_MAP: Record<string, string> = {
   prices: '/price-intelligence',
   insights: '/insights',
   analytics: '/insights',
-  notifications: '/notifications',
-  alerts: '/notifications',
+  notifications: '/settings',
+  alerts: '/settings',
   settings: '/settings',
   assistant: '/assistant',
   maya: '/assistant',
@@ -2681,79 +2632,6 @@ export async function executeMayaTool(
             : `Web search unavailable right now: ${err?.message || 'error'}`,
         };
       }
-    }
-
-    case 'send_notification': {
-      const title = String(args.title || 'Kitchen Mate Reminder').trim();
-      const message = String(args.message || 'Check your pantry items!').trim();
-      await notificationEventService.emitEvent({
-        sessionId,
-        category: 'maya',
-        eventType: 'maya_voice_reminder',
-        priority: 'normal',
-        title,
-        message,
-        actionLabel: 'Open Pantry',
-        actionUrl: '/kitchen',
-      });
-      return {
-        success: true,
-        message: `Sent notification "${title}" to your Notification Center.`,
-      };
-    }
-
-    case 'read_notifications': {
-      const unreadOnly = Boolean(args.unread_only);
-      const limit = Math.max(1, Math.min(10, Number(args.limit ?? 5) || 5));
-      const res = notificationHistoryService.listNotifications(sessionId, { unreadOnly, limit });
-      const items = res.notifications || [];
-      if (!items.length) {
-        return {
-          success: true,
-          message: unreadOnly
-            ? 'You have no unread notifications right now.'
-            : 'Your Notification Center is all clear right now.',
-          data: { notifications: [], unread_count: res.unread_count, total: res.total },
-        };
-      }
-      const summary = items
-        .slice(0, 4)
-        .map((n) => `${n.title}: ${n.message}`)
-        .join('. ');
-      return {
-        success: true,
-        message: `You have ${res.unread_count} unread notification${res.unread_count === 1 ? '' : 's'}. Latest: ${summary}`,
-        data: { notifications: items, unread_count: res.unread_count, total: res.total },
-        rich_card: {
-          type: 'notifications',
-          title: `Notifications (${res.unread_count} unread)`,
-          items: items.slice(0, 5).map((n) => ({
-            title: n.title,
-            meta: n.message,
-            badge: n.is_read ? 'Read' : n.priority.toUpperCase(),
-          })),
-        },
-      };
-    }
-
-    case 'mark_notifications_read': {
-      const category = args.category ? String(args.category) : null;
-      const count = notificationHistoryService.markAllRead(sessionId, category);
-      const counts = notificationHistoryService.getInboxCounts(sessionId);
-      eventManager.broadcastToSession(sessionId, 'notification.unread_count', {
-        unread_count: counts.unread_count,
-      });
-      eventManager.broadcastToSession(sessionId, 'notification.updated', {
-        action: 'read_all',
-        category,
-        ...counts,
-      });
-      return {
-        success: true,
-        message: count > 0 ? `Marked ${count} notification${count === 1 ? '' : 's'} as read.` : 'All notifications were already read.',
-        data: { marked_count: count },
-        ui_event: { action: 'mark_notifications_read', toast: 'Notifications marked read' },
-      };
     }
 
     default:

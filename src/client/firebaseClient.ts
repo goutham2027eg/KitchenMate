@@ -1085,7 +1085,6 @@ async function signOutUser(): Promise<void> {
     state.syncError = null;
     state.authError = null;
     (window as any).kmSmoothRouter?.cache?.clear?.();
-    (window as any).kmNotifications?.resetState?.();
     updateAuthUI();
     notifyToast('Signed out of Google account.', 'info');
     window.location.reload();
@@ -1255,12 +1254,10 @@ onAuthStateChanged(auth, async (user) => {
       attachRealtimeListeners(user.uid);
     }
 
-    // Reconnect SSE & Notifications onto the authenticated user session
+    // Reconnect SSE onto the authenticated user session
     w.sseClient?.disconnect?.();
-    if (w.sseClient?.seenNotificationIds) w.sseClient.seenNotificationIds.clear();
     w.sseClient?.connect?.();
-    w.kmNotifications?.resetState?.();
-    w.kmNotifications?.refreshAll?.();
+    w.kmBrowserPopup?.checkExpiryAlerts?.();
 
     // Refresh current view when switching from guest session to authenticated Google account
     if (sessionData.switched) {

@@ -1,7 +1,5 @@
 import { eventManager } from '../eventManager.js';
-import { notificationEventService } from '../notifications/NotificationEventService.js';
-import { notificationHistoryService } from '../notifications/NotificationHistoryService.js';
-import { notificationPreferenceService } from '../notifications/NotificationPreferenceService.js';
+import { getLocalDateKey } from '../utils/timezone.js';
 import { InventoryItem, nowTimestamp, store, todayDateStr } from '../store.js';
 import { round2 } from '../utils/common.js';
 import { priceService } from './priceService.js';
@@ -123,23 +121,12 @@ class InventoryService {
     return { is_low_stock: false, low_stock_reason: null };
   }
 
-  private getUserTimezone(sessionId?: string): string {
-    if (!sessionId) return (process.env.DEFAULT_TIMEZONE || 'Asia/Kolkata').trim() || 'Asia/Kolkata';
-    try {
-      const prefs = notificationPreferenceService.ensurePreferences(sessionId);
-      return prefs.preferred_timezone || 'Asia/Kolkata';
-    } catch {
-      return (process.env.DEFAULT_TIMEZONE || 'Asia/Kolkata').trim() || 'Asia/Kolkata';
-    }
+  private getUserTimezone(_sessionId?: string): string {
+    return (process.env.DEFAULT_TIMEZONE || 'Asia/Kolkata').trim() || 'Asia/Kolkata';
   }
 
   private getTodayKeyForTz(timeZone?: string): string {
-    try {
-      const tz = timeZone || (process.env.DEFAULT_TIMEZONE || 'Asia/Kolkata').trim() || 'Asia/Kolkata';
-      return notificationPreferenceService.getLocalClockParts(new Date(), tz).dateKey;
-    } catch {
-      return todayDateStr(0);
-    }
+    return getLocalDateKey(new Date(), timeZone);
   }
 
   private computeDaysDiff(expiryKey: string, todayKey: string): number {
@@ -521,53 +508,6 @@ class InventoryService {
       if (['today', 'expired', 'soon'].includes(statusInfo.status)) {
         this.broadcastExpiryAlert(params.sessionId, enriched, statusInfo);
       }
-
-      if (lowStock.is_low_stock) {
-        void notificationEventService.emitEvent({
-          sessionId: params.sessionId,
-          category: 'low_stock',
-          eventType: 'inventory.low_stock',
-          priority: 'normal',
-          title: `Low stock: ${item.name}`,
-          message: `${item.name} is low (${item.quantity} ${item.unit}). Consider adding it to Smart Cart.`,
-          actionLabel: 'Open Smart Cart',
-          actionUrl: '/cart',
-          dedupeKey: `low_stock:${item.id}:${todayKey}`,
-          dedupeWindowMinutes: 24 * 60,
-          sourceEntityType: 'inventory',
-          sourceEntityId: item.id,
-          metadata: {
-            item_id: item.id,
-            item_name: item.name,
-            quantity: item.quantity,
-            unit: item.unit,
-          },
-        });
-      }
-
-      if (item.expiry_source !== 'smart_cart_checkout' && item.expiry_source !== 'receipt_confirmed') {
-        void notificationEventService.emitEvent({
-          sessionId: params.sessionId,
-          category: 'inventory',
-          eventType: 'inventory.item_added',
-          priority: 'low',
-          title: `Added ${item.name} to pantry`,
-          message: `${item.quantity} ${item.unit} of ${item.name} (${item.category}) added to your kitchen inventory.`,
-          actionLabel: 'View Pantry',
-          actionUrl: '/kitchen',
-          dedupeKey: `inv_added:${item.id}`,
-          dedupeWindowMinutes: 30 * 24 * 60,
-          sourceEntityType: 'inventory',
-          sourceEntityId: item.id,
-          metadata: {
-            item_id: item.id,
-            item_name: item.name,
-            category: item.category,
-            quantity: item.quantity,
-            unit: item.unit,
-          },
-        });
-      }
     }
 
     try {
@@ -588,13 +528,9 @@ class InventoryService {
     const expDate = item.expiry_date;
     const daysLeft = statusInfo.days_left ?? 0;
 
-    const prefs = notificationPreferenceService.ensurePreferences(sessionId);
-    const todayKey = notificationPreferenceService.getLocalClockParts(
-      new Date(),
-      prefs.preferred_timezone
-    ).dateKey;
+    const todayKey = getLocalDateKey(new Date(), this.getUserTimezone(sessionId));
 
-    // Prevent duplicate expiry notifications for identical active item + status + date (bounded map)
+    // Prevent duplicate expiry alerts for identical active item + status + date (bounded map)
     const sigKey = `${sessionId}:${item.id}`;
     const sigVal = `${expDate || ''}:${st}:${todayKey}`;
     if (this.emittedAlertSignatures.get(sigKey) === sigVal) {
@@ -620,9 +556,6 @@ class InventoryService {
     let milestone: string;
 
     if (st === 'expired' || daysLeft < 0) {
-      if (prefs.post_expiry_policy === 'off') {
-        return;
-      }
       milestone = 'expired';
       titleText = `${name} has expired`;
       msg = `Expiry Alert: ${name} expired ${Math.abs(daysLeft)} day(s) ago (${expDate}). Inspect and discard safely.`;
@@ -659,11 +592,6 @@ class InventoryService {
       actUrl = `/use-first?item=${encodeURIComponent(String(item.id))}`;
     }
 
-    const dedupeKey =
-      milestone === 'expired' && prefs.post_expiry_policy === 'daily'
-        ? `expiry:${item.id}:${expDate || 'na'}:expired:${todayKey}`
-        : `expiry:${item.id}:${expDate || 'na'}:${milestone}`;
-
     const payload = {
       title: 'Pantry Expiry Alert',
       message: msg,
@@ -677,30 +605,6 @@ class InventoryService {
       action_url: actUrl,
     };
     eventManager.broadcastToSession(sessionId, 'expiry.alert', payload);
-    void notificationEventService.emitEvent({
-      sessionId,
-      category: 'expiry',
-      eventType: `expiry.${milestone}`,
-      priority: milestone === '0d' || milestone === 'expired' ? 'critical' : 'high',
-      title: titleText,
-      message: msg,
-      actionLabel: actLabel,
-      actionUrl: actUrl,
-      dedupeKey,
-      dedupeWindowMinutes: milestone === 'expired' ? 365 * 24 * 60 : 30 * 24 * 60,
-      groupKey: `expiry:${todayKey}`,
-      sourceEntityType: 'inventory',
-      sourceEntityId: item.id,
-      metadata: {
-        item_id: item.id,
-        item_name: name,
-        expiry_date: expDate,
-        days_left: daysLeft,
-        milestone,
-        status: st,
-        post_expiry_policy: prefs.post_expiry_policy,
-      },
-    });
   }
 
   updateItem(sessionId: string, itemId: number, patch: Record<string, any>) {
@@ -771,18 +675,6 @@ class InventoryService {
     if (patch.expiry_date !== undefined || patch.date_type !== undefined || patch.purchase_date !== undefined) {
       this.emittedAlertSignatures.delete(`${sessionId}:${item.id}`);
       if (patch.expiry_date !== undefined) {
-        if (prevExpiryDate !== item.expiry_date) {
-          notificationEventService.cancelEntityNotifications(sessionId, 'inventory', item.id);
-          try {
-            notificationHistoryService.supersedeEntityExpiryNotifications(
-              sessionId,
-              item.id,
-              'expiry_date_changed'
-            );
-          } catch {
-            // Non-fatal supersede annotation
-          }
-        }
         this.scheduleIdempotentReminders(sessionId, item.id, item.expiry_date);
       }
     }
@@ -856,12 +748,6 @@ class InventoryService {
     store.reminders = store.reminders.filter(
       (r) => !(r.session_id === sessionId && r.item_id === itemId)
     );
-    notificationEventService.cancelEntityNotifications(sessionId, 'inventory', itemId);
-    try {
-      notificationHistoryService.supersedeEntityExpiryNotifications(sessionId, itemId, 'item_consumed');
-    } catch {
-      // Non-fatal supersede annotation
-    }
     eventManager.broadcastToSession(sessionId, 'inventory.consumed', { id: itemId, name: item.name });
     return {
       success: true,
@@ -946,12 +832,6 @@ class InventoryService {
     store.reminders = store.reminders.filter(
       (r) => !(r.session_id === sessionId && r.item_id === itemId)
     );
-    notificationEventService.cancelEntityNotifications(sessionId, 'inventory', itemId);
-    try {
-      notificationHistoryService.supersedeEntityExpiryNotifications(sessionId, itemId, 'item_discarded');
-    } catch {
-      // Non-fatal supersede annotation
-    }
     eventManager.broadcastToSession(sessionId, 'inventory.discarded', { id: itemId, reason });
     return true;
   }
@@ -964,12 +844,6 @@ class InventoryService {
     store.reminders = store.reminders.filter(
       (r) => !(r.session_id === sessionId && r.item_id === itemId)
     );
-    notificationEventService.cancelEntityNotifications(sessionId, 'inventory', itemId);
-    try {
-      notificationHistoryService.markProductDeleted(sessionId, itemId);
-    } catch {
-      // Non-fatal metadata update
-    }
     eventManager.broadcastToSession(sessionId, 'inventory.removed', { id: itemId });
     return true;
   }

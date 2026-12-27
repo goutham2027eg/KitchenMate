@@ -1287,7 +1287,7 @@ class MayaVoiceEngine {
       [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+)?(?:meal[\s-]?plan(?:ner)?|meals)$/i, '/meal-planner', 'Opening Meal Planner.'],
       [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+)?(?:price[\s-]?intelligence|prices?)$/i, '/price-intelligence', 'Opening Price Intelligence.'],
       [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+)?(?:insights?|analytics|waste\s+stats)$/i, '/insights', 'Opening Kitchen Insights.'],
-      [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+)?(?:notifications?|alerts?)$/i, '/notifications', 'Opening notifications.'],
+      [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+)?(?:notifications?|alerts?)$/i, '/settings', 'Opening alert settings.'],
       [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+)?settings$/i, '/settings', 'Opening settings.'],
       [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+)?(?:assistant|voice\s+hub|maya\s+hub)$/i, '/assistant', 'Opening Maya Hub.'],
       [/^(?:open|go\s+to|show|view)?\s*(?:the\s+|my\s+|en\s+)?(?:dashboard|home)$|^(?:dashboard|home)\s*(?:-?ku\s+po|open\s+pannu)$/i, '/', 'Opening dashboard.'],
@@ -1339,8 +1339,7 @@ class MayaVoiceEngine {
     }
 
     if (/^(?:mark\s+all\s+(?:notifications\s+)?read|clear\s+notifications)$/i.test(stripped)) {
-      window.kmNotifications?.markAllRead?.();
-      void this.speak('Marked all notifications read.');
+      void this.speak('Only browser popup alerts are enabled.');
       if (turnId === this.activeTurnId) this.resumeOrIdle();
       return;
     }
@@ -2574,22 +2573,7 @@ class MayaVoiceEngine {
     this._isSpeakingNotification = false;
   }
 
-  _reportAnnouncementStatus(notificationId, status, language) {
-    try {
-      const csrfToken =
-        window.csrfToken ||
-        document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
-        '';
-      fetch(`/api/notifications/maya/${encodeURIComponent(notificationId)}/announced`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(csrfToken ? { 'X-CSRFToken': csrfToken } : {}),
-        },
-        body: JSON.stringify({ status, language }),
-      }).catch(() => {});
-    } catch {}
-  }
+  _reportAnnouncementStatus() {}
 }
 
 class MayaVoiceController extends MayaVoiceEngine {}

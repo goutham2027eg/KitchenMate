@@ -11,7 +11,6 @@ class SSEClient {
     this.reconnectAttempts = 0;
     this.statusDot = null;
     this.statusText = null;
-    this.seenNotificationIds = new Set();
     this.init();
   }
 
@@ -45,7 +44,6 @@ class SSEClient {
       this.eventSource = null;
     }
     this.updateStatus('offline');
-    window.kmNotifications?.setRealtimeConnected?.(false);
   }
 
   updateStatus(state) {
@@ -80,7 +78,6 @@ class SSEClient {
       this.eventSource.addEventListener('open', () => {
         this.reconnectAttempts = 0;
         this.updateStatus('connected');
-        window.kmNotifications?.setRealtimeConnected?.(true);
         if (this.reconnectTimeout) {
           clearTimeout(this.reconnectTimeout);
           this.reconnectTimeout = null;
@@ -90,7 +87,6 @@ class SSEClient {
       this.eventSource.addEventListener('connected', (e) => {
         this.reconnectAttempts = 0;
         this.updateStatus('connected');
-        window.kmNotifications?.setRealtimeConnected?.(true);
       });
 
       this.eventSource.addEventListener('inventory.added', (e) => {
@@ -114,6 +110,9 @@ class SSEClient {
         const data = payload.data || payload;
         window.dispatchEvent(new CustomEvent('kitchen:expiry_alert', { detail: data }));
 
+        // Trigger native browser popup (deduplicated per item per day in localStorage)
+        window.kmBrowserPopup?.notifyFromAlert?.(data);
+
         // Session-level suppression: only toast each specific expiry reminder once per browser session
         const alertKey = `km_seen_alert_${data.item_id || data.item_name}_${data.status || data.days_left}`;
         if (sessionStorage.getItem(alertKey)) {
@@ -132,53 +131,6 @@ class SSEClient {
           ? `🚨 ${data.item_name} expires today!`
           : (data.status === 'expired' ? `🚨 ${data.item_name} expired!` : `⚠️ ${data.item_name} expires soon`);
         window.jarvisOrb?.showContextAlert?.(beaconMsg, data.action_label || 'View', data.action_url || '/use-first');
-      });
-
-      this.eventSource.addEventListener('notification.new', (e) => {
-        const payload = JSON.parse(e.data);
-        const data = payload.data || payload;
-        if (data?.id) {
-          if (this.seenNotificationIds.has(data.id)) {
-            return;
-          }
-          if (this.seenNotificationIds.size > 500) {
-            const oldest = this.seenNotificationIds.values().next().value;
-            if (oldest) this.seenNotificationIds.delete(oldest);
-          }
-          this.seenNotificationIds.add(data.id);
-        }
-        window.kmNotifications?.handleRealtimeNotification(data);
-        const action = data.action_label ? {
-          label: data.action_label,
-          callback: () => { window.location.href = data.action_url || '/notifications'; }
-        } : null;
-        window.showToast?.(data.message, data.type || 'info', action);
-      });
-
-      this.eventSource.addEventListener('notification.updated', (e) => {
-        try {
-          const payload = JSON.parse(e.data);
-          const data = payload.data || payload;
-          window.kmNotifications?.handleRealtimeUpdate?.(data);
-        } catch {}
-      });
-
-      this.eventSource.addEventListener('notification.unread_count', (e) => {
-        try {
-          const payload = JSON.parse(e.data);
-          const data = payload.data || payload;
-          if (typeof data.unread_count === 'number') {
-            window.kmNotifications?.setUnreadCount(data.unread_count);
-          }
-        } catch {}
-      });
-
-      this.eventSource.addEventListener('notification.maya_announce', (e) => {
-        try {
-          const payload = JSON.parse(e.data);
-          const data = payload.data || payload;
-          window.mayaVoice?.enqueueNotificationAnnouncement?.(data);
-        } catch {}
       });
 
       this.eventSource.addEventListener('settings.updated', (e) => {
@@ -233,7 +185,6 @@ class SSEClient {
 
       this.eventSource.onerror = () => {
         this.updateStatus('error');
-        window.kmNotifications?.setRealtimeConnected?.(false);
         this.eventSource.close();
         this.eventSource = null;
         if (!this.reconnectTimeout) {
@@ -250,7 +201,6 @@ class SSEClient {
       this.checkActiveExpiryAlerts();
     } catch (err) {
       this.updateStatus('error');
-      window.kmNotifications?.setRealtimeConnected?.(false);
       if (!this.reconnectTimeout) {
         const delay = Math.min(30000, 2000 * Math.pow(2, this.reconnectAttempts));
         this.reconnectAttempts = Math.min(this.reconnectAttempts + 1, 6);

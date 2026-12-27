@@ -206,10 +206,6 @@
       <button id="kmMobileAuthBtn" type="button" onclick="if(window.kmFirebase?.getState()?.signedIn){window.location.href='/settings';}else if(window.kmFirebase){window.kmFirebase.signInWithGoogle();}else{window.__kmPendingGoogleSignIn=true;}" class="min-h-[36px] px-2.5 py-1 rounded-lg bg-[var(--km-surface-2)] text-[var(--km-text)] text-xs font-semibold border border-[var(--border)] whitespace-nowrap disabled:opacity-60">
         Sign In
       </button>
-      <button id="kmNotifMobileBellBtn" type="button" aria-label="Notifications" aria-expanded="false" class="relative min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg bg-[var(--km-surface-2)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] border border-[var(--border)]">
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-        <span id="kmNotifMobileBadge" class="{% if not unread_notifications_count %}hidden{% endif %} absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[var(--km-accent)] text-[#1F2421] text-[10px] font-mono font-bold flex items-center justify-center leading-none">{{ unread_notifications_count or 0 }}</span>
-      </button>
       <button type="button" onclick="document.getElementById('themeToggleBtn')?.click()" class="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--border)]" aria-label="Toggle Theme">
         <span id="mobileThemeIcon" class="flex items-center justify-center">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -237,20 +233,17 @@
           {% elif active_page == 'price_intelligence' %}Price Intelligence
           {% elif active_page == 'insights' %}Insights
           {% elif active_page == 'settings' %}Settings
-          {% elif active_page == 'notifications' %}Notifications
-          {% elif active_page == 'notification_settings' %}Notification Settings
           {% elif active_page == 'assistant' %}{{ user.buddy_name or 'Maya' }} Assistant
           {% else %}Workspace{% endif %}
         </span>
       </div>
 
       <div class="flex items-center gap-2.5 shrink-0">
-        <button id="kmNotifBellBtn" type="button" aria-label="Notifications" aria-expanded="false" class="relative w-9 h-9 flex items-center justify-center rounded-lg bg-[var(--km-surface)] hover:border-[var(--primary-border)] border border-[var(--border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors shrink-0">
+        <button id="kmDesktopPopupBtn" type="button" onclick="window.kmBrowserPopup?.requestPermission()" title="Browser Popup Alerts" aria-label="Browser Popup Alerts" class="relative w-9 h-9 flex items-center justify-center rounded-lg bg-[var(--km-surface)] hover:border-[var(--primary-border)] border border-[var(--border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors shrink-0">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
             <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
           </svg>
-          <span id="kmNotifBadge" class="{% if not unread_notifications_count %}hidden{% endif %} absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--km-accent)] text-[#1F2421] text-[10px] font-mono font-bold flex items-center justify-center leading-none shadow-sm">{{ unread_notifications_count or 0 }}</span>
         </button>
       </div>
     </div>
@@ -319,25 +312,6 @@
         <button id="kmConfirmCancelBtn" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-[var(--km-surface-2)] hover:bg-[var(--km-surface-3)] text-[var(--km-text)] border border-[var(--km-border)] transition-colors">Cancel</button>
         <button id="kmConfirmOkBtn" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-[var(--km-primary)] hover:bg-[var(--km-primary-2)] text-white transition-colors">Confirm</button>
       </div>
-    </div>
-  </div>
-
-  <!-- Global Notification Dropdown Panel -->
-  <div id="kmNotifDropdown" role="region" aria-label="Notifications" class="hidden fixed top-14 right-3 md:right-8 z-40 w-[calc(100vw-1.5rem)] max-w-sm bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[72vh] km-notif-dropdown-enter">
-    <div class="px-4 py-3 border-b border-[var(--km-border)] flex items-center justify-between gap-2 bg-[var(--km-surface-2)]">
-      <div class="flex items-center gap-2 min-w-0">
-        <div class="font-display font-bold text-sm text-[var(--km-text)]">Notifications</div>
-        <span id="kmNotifDropdownCount" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[var(--km-primary)] text-white leading-none">0</span>
-      </div>
-      <div class="flex items-center gap-2.5 text-[11px] font-semibold shrink-0">
-        <button type="button" onclick="window.kmNotifications?.markAllRead()" class="text-[var(--km-primary)] hover:underline">Mark all read</button>
-        <a href="/notifications/settings" onclick="window.kmNotifications?.closeDropdown()" class="text-[var(--km-text-muted)] hover:text-[var(--km-text)]">Settings</a>
-      </div>
-    </div>
-    <div id="kmNotifDropdownList" class="overflow-y-auto flex-1"></div>
-    <div class="px-4 py-2.5 border-t border-[var(--km-border)] bg-[var(--km-surface-2)] flex items-center justify-between text-xs">
-      <a href="/notifications" onclick="window.kmNotifications?.closeDropdown()" class="font-semibold text-[var(--km-primary)] hover:underline">View All Notifications →</a>
-      <button type="button" onclick="window.kmNotifications?.closeDropdown()" class="text-[var(--km-text-muted)] hover:text-[var(--km-text)]">Close</button>
     </div>
   </div>
 
@@ -535,7 +509,7 @@
 
   <!-- Core Scripts -->
   <script src="/static/js/app.js?v=3.2"></script>
-  <script src="/static/js/notifications.js?v=2.2"></script>
+  <script src="/static/js/notifications.js?v=3.0"></script>
   <script src="/static/js/sse.js?v=3.1"></script>
   <script src="/static/js/voice.js?v=5.0"></script>
   <script src="/static/js/maya_kitchen.js?v=1"></script>

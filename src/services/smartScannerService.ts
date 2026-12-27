@@ -1,7 +1,6 @@
 import crypto from 'crypto';
 import { ThinkingLevel, Type } from '@google/genai';
 import { getGeminiClient, MAYA_TEXT_MODEL } from '../geminiClient.js';
-import { notificationEventService } from '../notifications/NotificationEventService.js';
 import { nowTimestamp, store, todayDateStr } from '../store.js';
 import { extractJson, round2, stripBase64DataUri } from '../utils/common.js';
 import { inventoryService } from './inventoryService.js';
@@ -1305,18 +1304,6 @@ STRICT RULES:
       });
 
       store.persistSessionToDb(params.sessionId);
-
-      void notificationEventService.emitEvent({
-        sessionId: params.sessionId,
-        category: 'inventory',
-        eventType: params.mode === 'bulk_image' ? 'scanner.bulk_saved' : 'scanner.single_saved',
-        priority: 'normal',
-        title: params.mode === 'bulk_image' ? 'Bulk Smart Scan Saved' : 'Smart Scan Saved',
-        message: `Saved ${savedItemsCount} product${savedItemsCount > 1 ? 's' : ''} to your pantry${failed.length ? ` (${failed.length} failed)` : ''}.`,
-        actionLabel: 'View Pantry',
-        actionUrl: '/kitchen',
-        dedupeKey: `scan_saved:${submissionId}`,
-      });
     }
 
     const response: ConfirmScanResponse = {

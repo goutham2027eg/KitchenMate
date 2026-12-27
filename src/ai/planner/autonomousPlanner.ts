@@ -116,7 +116,6 @@ async function executePlannerCommand(
       return { error: `Unsupported planner command '${commandId}'.` };
   }
 }
-import { notificationEventService } from '../../notifications/NotificationEventService.js';
 import { memoryService } from '../memory/memoryService.js';
 import { aiAuditLogger } from '../orchestrator/auditLogger.js';
 import { proactiveEngine } from '../proactive/proactiveEngine.js';
@@ -973,17 +972,6 @@ class AutonomousPlanner {
       } catch {
         // Non-fatal memory recording guard
       }
-      void notificationEventService.emitEvent({
-        sessionId: plan.session_id,
-        category: 'inventory',
-        eventType: 'planner.plan_completed',
-        priority: 'normal',
-        title: `Kitchen plan completed: ${plan.goal}`,
-        message: plan.result_summary || plan.verification_summary || 'Autonomous kitchen plan completed.',
-        actionLabel: 'View Kitchen',
-        actionUrl: '/kitchen',
-        dedupeKey: `kitchen_plan_done:${plan.id}`,
-      });
     }
 
     plan.updated_at = new Date().toISOString();

@@ -118,8 +118,7 @@ class JarvisActionHandler {
             }
 
             case 'mark_notifications_read':
-                window.kmNotifications?.markAllRead?.();
-                this.showToast('Notifications marked read', 'success');
+                this.showToast('Only browser popup alerts are enabled.', 'info');
                 break;
 
             case 'set_timer':

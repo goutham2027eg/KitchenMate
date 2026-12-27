@@ -41,16 +41,24 @@
     </div>
   </div>
 
-  <!-- Notifications -->
+  <!-- Browser Popup Alerts -->
   <div class="lak-panel p-5 md:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div class="space-y-1">
-      <h3 class="font-extrabold text-base text-[var(--km-text)] font-display">Notifications</h3>
-      <p class="text-xs text-[var(--km-text-muted)] leading-relaxed">
-        Manage expiry reminders, email digests, and quiet hours.
+      <h3 class="font-extrabold text-base text-[var(--km-text)] font-display">Browser Popup Alerts</h3>
+      <p id="kmBrowserPopupStatus" class="text-xs text-[var(--km-text-muted)] leading-relaxed">
+        Checking browser popup permission...
       </p>
     </div>
     <div class="flex flex-wrap items-center gap-2 shrink-0">
-      <a href="/notifications/settings" class="lak-btn-secondary whitespace-nowrap">Manage Alerts</a>
+      <button id="kmBrowserPopupEnableBtn" type="button" onclick="window.kmBrowserPopup?.requestPermission()" class="lak-btn-primary whitespace-nowrap text-xs">
+        Enable Popups
+      </button>
+      <button id="kmBrowserPopupTestBtn" type="button" onclick="window.kmBrowserPopup?.test()" class="hidden lak-btn-secondary whitespace-nowrap text-xs">
+        Test Popup
+      </button>
+      <button id="kmBrowserPopupDisableBtn" type="button" onclick="window.kmBrowserPopup?.disable()" class="hidden px-4 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-bold text-rose-700 dark:text-rose-300 whitespace-nowrap transition-colors">
+        Disable
+      </button>
     </div>
   </div>
 
