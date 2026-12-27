@@ -407,9 +407,19 @@ button:active:not(:disabled), .btn-action:active:not(:disabled) {
   pointer-events: none;
 }
 
-/* Global Modal Layering & Mobile Bottom-Sheet Polish */
+/* Global Modal Layering & Mobile Bottom-Sheet Polish
+ * #kmMainContent sits in a z-index:10 stacking context (above background image),
+ * so lift it above header/nav/orb whenever any modal dialog is open! */
 [role="dialog"][aria-modal="true"] {
   z-index: 10050 !important;
+}
+
+body:has([role="dialog"][aria-modal="true"]:not(.hidden)) {
+  overflow: hidden;
+}
+
+body:has([role="dialog"][aria-modal="true"]:not(.hidden)) #kmMainContent {
+  z-index: 10040 !important;
 }
 
 body:has([role="dialog"][aria-modal="true"]:not(.hidden)) #jarvis-orb-container,
@@ -420,7 +430,7 @@ body:has([role="dialog"][aria-modal="true"]:not(.hidden)) #kmScrollToTopBtn {
 
 @media (max-width: 640px) {
   [role="dialog"][aria-modal="true"] {
-    padding: 10px !important;
+    padding: 10px 10px max(10px, env(safe-area-inset-bottom)) 10px !important;
     align-items: flex-end !important;
   }
   #kmCommandPaletteModal {
