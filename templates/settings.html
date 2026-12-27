@@ -42,24 +42,30 @@
   </div>
 
   <!-- Browser Popup Alerts -->
-  <div class="lak-panel p-5 md:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-    <div class="space-y-1">
-      <h3 class="font-extrabold text-base text-[var(--km-text)] font-display">Browser Popup Alerts</h3>
-      <p id="kmBrowserPopupStatus" class="text-xs text-[var(--km-text-muted)] leading-relaxed">
-        Checking browser popup permission...
-      </p>
+  <div class="lak-panel p-5 md:p-6 space-y-3">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div class="space-y-1">
+        <h3 class="font-extrabold text-base text-[var(--km-text)] font-display">Browser Popup Alerts</h3>
+        <p id="kmBrowserPopupStatus" class="text-xs text-[var(--km-text-muted)] leading-relaxed">
+          Checking browser popup permission...
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button id="kmBrowserPopupEnableBtn" type="button" onclick="window.kmBrowserPopup?.requestPermission()" class="lak-btn-primary whitespace-nowrap text-xs">
+          Enable Popups
+        </button>
+        <button id="kmBrowserPopupTestBtn" type="button" onclick="window.kmBrowserPopup?.test()" class="hidden lak-btn-secondary whitespace-nowrap text-xs">
+          Test Popup
+        </button>
+        <button id="kmBrowserPopupCheckBtn" type="button" onclick="window.kmBrowserPopup?.checkExpiryAlerts(true)" class="hidden lak-btn-secondary whitespace-nowrap text-xs">
+          Check Expiry Now
+        </button>
+        <button id="kmBrowserPopupDisableBtn" type="button" onclick="window.kmBrowserPopup?.disable()" class="hidden px-4 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-bold text-rose-700 dark:text-rose-300 whitespace-nowrap transition-colors">
+          Disable
+        </button>
+      </div>
     </div>
-    <div class="flex flex-wrap items-center gap-2 shrink-0">
-      <button id="kmBrowserPopupEnableBtn" type="button" onclick="window.kmBrowserPopup?.requestPermission()" class="lak-btn-primary whitespace-nowrap text-xs">
-        Enable Popups
-      </button>
-      <button id="kmBrowserPopupTestBtn" type="button" onclick="window.kmBrowserPopup?.test()" class="hidden lak-btn-secondary whitespace-nowrap text-xs">
-        Test Popup
-      </button>
-      <button id="kmBrowserPopupDisableBtn" type="button" onclick="window.kmBrowserPopup?.disable()" class="hidden px-4 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-bold text-rose-700 dark:text-rose-300 whitespace-nowrap transition-colors">
-        Disable
-      </button>
-    </div>
+    <p id="kmBrowserPopupHint" class="hidden text-[11px] text-[var(--km-text-muted)] bg-[var(--km-surface-2)] border border-[var(--border)] rounded-xl px-3 py-2 leading-relaxed"></p>
   </div>
 
   <!-- 4. Health Profile & Dietary Safety -->

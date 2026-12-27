@@ -151,6 +151,12 @@ app.get('/manifest.json', (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.sendFile(path.join(staticDir, 'manifest.json'));
 });
+app.get('/sw.js', (_req, res) => {
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Service-Worker-Allowed', '/');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.sendFile(path.join(staticDir, 'sw.js'));
+});
 
 // Session, CSRF & Rate Limit protection
 const sessionCsrfTokens = new Map<string, string>();
