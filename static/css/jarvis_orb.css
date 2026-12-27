@@ -16,8 +16,8 @@
 
 @media (max-width: 640px) {
   #jarvis-orb-container {
-    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
-    right: 12px;
+    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    right: 10px;
   }
 }
 
@@ -47,20 +47,17 @@
 @media (max-width: 640px) {
   .jarvis-orb-btn,
   .jarvis-orb-companion {
-    width: 52px;
-    height: 52px;
-  }
-  .jarvis-orb-btn .jarvis-2d-core,
-  .jarvis-orb-companion .jarvis-2d-core {
     width: 46px;
     height: 46px;
   }
+  .jarvis-orb-btn .jarvis-2d-core,
+  .jarvis-orb-companion .jarvis-2d-core {
+    width: 40px;
+    height: 40px;
+  }
   .jarvis-orb-btn .jarvis-2d-ring,
   .jarvis-orb-companion .jarvis-2d-ring {
-    inset: -5px;
-  }
-  .jarvis-orb-label {
-    display: none;
+    inset: -4px;
   }
 }
 
@@ -187,6 +184,12 @@
 .jarvis-label-state.state-interrupted { color: #FBBF24; background: rgba(245, 158, 11, 0.2); }
 .jarvis-label-state.state-done        { color: #6EE7B7; background: rgba(16, 185, 129, 0.25); }
 .jarvis-label-state.state-error       { color: #FCA5A5; background: rgba(239, 68, 68, 0.25); }
+
+@media (max-width: 640px) {
+  .jarvis-orb-label {
+    display: none !important;
+  }
+}
 
 /* ========================================================= */
 /* 4. Context-Aware Expiry Alert Bubble (Docked beside orb)  */

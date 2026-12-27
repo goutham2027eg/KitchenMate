@@ -71,8 +71,8 @@ button:active:not(:disabled), .btn-action:active:not(:disabled) {
 /* Floating Smooth Scroll to Top Button */
 .km-scroll-to-top {
   position: fixed;
-  bottom: calc(130px + env(safe-area-inset-bottom, 0px));
-  right: 16px;
+  bottom: calc(126px + env(safe-area-inset-bottom, 0px));
+  right: 14px;
   width: 38px;
   height: 38px;
   border-radius: 10px;
@@ -405,6 +405,23 @@ button:active:not(:disabled), .btn-action:active:not(:disabled) {
   flex-direction: column;
   gap: 10px;
   pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  #toastContainer {
+    top: 58px;
+    left: 12px;
+    right: 12px;
+  }
+  .toast, .toast-item {
+    min-width: 0;
+    max-width: none;
+    width: 100%;
+    padding: 10px 12px;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 0.78rem;
+  }
 }
 
 @media (min-width: 768px) {
