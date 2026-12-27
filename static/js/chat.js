@@ -189,9 +189,6 @@ class ChatManager {
       return;
     }
 
-    if (window.jarvisCompanion3D) {
-      window.jarvisCompanion3D.setState(window.mayaVoice?.deepMode ? 'reasoning' : 'processing');
-    }
     if (window.jarvis?.controller) {
       window.jarvis.controller.setState(window.mayaVoice?.deepMode ? 'reasoning' : 'thinking');
     }
@@ -258,7 +255,6 @@ class ChatManager {
                 } else if (payload.ui_event && window.jarvisActions) {
                   window.jarvisActions.handleAction(payload.ui_event);
                 }
-                if (window.jarvisCompanion3D) window.jarvisCompanion3D.setState('done');
                 if (window.jarvis?.controller) window.jarvis.controller.setState('done');
                 const toSpeak = payload.tts_text || payload.spoken_text || accumulatedText;
                 if (window.mayaVoice && toSpeak) {
@@ -280,10 +276,6 @@ class ChatManager {
       console.error('Chat streaming failed:', err);
       if (aiBubble) {
         aiBubble.textContent = "I'm right here! Could you please ask again?";
-      }
-      if (window.jarvisCompanion3D) {
-        window.jarvisCompanion3D.setState('error');
-        setTimeout(() => window.jarvisCompanion3D?.setState('idle'), 2000);
       }
       if (window.jarvis?.controller) {
         window.jarvis.controller.setState('error');

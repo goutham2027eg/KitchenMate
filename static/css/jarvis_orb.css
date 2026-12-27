@@ -1,8 +1,4 @@
-/* ========================================================= */
-/* Kitchen Mate v2 — Floating 3D JARVIS AI Companion         */
-/* Living 3D Intelligence Entity & Glassmorphic Interaction  */
-/* ========================================================= */
-
+/* Kitchen Mate voice assistant */
 #jarvis-orb-container {
   position: fixed;
   bottom: 24px;
@@ -21,194 +17,86 @@
   }
 }
 
-/* ========================================================= */
-/* 1. Floating 3D Living Companion Container                 */
-/* ========================================================= */
-.jarvis-orb-btn,
-.jarvis-3d-companion {
-  width: 92px;
-  height: 92px;
-  position: relative;
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
+/* Keep the microphone and its current state in one touch target. */
+.jarvis-orb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  min-height: 54px;
+  padding: 8px 16px 8px 13px;
+  border-radius: 16px;
+  border: 1px solid #ffffff52;
+  background: linear-gradient(120deg, #263d32, #39634f);
+  color: #fffdf6;
+  box-shadow: inset 0 1px 0 #ffffff21, 0 5px 16px #142e2333, 0 1px 3px #142e2326;
   cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  outline: none;
-  padding: 0;
-  margin: 0;
-  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-  -webkit-tap-highlight-color: transparent;
+  transition: transform .18s ease, box-shadow .18s ease;
 }
-
-@media (max-width: 640px) {
-  .jarvis-orb-btn,
-  .jarvis-3d-companion {
-    width: 76px;
-    height: 76px;
-  }
+.jarvis-orb-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 7px 20px #142e2340;
 }
-
-.jarvis-orb-btn:active {
-  transform: scale(0.92);
+.jarvis-orb-btn:active { transform: scale(.97); }
+.jarvis-orb-btn:focus-visible {
+  outline: 3px solid var(--km-accent, #d97706);
+  outline-offset: 3px;
 }
-
-/* 3D Canvas Canvas Wrapper */
-.jarvis-3d-canvas-wrap {
-  width: 88px;
-  height: 88px;
-  position: relative;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
+.maya-mic-caption {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  line-height: 1.15;
 }
-
-@media (max-width: 640px) {
-  .jarvis-3d-canvas-wrap {
-    width: 72px;
-    height: 72px;
-  }
+.jarvis-label-name {
+  font-size: .9rem;
+  font-weight: 700;
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-
-#jarvis3dCanvas {
-  width: 100% !important;
-  height: 100% !important;
-  display: block;
-  pointer-events: auto;
-}
-
-/* ========================================================= */
-/* 2. Floating Depth Floor Shadow & Ambient Aura             */
-/* ========================================================= */
-.jarvis-3d-shadow {
-  position: absolute;
-  bottom: 0px;
-  width: 54px;
-  height: 14px;
-  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.35) 0%, rgba(0, 0, 0, 0) 75%);
-  border-radius: 50%;
-  pointer-events: none;
-  z-index: 2;
-  transition: transform 0.1s ease-out, opacity 0.1s ease-out;
-  filter: blur(2px);
-}
-
-[data-theme="dark"] .jarvis-3d-shadow {
-  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0) 75%);
-}
-
-.jarvis-3d-aura {
-  position: absolute;
-  inset: 6px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(245, 158, 11, 0.28) 0%, rgba(245, 158, 11, 0) 70%);
-  pointer-events: none;
-  z-index: 3;
-  opacity: 0.8;
-  transition: background 0.4s ease, opacity 0.4s ease, transform 0.4s ease;
-}
-
-.jarvis-3d-companion:hover .jarvis-3d-aura {
-  opacity: 1;
-  transform: scale(1.15);
-  background: radial-gradient(circle, rgba(245, 158, 11, 0.45) 0%, rgba(245, 158, 11, 0) 70%);
-}
-
-/* Energy Burst Wave on Click / Action */
-.jarvis-3d-aura.pulse-burst {
-  animation: auraBurst 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes auraBurst {
-  0% { transform: scale(0.9); opacity: 0.9; }
-  50% { transform: scale(1.4); opacity: 0.6; }
-  100% { transform: scale(1); opacity: 0.8; }
-}
-
-/* State Aura Color Shifts */
-.jarvis-orb-btn.state-listening .jarvis-3d-aura {
-  background: radial-gradient(circle, rgba(16, 185, 129, 0.45) 0%, rgba(16, 185, 129, 0) 70%);
-}
-.jarvis-orb-btn.state-thinking .jarvis-3d-aura,
-.jarvis-orb-btn.state-processing .jarvis-3d-aura {
-  background: radial-gradient(circle, rgba(139, 92, 246, 0.45) 0%, rgba(139, 92, 246, 0) 70%);
-}
-.jarvis-orb-btn.state-doing .jarvis-3d-aura {
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.45) 0%, rgba(99, 102, 241, 0) 70%);
-}
-.jarvis-orb-btn.state-speaking .jarvis-3d-aura {
-  background: radial-gradient(circle, rgba(6, 182, 212, 0.45) 0%, rgba(6, 182, 212, 0) 70%);
-}
-.jarvis-orb-btn.state-interrupted .jarvis-3d-aura {
-  background: radial-gradient(circle, rgba(245, 158, 11, 0.5) 0%, rgba(245, 158, 11, 0) 70%);
-}
-.jarvis-orb-btn.state-error .jarvis-3d-aura {
-  background: radial-gradient(circle, rgba(239, 68, 68, 0.5) 0%, rgba(239, 68, 68, 0) 70%);
-}
-
-/* ========================================================= */
-/* 3. Dynamic Name & State Badge                             */
-/* ========================================================= */
-.jarvis-3d-label {
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  transform: translateX(-50%) translateY(2px);
+.jarvis-label-state {
   display: flex;
   align-items: center;
   gap: 5px;
-  background: rgba(28, 25, 23, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  padding: 2px 8px;
-  border-radius: 999px;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.25);
-  pointer-events: none;
-  opacity: 0.9;
-  transition: opacity 0.2s ease, transform 0.2s ease;
-  white-space: nowrap;
-  z-index: 6;
+  color: #e0eee5;
+  font-size: .71rem;
+  font-weight: 500;
+}
+.jarvis-label-state::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #a9d4b7;
+}
+.jarvis-orb-btn:is(.state-thinking,.state-processing,.state-reasoning,.state-doing,.state-interrupted) .jarvis-label-state::before {
+  background: #ffcb83;
+}
+.jarvis-orb-btn.state-error { background: #893d35; }
+.jarvis-orb-btn.state-error .jarvis-label-state::before { background: #ffdcce; }
+.jarvis-orb-btn:is(.state-listening,.state-live,.state-speaking) .jarvis-label-state::before {
+  background: #85f3bd;
+  animation: mayaVoicePulse 1.5s ease-out infinite;
+}
+@keyframes mayaVoicePulse {
+  from { box-shadow: 0 0 0 0 #85f3bd85; }
+  to { box-shadow: 0 0 0 5px #85f3bd00; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jarvis-orb-btn .jarvis-label-state::before { animation: none !important; }
+}
+@media (max-width: 640px) {
+  .jarvis-orb-btn.state-idle { padding: 0; width: 52px; min-height: 52px; }
+  .jarvis-orb-btn.state-idle .maya-mic-caption { display: none; }
 }
 
-.jarvis-label-name {
-  font-size: 0.65rem;
-  font-weight: 800;
-  color: #FDE68A;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.jarvis-label-state {
-  font-size: 0.6rem;
-  font-weight: 700;
-  color: #A8A29E;
-  padding: 1px 5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.jarvis-label-state.state-listening   { color: #34D399; background: rgba(16, 185, 129, 0.2); }
-.jarvis-label-state.state-thinking,
-.jarvis-label-state.state-processing  { color: #C4B5FD; background: rgba(139, 92, 246, 0.2); }
-.jarvis-label-state.state-doing       { color: #818CF8; background: rgba(99, 102, 241, 0.2); }
-.jarvis-label-state.state-speaking    { color: #38BDF8; background: rgba(6, 182, 212, 0.2); }
-.jarvis-label-state.state-interrupted { color: #FBBF24; background: rgba(245, 158, 11, 0.2); }
-.jarvis-label-state.state-done        { color: #6EE7B7; background: rgba(16, 185, 129, 0.25); }
-.jarvis-label-state.state-error       { color: #FCA5A5; background: rgba(239, 68, 68, 0.25); }
-
-/* ========================================================= */
-/* 4. Context-Aware Expiry Alert Bubble (Docked beside orb)  */
-/* ========================================================= */
+/* Expiry alerts share the launcher baseline on wide screens. */
 .jarvis-context-alert {
   position: absolute;
-  right: 104px;
-  bottom: 24px;
+  right: calc(100% + 12px);
+  bottom: 6px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -237,8 +125,9 @@
 
 @media (max-width: 640px) {
   .jarvis-context-alert {
-    right: 88px;
-    bottom: 18px;
+    right: 0;
+    bottom: calc(100% + 10px);
+    max-width: calc(100vw - 28px);
   }
 }
 
@@ -284,59 +173,17 @@
 }
 
 /* ========================================================= */
-/* 5. WebGL 2D Fallback Living Core (When WebGL unavailable) */
-/* ========================================================= */
-.fallback-2d #jarvis3dCanvas {
-  display: none !important;
-}
-
-.fallback-2d .jarvis-2d-core {
-  display: flex !important;
-}
-
-.jarvis-2d-core {
-  display: none;
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #FDE68A 0%, #F59E0B 60%, #B45309 100%);
-  border: 2px solid rgba(255, 255, 255, 0.8);
-  box-shadow: 0 8px 24px rgba(232, 137, 12, 0.4), inset 0 2px 6px rgba(255, 255, 255, 0.8);
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  animation: fallbackBreathe 3s ease-in-out infinite;
-}
-
-@keyframes fallbackBreathe {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.08); }
-}
-
-.jarvis-2d-ring {
-  position: absolute;
-  inset: -8px;
-  border-radius: 50%;
-  border: 2px dashed rgba(245, 158, 11, 0.6);
-  animation: spin2d 12s linear infinite;
-}
-
-@keyframes spin2d {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-/* ========================================================= */
 /* 6. Slide-up Voice & Real-Time Conversation Panel          */
 /* ========================================================= */
 .jarvis-panel {
   position: absolute;
-  bottom: 112px;
+  bottom: calc(100% + 14px);
   right: 0;
-  width: 356px;
+  visibility: hidden;
+  width: 400px;
   max-width: calc(100vw - 28px);
   max-height: min(620px, calc(100vh - 134px));
-  max-height: min(620px, calc(100dvh - 134px));
+  max-height: min(670px, calc(100dvh - 148px));
   background: var(--km-surface, #FFFFFF);
   border: 1px solid var(--km-border, rgba(28, 25, 23, 0.12));
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.16), 0 0 0 1px rgba(217, 119, 6, 0.08);
@@ -364,6 +211,7 @@
 }
 
 .jarvis-panel.open {
+  visibility: visible;
   opacity: 1;
   transform: translateY(0) scale(1);
   pointer-events: auto;
@@ -371,9 +219,10 @@
 
 @media (max-width: 640px) {
   .jarvis-panel {
-    bottom: 92px;
-    max-height: calc(100vh - 180px);
-    max-height: calc(100dvh - 180px);
+    bottom: 0;
+    z-index: 100;
+    max-height: calc(100vh - 100px);
+    max-height: calc(100dvh - 100px);
   }
 }
 
@@ -447,7 +296,7 @@
   flex-direction: column;
   gap: 6px;
   min-height: 76px;
-  max-height: 158px;
+  height: 210px;
   overflow-y: auto;
   padding: 8px 10px;
   border-radius: 12px;
@@ -456,8 +305,9 @@
 }
 
 .jarvis-msg {
-  font-size: 0.76rem;
-  line-height: 1.4;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
   padding: 6px 10px;
   border-radius: 10px;
   max-width: 90%;
@@ -579,7 +429,7 @@
 /* Quick Context Menu */
 .jarvis-context-menu {
   position: absolute;
-  bottom: 112px;
+  bottom: calc(100% + 14px);
   right: 0;
   background: var(--km-surface, #FFFFFF);
   border: 1px solid var(--km-border, rgba(28, 25, 23, 0.12));
@@ -671,7 +521,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 0;
   border-radius: 11px;
   background: var(--km-surface-2, #F2EDE4);
   border: 1px solid var(--km-border, rgba(31, 36, 33, 0.09));
@@ -927,8 +777,6 @@
 /* Reduced Motion Override */
 @media (prefers-reduced-motion: reduce) {
   .jarvis-orb-btn,
-  .jarvis-3d-shadow,
-  .jarvis-3d-aura,
   .jarvis-context-alert,
   .alert-beacon-dot,
   .jarvis-btn-conv-toggle,
@@ -939,3 +787,41 @@
 }
 
 
+
+/* Voice workspace */
+.jarvis-panel .jarvis-wave-strip { background: none; border: none; }
+.jarvis-panel-status-row { flex-wrap: wrap; }
+.jarvis-panel .jarvis-close-btn { width: 38px; height: 38px; border-radius: 50%; }
+.jarvis-panel .jarvis-lang-select { width: 148px; min-height: 36px; font-size: .78rem; }
+.jarvis-panel .jarvis-chat-feed { user-select: text; }
+.maya-shortcuts summary {
+  cursor: pointer;
+  font-size: .82rem;
+  font-weight: 600;
+  padding: .55rem 0;
+}
+.jarvis-panel .jarvis-conv-control-box { gap: 9px; margin-bottom: 10px; }
+.jarvis-panel .jarvis-btn-conv-toggle { min-height: 46px; font-size: .95rem; }
+.jarvis-panel .jarvis-btn-conv-sub { min-height: 38px; padding: 5px; font-size: .76rem; }
+.jarvis-panel .jarvis-text-input { min-height: 42px; font-size: 1rem; }
+.jarvis-panel :focus-visible, .maya-studio :focus-visible {
+  outline: 2px solid var(--km-accent);
+  outline-offset: 2px;
+}
+@media (max-width: 640px) {
+  .jarvis-panel.open ~ .jarvis-orb-btn { visibility: hidden; }
+}
+@media (max-width: 374px) {
+  .jarvis-panel .jarvis-wave-strip { display: none; }
+}
+@media (max-height: 620px) {
+  .jarvis-panel {
+    position: fixed;
+    inset: auto 12px 12px auto;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    z-index: 100;
+  }
+  .jarvis-panel-body { flex: none; }
+  .jarvis-panel .jarvis-chat-feed { height: 105px; }
+}

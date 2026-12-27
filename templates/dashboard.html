@@ -9,7 +9,7 @@
   <header class="km-page-header">
     <div class="space-y-1">
       <h1 class="km-page-title">Dashboard</h1>
-      <p class="km-page-subtitle">Your kitchen at a glance — items to use soon, today's meals, and shopping list.</p>
+      <p class="km-page-subtitle">Check what needs using and plan your next meal.</p>
     </div>
 
     <div class="km-page-actions">
@@ -26,53 +26,23 @@
     </div>
   </header>
 
-  <!-- Interactive 3D Spatial Kitchen Hero Stage -->
-  <section class="s3d-hero-stage" aria-label="Live 3D Kitchen Overview">
-    <div class="s3d-hero-copy space-y-3">
-      <span class="s3d-hero-eyebrow">
-        <span class="s3d-hero-dot" aria-hidden="true"></span>
-        <span>Spatial Kitchen Engine &middot; Live</span>
-      </span>
-      <h2 class="font-display font-extrabold text-2xl sm:text-3xl tracking-tight text-[var(--km-text)] leading-tight">
-        Your Smart Pantry,<br>in Living 3D Depth
-      </h2>
-      <p class="text-xs sm:text-sm text-[var(--km-text-muted)] max-w-md leading-relaxed">
-        Track freshness windows, rescue expiring ingredients, and orchestrate meals hands-free with {{ user.buddy_name or 'Maya' }} Voice AI.
-      </p>
-      <div class="flex flex-wrap items-center gap-2.5 pt-1">
-        <button type="button" onclick="window.jarvisOrb?.openPanel()" class="lak-btn-primary text-xs">
-          <span>Talk to {{ user.buddy_name or 'Maya' }}</span>
-        </button>
-        <a href="/food-rescue" class="lak-btn-secondary text-xs">
-          <span>Explore Recipes</span>
-        </a>
+  <section class="km-dashboard-hero" aria-labelledby="dashHeadline">
+    <div>
+      <p class="km-eyebrow">Pantry overview</p>
+      <h2 id="dashHeadline">What to use first</h2>
+      <p id="dashSummary" role="status">Checking your pantry&hellip;</p>
+      <div class="km-page-actions">
+        <a id="dashFreshnessLink" href="/use-first" class="lak-btn-primary">Review expiry dates</a>
+        <button type="button" onclick="window.jarvisOrb?.openPanel()" class="lak-btn-secondary">Talk to {{ user.buddy_name or 'Maya' }}</button>
+        <a href="/food-rescue" class="km-recipe-link">Explore recipes</a>
       </div>
     </div>
-
-    <div class="s3d-hero-viewport" aria-hidden="true">
-      <div class="s3d-gyro-assembly">
-        <div class="s3d-gyro-ring r1"></div>
-        <div class="s3d-gyro-ring r2"></div>
-        <div class="s3d-gyro-ring r3"></div>
-        <div class="s3d-core-sphere">
-          <span class="font-display font-extrabold text-2xl tabular-nums leading-none" id="s3dHeroTotal">0</span>
-          <span class="text-[9px] uppercase tracking-widest opacity-85 mt-1">Items</span>
-        </div>
-        <div class="s3d-float-chip c1">
-          <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-          <span><strong class="font-mono tabular-nums" id="s3dHeroSoon">0</strong> soon</span>
-        </div>
-        <div class="s3d-float-chip c2">
-          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-          <span><strong class="font-mono tabular-nums" id="s3dHeroSaved">0</strong> saved</span>
-        </div>
-        <div class="s3d-float-chip c3">
-          <span class="w-2 h-2 rounded-full bg-[var(--km-primary)]"></span>
-          <span class="font-mono">3D Live</span>
-        </div>
-      </div>
-    </div>
+    <img src="/assets/canva/kitchen_hero.webp" alt="" fetchpriority="high">
   </section>
+  <div id="dashLoadError" role="alert" hidden>
+    <span>Some dashboard data is unavailable. Figures may be out of date.</span>
+    <button type="button" class="lak-btn-secondary" onclick="window.loadDashboard()">Retry</button>
+  </div>
 
   <!-- Unified 4-Column Metric Strip -->
   <section class="grid grid-cols-2 lg:grid-cols-4 bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl divide-y lg:divide-y-0 lg:divide-x divide-[var(--km-border)] shadow-xs overflow-hidden">
@@ -398,6 +368,9 @@
   }
 
   window.loadDashboard = async function () {
+    const warning = document.getElementById('dashLoadError');
+    const retry = warning.querySelector('button');
+    retry.disabled = true;
     try {
       const [statsRes, invRes, cartRes, recipesRes, planRes] = await Promise.all([
         fetch('/api/stats').catch(() => null),
@@ -407,6 +380,7 @@
         fetch('/api/meal-planner').catch(() => null),
       ]);
 
+      warning.hidden = [statsRes, invRes, cartRes, recipesRes, planRes].every(response => response?.ok);
       const stats = statsRes && statsRes.ok ? await statsRes.json() : {};
       const items = invRes && invRes.ok ? await invRes.json() : [];
       const cartData = cartRes && cartRes.ok ? await cartRes.json() : {};
@@ -430,22 +404,20 @@
       const elSaved = document.getElementById('dashFoodSaved');
       const elRecipesReady = document.getElementById('dashRecipesReady');
 
-      if (elTotal) elTotal.textContent = String(totalItems);
+      if (elTotal) elTotal.textContent = statsRes?.ok || invRes?.ok ? String(totalItems) : '\u2014';
       if (elExpiredSub) {
-        elExpiredSub.textContent = expiredCount > 0 ? `${expiredCount} expired` : 'All stock tracked';
+        elExpiredSub.textContent = !statsRes?.ok ? 'Unavailable' : expiredCount > 0 ? `${expiredCount} expired` : 'All stock tracked';
       }
-      if (elExpiring) elExpiring.textContent = String(expiringSoon);
-      if (elCartCount) elCartCount.textContent = String(cartItems.length);
-      if (elCartTotal) elCartTotal.textContent = `Est. ₹${cartTotal.toFixed(2)}`;
-      if (elSaved) elSaved.textContent = String(foodSaved);
+      if (elExpiring) elExpiring.textContent = statsRes?.ok ? String(expiringSoon) : '\u2014';
+      if (elCartCount) elCartCount.textContent = cartRes?.ok ? String(cartItems.length) : '\u2014';
+      if (elCartTotal) elCartTotal.textContent = !cartRes?.ok ? 'Unavailable' : `Est. ₹${cartTotal.toFixed(2)}`;
+      if (elSaved) elSaved.textContent = statsRes?.ok ? String(foodSaved) : '\u2014';
 
-      const heroTotal = document.getElementById('s3dHeroTotal');
-      const heroSoon = document.getElementById('s3dHeroSoon');
-      const heroSaved = document.getElementById('s3dHeroSaved');
-      if (heroTotal) heroTotal.textContent = String(totalItems);
-      if (heroSoon) heroSoon.textContent = String(expiringSoon);
-      if (heroSaved) heroSaved.textContent = String(foodSaved);
-
+      const summary = document.getElementById('dashSummary');
+      summary.textContent = !statsRes?.ok ? 'Freshness details unavailable.'
+        : expiredCount ? expiredCount + ' expired, ' + expiringSoon + ' expiring soon. Check dates before cooking.'
+        : expiringSoon ? expiringSoon + (expiringSoon === 1 ? ' item is' : ' items are') + ' expiring soon.'
+        : totalItems ? 'No upcoming expiry alerts.' : 'Add food to see your next expiry dates.';
       const cookableCount = Array.isArray(recipes)
         ? recipes.filter((r) => Number(r.match_percentage || 0) >= 50).length
         : 0;
@@ -468,7 +440,11 @@
       // 6. Food Waste Intelligence (live monthly waste, money saved, wasted products)
       window.loadWasteIntelligence?.(window.__fwiMonths || 6);
     } catch (err) {
+      warning.hidden = false;
+      document.getElementById('dashSummary').textContent = 'Could not refresh the dashboard.';
       console.error('[Dashboard] Load error:', err);
+    } finally {
+      retry.disabled = false;
     }
   };
 

@@ -1,6 +1,5 @@
 /* Kitchen Mate — Warm Editorial Culinary Design System */
-/* Warm Ivory (#F5F2EA) · Forest Green (#263D32) · Warm Amber (#D5A36A) · Charcoal (#454A46) · White (#FFFFFF) */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
+/* Forest, ivory and sage. Dark theme values follow the light tokens. */
 
 :root {
   --font-main: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -10,19 +9,19 @@
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
   /* LIGHT THEME: Warm Ivory Canvas, Crisp White Surfaces & Forest Green Accent */
-  --km-bg: #F5F2EA;
+  --km-bg: #FAF8F1;
   --km-surface: #FFFFFF;
-  --km-surface-2: #EDE8DC;
-  --km-surface-3: #E3DCCD;
+  --km-surface-2: #EFF4EC;
+  --km-surface-3: #E3EFE2;
   --km-surface-glass: rgba(255, 255, 255, 0.98);
 
-  --km-text: #1F2421;
-  --km-text-muted: #454A46;
+  --km-text: #202F29;
+  --km-text-muted: #50655A;
   --km-text-subtle: #666B67;
   --km-border: rgba(38, 61, 50, 0.12);
   --km-border-light: rgba(38, 61, 50, 0.065);
 
-  --km-primary: #263D32;
+  --km-primary: #183F32;
   --km-primary-2: #1E3128;
   --km-primary-grad: linear-gradient(135deg, #263D32 0%, #345244 100%);
   --km-focus-ring: rgba(38, 61, 50, 0.20);
@@ -34,11 +33,11 @@
   --km-accent: #D5A36A;
   --km-accent-2: #B98349;
 
-  --km-safe: #263D32;
+  --km-safe: #126548;
   --km-safe-bg: rgba(38, 61, 50, 0.09);
   --km-warning: #8C5A21;
   --km-warning-bg: rgba(213, 163, 106, 0.22);
-  --km-danger: #B43232;
+  --km-danger: #922F28;
   --km-danger-bg: rgba(180, 50, 50, 0.10);
   --km-info: #2E5A68;
   --km-info-bg: rgba(46, 90, 104, 0.10);

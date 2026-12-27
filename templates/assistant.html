@@ -5,76 +5,34 @@
 {% block content %}
 <div class="space-y-6 pb-8 page-stagger">
 
-  <!-- ========================================================= -->
-  <!-- 1. ATELIER HERO: MAYA AI VOICE & KITCHEN INTELLIGENCE      -->
-  <!-- ========================================================= -->
-  <section class="lak-card overflow-hidden p-0">
-    <div class="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-
-      <!-- Left Column: Editorial Identity, Status & Voice Actions -->
-      <div class="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-6">
-        <div class="space-y-3.5">
-          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-bold tracking-wider uppercase bg-[var(--km-surface-2)] border border-[var(--km-border)] text-[var(--km-primary)]">
-            <span class="w-2 h-2 rounded-full bg-[var(--km-primary)] animate-pulse"></span>
-            <span>AI Kitchen Intelligence</span>
-          </div>
-
-          <h1 class="font-display text-3xl sm:text-4xl font-bold text-[var(--km-text)] tracking-tight leading-tight">
-            Hi, I&rsquo;m <span class="text-[var(--km-primary)]">{{ user.buddy_name or 'Maya' }}</span>
-          </h1>
-
-          <p class="text-[var(--km-text-muted)] text-sm sm:text-[15px] leading-relaxed max-w-xl">
-            Your bilingual English &amp; Tamil cooking companion. Ask for zero-waste recipes, smart substitutions, live cooking timers, or hands-free pantry updates.
-          </p>
-
-          <div class="flex flex-wrap items-center gap-2.5 pt-1">
-            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--km-safe-bg)] text-[var(--km-safe)] border border-emerald-600/20">
-              <span class="w-1.5 h-1.5 rounded-full bg-[var(--km-safe)]"></span>
-              Pantry Connected
-            </span>
-            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--km-surface-2)] text-[var(--km-text-muted)] border border-[var(--km-border)]">
-              <svg class="w-3.5 h-3.5 text-[var(--km-accent)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
-              Voice &amp; Live Duplex Ready
-            </span>
-          </div>
-        </div>
-
-        <!-- Primary Controls Strip -->
-        <div class="flex flex-wrap items-center gap-2.5 pt-2">
-          <button type="button" onclick="window.jarvisOrb?.startConversation()" class="lak-btn-primary">
+  <section class="lak-card maya-studio" aria-labelledby="maya-heading">
+    <div class="maya-intro">
+      <button type="button" id="assistantCharacterAvatar" data-maya-open aria-controls="jarvis-panel" aria-label="Open voice panel">
+        <img src="{% if user.buddy_gender == 'boy' %}/static/img/ravi.jpg{% else %}/assets/canva/maya_portrait.webp{% endif %}" alt="">
+      </button>
+      <div>
+        <p class="maya-kicker">Kitchen assistant</p>
+        <h1 id="maya-heading">Hi, I&rsquo;m {{ user.buddy_name or 'Maya' }}</h1>
+        <p>Speak in English, Tamil or Tanglish.</p>
+      </div>
+      <div class="maya-actions">
+          <button type="button" data-maya-start aria-controls="jarvis-panel" class="lak-btn-primary">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
-            <span>Start Voice Session</span>
+            <span>Start talking</span>
           </button>
 
-          <button type="button" onclick="toggleSection('textModeDrawer')" class="lak-btn-secondary">
+          <button type="button" id="mayaTextToggle" aria-controls="textModeDrawer" aria-expanded="false" onclick="toggleSection('textModeDrawer')" class="lak-btn-secondary">
             <svg class="w-4 h-4 text-[var(--km-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            <span>Text Chat</span>
+            <span>Text chat</span>
           </button>
 
-          <button type="button" onclick="toggleSection('complaintsDrawer')" class="lak-btn-secondary">
-            <svg class="w-4 h-4 text-[var(--km-warning)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-            <span id="topComplaintsCountBadge">Issues</span>
-          </button>
-        </div>
       </div>
-
-      <!-- Right Column: Editorial Backdrop & Canva Maya Portrait Card -->
-      <div class="lg:col-span-5 relative min-h-[240px] lg:min-h-full bg-[var(--km-surface-2)] border-t lg:border-t-0 lg:border-l border-[var(--km-border)] flex items-center justify-center p-6 overflow-hidden">
-        <img src="/assets/canva/kitchen_hero.webp" alt="" aria-hidden="true" class="absolute inset-0 w-full h-full object-cover opacity-20 dark:opacity-15 pointer-events-none">
-        <div class="relative z-10 flex flex-col items-center text-center gap-3">
-          <button type="button" id="assistantCharacterAvatar" onclick="window.jarvisOrb?.openPanel()" class="relative w-36 h-36 sm:w-44 sm:h-44 rounded-full p-1.5 bg-[var(--km-surface)] border-2 border-[var(--km-accent)] shadow-[var(--km-shadow-lg)] cursor-pointer transition-transform hover:scale-[1.03]" title="Open Maya Voice Panel">
-            <img src="{% if user.buddy_gender == 'boy' %}/static/img/ravi.jpg{% else %}/assets/canva/maya_portrait.webp{% endif %}"
-                 alt="{{ user.buddy_name or 'Maya' }}"
-                 class="w-full h-full rounded-full object-cover">
-            <span class="absolute bottom-2 right-2 w-4 h-4 rounded-full bg-[var(--km-safe)] ring-2 ring-[var(--km-surface)]"></span>
-          </button>
-          <button type="button" onclick="window.jarvisOrb?.openPanel()" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--km-surface)] border border-[var(--km-border)] shadow-xs text-xs font-semibold text-[var(--km-text)] hover:border-[var(--km-primary)] transition-colors">
-            <span class="text-[var(--km-primary)]">{{ user.buddy_name or 'Maya' }}</span>
-            <span class="text-[var(--km-text-muted)]">&middot; Open Companion Panel</span>
-          </button>
-        </div>
-      </div>
-
+    </div>
+    <div class="maya-starters">
+      <h2 class="maya-kicker">Try asking</h2>
+      {% for prompt in ["What can I cook with my pantry items?", "Set a 10 minute timer for rice", "What can I use instead of butter?"] %}
+      <button type="button" data-maya-prompt="{{ prompt }}" aria-controls="jarvis-panel">{{ prompt }}<span aria-hidden="true">&nearr;</span></button>
+      {% endfor %}
     </div>
   </section>
 
@@ -102,6 +60,10 @@
         <a href="/use-first" class="px-3 py-1.5 rounded-lg bg-[var(--km-surface-2)] hover:bg-[var(--km-surface-3)] border border-[var(--km-border)] text-[var(--km-text)] font-medium transition-colors">Use First</a>
         <a href="/food-rescue" class="px-3 py-1.5 rounded-lg bg-[var(--km-surface-2)] hover:bg-[var(--km-surface-3)] border border-[var(--km-border)] text-[var(--km-text)] font-medium transition-colors">Food Rescue</a>
         <a href="/insights" class="px-3 py-1.5 rounded-lg bg-[var(--km-surface-2)] hover:bg-[var(--km-surface-3)] border border-[var(--km-border)] text-[var(--km-text)] font-medium transition-colors">Waste Insights</a>
+        <button type="button" onclick="toggleSection('complaintsDrawer')" class="lak-btn-secondary">
+            <svg class="w-4 h-4 text-[var(--km-warning)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            <span id="topComplaintsCountBadge">Issues</span>
+          </button>
       </div>
       <div class="text-[11px] text-[var(--km-text-muted)]">
         Say <span class="font-semibold text-[var(--km-text)]">&ldquo;Hey Maya, what should I cook tonight?&rdquo;</span>
@@ -140,7 +102,7 @@
       <button type="button" data-maya-example="Convert 180 Celsius to Fahrenheit">Oven temperature</button>
       <small>Say “pause rice timer” or “resume rice timer”. Keep this tab open for alerts.</small>
     </div>
-    <div id="chatMessages" class="space-y-3.5 px-5 py-4 max-h-80 overflow-y-auto bg-[var(--km-surface)]">
+    <div id="chatMessages" role="log" aria-label="Conversation" aria-live="polite" class="space-y-3.5 px-5 py-4 max-h-80 overflow-y-auto bg-[var(--km-surface)]">
       <div class="flex items-end gap-2.5 justify-start">
         <img src="{% if user.buddy_gender == 'boy' %}/static/img/ravi.jpg{% else %}/assets/canva/maya_portrait.webp{% endif %}" alt="Avatar" class="w-7 h-7 rounded-full object-cover border border-[var(--km-border)] flex-shrink-0">
         <div class="px-3.5 py-2.5 rounded-2xl rounded-bl-xs bg-[var(--km-surface-2)] text-[var(--km-text)] text-xs sm:text-[13px] leading-relaxed max-w-lg border border-[var(--km-border-light)]">
@@ -161,7 +123,7 @@
         <ul id="mayaMemoryList" class="max-h-48 overflow-auto mt-2"></ul>
       </details>
       <div class="flex items-center gap-2.5">
-        <input type="text" id="chatTextInput" placeholder="Ask Maya about recipes, ingredients, substitutions..." class="km-input flex-1">
+        <input type="text" id="chatTextInput" aria-label="Message your kitchen assistant" placeholder="Ask Maya about recipes, ingredients, substitutions..." class="km-input flex-1">
         <button id="chatSendBtn" type="button" class="lak-btn-primary shrink-0">
           <span>Send</span>
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
@@ -381,7 +343,12 @@ function escapeHudHtml(str) {
 function toggleSection(sectionId) {
   const el = document.getElementById(sectionId);
   if (el) {
-    el.classList.toggle('hidden');
+    const hidden = el.classList.toggle('hidden');
+    if (sectionId === 'textModeDrawer') {
+      const toggle = document.getElementById('mayaTextToggle');
+      toggle.setAttribute('aria-expanded', String(!hidden));
+      (hidden ? toggle : document.getElementById('chatTextInput')).focus();
+    }
   }
 }
 
@@ -497,7 +464,12 @@ async function loadHudPantryItems() {
         if (tagEl && (top.dietary_type || top.category)) tagEl.textContent = top.dietary_type || top.category;
         if (metaEl) metaEl.textContent = `${recMins} mins · ${recMatch > 0 ? Math.round(recMatch) + '% pantry match' : 'Ready to cook'}`;
         if (imgEl && top.image_url) {
-          imgEl.src = top.image_url.startsWith('/') || top.image_url.startsWith('http')
+          imgEl.onerror = () => {
+            imgEl.onerror = null;
+            imgEl.src = '/assets/canva/food_rescue_hero.webp';
+          };
+          imgEl.src = top.image_url === 'dosa' ? '/static/img/masala_dosa.jpg'
+            : top.image_url.startsWith('/') || top.image_url.startsWith('http')
             ? top.image_url
             : `/static/img/${top.image_url}.jpg`;
         }

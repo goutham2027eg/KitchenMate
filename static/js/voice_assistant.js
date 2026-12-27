@@ -720,15 +720,9 @@ class VoiceAssistant {
       wrapper.classList.add(`state-${newState}`);
     }
 
-    // Synchronize with global 3D companion & orb
-    if (window.jarvisCompanion3D) {
-      window.jarvisCompanion3D.setState(newState);
-    }
+    // Synchronize with global companion orb
     if (window.jarvis?.controller && window.jarvis.controller.state !== newState) {
       window.jarvis.controller.setState(newState);
-    }
-    if (window.kitchen3D && typeof window.kitchen3D.setCompanionState === 'function') {
-      window.kitchen3D.setCompanionState(newState);
     }
 
     window.dispatchEvent(new CustomEvent('jarvis-state-change', { detail: { state: newState } }));

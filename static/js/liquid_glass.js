@@ -342,7 +342,7 @@
     '.rescue-recipe-card',
     '.settings-section-card',
     '.cook-step',
-    '.jarvis-3d-label',
+    '.jarvis-orb-label',
     '#kmCommandPaletteModal > div',
     '#kmConfirmModal > div',
     '#kmNotifDropdown',
@@ -352,7 +352,7 @@
   var ELASTIC_SELECTOR = [
     '.lak-btn-primary',
     '.lak-btn-secondary',
-    '.jarvis-3d-label',
+    '.jarvis-orb-label',
     '.jarvis-quick-btn',
     '.pantry-chip',
   ].join(',');
@@ -474,7 +474,7 @@
       var fade = 1 - edgeDist / activationZone;
       var nx = dx / centerDist;
       var ny = dy / centerDist;
-      var elasticity = el.classList.contains('jarvis-3d-label') ? 0.14 : 0.075;
+      var elasticity = el.classList.contains('jarvis-orb-label') ? 0.14 : 0.075;
       var stretch = Math.min(centerDist / 300, 1) * elasticity * fade;
       var scaleX = Math.max(0.95, 1 + Math.abs(nx) * stretch * 0.3 - Math.abs(ny) * stretch * 0.15);
       var scaleY = Math.max(0.95, 1 + Math.abs(ny) * stretch * 0.3 - Math.abs(nx) * stretch * 0.15);

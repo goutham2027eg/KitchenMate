@@ -1,0 +1,161 @@
+/* Shared workspace surfaces. Keep the translucent voice overlay independent. */
+body {
+  --workspace-forest: #183f32;
+  --workspace-sage: #e3efe2;
+  --workspace-action: #126548;
+  --lg-surface: var(--km-surface);
+  --lg-surface-chrome: var(--km-surface);
+  --lg-sheen-opacity: 0;
+  --lg-blur-surface: 0px;
+  --lg-blur-chrome: 0px;
+  --lg-shadow-card: 0 3px 12px #183f3208;
+}
+#kmGlobalBackground { display: none; }
+#kmMainContent { min-width: 0; scroll-padding-top: 5rem; }
+.km-skip {
+  position: fixed;
+  inset: .75rem auto auto .75rem;
+  z-index: 10000;
+  background: var(--km-surface);
+  padding: 12px 18px;
+  border-radius: 12px;
+  transform: translateY(-160%);
+}
+.km-skip:focus { transform: none; }
+body :is(button, a, input, textarea, select, summary):focus-visible {
+  outline: 3px solid var(--km-primary);
+  outline-offset: 3px;
+}
+body > aside:first-of-type {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: none;
+}
+body > aside a[aria-current], body > nav a[aria-current] {
+  background: var(--km-safe-bg);
+  color: var(--km-safe);
+  font-weight: 700;
+}
+.km-rail-link {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: .875rem;
+  font-weight: 500;
+  color: var(--km-text-muted);
+}
+.km-rail-link:hover { background: var(--km-surface-2); }
+body > aside nav a { min-height: 44px; }
+body > nav[aria-label="Mobile Navigation"] {
+  --lg-surface-modal: var(--km-surface);
+  padding-bottom: max(.375rem, env(safe-area-inset-bottom));
+}
+body > header button { min-height: 44px; min-width: 44px; }
+#kmMainContent .km-page-header { border: 0; padding-bottom: 0; gap: 16px; }
+.km-page-header > *, .km-page-actions > * { min-width: 0; }
+.km-page-title { overflow-wrap: anywhere; }
+.km-page-subtitle { font-size: .9375rem; }
+.km-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.km-page-actions :is(button,a), .maya-actions button {
+  min-height: 46px;
+  border-radius: 12px;
+  font-size: .875rem;
+  white-space: normal;
+}
+/* liquid_glass.css sets important gradients on these shared components. */
+#kmMainContent .lak-btn-primary {
+  background: var(--workspace-action) !important;
+  color: white !important;
+  box-shadow: none;
+}
+#kmMainContent .lak-btn-primary:hover { background: var(--workspace-forest) !important; }
+#kmMainContent :is(.lak-card,.kitchen-card,.food-card,.settings-section-card,.empty-state-card) {
+  background: var(--km-surface) !important;
+  border-radius: 16px;
+  backdrop-filter: none;
+  box-shadow: var(--lg-shadow-card);
+}
+#kmMainContent .km-input { min-width: 0; min-height: 46px; }
+.km-dashboard-hero {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--workspace-forest);
+  color: white;
+}
+.km-dashboard-hero > div { padding: clamp(22px, 3vw, 44px); align-self: center; }
+.km-dashboard-hero img { width: 100%; height: 100%; min-height: 260px; object-fit: cover; }
+.km-dashboard-hero h2 {
+  font: 700 clamp(1.65rem, 2.8vw, 2.375rem)/1.15 var(--font-display);
+  letter-spacing: -.035em;
+  margin: 12px 0;
+  color: white;
+}
+.km-eyebrow, .maya-intro .maya-kicker {
+  font-size: .75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: var(--workspace-sage);
+}
+#dashSummary { color: var(--workspace-sage); line-height: 1.6; }
+.km-dashboard-hero .km-page-actions { margin-top: 24px; }
+#kmMainContent :is(.km-dashboard-hero,.maya-intro) .lak-btn-primary {
+  color: var(--workspace-forest) !important;
+  background: var(--workspace-sage) !important;
+}
+#kmMainContent :is(.km-dashboard-hero,.maya-intro) .lak-btn-primary:hover { background: white !important; }
+#kmMainContent :is(.km-dashboard-hero,.maya-intro) .lak-btn-secondary {
+  background: transparent !important;
+  color: white !important;
+  border: 1px solid #ffffff80 !important;
+}
+#kmMainContent :is(.km-dashboard-hero,.maya-intro) :focus-visible { outline-color: white; }
+.km-recipe-link { display: inline-flex; align-items: center; color: white; text-decoration: underline; text-underline-offset: 4px; }
+#dashLoadError:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  color: var(--km-danger);
+  background: var(--km-danger-bg);
+  border-radius: 16px;
+}
+#kmMainContent .maya-studio { padding: 0; gap: 0; align-items: stretch; overflow: hidden; }
+.maya-studio .maya-intro {
+  background: var(--workspace-forest);
+  color: var(--workspace-sage);
+  padding: clamp(18px, 3vw, 36px);
+  grid-template-columns: clamp(64px, 7vw, 104px) minmax(0, 1fr);
+}
+.maya-studio .maya-intro h1 { color: white; }
+.maya-studio .maya-intro .maya-actions svg { color: inherit; }
+.maya-studio .maya-starters { padding: clamp(20px, 3vw, 36px); background: var(--km-surface); }
+.maya-studio .maya-starters button { min-height: 48px; }
+@media (max-width: 1050px) {
+  .km-page-header { flex-direction: column; align-items: stretch; }
+  .km-dashboard-hero { grid-template-columns: 1fr; }
+  .km-dashboard-hero img { grid-row: 1; height: clamp(128px, 24vw, 190px); min-height: 0; }
+  #kmMainContent .maya-studio { grid-template-columns: 1fr; }
+}
+@media (max-width: 767px) {
+  .km-page-title { font-size: 1.625rem; }
+  .km-page-actions > :is(a,button) { flex: 1 1 auto; justify-content: center; }
+  #kmMainContent .km-input { font-size: 1rem; }
+  #kmMainContent { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+}
+#kmNotificationSettingsPage input { min-width: 0; }
+#monthlySpendingChart, #productPriceTrendChart { max-width: 100%; }
+@media (prefers-reduced-motion: reduce) {
+  #kmMainContent .page-stagger > * { opacity: 1; animation: none !important; }
+  #kmMainContent, html { scroll-behavior: auto !important; }
+  #kmMainContent :is(.page-transition,.page-stagger,.lak-card,.lak-btn-primary) {
+    animation: none !important;
+    transition: none !important;
+  }
+}

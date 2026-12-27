@@ -4,6 +4,20 @@
  * live notifications, and automated expiry alerts.
  */
 
+// Keep the persistent inbox and event stream, but present one expiry action.
+function presentExpiryAlert(alert, fallbackType) {
+  const url = alert.action_url || '/use-first';
+  const label = alert.action_label || 'View Use First';
+  if (window.jarvisOrb?.isOpen && window.jarvisOrb.showContextAlert) {
+    window.jarvisOrb.showContextAlert(alert.message, label, url);
+  } else {
+    window.showToast?.(alert.message, alert.type || fallbackType, {
+      label,
+      callback: () => { window.location.href = url; }
+    });
+  }
+}
+
 class SSEClient {
   constructor() {
     this.eventSource = null;
@@ -121,18 +135,7 @@ class SSEClient {
         }
         sessionStorage.setItem(alertKey, 'true');
 
-        const action = {
-          label: data.action_label || 'View Use First',
-          callback: () => { window.location.href = data.action_url || '/use-first'; }
-        };
-
-        window.showToast?.(data.message, data.type || 'warning', action);
-
-        const beaconMsg = data.status === 'today'
-          ? `🚨 ${data.item_name} expires today!`
-          : (data.status === 'expired' ? `🚨 ${data.item_name} expired!` : `⚠️ ${data.item_name} expires soon`);
-        window.jarvisOrb?.showContextAlert?.(beaconMsg, data.action_label || 'View', data.action_url || '/use-first');
-        window.jarvisCompanion3D?.showContextAlert?.(beaconMsg, data.action_label || 'View', data.action_url || '/use-first');
+        presentExpiryAlert(data, 'warning');
       });
 
       this.eventSource.addEventListener('notification.new', (e) => {
@@ -275,18 +278,7 @@ class SSEClient {
           const alertKey = `km_seen_alert_${topAlert.item_id || topAlert.item_name}_${topAlert.status || topAlert.days_left}`;
           if (!sessionStorage.getItem(alertKey)) {
             sessionStorage.setItem(alertKey, 'true');
-            const action = {
-              label: topAlert.action_label || 'View Use First',
-              callback: () => { window.location.href = topAlert.action_url || '/use-first'; }
-            };
-            setTimeout(() => {
-              window.showToast?.(topAlert.message, topAlert.type || 'danger', action);
-              const beaconMsg = topAlert.status === 'today'
-                ? `🚨 ${topAlert.item_name} expires today!`
-                : (topAlert.status === 'expired' ? `🚨 ${topAlert.item_name} expired!` : `⚠️ ${topAlert.item_name} expires soon`);
-              window.jarvisOrb?.showContextAlert?.(beaconMsg, topAlert.action_label || 'Cook Now', topAlert.action_url || '/food-rescue');
-              window.jarvisCompanion3D?.showContextAlert?.(beaconMsg, topAlert.action_label || 'Cook Now', topAlert.action_url || '/food-rescue');
-            }, 600);
+            setTimeout(() => presentExpiryAlert(topAlert, 'danger'), 600);
           }
         }
       }

@@ -1,5 +1,5 @@
 /**
- * Kitchen Mate Maya / Ravi - Floating Orb & 3D Companion Controller
+ * Kitchen Mate Maya / Ravi - Floating Orb Companion Controller
  * Synchronized with window.mayaVoice + Live Duplex, Vision Capture & Deep Grounded Research.
  */
 
@@ -179,6 +179,9 @@ class JarvisOrbController {
   }
 
   bindEvents() {
+    document.addEventListener('keydown', event => {
+      if (this.isOpen && event.key === 'Escape') this.closePanel();
+    });
     if (!this.orbBtn) return;
 
     this.orbBtn.addEventListener('click', (e) => {
@@ -208,6 +211,20 @@ class JarvisOrbController {
     }
 
     document.addEventListener('click', (e) => {
+      const launcher = e.target.closest('[data-maya-open], [data-maya-start], [data-maya-prompt]');
+      if (launcher) {
+        this.launcher = launcher;
+        if (launcher.hasAttribute('data-maya-start')) return this.startConversation();
+        this.openPanel();
+        const input = document.getElementById('jarvis-text-input');
+        if (input && launcher.dataset.mayaPrompt) {
+          input.value = launcher.dataset.mayaPrompt;
+          input.focus();
+        } else {
+          this.panel?.querySelector('.jarvis-close-btn')?.focus();
+        }
+        return;
+      }
       if (this.container && !this.container.contains(e.target)) {
         this.closePanel();
         this.closeContextMenu();
@@ -454,13 +471,28 @@ class JarvisOrbController {
   setState(newState) {
     this.state = newState;
     if (this.orbBtn) {
-      this.orbBtn.className = `jarvis-orb-btn jarvis-3d-companion state-${newState}`;
+      this.orbBtn.className = `jarvis-orb-btn jarvis-orb-companion state-${newState}`;
     }
     if (this.panel) {
       this.panel.setAttribute('data-voice-state', newState || 'idle');
     }
-    if (window.jarvisCompanion3D) {
-      window.jarvisCompanion3D.setState(newState);
+    const badgeEl = document.getElementById('jarvisStateBadge');
+    if (badgeEl) {
+      const labels = {
+        idle: 'Ready',
+        hover: 'Interact',
+        listening: 'Listening...',
+        live: 'Live Duplex',
+        thinking: 'Thinking...',
+        reasoning: 'Deep Think',
+        processing: 'Processing...',
+        doing: 'Executing...',
+        speaking: 'Speaking...',
+        interrupted: 'Interrupted',
+        done: 'Completed',
+        error: 'Alert',
+      };
+      badgeEl.innerText = labels[newState] || 'Ready';
     }
   }
 
@@ -478,12 +510,12 @@ class JarvisOrbController {
       if (this.isContinuous) {
         this.convToggleBtn.className = 'jarvis-btn-conv-toggle state-active';
         if (this.convIcon) this.convIcon.innerHTML = svgStop;
-        if (this.convLabel) this.convLabel.innerText = 'End Real-Time Call';
+        if (this.convLabel) this.convLabel.innerText = 'End conversation';
         if (this.activeToolsContainer) this.activeToolsContainer.classList.remove('hidden');
       } else {
         this.convToggleBtn.className = 'jarvis-btn-conv-toggle state-start';
         if (this.convIcon) this.convIcon.innerHTML = svgMic;
-        if (this.convLabel) this.convLabel.innerText = 'Start Real-Time Conversation';
+        if (this.convLabel) this.convLabel.innerText = 'Start talking';
         if (this.activeToolsContainer) this.activeToolsContainer.classList.add('hidden');
       }
     }
@@ -500,7 +532,7 @@ class JarvisOrbController {
 
     if (this.liveToggleBtn) {
       this.liveToggleBtn.classList.toggle('is-active', this.isLiveDuplex);
-      if (this.liveLabel) this.liveLabel.innerText = this.isLiveDuplex ? 'Live On' : 'Live Duplex';
+      if (this.liveLabel) this.liveLabel.innerText = this.isLiveDuplex ? 'Live On' : 'Live audio';
     }
 
     if (this.deepToggleBtn) {
@@ -523,7 +555,11 @@ class JarvisOrbController {
 
   closePanel() {
     this.isOpen = false;
-    if (this.panel) this.panel.classList.remove('open');
+    if (this.panel?.contains(document.activeElement)) {
+      (this.launcher || document.getElementById('jarvis-orb-btn'))?.focus();
+    }
+    this.launcher = null;
+    this.panel?.classList.remove('open');
   }
 
   toggleContextMenu() {

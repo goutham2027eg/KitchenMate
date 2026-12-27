@@ -2,8 +2,7 @@
  * Kitchen Mate — React Bits Vanilla Port Layer
  * Adapted from DavidHDev/react-bits (MIT + Commons Clause)
  * Ported components:
- *   1. ClickSpark     (canvas burst overlay, #rbClickSparkCanvas)
- *   2. BlurText       (word-by-word de-blur reveal on titles)
+ *   1. BlurText       (word-by-word de-blur reveal on titles)
  *   3. ShinyText      (sweeping sunlight shimmer on eyebrows/accents)
  *   4. CountUp        (spring-eased counter roll-up on live KPI numbers)
  *   5. Magnet         (spring pointer pull via CSS `translate` property)
@@ -38,23 +37,13 @@ html.dark {
   --rb-star-c: #FDE68A;
 }
 
-/* ---------- 1. ClickSpark Canvas Overlay ---------- */
-#rbClickSparkCanvas {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 9999;
-}
-
 /* ---------- 2. BlurText Word-by-Word Reveal ---------- */
 .rb-blur-word {
   display: inline-block;
   will-change: transform, opacity, filter;
   opacity: 0;
   filter: blur(8px);
-  transform: translate3d(0, 14px, 0) scale(0.98);
+  transform: translate(0, 14px) scale(0.98);
   transition:
     opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1) var(--rb-bw-delay, 0ms),
     filter 0.56s cubic-bezier(0.22, 1, 0.36, 1) var(--rb-bw-delay, 0ms),
@@ -64,12 +53,11 @@ html.dark {
 .rb-blur-ready .rb-blur-word {
   opacity: 1;
   filter: blur(0px);
-  transform: translate3d(0, 0, 0) scale(1);
+  transform: translate(0, 0) scale(1);
 }
 
 /* ---------- 3. ShinyText Sweeping Specular Gradient ---------- */
 .rb-shiny,
-.s3d-hero-eyebrow > span:not(.s3d-hero-dot),
 #kmTopPageTitle {
   background-image: linear-gradient(
     115deg,
@@ -180,37 +168,13 @@ html.dark {
   100% { scale: 1; }
 }
 
-/* ---------- 8. Toggle-Off & Reduced Motion Safeguards ---------- */
-html.s3d-off #rbClickSparkCanvas,
-html.s3d-off .rb-spotlight-ring,
-html.s3d-off .rb-star-border::before {
-  display: none !important;
-}
-
-html.s3d-off .rb-shiny,
-html.s3d-off .s3d-hero-eyebrow > span:not(.s3d-hero-dot),
-html.s3d-off #kmTopPageTitle {
-  animation: none !important;
-  -webkit-text-fill-color: currentColor;
-  color: inherit;
-  background-image: none;
-}
-
-html.s3d-off .rb-blur-word {
-  opacity: 1 !important;
-  filter: none !important;
-  transform: none !important;
-  transition: none !important;
-}
-
+/* ---------- 8. Reduced Motion Safeguards ---------- */
 @media (prefers-reduced-motion: reduce) {
-  #rbClickSparkCanvas,
   .rb-spotlight-ring,
   .rb-star-border::before {
     display: none !important;
   }
   .rb-shiny,
-  .s3d-hero-eyebrow > span:not(.s3d-hero-dot),
   #kmTopPageTitle {
     animation: none !important;
     -webkit-text-fill-color: currentColor;

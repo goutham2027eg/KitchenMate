@@ -336,7 +336,7 @@ window.burstConfetti = function(x, y) {
       p.rotation += p.vRot;
       p.opacity = Math.max(0, 1 - dt / 1.5);
 
-      p.el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) rotate(${p.rotation}deg)`;
+      p.el.style.transform = `translate(${p.x}px, ${p.y}px) rotate(${p.rotation}deg)`;
       p.el.style.opacity = p.opacity;
     });
 

@@ -195,13 +195,13 @@ html.dark {
 }
 
 @keyframes kmLgDriftA {
-  from { transform: translate3d(0, 0, 0) scale(1); }
-  to   { transform: translate3d(-4vw, 3vw, 0) scale(1.08); }
+  from { transform: translate(0, 0) scale(1); }
+  to   { transform: translate(-4vw, 3vw) scale(1.08); }
 }
 
 @keyframes kmLgDriftB {
-  from { transform: translate3d(0, 0, 0) scale(1); }
-  to   { transform: translate3d(5vw, -3vw, 0) scale(1.06); }
+  from { transform: translate(0, 0) scale(1); }
+  to   { transform: translate(5vw, -3vw) scale(1.06); }
 }
 
 /* ==========================================================================
@@ -320,7 +320,7 @@ html[data-lg-engine="svg"] .jarvis-context-menu.open {
   border-color: var(--lg-border-outer) !important;
 }
 
-.jarvis-3d-label {
+.jarvis-orb-label {
   background: var(--lg-surface-pill) !important;
   backdrop-filter: blur(14px) saturate(var(--lg-sat-strong));
   -webkit-backdrop-filter: blur(14px) saturate(var(--lg-sat-strong));
@@ -328,7 +328,7 @@ html[data-lg-engine="svg"] .jarvis-context-menu.open {
   box-shadow: var(--lg-shadow-card) !important;
 }
 
-html[data-lg-engine="svg"] .jarvis-3d-label {
+html[data-lg-engine="svg"] .jarvis-orb-label {
   backdrop-filter: blur(14px) saturate(var(--lg-sat-strong)) url(#km-lg-filter-pill);
 }
 
@@ -602,7 +602,7 @@ textarea[class*="bg-[var(--km-surface)]"]:focus {
 #kmNotifDropdown.km-lg-rim {
   position: fixed;
 }
-.jarvis-3d-label.km-lg-rim {
+.jarvis-orb-label.km-lg-rim {
   position: absolute;
 }
 

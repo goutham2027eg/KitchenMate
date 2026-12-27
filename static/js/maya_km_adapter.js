@@ -1,7 +1,7 @@
 /**
  * Kitchen Mate v2 — External Adapter for Transferred OLD_PROJECT Maya Voice Assistant
  * Bridges Kitchen Mate v2 DOM/PJAX/Theme/Cart events without modifying the original
- * maya_voice.js, jarvis_orb.js, jarvis_actions.js, or jarvis_3d_companion.js files.
+ * maya_voice.js, jarvis_orb.js, or jarvis_actions.js files.
  */
 (function () {
   // 1. Provide compatibility helpers expected by settings.html without altering maya_voice.js
