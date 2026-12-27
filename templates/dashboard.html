@@ -26,15 +26,15 @@
     </div>
   </header>
 
-  <!-- Interactive 3D Spatial Kitchen Hero Stage -->
-  <section class="s3d-hero-stage" aria-label="Live 3D Kitchen Overview">
-    <div class="s3d-hero-copy space-y-3">
-      <span class="s3d-hero-eyebrow">
-        <span class="s3d-hero-dot" aria-hidden="true"></span>
-        <span>Spatial Kitchen Engine &middot; Live</span>
+  <!-- Smart Kitchen Hero Overview -->
+  <section class="km-dashboard-hero lak-card p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6" aria-label="Smart Kitchen Overview">
+    <div class="space-y-3 max-w-xl">
+      <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-[0.14em] bg-[var(--km-surface-2)] border border-[var(--km-border)] text-[var(--km-primary)]">
+        <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
+        <span>Smart Kitchen &middot; Live</span>
       </span>
       <h2 class="font-display font-extrabold text-2xl sm:text-3xl tracking-tight text-[var(--km-text)] leading-tight">
-        Your Smart Pantry,<br>in Living 3D Depth
+        Your Smart Pantry,<br>at a Glance
       </h2>
       <p class="text-xs sm:text-sm text-[var(--km-text-muted)] max-w-md leading-relaxed">
         Track freshness windows, rescue expiring ingredients, and orchestrate meals hands-free with {{ user.buddy_name or 'Maya' }} Voice AI.
@@ -49,27 +49,18 @@
       </div>
     </div>
 
-    <div class="s3d-hero-viewport" aria-hidden="true">
-      <div class="s3d-gyro-assembly">
-        <div class="s3d-gyro-ring r1"></div>
-        <div class="s3d-gyro-ring r2"></div>
-        <div class="s3d-gyro-ring r3"></div>
-        <div class="s3d-core-sphere">
-          <span class="font-display font-extrabold text-2xl tabular-nums leading-none" id="s3dHeroTotal">0</span>
-          <span class="text-[9px] uppercase tracking-widest opacity-85 mt-1">Items</span>
-        </div>
-        <div class="s3d-float-chip c1">
-          <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-          <span><strong class="font-mono tabular-nums" id="s3dHeroSoon">0</strong> soon</span>
-        </div>
-        <div class="s3d-float-chip c2">
-          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-          <span><strong class="font-mono tabular-nums" id="s3dHeroSaved">0</strong> saved</span>
-        </div>
-        <div class="s3d-float-chip c3">
-          <span class="w-2 h-2 rounded-full bg-[var(--km-primary)]"></span>
-          <span class="font-mono">3D Live</span>
-        </div>
+    <div class="grid grid-cols-3 gap-3 shrink-0 w-full lg:w-auto lg:min-w-[300px]">
+      <div class="p-3.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-center">
+        <div id="dashHeroTotal" class="font-display font-extrabold text-2xl tabular-nums text-[var(--km-text)] leading-none">0</div>
+        <div class="text-[10px] font-semibold uppercase tracking-wider text-[var(--km-text-muted)] mt-1.5">Items</div>
+      </div>
+      <div class="p-3.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-center">
+        <div id="dashHeroSoon" class="font-display font-extrabold text-2xl tabular-nums text-amber-700 dark:text-amber-300 leading-none">0</div>
+        <div class="text-[10px] font-semibold uppercase tracking-wider text-[var(--km-text-muted)] mt-1.5">Soon</div>
+      </div>
+      <div class="p-3.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-center">
+        <div id="dashHeroSaved" class="font-display font-extrabold text-2xl tabular-nums text-emerald-700 dark:text-emerald-300 leading-none">0</div>
+        <div class="text-[10px] font-semibold uppercase tracking-wider text-[var(--km-text-muted)] mt-1.5">Saved</div>
       </div>
     </div>
   </section>
@@ -109,7 +100,7 @@
     <div class="px-5 py-4 border-b border-[var(--km-border-light)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div class="space-y-0.5">
         <div class="flex items-center gap-2">
-          <span class="rb-shiny text-[10.5px] font-bold uppercase tracking-[0.14em]">Food Waste Intelligence</span>
+          <span class="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[var(--km-primary)]">Food Waste Intelligence</span>
           <span id="fwiRangeBadge" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[var(--km-surface-2)] border border-[var(--km-border)] text-[var(--km-text-muted)]">6M</span>
         </div>
         <h2 class="font-display font-bold text-lg text-[var(--km-text)]">Monthly Waste, Money Saved &amp; Top Wasted Items</h2>
@@ -439,9 +430,9 @@
       if (elCartTotal) elCartTotal.textContent = `Est. ₹${cartTotal.toFixed(2)}`;
       if (elSaved) elSaved.textContent = String(foodSaved);
 
-      const heroTotal = document.getElementById('s3dHeroTotal');
-      const heroSoon = document.getElementById('s3dHeroSoon');
-      const heroSaved = document.getElementById('s3dHeroSaved');
+      const heroTotal = document.getElementById('dashHeroTotal');
+      const heroSoon = document.getElementById('dashHeroSoon');
+      const heroSaved = document.getElementById('dashHeroSaved');
       if (heroTotal) heroTotal.textContent = String(totalItems);
       if (heroSoon) heroSoon.textContent = String(expiringSoon);
       if (heroSaved) heroSaved.textContent = String(foodSaved);

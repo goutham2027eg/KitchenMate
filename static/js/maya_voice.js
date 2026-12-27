@@ -433,7 +433,7 @@ class MayaVoiceEngine {
     // Update Visual Controls Across All Kitchen Mate Components
     this.syncUI(newState, message, detail);
 
-    // Dispatch global CustomEvents for external components (3D scene, orb, charts)
+    // Dispatch global CustomEvents for external components (orb, charts)
     window.dispatchEvent(new CustomEvent('maya:state-change', {
       detail: {
         state: newState.toLowerCase(),
@@ -630,9 +630,9 @@ class MayaVoiceEngine {
   syncUI(st, message, detail) {
     const orbState = this.mapToOrbState(st);
 
-    // 1. Orb Button & 3D Entity
+    // 1. Orb Button
     if (this.dom.orbBtn) {
-      this.dom.orbBtn.className = `jarvis-orb-btn jarvis-3d-companion state-${orbState}`;
+      this.dom.orbBtn.className = `jarvis-orb-btn jarvis-orb-companion state-${orbState}`;
     }
 
     // 2. Panel State Badge & Label

@@ -118,7 +118,7 @@ test.after(async () => {
   }
 });
 
-test('MAYA-01. Transferred UI assets, 3D orb, assistant page, and zero duplicate TTS in food_rescue', async () => {
+test('MAYA-01. Transferred UI assets, 2D orb (no 3D/Three.js), assistant page, and zero duplicate TTS in food_rescue', async () => {
   for (const page of ['/kitchen', '/assistant', '/food-rescue', '/settings']) {
     const res = await fetch(`${baseUrl}${page}`);
     assert.equal(res.status, 200, `Expected 200 on ${page}`);
@@ -128,7 +128,9 @@ test('MAYA-01. Transferred UI assets, 3D orb, assistant page, and zero duplicate
     assert.ok(html.includes('/static/js/maya_voice.js'), `maya_voice.js missing on ${page}`);
     assert.ok(html.includes('/static/js/jarvis_orb.js'), `jarvis_orb.js missing on ${page}`);
     assert.ok(html.includes('/static/js/jarvis_actions.js'), `jarvis_actions.js missing on ${page}`);
-    assert.ok(html.includes('/static/js/jarvis_3d_companion.js'), `jarvis_3d_companion.js missing on ${page}`);
+    assert.ok(!html.includes('/static/js/jarvis_3d_companion.js'), `jarvis_3d_companion.js should be removed from ${page}`);
+    assert.ok(!html.includes('/static/js/spatial_3d.js'), `spatial_3d.js should be removed from ${page}`);
+    assert.ok(!html.includes('three.min.js'), `three.min.js should be removed from ${page}`);
     assert.ok(html.includes('/static/css/voice.css'), `voice.css missing on ${page}`);
     assert.ok(html.includes('/static/css/jarvis_orb.css'), `jarvis_orb.css missing on ${page}`);
     assert.ok(html.includes('/static/css/jarvis_actions.css'), `jarvis_actions.css missing on ${page}`);

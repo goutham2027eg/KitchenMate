@@ -132,7 +132,6 @@ class SSEClient {
           ? `🚨 ${data.item_name} expires today!`
           : (data.status === 'expired' ? `🚨 ${data.item_name} expired!` : `⚠️ ${data.item_name} expires soon`);
         window.jarvisOrb?.showContextAlert?.(beaconMsg, data.action_label || 'View', data.action_url || '/use-first');
-        window.jarvisCompanion3D?.showContextAlert?.(beaconMsg, data.action_label || 'View', data.action_url || '/use-first');
       });
 
       this.eventSource.addEventListener('notification.new', (e) => {
@@ -285,7 +284,6 @@ class SSEClient {
                 ? `🚨 ${topAlert.item_name} expires today!`
                 : (topAlert.status === 'expired' ? `🚨 ${topAlert.item_name} expired!` : `⚠️ ${topAlert.item_name} expires soon`);
               window.jarvisOrb?.showContextAlert?.(beaconMsg, topAlert.action_label || 'Cook Now', topAlert.action_url || '/food-rescue');
-              window.jarvisCompanion3D?.showContextAlert?.(beaconMsg, topAlert.action_label || 'Cook Now', topAlert.action_url || '/food-rescue');
             }, 600);
           }
         }

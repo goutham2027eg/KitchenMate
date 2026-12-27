@@ -48,15 +48,12 @@
   <link rel="stylesheet" href="/static/css/themes.css">
   <link rel="stylesheet" href="/static/css/style.css?v=1.1">
   <link rel="stylesheet" href="/static/css/jarvis_actions.css">
-  <link rel="stylesheet" href="/static/css/jarvis_orb.css">
+  <link rel="stylesheet" href="/static/css/jarvis_orb.css?v=5.3">
   <link rel="stylesheet" href="/static/css/motion.css">
   <link rel="stylesheet" href="/static/css/voice.css">
   <link rel="stylesheet" href="/static/css/maya_kitchen.css">
   <link rel="stylesheet" href="/static/css/premium.css">
   <link rel="stylesheet" href="/static/css/visualizations.css">
-  <link rel="stylesheet" href="/static/css/liquid_glass.css?v=1.0">
-  <link rel="stylesheet" href="/static/css/spatial_3d.css?v=1.1">
-  <link rel="stylesheet" href="/static/css/react_bits.css?v=1.0">
   <meta name="csrf-token" content="{{ csrf_token }}">
 
   <script>
@@ -69,20 +66,11 @@
   <!-- Top Navigation Progress Indicator -->
   <div id="kmTopProgressBar"></div>
 
-  <!-- Architectural Workspace Canvas + Ambient 3D WebGL Stage -->
+  <!-- Architectural Workspace Canvas -->
   <div id="kmGlobalBackground" class="km-global-bg-container pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
     <div class="km-global-bg-image km-bg-{{ active_page or 'kitchen' }}"></div>
     <div class="km-global-bg-overlay"></div>
     <div class="km-global-bg-sunlight"></div>
-  </div>
-  <div id="kmSpatial3DStage" aria-hidden="true">
-    <canvas id="kmSpatial3DCanvas"></canvas>
-    <div class="s3d-horizon-grid"></div>
-    <div class="s3d-fallback-orbs">
-      <div class="s3d-fallback-ring s3d-fallback-ring-1"></div>
-      <div class="s3d-fallback-ring s3d-fallback-ring-2"></div>
-      <div class="s3d-fallback-ring s3d-fallback-ring-3"></div>
-    </div>
   </div>
 
   <!-- Toast Notification Container -->
@@ -249,10 +237,6 @@
       </div>
 
       <div class="flex items-center gap-2.5 shrink-0">
-        <button id="km3dToggleBtn" type="button" aria-pressed="true" title="Toggle 3D Spatial Effects">
-          <span class="s3d-toggle-dot" aria-hidden="true"></span>
-          <span id="km3dToggleLabel">3D ON</span>
-        </button>
         <button id="kmNotifBellBtn" type="button" aria-label="Notifications" aria-expanded="false" class="relative w-9 h-9 flex items-center justify-center rounded-lg bg-[var(--km-surface)] hover:border-[var(--primary-border)] border border-[var(--border)] text-[var(--km-text-muted)] hover:text-[var(--km-text)] transition-colors shrink-0">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
@@ -349,7 +333,7 @@
     </div>
   </div>
 
-  <!-- Floating 3D JARVIS AI Companion -->
+  <!-- Floating JARVIS AI Companion -->
   <div id="jarvis-orb-container" class="z-50">
     <!-- Slide-up Glass Interaction Panel -->
     <div id="jarvis-panel" class="jarvis-panel" data-voice-state="idle" role="dialog" aria-label="{{ user.buddy_name or 'Maya' }} Voice Assistant">
@@ -521,25 +505,20 @@
       </div>
     </div>
 
-    <!-- The Living 3D AI Companion Entity -->
-    <button id="jarvis-orb-btn" class="jarvis-orb-btn jarvis-3d-companion state-idle" title="{{ user.buddy_name or 'Maya' }} Kitchen AI Companion (Click to talk)" aria-label="{{ user.buddy_name or 'Maya' }} 3D AI Companion">
-      <!-- 3D Three.js Living Core Canvas -->
-      <div class="jarvis-3d-canvas-wrap">
-        <canvas id="jarvis3dCanvas"></canvas>
-      </div>
-
-      <!-- Living 2D Fallback Core (Active if WebGL is unavailable) -->
+    <!-- Floating AI Companion Orb -->
+    <button id="jarvis-orb-btn" class="jarvis-orb-btn jarvis-orb-companion state-idle" title="{{ user.buddy_name or 'Maya' }} Kitchen AI Companion (Click to talk)" aria-label="{{ user.buddy_name or 'Maya' }} AI Companion">
+      <!-- 2D Orb Core -->
       <div class="jarvis-2d-core">
         <div class="jarvis-2d-ring"></div>
         <svg class="w-6 h-6 text-[#1F2421]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
       </div>
 
-      <!-- Environmental Depth Floor Shadow & Ambient Aura -->
-      <div class="jarvis-3d-shadow"></div>
-      <div class="jarvis-3d-aura"></div>
+      <!-- Floor Shadow & Ambient Aura -->
+      <div class="jarvis-orb-shadow"></div>
+      <div class="jarvis-orb-aura"></div>
 
       <!-- Floating State Badge -->
-      <div class="jarvis-3d-label" id="jarvis3dLabel">
+      <div class="jarvis-orb-label" id="jarvisOrbLabel">
         <span class="jarvis-label-name">{{ user.buddy_name or 'Maya' }}</span>
         <span class="jarvis-label-state" id="jarvisStateBadge">Ready</span>
       </div>
@@ -547,25 +526,20 @@
   </div>
 
   <!-- Core Scripts -->
-  <script src="/static/js/app.js?v=3.1"></script>
+  <script src="/static/js/app.js?v=3.2"></script>
   <script src="/static/js/notifications.js?v=2.2"></script>
-  <script src="/static/js/sse.js?v=3.0"></script>
+  <script src="/static/js/sse.js?v=3.1"></script>
   <script src="/static/js/voice.js?v=5.0"></script>
   <script src="/static/js/maya_kitchen.js?v=1"></script>
-  <script src="/static/js/chat.js?v=6.0"></script>
-  <script src="/static/js/maya_voice.js?v=5.4"></script>
+  <script src="/static/js/chat.js?v=6.1"></script>
+  <script src="/static/js/maya_voice.js?v=5.5"></script>
   <script src="/static/js/maya_preferences.js?v=1"></script>
   <script src="/static/js/product_lookup.js"></script>
   <script src="/static/js/scan.js?v=2.5"></script>
   <script src="/static/js/jarvis_actions.js?v=6.0"></script>
-  <script src="/static/js/jarvis_orb.js?v=5.1"></script>
+  <script src="/static/js/jarvis_orb.js?v=5.3"></script>
   <script src="/static/js/cart.js?v=3.0"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="/static/js/spatial_3d.js?v=1.1"></script>
-  <script src="/static/js/react_bits.js?v=1.1" defer></script>
-  <script src="/static/js/jarvis_3d_companion.js"></script>
-  <script src="/static/js/maya_km_adapter.js?v=5.0"></script>
-  <script src="/static/js/liquid_glass.js?v=1.0" defer></script>
+  <script src="/static/js/maya_km_adapter.js?v=5.1"></script>
 
   <!-- Chart.js & Visualizations (loaded only on analytics/rescue pages for faster boot) -->
   {% if active_page in ['insights', 'price_intelligence', 'food_rescue'] %}

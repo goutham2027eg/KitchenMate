@@ -1,6 +1,6 @@
 /* ========================================================= */
-/* Kitchen Mate v2 — Floating 3D JARVIS AI Companion         */
-/* Living 3D Intelligence Entity & Glassmorphic Interaction  */
+/* Kitchen Mate v2 — Floating JARVIS AI Companion            */
+/* 2D Intelligence Orb & Interaction                         */
 /* ========================================================= */
 
 #jarvis-orb-container {
@@ -22,10 +22,10 @@
 }
 
 /* ========================================================= */
-/* 1. Floating 3D Living Companion Container                 */
+/* 1. Floating Companion Orb Container                       */
 /* ========================================================= */
 .jarvis-orb-btn,
-.jarvis-3d-companion {
+.jarvis-orb-companion {
   width: 92px;
   height: 92px;
   position: relative;
@@ -46,7 +46,7 @@
 
 @media (max-width: 640px) {
   .jarvis-orb-btn,
-  .jarvis-3d-companion {
+  .jarvis-orb-companion {
     width: 76px;
     height: 76px;
   }
@@ -56,36 +56,10 @@
   transform: scale(0.92);
 }
 
-/* 3D Canvas Canvas Wrapper */
-.jarvis-3d-canvas-wrap {
-  width: 88px;
-  height: 88px;
-  position: relative;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-
-@media (max-width: 640px) {
-  .jarvis-3d-canvas-wrap {
-    width: 72px;
-    height: 72px;
-  }
-}
-
-#jarvis3dCanvas {
-  width: 100% !important;
-  height: 100% !important;
-  display: block;
-  pointer-events: auto;
-}
-
 /* ========================================================= */
-/* 2. Floating Depth Floor Shadow & Ambient Aura             */
+/* 2. Floor Shadow & Ambient Aura                            */
 /* ========================================================= */
-.jarvis-3d-shadow {
+.jarvis-orb-shadow {
   position: absolute;
   bottom: 0px;
   width: 54px;
@@ -98,11 +72,11 @@
   filter: blur(2px);
 }
 
-[data-theme="dark"] .jarvis-3d-shadow {
+[data-theme="dark"] .jarvis-orb-shadow {
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0) 75%);
 }
 
-.jarvis-3d-aura {
+.jarvis-orb-aura {
   position: absolute;
   inset: 6px;
   border-radius: 50%;
@@ -113,14 +87,14 @@
   transition: background 0.4s ease, opacity 0.4s ease, transform 0.4s ease;
 }
 
-.jarvis-3d-companion:hover .jarvis-3d-aura {
+.jarvis-orb-companion:hover .jarvis-orb-aura {
   opacity: 1;
   transform: scale(1.15);
   background: radial-gradient(circle, rgba(245, 158, 11, 0.45) 0%, rgba(245, 158, 11, 0) 70%);
 }
 
 /* Energy Burst Wave on Click / Action */
-.jarvis-3d-aura.pulse-burst {
+.jarvis-orb-aura.pulse-burst {
   animation: auraBurst 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
@@ -131,30 +105,30 @@
 }
 
 /* State Aura Color Shifts */
-.jarvis-orb-btn.state-listening .jarvis-3d-aura {
+.jarvis-orb-btn.state-listening .jarvis-orb-aura {
   background: radial-gradient(circle, rgba(16, 185, 129, 0.45) 0%, rgba(16, 185, 129, 0) 70%);
 }
-.jarvis-orb-btn.state-thinking .jarvis-3d-aura,
-.jarvis-orb-btn.state-processing .jarvis-3d-aura {
+.jarvis-orb-btn.state-thinking .jarvis-orb-aura,
+.jarvis-orb-btn.state-processing .jarvis-orb-aura {
   background: radial-gradient(circle, rgba(139, 92, 246, 0.45) 0%, rgba(139, 92, 246, 0) 70%);
 }
-.jarvis-orb-btn.state-doing .jarvis-3d-aura {
+.jarvis-orb-btn.state-doing .jarvis-orb-aura {
   background: radial-gradient(circle, rgba(99, 102, 241, 0.45) 0%, rgba(99, 102, 241, 0) 70%);
 }
-.jarvis-orb-btn.state-speaking .jarvis-3d-aura {
+.jarvis-orb-btn.state-speaking .jarvis-orb-aura {
   background: radial-gradient(circle, rgba(6, 182, 212, 0.45) 0%, rgba(6, 182, 212, 0) 70%);
 }
-.jarvis-orb-btn.state-interrupted .jarvis-3d-aura {
+.jarvis-orb-btn.state-interrupted .jarvis-orb-aura {
   background: radial-gradient(circle, rgba(245, 158, 11, 0.5) 0%, rgba(245, 158, 11, 0) 70%);
 }
-.jarvis-orb-btn.state-error .jarvis-3d-aura {
+.jarvis-orb-btn.state-error .jarvis-orb-aura {
   background: radial-gradient(circle, rgba(239, 68, 68, 0.5) 0%, rgba(239, 68, 68, 0) 70%);
 }
 
 /* ========================================================= */
 /* 3. Dynamic Name & State Badge                             */
 /* ========================================================= */
-.jarvis-3d-label {
+.jarvis-orb-label {
   position: absolute;
   top: 100%;
   left: 50%;
@@ -284,18 +258,11 @@
 }
 
 /* ========================================================= */
-/* 5. WebGL 2D Fallback Living Core (When WebGL unavailable) */
+/* 5. 2D Orb Core                                            */
 /* ========================================================= */
-.fallback-2d #jarvis3dCanvas {
-  display: none !important;
-}
-
-.fallback-2d .jarvis-2d-core {
-  display: flex !important;
-}
-
 .jarvis-2d-core {
-  display: none;
+  display: flex;
+  z-index: 5;
   width: 64px;
   height: 64px;
   border-radius: 50%;
@@ -927,8 +894,8 @@
 /* Reduced Motion Override */
 @media (prefers-reduced-motion: reduce) {
   .jarvis-orb-btn,
-  .jarvis-3d-shadow,
-  .jarvis-3d-aura,
+  .jarvis-orb-shadow,
+  .jarvis-orb-aura,
   .jarvis-context-alert,
   .alert-beacon-dot,
   .jarvis-btn-conv-toggle,

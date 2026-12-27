@@ -1,5 +1,5 @@
 /**
- * Kitchen Mate Maya / Ravi - Floating Orb & 3D Companion Controller
+ * Kitchen Mate Maya / Ravi - Floating Orb Companion Controller
  * Synchronized with window.mayaVoice + Live Duplex, Vision Capture & Deep Grounded Research.
  */
 
@@ -454,13 +454,28 @@ class JarvisOrbController {
   setState(newState) {
     this.state = newState;
     if (this.orbBtn) {
-      this.orbBtn.className = `jarvis-orb-btn jarvis-3d-companion state-${newState}`;
+      this.orbBtn.className = `jarvis-orb-btn jarvis-orb-companion state-${newState}`;
     }
     if (this.panel) {
       this.panel.setAttribute('data-voice-state', newState || 'idle');
     }
-    if (window.jarvisCompanion3D) {
-      window.jarvisCompanion3D.setState(newState);
+    const badgeEl = document.getElementById('jarvisStateBadge');
+    if (badgeEl) {
+      const labels = {
+        idle: 'Ready',
+        hover: 'Interact',
+        listening: 'Listening...',
+        live: 'Live Duplex',
+        thinking: 'Thinking...',
+        reasoning: 'Deep Think',
+        processing: 'Processing...',
+        doing: 'Executing...',
+        speaking: 'Speaking...',
+        interrupted: 'Interrupted',
+        done: 'Completed',
+        error: 'Alert',
+      };
+      badgeEl.innerText = labels[newState] || 'Ready';
     }
   }
 
