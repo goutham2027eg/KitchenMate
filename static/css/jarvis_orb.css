@@ -16,8 +16,8 @@
 
 @media (max-width: 640px) {
   #jarvis-orb-container {
-    bottom: 84px; /* Dock cleanly above mobile nav */
-    right: 14px;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+    right: 12px;
   }
 }
 
@@ -47,8 +47,20 @@
 @media (max-width: 640px) {
   .jarvis-orb-btn,
   .jarvis-orb-companion {
-    width: 76px;
-    height: 76px;
+    width: 52px;
+    height: 52px;
+  }
+  .jarvis-orb-btn .jarvis-2d-core,
+  .jarvis-orb-companion .jarvis-2d-core {
+    width: 46px;
+    height: 46px;
+  }
+  .jarvis-orb-btn .jarvis-2d-ring,
+  .jarvis-orb-companion .jarvis-2d-ring {
+    inset: -5px;
+  }
+  .jarvis-orb-label {
+    display: none;
   }
 }
 
@@ -211,8 +223,7 @@
 
 @media (max-width: 640px) {
   .jarvis-context-alert {
-    right: 88px;
-    bottom: 18px;
+    display: none !important;
   }
 }
 
@@ -338,9 +349,14 @@
 
 @media (max-width: 640px) {
   .jarvis-panel {
-    bottom: 92px;
-    max-height: calc(100vh - 180px);
-    max-height: calc(100dvh - 180px);
+    position: fixed;
+    bottom: calc(128px + env(safe-area-inset-bottom, 0px));
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-width: none;
+    max-height: calc(100vh - 196px);
+    max-height: calc(100dvh - 196px);
   }
 }
 

@@ -71,7 +71,7 @@ button:active:not(:disabled), .btn-action:active:not(:disabled) {
 /* Floating Smooth Scroll to Top Button */
 .km-scroll-to-top {
   position: fixed;
-  bottom: 138px;
+  bottom: calc(130px + env(safe-area-inset-bottom, 0px));
   right: 16px;
   width: 38px;
   height: 38px;

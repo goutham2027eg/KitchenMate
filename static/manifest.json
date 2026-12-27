@@ -1,0 +1,19 @@
+{
+  "name": "Kitchen Mate",
+  "short_name": "Kitchen Mate",
+  "description": "Smart Kitchen Manager for pantry tracking, expiry alerts, and zero-waste cooking.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#141816",
+  "theme_color": "#1A4D3E",
+  "icons": [
+    {
+      "src": "/static/img/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

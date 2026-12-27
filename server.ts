@@ -164,6 +164,44 @@ app.get('/sw.js', (_req, res) => {
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.sendFile(path.join(staticDir, 'sw.js'));
 });
+app.get('/manifest.json', (_req, res) => {
+  res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.sendFile(path.join(staticDir, 'manifest.json'));
+});
+
+// Vercel Schedules expiry sweep endpoint (mounted before session/CSRF middleware; Bearer CRON_SECRET required)
+app.post('/api/cron/check-expiry', async (req: Request, res: Response) => {
+  const cronSecret = process.env.CRON_SECRET?.trim() || '';
+  if (cronSecret.length < 16) {
+    res.status(503).json({
+      error: 'CRON_SECRET is not configured on this environment (min 16 characters required).',
+    });
+    return;
+  }
+
+  const authHeader = String(req.headers.authorization || '');
+  const expected = `Bearer ${cronSecret}`;
+  const actualBuf = Buffer.from(authHeader);
+  const expectedBuf = Buffer.from(expected);
+  if (actualBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(actualBuf, expectedBuf)) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
+  try {
+    const result = await notificationScheduler.runDuePass();
+    res.json({
+      ok: true,
+      sessionsSwept: result.sessionsSwept,
+      emittedCount: result.emittedCount,
+      jobs: result.jobs,
+    });
+  } catch (err: any) {
+    console.error('[Cron] check-expiry failed:', err?.message || err);
+    res.status(500).json({ ok: false, error: 'Expiry sweep failed' });
+  }
+});
 
 // Session, CSRF & Rate Limit protection
 const sessionCsrfTokens = new Map<string, string>();

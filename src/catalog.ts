@@ -284,7 +284,7 @@ export function createSeedRecipes(): RecipeRecord[] {
         'In a small pan, heat ghee. Add mustard seeds, cumin, crushed garlic, and sliced green chilli. Let it splutter for 30 seconds (tadka).',
         'Pour the sizzling tadka over the mashed hot dal, mix well, and serve steaming over warm rice!',
       ],
-      image_url: 'dal_rice',
+      image_url: '/static/img/food_grains.jpg',
       created_at: now,
     },
     {
@@ -318,7 +318,7 @@ export function createSeedRecipes(): RecipeRecord[] {
         'Roast on medium flame uncovered for 8-10 minutes until edges turn delightfully crisp and golden.',
         'Garnish with freshly chopped green coriander. Serve hot with rotis or dal!',
       ],
-      image_url: 'aloo_jeera',
+      image_url: '/static/img/atelier_fresh_harvest.jpg',
       created_at: now,
     },
     {
@@ -353,7 +353,7 @@ export function createSeedRecipes(): RecipeRecord[] {
         'Stir in turmeric powder and salt, then gently fold in softened poha and roasted peanuts. Cover and steam on low heat for 2 minutes.',
         'Turn off flame, drizzle fresh lemon juice, toss gently, and serve warm!',
       ],
-      image_url: 'poha',
+      image_url: '/static/img/recipe_vegetable_upma.jpg',
       created_at: now,
     },
     {
@@ -388,7 +388,7 @@ export function createSeedRecipes(): RecipeRecord[] {
         'In a small ladle, heat ghee. Splutter mustard seeds, hing, and curry leaves. Pour sizzling tadka into the pot.',
         'Top with plenty of fresh coriander leaves. Enjoy as a comforting soup or mix with hot rice!',
       ],
-      image_url: 'rasam',
+      image_url: '/static/img/recipe_tomato_rice.jpg',
       created_at: now,
     },
     {
@@ -421,7 +421,7 @@ export function createSeedRecipes(): RecipeRecord[] {
         'Pour in 1/2 cup milk. Bring to a vigorous boil, then lower flame and let it rise twice for a rich body.',
         'Strain hot chai through a fine mesh strainer directly into your favourite cup. Sip warm!',
       ],
-      image_url: 'chai',
+      image_url: '/static/img/food_dairy.jpg',
       created_at: now,
     },
     {
@@ -452,7 +452,7 @@ export function createSeedRecipes(): RecipeRecord[] {
         'Drizzle 1 tsp oil or ghee around the edges and center. Roast on medium flame until edges lift and base turns crisp golden.',
         'Fold the dosa in half or roll into a cylinder. Serve piping hot with coconut chutney and sambar!',
       ],
-      image_url: 'dosa',
+      image_url: '/static/img/masala_dosa.jpg',
       created_at: now,
     },
   ];

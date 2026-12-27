@@ -223,7 +223,7 @@
         </div>
 
         <div class="relative rounded-2xl overflow-hidden my-2.5 h-32 border border-[var(--km-border)] km-media-frame">
-          <img id="hudTopRecipeImg" src="/assets/canva/food_rescue_hero.webp" alt="Recommended Rescue Dish" class="w-full h-full object-cover">
+          <img id="hudTopRecipeImg" src="/assets/canva/food_rescue_hero.webp" onerror="this.onerror=null;this.src='/static/img/atelier_rescue_dish.jpg';" alt="Recommended Rescue Dish" class="w-full h-full object-cover">
           <span id="hudTopRecipeTag" class="absolute bottom-2 left-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[var(--km-surface)]/95 text-[var(--km-text)] border border-[var(--km-border)]">Fresh Pick</span>
         </div>
 
@@ -416,9 +416,10 @@ async function loadHudPantryItems() {
         if (tagEl && (top.dietary_type || top.category)) tagEl.textContent = top.dietary_type || top.category;
         if (metaEl) metaEl.textContent = `${recMins} mins · ${recMatch > 0 ? Math.round(recMatch) + '% pantry match' : 'Ready to cook'}`;
         if (imgEl && top.image_url) {
-          imgEl.src = top.image_url.startsWith('/') || top.image_url.startsWith('http')
-            ? top.image_url
-            : `/static/img/${top.image_url}.jpg`;
+          const rawUrl = String(top.image_url);
+          imgEl.src = rawUrl.startsWith('/') || rawUrl.startsWith('http')
+            ? rawUrl
+            : '/static/img/atelier_rescue_dish.jpg';
         }
       }
     }
