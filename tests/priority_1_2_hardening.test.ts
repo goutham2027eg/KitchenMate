@@ -116,6 +116,16 @@ test('P1-ENV-01. Environment validator enforces strong secrets in production and
 
   const badPort = validateEnv({ PORT: '99999' });
   assert.equal(badPort.ok, false);
+
+  const vercelWarn = validateEnv({ NODE_ENV: 'production', SECRET_KEY: realSecret, VERCEL: '1' });
+  assert.equal(vercelWarn.summary.database_mode, 'sqlite_ephemeral_vercel');
+  assert.equal(vercelWarn.summary.persistent_db_configured, false);
+  assert.ok(vercelWarn.warnings.some((w) => w.includes('/tmp/kitchenmate.db')));
+
+  const groqWarn = validateEnv({ GROQ_API_KEY: 'gsk_placeholder_for_test_only' });
+  assert.equal(groqWarn.summary.groq_key_present_unwired, true);
+  assert.ok(groqWarn.warnings.some((w) => w.includes('GROQ_API_KEY')));
+  assert.equal(JSON.stringify(groqWarn.summary).includes('gsk_placeholder_for_test_only'), false);
 });
 
 test('P1-HTTP-01. Sensitive paths are blocked via HTTP and malformed JSON returns clean 400 without stack trace', async () => {

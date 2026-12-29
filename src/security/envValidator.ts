@@ -6,17 +6,27 @@ export interface EnvValidationResult {
   summary: SafeStartupSummary;
 }
 
+export type DatabaseMode =
+  | 'memory'
+  | 'sqlite_local'
+  | 'sqlite_ephemeral_vercel'
+  | 'database_url_unwired';
+
 export interface SafeStartupSummary {
   node_env: string;
   port: number;
   database_configured: boolean;
+  database_mode: DatabaseMode;
+  persistent_db_configured: boolean;
   secret_key_set: boolean;
   secret_key_strong: boolean;
   internal_secret_set: boolean;
+  notification_mode: 'browser_popup_only';
   vapid_configured: boolean;
   email_provider: string;
   email_webhook_secret_set: boolean;
   gemini_configured: boolean;
+  groq_key_present_unwired: boolean;
   local_llm_enabled: boolean;
   default_timezone: string;
 }
@@ -54,18 +64,36 @@ export function getSafeStartupSummary(env: NodeJS.ProcessEnv = process.env): Saf
   const vapidPub = String(env.VAPID_PUBLIC_KEY || '').trim();
   const vapidPriv = String(env.VAPID_PRIVATE_KEY || '').trim();
   const defaultTz = String(env.DEFAULT_TIMEZONE || 'Asia/Kolkata').trim() || 'Asia/Kolkata';
+  const hasDatabaseUrl = Boolean(String(env.DATABASE_URL || '').trim());
+  const isVercel = Boolean(String(env.VERCEL || '').trim());
+  const isMemory =
+    env.KM_SQLITE_IN_MEMORY === '1' ||
+    (env.KM_NO_LISTEN === '1' && env.KM_FORCE_DISK_DB !== '1');
+
+  let databaseMode: DatabaseMode = 'sqlite_local';
+  if (hasDatabaseUrl) {
+    databaseMode = 'database_url_unwired';
+  } else if (isMemory) {
+    databaseMode = 'memory';
+  } else if (isVercel) {
+    databaseMode = 'sqlite_ephemeral_vercel';
+  }
 
   return {
     node_env: String(env.NODE_ENV || 'development').trim(),
     port: Number(env.PORT) || 3000,
-    database_configured: Boolean(String(env.DATABASE_PATH || '').trim()),
+    database_configured: hasDatabaseUrl || Boolean(String(env.DATABASE_PATH || '').trim()),
+    database_mode: databaseMode,
+    persistent_db_configured: !isVercel && !isMemory && !hasDatabaseUrl,
     secret_key_set: secret.length > 0 && !isPlaceholderSecret(secret),
     secret_key_strong: secret.length >= 32 && !isPlaceholderSecret(secret),
     internal_secret_set: Boolean(String(env.KM_INTERNAL_SECRET || '').trim()),
+    notification_mode: 'browser_popup_only',
     vapid_configured: vapidPub.length > 0 && vapidPriv.length > 0,
     email_provider: String(env.EMAIL_PROVIDER || 'mailpit').trim().toLowerCase(),
     email_webhook_secret_set: Boolean(String(env.EMAIL_WEBHOOK_SECRET || '').trim()),
     gemini_configured: Boolean(String(env.GEMINI_API_KEY || '').trim()),
+    groq_key_present_unwired: Boolean(String(env.GROQ_API_KEY || '').trim()),
     local_llm_enabled: String(env.LOCAL_LLM_ENABLED || '').toLowerCase() === 'true',
     default_timezone: isValidTimezoneOrFallback(defaultTz) ? defaultTz : 'Asia/Kolkata',
   };
@@ -122,6 +150,23 @@ export function validateEnv(env: NodeJS.ProcessEnv = process.env): EnvValidation
     if (!Number.isInteger(p) || p <= 0 || p > 65535) {
       errors.push('PORT must be an integer between 1 and 65535.');
     }
+  }
+
+  if (summary.database_mode === 'sqlite_ephemeral_vercel') {
+    warnings.push(
+      'VERCEL detected without a persistent database adapter: SQLite uses ephemeral /tmp/kitchenmate.db which resets on cold starts and is not shared across serverless instances.'
+    );
+  }
+  if (summary.database_mode === 'database_url_unwired') {
+    warnings.push(
+      'DATABASE_URL is set, but the current runtime still writes to SQLite until the PostgreSQL adapter (see DATABASE_MIGRATION_PLAN.md) is implemented.'
+    );
+  }
+
+  if (summary.groq_key_present_unwired) {
+    warnings.push(
+      'GROQ_API_KEY is set, but no Groq provider is wired in the TypeScript AI chain (active chain: Gemini -> Ollama -> Deterministic).'
+    );
   }
 
   if (!summary.gemini_configured && !summary.local_llm_enabled) {

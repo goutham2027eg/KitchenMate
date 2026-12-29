@@ -358,6 +358,10 @@ app.get('/health', (_req, res) => {
     tagline: 'Smart Food Safety + Expiry Pantry Manager',
     env: safeCfg.node_env,
     db_foreign_keys: sqliteClient.verifyForeignKeysEnabled(),
+    db_mode: safeCfg.database_mode,
+    persistent_db_configured: safeCfg.persistent_db_configured,
+    notification_mode: safeCfg.notification_mode,
+    ai_provider_configured: safeCfg.gemini_configured || safeCfg.local_llm_enabled,
   });
 });
 

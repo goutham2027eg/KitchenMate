@@ -6,10 +6,11 @@ let ephemeralRuntimeSecret: string | null = null;
 
 function getSigningSecret(): string {
   const envSecret = process.env.SECRET_KEY?.trim();
-  if (envSecret && envSecret.length >= 16 && !isPlaceholderSecret(envSecret)) {
+  const isProduction = String(process.env.NODE_ENV || '').trim().toLowerCase() === 'production';
+  const minLength = isProduction && process.env.KM_NO_LISTEN !== '1' ? 32 : 16;
+  if (envSecret && envSecret.length >= minLength && !isPlaceholderSecret(envSecret)) {
     return envSecret;
   }
-  const isProduction = String(process.env.NODE_ENV || '').trim().toLowerCase() === 'production';
   if (isProduction && process.env.KM_NO_LISTEN !== '1') {
     throw new Error('SECRET_KEY must be configured with at least 32 non-placeholder characters in production.');
   }
