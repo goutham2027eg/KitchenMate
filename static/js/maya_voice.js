@@ -122,8 +122,23 @@ class MayaVoiceEngine {
     this.initVoiceDiscovery();
     this.initDOM();
     this.initSpeechRecognition();
+    this.armMobileAudioUnlock();
     this.bindWindowEvents();
     this.syncSettingsAndProviders();
+  }
+
+  armMobileAudioUnlock() {
+    if (this.firstGestureArmed) return;
+    this.firstGestureArmed = true;
+    const unlock = () => {
+      try {
+        this.ensureTtsAudioContext();
+      } catch {}
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('touchstart', unlock);
+    };
+    window.addEventListener('pointerdown', unlock, { once: true, passive: true });
+    window.addEventListener('touchstart', unlock, { once: true, passive: true });
   }
 
   // =========================================================
@@ -874,11 +889,13 @@ class MayaVoiceEngine {
         if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(event.error)) {
           this.isContinuous = false;
           sessionStorage.removeItem('maya_continuous_active');
-          const message = event.error === 'audio-capture'
-            ? 'No microphone available. Connect a microphone or type your command.'
-            : 'Microphone blocked. Allow microphone access in your browser or use text chat.';
-          this.setState(this.STATES.ERROR, { message });
-          window.showToast?.(message, 'warning');
+          const nonHttpsHint = !window.isSecureContext
+            ? 'Voice microphone is blocked on non-HTTPS mobile links. Type commands in the box below — Maya AI works normally.'
+            : (event.error === 'audio-capture'
+                ? 'No microphone available. Connect a microphone or type your command.'
+                : 'Microphone blocked. Allow microphone access in your browser or use text chat.');
+          this.setState(this.STATES.ERROR, { message: nonHttpsHint });
+          window.showToast?.(nonHttpsHint, 'warning');
         } else if (event.error === 'network') {
           this.stopListening();
           this.recordAndTranscribeFallback();
@@ -979,7 +996,11 @@ class MayaVoiceEngine {
 
   async recordAndTranscribeFallback() {
     if (this.isFallbackRecording || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      this.setState(this.STATES.ERROR, { message: 'Speech recognition unavailable. Use text box or upload audio.' });
+      const msg = !window.isSecureContext
+        ? 'Voice mic requires HTTPS on mobile browsers. Type your command below instead.'
+        : 'Speech recognition unavailable. Use text box or upload audio.';
+      this.setState(this.STATES.IDLE, { message: msg });
+      window.showToast?.(msg, 'warning');
       return;
     }
 
@@ -1475,6 +1496,9 @@ class MayaVoiceEngine {
   }
 
   ensureFastWs() {
+    if (window.kmVoiceWsSupported === false) {
+      return null;
+    }
     if (this.fastWs && (this.fastWs.readyState === WebSocket.OPEN || this.fastWs.readyState === WebSocket.CONNECTING)) {
       return this.fastWs;
     }
@@ -2011,7 +2035,12 @@ class MayaVoiceEngine {
         utterance.pitch = effectivePitch;
         utterance.volume = 1.0;
 
+        let started = false;
+        let preStartTimer = null;
+
         utterance.onstart = () => {
+          started = true;
+          clearTimeout(preStartTimer);
           if (chunkIdx === 1) {
             this.setState(this.STATES.SPEAKING, { message: `Maya: "${(options.displayText || spokenText).slice(0, 48)}..."` });
             window.dispatchEvent(new CustomEvent('maya:speech-start', { detail: { text: part, provider: 'browser', emotion } }));
@@ -2030,6 +2059,7 @@ class MayaVoiceEngine {
         };
 
         utterance.onend = () => {
+          clearTimeout(preStartTimer);
           clearTimeout(safetyTimer);
           if (chunkIdx < chunks.length && requestId === this.speechRequestId) {
             setTimeout(speakNextChunk, 65);
@@ -2038,13 +2068,22 @@ class MayaVoiceEngine {
           }
         };
         utterance.onerror = () => {
+          clearTimeout(preStartTimer);
           clearTimeout(safetyTimer);
           finishAll('error');
         };
 
         try {
           this.synthesis.speak(utterance);
+          // Mobile browsers (iOS Safari / Android) sometimes drop async speechSynthesis.speak() without firing onstart/onerror
+          preStartTimer = setTimeout(() => {
+            if (!started && !finished && requestId === this.speechRequestId) {
+              try { this.synthesis.cancel(); } catch {}
+              finishAll('completed');
+            }
+          }, 1600);
         } catch (err) {
+          clearTimeout(preStartTimer);
           finishAll('error');
         }
       };
@@ -2107,6 +2146,11 @@ class MayaVoiceEngine {
 
   async startLiveDuplex() {
     if (this.isLiveDuplex) return;
+    if (window.kmVoiceWsSupported === false) {
+      window.showToast?.('Live Duplex streaming unavailable on serverless host — using Hands-Free Voice.', 'info');
+      this.startContinuous();
+      return;
+    }
     if (!navigator.mediaDevices?.getUserMedia) {
       window.showToast?.('Live microphone requires a modern browser over HTTPS or localhost.', 'warning');
       return;

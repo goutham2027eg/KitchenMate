@@ -34,10 +34,10 @@
   </header>
 
   <!-- Unified 4-Column Architectural KPI Strip -->
-  <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl divide-y lg:divide-y-0 lg:divide-x divide-[var(--km-border)] shadow-xs overflow-hidden">
+  <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-[var(--km-border)] border border-[var(--km-border)] rounded-2xl shadow-xs overflow-hidden">
 
     <!-- 1. Total Current Pantry Value -->
-    <div class="p-4 sm:p-5 flex flex-col justify-between gap-2">
+    <div class="bg-[var(--km-surface)] p-4 sm:p-5 flex flex-col justify-between gap-2">
       <div class="flex items-center justify-between text-[11px] font-bold text-[var(--km-text-muted)] uppercase tracking-wider">
         <span>Current Pantry Value</span>
         <span class="text-[11px] font-semibold text-[var(--km-primary)]">Live</span>
@@ -55,7 +55,7 @@
     </div>
 
     <!-- 2. Monthly Spend (Current Month) -->
-    <div class="p-4 sm:p-5 flex flex-col justify-between gap-2">
+    <div class="bg-[var(--km-surface)] p-4 sm:p-5 flex flex-col justify-between gap-2">
       <div class="flex items-center justify-between text-[11px] font-bold text-[var(--km-text-muted)] uppercase tracking-wider">
         <span>Month Spending</span>
         <span class="text-[11px] font-semibold text-sky-700 dark:text-sky-300">Monthly</span>
@@ -71,7 +71,7 @@
     </div>
 
     <!-- 3. Inflation Alerts (Price Increases) -->
-    <div class="p-4 sm:p-5 flex flex-col justify-between gap-2">
+    <div class="bg-[var(--km-surface)] p-4 sm:p-5 flex flex-col justify-between gap-2">
       <div class="flex items-center justify-between text-[11px] font-bold text-[var(--km-text-muted)] uppercase tracking-wider">
         <span>Inflation Alerts</span>
         <span class="text-[11px] font-semibold text-rose-700 dark:text-rose-300">Watch</span>
@@ -88,7 +88,7 @@
     </div>
 
     <!-- 4. Price Tracked Items -->
-    <div class="p-4 sm:p-5 flex flex-col justify-between gap-2">
+    <div class="bg-[var(--km-surface)] p-4 sm:p-5 flex flex-col justify-between gap-2">
       <div class="flex items-center justify-between text-[11px] font-bold text-[var(--km-text-muted)] uppercase tracking-wider">
         <span>Tracked Products</span>
         <span class="text-[11px] font-semibold text-[var(--km-primary)]">Catalog</span>
@@ -345,9 +345,9 @@
         <p class="text-[11px] text-[var(--km-text-muted)]">Inspect historical purchase prices and unit price fluctuations over time</p>
       </div>
       <!-- Product Selector -->
-      <div class="flex items-center gap-2">
-        <input type="text" id="priceHistorySearchInput" placeholder="Enter product name (e.g. Rice, Milk, Egg)..." class="px-3 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] focus:border-[var(--km-primary)] outline-none">
-        <button onclick="loadProductHistoryFromInput()" class="lak-btn-primary text-xs py-2 px-3">
+      <div class="flex items-center gap-2 w-full sm:w-auto">
+        <input type="text" id="priceHistorySearchInput" placeholder="Enter product name (e.g. Rice, Milk, Egg)..." class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] focus:border-[var(--km-primary)] outline-none">
+        <button onclick="loadProductHistoryFromInput()" class="lak-btn-primary text-xs py-2 px-3 shrink-0">
           Search
         </button>
       </div>

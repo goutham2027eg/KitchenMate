@@ -197,17 +197,34 @@ class JarvisOrbController {
     });
 
     this.orbBtn.addEventListener('touchstart', () => {
-      this.longPressTimer = setTimeout(() => this.toggleContextMenu(), 700);
-    });
-    this.orbBtn.addEventListener('touchend', () => {
       if (this.longPressTimer) clearTimeout(this.longPressTimer);
-    });
+      this.longPressTimer = setTimeout(() => this.toggleContextMenu(), 700);
+    }, { passive: true });
+    this.orbBtn.addEventListener('touchmove', () => {
+      if (this.longPressTimer) {
+        clearTimeout(this.longPressTimer);
+        this.longPressTimer = null;
+      }
+    }, { passive: true });
+    this.orbBtn.addEventListener('touchcancel', () => {
+      if (this.longPressTimer) {
+        clearTimeout(this.longPressTimer);
+        this.longPressTimer = null;
+      }
+    }, { passive: true });
+    this.orbBtn.addEventListener('touchend', () => {
+      if (this.longPressTimer) {
+        clearTimeout(this.longPressTimer);
+        this.longPressTimer = null;
+      }
+    }, { passive: true });
 
     if (this.micToggleBtn) {
       this.micToggleBtn.addEventListener('click', () => this.toggleListening());
     }
 
     document.addEventListener('click', (e) => {
+      if (e.target?.closest?.('#kmMobileMicBtn')) return;
       if (this.container && !this.container.contains(e.target)) {
         this.closePanel();
         this.closeContextMenu();

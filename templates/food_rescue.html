@@ -112,9 +112,9 @@
 
 <!-- Interactive Step-by-Step Cooking Mode Modal -->
 <div id="cookingModeModal" role="dialog" aria-modal="true" aria-label="Guided Cooking Mode" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45">
-  <div class="w-full max-w-3xl bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+  <div class="km-modal-flush w-full max-w-3xl bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
     <!-- Top Header -->
-    <div class="px-6 py-4 border-b border-[var(--km-border-light)] flex items-center justify-between gap-3">
+    <div class="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[var(--km-border-light)] flex items-center justify-between gap-3">
       <div>
         <div class="text-[11px] font-bold uppercase tracking-widest text-[var(--km-primary)]">Guided Cooking Mode</div>
         <h3 id="cookModeTitle" class="font-display font-bold text-xl text-[var(--km-text)]">Recipe</h3>
@@ -163,7 +163,7 @@
     </div>
 
     <!-- Bottom Step Navigation -->
-    <div class="px-6 py-4 border-t border-[var(--km-border-light)] flex items-center justify-between gap-3 bg-[var(--km-surface)]">
+    <div class="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-[var(--km-border-light)] flex flex-wrap items-center justify-between gap-2.5 bg-[var(--km-surface)]">
       <button type="button" id="cookModePrevBtn" onclick="window.prevCookStep()" class="lak-btn-secondary text-xs disabled:opacity-40">
         &larr; Previous Step
       </button>

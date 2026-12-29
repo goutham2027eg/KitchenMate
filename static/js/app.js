@@ -817,6 +817,15 @@ window.kmSmoothRouter = {
     window.motionEngine?.startProgressBar();
     window.motionPriorityManager?.request(window.motionPriorityManager.PRIORITIES.P3_NAVIGATION, 350);
 
+    // Ensure open modals, voice drawers, and body scroll-lock never persist across soft navigation
+    document.querySelectorAll('[role="dialog"][aria-modal="true"]:not(.hidden)').forEach((m) => {
+      m.classList.add('hidden');
+      m.classList.remove('modal-closing');
+    });
+    document.body.classList.remove('modal-open');
+    window.jarvisOrb?.closePanel?.();
+    window.jarvisOrb?.closeContextMenu?.();
+
     const mainEl = document.getElementById('kmMainContent') || document.querySelector('main');
 
     // Smooth exit animation on outgoing content
@@ -1100,33 +1109,36 @@ window.kmSmoothRouter = {
   }
 };
 
-// Global Smart Cart Badge Manager
+// Global Smart Cart Badge Manager (syncs both desktop sidebar and mobile bottom nav)
 window.updateNavCartBadge = async function(count) {
-  const badge = document.getElementById('navCartBadge');
-  if (!badge) return;
+  const badges = [
+    document.getElementById('navCartBadge'),
+    document.getElementById('mobileNavCartBadge'),
+  ].filter(Boolean);
+  if (badges.length === 0) return;
+
+  const applyCount = (rawCount) => {
+    const num = parseInt(rawCount, 10) || 0;
+    badges.forEach((badge) => {
+      if (num > 0) {
+        badge.textContent = num > 99 ? '99+' : String(num);
+        badge.classList.remove('hidden');
+      } else {
+        badge.textContent = '0';
+        badge.classList.add('hidden');
+      }
+    });
+  };
+
   if (count !== undefined && count !== null) {
-    const num = parseInt(count, 10) || 0;
-    if (num > 0) {
-      badge.textContent = num;
-      badge.classList.remove('hidden');
-    } else {
-      badge.textContent = '0';
-      badge.classList.add('hidden');
-    }
+    applyCount(count);
     return;
   }
   try {
     const res = await fetch('/api/cart/count', { headers: { 'Accept': 'application/json' } });
     if (res.ok) {
       const data = await res.json();
-      const num = parseInt(data.count, 10) || 0;
-      if (num > 0) {
-        badge.textContent = num;
-        badge.classList.remove('hidden');
-      } else {
-        badge.textContent = '0';
-        badge.classList.add('hidden');
-      }
+      applyCount(data.count);
     }
   } catch(e) {}
 };

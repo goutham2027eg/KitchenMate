@@ -67,7 +67,7 @@
 /* 2. KPI CARDS (Clean 1px border + hairline top signal) */
 .km-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 1rem;
 }
 
@@ -403,7 +403,7 @@
 
 /* 9. SEGMENTED FILTER BUTTONS */
 .km-filter-btn {
-  padding: 0.36rem 0.8rem;
+  padding: 0.36rem 0.68rem;
   border-radius: 8px;
   font-size: 0.75rem;
   font-weight: 600;

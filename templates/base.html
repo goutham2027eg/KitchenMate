@@ -53,20 +53,21 @@
   </script>
 
   <!-- Custom CSS Design System: Atelier Slate & Verdigris -->
-  <link rel="stylesheet" href="/static/css/themes.css">
-  <link rel="stylesheet" href="/static/css/style.css?v=1.6">
-  <link rel="stylesheet" href="/static/css/jarvis_actions.css">
-  <link rel="stylesheet" href="/static/css/jarvis_orb.css?v=5.5">
-  <link rel="stylesheet" href="/static/css/motion.css">
-  <link rel="stylesheet" href="/static/css/voice.css">
-  <link rel="stylesheet" href="/static/css/maya_kitchen.css">
-  <link rel="stylesheet" href="/static/css/premium.css">
-  <link rel="stylesheet" href="/static/css/visualizations.css">
+  <link rel="stylesheet" href="/static/css/themes.css?v=2.0">
+  <link rel="stylesheet" href="/static/css/style.css?v=2.1">
+  <link rel="stylesheet" href="/static/css/jarvis_actions.css?v=2.0">
+  <link rel="stylesheet" href="/static/css/jarvis_orb.css?v=5.7">
+  <link rel="stylesheet" href="/static/css/motion.css?v=2.0">
+  <link rel="stylesheet" href="/static/css/voice.css?v=2.0">
+  <link rel="stylesheet" href="/static/css/maya_kitchen.css?v=2.0">
+  <link rel="stylesheet" href="/static/css/premium.css?v=2.0">
+  <link rel="stylesheet" href="/static/css/visualizations.css?v=2.0">
   <meta name="csrf-token" content="{{ csrf_token }}">
 
   <script>
     window.currentUser = {{ user | tojson | safe }};
     window.csrfToken = "{{ csrf_token }}";
+    window.kmVoiceWsSupported = {{ 'true' if voice_ws_supported else 'false' }};
   </script>
 </head>
 <body class="min-h-screen flex flex-col md:flex-row text-[var(--text)] transition-colors duration-200 relative bg-[var(--km-bg)]" data-page="{{ active_page or 'kitchen' }}">
@@ -167,7 +168,7 @@
       <!-- Signed In State -->
       <div id="kmAuthSignedIn" class="hidden p-2.5 rounded-lg bg-[var(--km-surface-2)] border border-[var(--border)] space-y-2">
         <div class="flex items-center gap-2.5 min-w-0">
-          <img id="kmAuthAvatar" src="" alt="Account avatar" referrerpolicy="no-referrer" class="hidden w-7 h-7 rounded-full object-cover border border-[var(--border)] shrink-0">
+          <img id="kmAuthAvatar" alt="Account avatar" referrerpolicy="no-referrer" class="hidden w-7 h-7 rounded-full object-cover border border-[var(--border)] shrink-0">
           <div class="min-w-0 flex-1">
             <div id="kmAuthName" class="text-xs font-semibold text-[var(--km-text)] truncate">Kitchen Member</div>
             <div id="kmAuthEmail" class="text-[10px] text-[var(--km-text-muted)] truncate"></div>
@@ -197,12 +198,15 @@
   </aside>
 
   <!-- Mobile Top Header (Compact, under 54px) -->
-  <header class="md:hidden flex items-center justify-between px-4 py-2 bg-[var(--surface)] border-b border-[var(--border)] sticky top-0 z-30">
+  <header class="md:hidden flex items-center justify-between px-3 sm:px-4 py-2 bg-[var(--surface)] border-b border-[var(--border)] sticky top-0 z-30">
     <a href="/" class="flex items-center gap-2 min-w-0">
       <img src="/assets/canva/kitchen_mate_mark.svg" alt="Kitchen Mate" class="w-7 h-7 rounded-lg shrink-0">
-      <span class="font-display font-bold text-base text-[var(--km-text)] whitespace-nowrap shrink-0">Kitchen Mate</span>
+      <span class="font-display font-bold text-[15px] sm:text-base text-[var(--km-text)] whitespace-nowrap truncate">Kitchen Mate</span>
     </a>
     <div class="flex items-center gap-1.5 shrink-0">
+      <button id="kmMobileMicBtn" type="button" onclick="event.stopPropagation(); window.jarvisOrb?.togglePanel()" class="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg bg-[var(--km-surface-2)] text-[var(--km-primary)] border border-[var(--border)]" title="Ask {{ user.buddy_name or 'Maya' }}" aria-label="Open {{ user.buddy_name or 'Maya' }} Voice">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+      </button>
       <button id="kmMobileAuthBtn" type="button" onclick="if(window.kmFirebase?.getState()?.signedIn){window.location.href='/settings';}else if(window.kmFirebase){window.kmFirebase.signInWithGoogle();}else{window.__kmPendingGoogleSignIn=true;}" class="min-h-[36px] px-2.5 py-1 rounded-lg bg-[var(--km-surface-2)] text-[var(--km-text)] text-xs font-semibold border border-[var(--border)] whitespace-nowrap disabled:opacity-60">
         Sign In
       </button>
@@ -217,7 +221,7 @@
   </header>
 
   <!-- Main Content Workspace -->
-  <main id="kmMainContent" class="flex-1 min-h-screen pb-28 md:pb-10 overflow-y-auto scroll-smooth">
+  <main id="kmMainContent" class="flex-1 min-w-0 min-h-0 md:min-h-screen pb-32 md:pb-10 md:overflow-y-auto scroll-smooth">
     <!-- Desktop Sticky Context Top Bar -->
     <div class="hidden md:flex items-center justify-between gap-8 h-14 px-6 lg:px-10 border-b border-[var(--border)] bg-[var(--km-surface)] sticky top-0 z-20">
       <div class="flex items-center gap-2 text-xs text-[var(--km-text-muted)] font-medium whitespace-nowrap">
@@ -254,36 +258,39 @@
   </main>
 
   <!-- Mobile Bottom Navigation Bar (Direct 6 Core Tabs) -->
-  <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-[var(--surface)] border-t border-[var(--border)] px-1.5 pt-1.5 grid grid-cols-6 gap-0.5 z-30" style="padding-bottom: max(0.375rem, env(safe-area-inset-bottom));" aria-label="Mobile Navigation">
-    <a href="/kitchen" class="flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-0.5 rounded-xl text-[10px] whitespace-nowrap {% if active_page == 'kitchen' %}text-[var(--km-primary)] bg-[var(--km-surface-2)] font-semibold{% else %}text-[var(--km-text-muted)] font-medium{% endif %}">
+  <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-[var(--surface)] border-t border-[var(--border)] px-1 pt-1 grid grid-cols-6 gap-0.5 z-30" style="padding-bottom: max(0.375rem, env(safe-area-inset-bottom));" aria-label="Mobile Navigation">
+    <a href="/kitchen" class="min-w-0 overflow-hidden flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-0.5 rounded-xl text-[9.5px] sm:text-[10px] leading-tight {% if active_page == 'kitchen' %}text-[var(--km-primary)] bg-[var(--km-surface-2)] font-semibold{% else %}text-[var(--km-text-muted)] font-medium{% endif %}">
       <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
-      <span>Kitchen</span>
+      <span class="truncate max-w-full">Kitchen</span>
     </a>
-    <a href="/food-rescue" class="flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-0.5 rounded-xl text-[10px] whitespace-nowrap {% if active_page == 'food_rescue' %}text-[var(--km-primary)] bg-[var(--km-surface-2)] font-semibold{% else %}text-[var(--km-text-muted)] font-medium{% endif %}">
+    <a href="/food-rescue" class="min-w-0 overflow-hidden flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-0.5 rounded-xl text-[9.5px] sm:text-[10px] leading-tight {% if active_page == 'food_rescue' %}text-[var(--km-primary)] bg-[var(--km-surface-2)] font-semibold{% else %}text-[var(--km-text-muted)] font-medium{% endif %}">
       <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-      <span>Recipes</span>
+      <span class="truncate max-w-full">Recipes</span>
     </a>
-    <a href="/meal-planner" class="flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-0.5 rounded-xl text-[10px] whitespace-nowrap {% if active_page == 'meal_planner' %}text-[var(--km-primary)] bg-[var(--km-surface-2)] font-semibold{% else %}text-[var(--km-text-muted)] font-medium{% endif %}">
+    <a href="/meal-planner" class="min-w-0 overflow-hidden flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-0.5 rounded-xl text-[9.5px] sm:text-[10px] leading-tight {% if active_page == 'meal_planner' %}text-[var(--km-primary)] bg-[var(--km-surface-2)] font-semibold{% else %}text-[var(--km-text-muted)] font-medium{% endif %}">
       <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-      <span>Meals</span>
+      <span class="truncate max-w-full">Meals</span>
     </a>
-    <a href="/cart" class="flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-0.5 rounded-xl text-[10px] whitespace-nowrap {% if active_page == 'cart' %}text-[var(--km-primary)] bg-[var(--km-surface-2)] font-semibold{% else %}text-[var(--km-text-muted)] font-medium{% endif %}">
-      <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
-      <span>Cart</span>
+    <a href="/cart" class="min-w-0 overflow-hidden flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-0.5 rounded-xl text-[9.5px] sm:text-[10px] leading-tight {% if active_page == 'cart' %}text-[var(--km-primary)] bg-[var(--km-surface-2)] font-semibold{% else %}text-[var(--km-text-muted)] font-medium{% endif %}">
+      <span class="relative inline-flex">
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+        <span id="mobileNavCartBadge" class="{% if not cart_count %}hidden{% endif %} absolute -top-1.5 -right-2 min-w-[14px] h-[14px] px-0.5 flex items-center justify-center text-[8px] font-mono tabular-nums font-bold rounded-full bg-[var(--km-primary)] text-white leading-none">{{ cart_count or 0 }}</span>
+      </span>
+      <span class="truncate max-w-full">Cart</span>
     </a>
-    <a href="/dashboard" class="flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-0.5 rounded-xl text-[10px] whitespace-nowrap {% if active_page == 'dashboard' %}text-[var(--km-primary)] bg-[var(--km-surface-2)] font-semibold{% else %}text-[var(--km-text-muted)] font-medium{% endif %}">
+    <a href="/dashboard" class="min-w-0 overflow-hidden flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-0.5 rounded-xl text-[9.5px] sm:text-[10px] leading-tight {% if active_page == 'dashboard' %}text-[var(--km-primary)] bg-[var(--km-surface-2)] font-semibold{% else %}text-[var(--km-text-muted)] font-medium{% endif %}">
       <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
-      <span>Dashboard</span>
+      <span class="truncate max-w-full">Overview</span>
     </a>
-    <a href="/settings" class="flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-0.5 rounded-xl text-[10px] whitespace-nowrap {% if active_page == 'settings' %}text-[var(--km-primary)] bg-[var(--km-surface-2)] font-semibold{% else %}text-[var(--km-text-muted)] font-medium{% endif %}">
+    <a href="/settings" class="min-w-0 overflow-hidden flex flex-col items-center justify-center gap-0.5 min-h-[46px] py-1 px-0.5 rounded-xl text-[9.5px] sm:text-[10px] leading-tight {% if active_page == 'settings' %}text-[var(--km-primary)] bg-[var(--km-surface-2)] font-semibold{% else %}text-[var(--km-text-muted)] font-medium{% endif %}">
       <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4"/></svg>
-      <span>Settings</span>
+      <span class="truncate max-w-full">Settings</span>
     </a>
   </nav>
 
   <!-- Global Command Palette Modal (Ctrl+K / Cmd+K) -->
   <div id="kmCommandPaletteModal" role="dialog" aria-modal="true" aria-label="Quick Search" class="hidden fixed inset-0 z-50 flex items-start justify-center bg-black/45 p-4 pt-16 sm:pt-24">
-    <div class="w-full max-w-xl bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[75vh]">
+    <div class="km-modal-flush w-full max-w-xl bg-[var(--km-surface)] border border-[var(--km-border)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[75vh]">
       <div class="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--km-border)]">
         <svg class="w-4 h-4 text-[var(--km-text-muted)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         <input id="kmCmdInput" type="text" autocomplete="off" placeholder="Search pantry, recipes, pages, or ask Google Search..." class="flex-1 bg-transparent text-sm text-[var(--km-text)] placeholder:text-[var(--km-text-muted)] outline-none border-none shadow-none">
@@ -508,7 +515,7 @@
   </div>
 
   <!-- Core Scripts -->
-  <script src="/static/js/app.js?v=3.2"></script>
+  <script src="/static/js/app.js?v=3.3"></script>
   <script src="/static/js/notifications.js?v=3.2"></script>
   <script src="/static/js/web_push.js?v=1.0"></script>
   <script src="/static/js/expiry_reminders.js?v=1.0"></script>
@@ -516,13 +523,13 @@
   <script src="/static/js/voice.js?v=5.0"></script>
   <script src="/static/js/maya_kitchen.js?v=1"></script>
   <script src="/static/js/chat.js?v=6.1"></script>
-  <script src="/static/js/maya_voice.js?v=5.5"></script>
+  <script src="/static/js/maya_voice.js?v=5.7"></script>
   <script src="/static/js/maya_preferences.js?v=1"></script>
   <script src="/static/js/product_lookup.js"></script>
-  <script src="/static/js/scan.js?v=2.5"></script>
+  <script src="/static/js/scan.js?v=2.6"></script>
   <script src="/static/js/jarvis_actions.js?v=6.0"></script>
-  <script src="/static/js/jarvis_orb.js?v=5.3"></script>
-  <script src="/static/js/cart.js?v=3.0"></script>
+  <script src="/static/js/jarvis_orb.js?v=5.5"></script>
+  <script src="/static/js/cart.js?v=3.1"></script>
   <script src="/static/js/maya_km_adapter.js?v=5.1"></script>
 
   <!-- Chart.js & Visualizations (loaded only on analytics/rescue pages for faster boot) -->
@@ -532,7 +539,7 @@
   {% endif %}
 
   <!-- Firebase Auth (Google Sign-In) & Firestore Cloud Persistence -->
-  <script src="/static/js/firebase-client.bundle.js" defer></script>
+  <script src="/static/js/firebase-client.bundle.js?v=2.0" defer></script>
 
   <div id="kmPageScripts">{% block scripts %}{% endblock %}</div>
 </body>

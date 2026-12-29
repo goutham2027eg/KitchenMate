@@ -22,10 +22,10 @@
 
     <!-- Filters: Date Range + Category Filter -->
     <div class="km-page-actions">
-      <div class="inline-flex p-1 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)]" id="dateRangeFilterGroup">
-        <button type="button" class="km-filter-btn active" data-range="all">All Time</button>
-        <button type="button" class="km-filter-btn" data-range="30d">Last 30 Days</button>
-        <button type="button" class="km-filter-btn" data-range="7d">Last 7 Days</button>
+      <div class="flex w-full sm:w-auto p-1 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)]" id="dateRangeFilterGroup">
+        <button type="button" class="km-filter-btn flex-1 sm:flex-none text-center active" data-range="all">All Time</button>
+        <button type="button" class="km-filter-btn flex-1 sm:flex-none text-center" data-range="30d">Last 30 Days</button>
+        <button type="button" class="km-filter-btn flex-1 sm:flex-none text-center" data-range="7d">Last 7 Days</button>
       </div>
 
       <select id="insightsCategoryFilter" aria-label="Filter by category" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--km-surface)] border border-[var(--km-border)] text-[var(--km-text)] focus:outline-none focus:border-[var(--km-primary)]">
@@ -283,9 +283,9 @@
         </div>
         <div class="text-xs text-[var(--km-text-muted)] mt-0.5">Review items, freshness indicators, and jump straight to the source page</div>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2 w-full sm:w-auto">
         <input type="text" id="drillDownSearchInput" placeholder="Filter items..."
-               class="px-3.5 py-2 rounded-xl text-xs bg-[var(--km-surface-2)] border border-[var(--km-border)] text-[var(--km-text)] placeholder-[var(--km-text-muted)] focus:border-[var(--km-primary)] focus:outline-none">
+               class="w-full sm:w-auto px-3.5 py-2 rounded-xl text-xs bg-[var(--km-surface-2)] border border-[var(--km-border)] text-[var(--km-text)] placeholder-[var(--km-text-muted)] focus:border-[var(--km-primary)] focus:outline-none">
       </div>
     </div>
     <div id="drillDownTableContainer">

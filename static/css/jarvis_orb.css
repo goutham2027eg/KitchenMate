@@ -14,10 +14,19 @@
   user-select: none;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   #jarvis-orb-container {
-    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
-    right: 10px;
+    bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+    right: 12px;
+    pointer-events: none;
+  }
+  #jarvis-orb-container .jarvis-orb-btn,
+  #jarvis-orb-container .jarvis-orb-companion,
+  #jarvis-orb-container .jarvis-context-alert {
+    display: none !important;
+  }
+  #jarvis-orb-container .jarvis-panel.open {
+    pointer-events: auto;
   }
 }
 
@@ -353,13 +362,21 @@
 @media (max-width: 640px) {
   .jarvis-panel {
     position: fixed;
-    bottom: calc(128px + env(safe-area-inset-bottom, 0px));
-    right: 12px;
-    left: 12px;
+    bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+    right: 10px;
+    left: 10px;
     width: auto;
     max-width: none;
-    max-height: calc(100vh - 196px);
-    max-height: calc(100dvh - 196px);
+    max-height: calc(100vh - 134px);
+    max-height: calc(100dvh - 134px);
+  }
+  .jarvis-panel:has(.jarvis-text-input:focus) {
+    bottom: 8px;
+    max-height: calc(100dvh - 16px);
+  }
+  .jarvis-context-menu {
+    bottom: 58px;
+    right: 0;
   }
 }
 

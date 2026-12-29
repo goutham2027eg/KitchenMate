@@ -99,15 +99,14 @@ function renderCartView() {
   const manualBadge = document.getElementById("manualItemsBadge");
   if (manualBadge) manualBadge.textContent = manualItems.length;
 
-  const navBadge = document.getElementById("navCartBadge");
-  if (navBadge) {
+  [document.getElementById("navCartBadge"), document.getElementById("mobileNavCartBadge")].filter(Boolean).forEach((badge) => {
     if (items.length > 0) {
-      navBadge.textContent = items.length;
-      navBadge.classList.remove("hidden");
+      badge.textContent = items.length > 99 ? "99+" : String(items.length);
+      badge.classList.remove("hidden");
     } else {
-      navBadge.classList.add("hidden");
+      badge.classList.add("hidden");
     }
-  }
+  });
 
   // 4. Render Lists
   renderAutoReplacements(autoItems);
@@ -298,10 +297,10 @@ function renderAutoReplacements(items) {
         </div>
 
         <div class="flex items-center justify-between pt-2 border-t border-[var(--km-border)] text-xs">
-          <div class="flex items-center gap-2 bg-[var(--km-surface-2)] px-2.5 py-1 rounded-xl border border-[var(--km-border)]">
-            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) - 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="text-[var(--km-text-muted)] hover:text-[var(--km-text)] font-bold px-1">&minus;</button>
-            <span class="font-bold font-mono tabular-nums text-[var(--km-text)]">${Number(item.quantity)} ${escapeHtml(item.unit)}</span>
-            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) + 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="text-[var(--km-text-muted)] hover:text-[var(--km-text)] font-bold px-1">&#43;</button>
+          <div class="flex items-center gap-1.5 bg-[var(--km-surface-2)] px-2 py-0.5 rounded-xl border border-[var(--km-border)]">
+            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) - 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="min-w-[28px] min-h-[28px] inline-flex items-center justify-center text-[var(--km-text-muted)] hover:text-[var(--km-text)] font-bold" aria-label="Decrease quantity">&minus;</button>
+            <span class="font-bold font-mono tabular-nums text-[var(--km-text)] px-1">${Number(item.quantity)} ${escapeHtml(item.unit)}</span>
+            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) + 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="min-w-[28px] min-h-[28px] inline-flex items-center justify-center text-[var(--km-text-muted)] hover:text-[var(--km-text)] font-bold" aria-label="Increase quantity">&#43;</button>
           </div>
 
           <div class="text-right font-mono tabular-nums">
@@ -355,10 +354,10 @@ function renderManualItems(items) {
         </div>
 
         <div class="flex items-center justify-between pt-2 border-t border-[var(--km-border)] text-xs">
-          <div class="flex items-center gap-2 bg-[var(--km-surface-2)] px-2.5 py-1 rounded-xl border border-[var(--km-border)]">
-            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) - 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="text-[var(--km-text-muted)] hover:text-[var(--km-text)] font-bold px-1">&minus;</button>
-            <span class="font-bold font-mono tabular-nums text-[var(--km-text)]">${Number(item.quantity)} ${escapeHtml(item.unit)}</span>
-            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) + 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="text-[var(--km-text-muted)] hover:text-[var(--km-text)] font-bold px-1">&#43;</button>
+          <div class="flex items-center gap-1.5 bg-[var(--km-surface-2)] px-2 py-0.5 rounded-xl border border-[var(--km-border)]">
+            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) - 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="min-w-[28px] min-h-[28px] inline-flex items-center justify-center text-[var(--km-text-muted)] hover:text-[var(--km-text)] font-bold" aria-label="Decrease quantity">&minus;</button>
+            <span class="font-bold font-mono tabular-nums text-[var(--km-text)] px-1">${Number(item.quantity)} ${escapeHtml(item.unit)}</span>
+            <button onclick="adjustQuantity(${Number(item.id)}, ${Number(item.quantity) + 1}, this.dataset.unit)" data-unit="${escapeHtml(item.unit)}" class="min-w-[28px] min-h-[28px] inline-flex items-center justify-center text-[var(--km-text-muted)] hover:text-[var(--km-text)] font-bold" aria-label="Increase quantity">&#43;</button>
           </div>
 
           <div class="text-right font-mono tabular-nums">

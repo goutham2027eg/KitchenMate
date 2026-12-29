@@ -296,11 +296,13 @@ app.use(async (req: Request, res: Response, next: NextFunction) => {
 
   if (authMethod !== 'firebase_bearer' && (!cookieSid || verified.needsSetCookie)) {
     const ttl = sessionId.startsWith('user_') ? AUTH_SESSION_TTL_MS : GUEST_SESSION_TTL_MS;
-    const isCrossSiteCookie = prodSecure && isHttps;
+    const isIframeContext =
+      req.headers['sec-fetch-dest'] === 'iframe' || req.headers['sec-fetch-site'] === 'cross-site';
+    const isCrossSiteCookie = isHttps && isIframeContext;
     res.cookie('km_session_id', signSessionId(sessionId), {
       httpOnly: true,
       sameSite: isCrossSiteCookie ? 'none' : 'lax',
-      secure: prodSecure,
+      secure: isHttps,
       partitioned: isCrossSiteCookie,
       maxAge: ttl,
     });
@@ -326,6 +328,7 @@ app.use(async (req: Request, res: Response, next: NextFunction) => {
   res.locals.csrf_token = csrfToken;
   res.locals.cart_count = cartCount;
   res.locals.user = user;
+  res.locals.voice_ws_supported = !Boolean(process.env.VERCEL);
 
   if (req.path.startsWith('/api/') && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
     res.on('finish', () => {
@@ -1606,11 +1609,13 @@ app.post('/api/auth/session', async (req, res) => {
     ttlMs: AUTH_SESSION_TTL_MS,
   });
 
-  const isCrossSiteCookie = prodSecure && isHttps;
+  const isIframeContext =
+    req.headers['sec-fetch-dest'] === 'iframe' || req.headers['sec-fetch-site'] === 'cross-site';
+  const isCrossSiteCookie = isHttps && isIframeContext;
   res.cookie('km_session_id', signSessionId(targetSessionId), {
     httpOnly: true,
     sameSite: isCrossSiteCookie ? 'none' : 'lax',
-    secure: prodSecure,
+    secure: isHttps || prodSecure,
     partitioned: isCrossSiteCookie,
     maxAge: AUTH_SESSION_TTL_MS,
   });
@@ -1652,11 +1657,13 @@ app.post('/api/auth/logout', (req, res) => {
 
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
   const prodSecure = process.env.NODE_ENV === 'production' || isHttps;
-  const isCrossSiteCookie = prodSecure && isHttps;
+  const isIframeContext =
+    req.headers['sec-fetch-dest'] === 'iframe' || req.headers['sec-fetch-site'] === 'cross-site';
+  const isCrossSiteCookie = isHttps && isIframeContext;
   res.cookie('km_session_id', signSessionId(freshGuestSid), {
     httpOnly: true,
     sameSite: isCrossSiteCookie ? 'none' : 'lax',
-    secure: prodSecure,
+    secure: isHttps || prodSecure,
     partitioned: isCrossSiteCookie,
     maxAge: GUEST_SESSION_TTL_MS,
   });

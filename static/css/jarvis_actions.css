@@ -80,6 +80,24 @@
     animation: jarvis-slide-in 0.3s ease;
 }
 
+@media (max-width: 640px) {
+    .jarvis-action-toast {
+        max-width: calc(100vw - 24px);
+        padding: 8px 14px;
+        font-size: 0.8rem;
+        text-align: center;
+    }
+    #jarvis-timer-widget {
+        bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+        left: 12px;
+        right: auto;
+        max-width: calc(100vw - 80px);
+        padding: 10px 12px;
+        gap: 8px;
+        font-size: 0.82rem;
+    }
+}
+
 @keyframes jarvis-slide-in {
     from {
         opacity: 0;

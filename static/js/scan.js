@@ -376,9 +376,12 @@ class ScanManager {
 
   async optimizeImageFile(file) {
     const typeLower = (file.type || '').toLowerCase();
-    const validType = SMART_ALLOWED_MIME_TYPES.has(typeLower) || (!typeLower && SMART_ALLOWED_EXT_REGEX.test(file.name || ''));
+    const validType =
+      SMART_ALLOWED_MIME_TYPES.has(typeLower) ||
+      typeLower.startsWith('image/') ||
+      (!typeLower && SMART_ALLOWED_EXT_REGEX.test(file.name || ''));
     if (!validType) {
-      throw new Error('Unsupported file type. Please upload a JPG, JPEG, PNG, or WebP image.');
+      throw new Error('Unsupported file type. Please upload a photo image (JPG, PNG, or WebP).');
     }
     if (file.size > SMART_MAX_RAW_BYTES) {
       throw new Error('Image is too large. Please select an image under 18 MB.');
@@ -389,8 +392,9 @@ class ScanManager {
 
     let targetW = img.naturalWidth || img.width;
     let targetH = img.naturalHeight || img.height;
+    const isStandardWebMime = SMART_ALLOWED_MIME_TYPES.has(typeLower);
     const needsResize = targetW > SMART_MAX_DIMENSION || targetH > SMART_MAX_DIMENSION;
-    const needsCompress = file.size > 2.5 * 1024 * 1024 || needsResize;
+    const needsCompress = !isStandardWebMime || file.size > 2.5 * 1024 * 1024 || needsResize;
 
     if (!needsCompress) {
       return {

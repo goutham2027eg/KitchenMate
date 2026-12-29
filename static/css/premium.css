@@ -233,8 +233,8 @@ body {
 .km-global-bg-container {
   position: fixed;
   inset: 0;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
@@ -329,6 +329,27 @@ body {
   color: var(--km-text-muted);
   line-height: 1.55;
   max-width: 42rem;
+}
+
+.km-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+@media (max-width: 640px) {
+  .km-page-actions {
+    width: 100%;
+  }
+  .km-page-actions > * {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .km-page-actions > select {
+    flex-basis: 100%;
+    width: 100%;
+  }
 }
 
 /* Crisp Primary & Secondary Buttons */

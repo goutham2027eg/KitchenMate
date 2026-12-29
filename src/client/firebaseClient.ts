@@ -1,9 +1,11 @@
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   User,
 } from 'firebase/auth';
@@ -288,11 +290,25 @@ function updateAuthUI() {
   const mobileAuthBtn = document.getElementById('kmMobileAuthBtn') as HTMLButtonElement | null;
   if (mobileAuthBtn) {
     mobileAuthBtn.disabled = state.signingIn;
-    mobileAuthBtn.textContent = state.signingIn
-      ? 'Signing in...'
-      : signedIn
-      ? (user?.displayName?.split(' ')[0] || 'Account')
-      : 'Sign In';
+    if (state.signingIn) {
+      mobileAuthBtn.textContent = 'Signing in...';
+    } else if (signedIn) {
+      const firstName = (user?.displayName || '').trim().split(' ')[0] || 'Account';
+      const dotColor = state.syncError ? '#f43f5e' : state.syncing || state.isHydrating ? '#f59e0b' : '#10b981';
+      mobileAuthBtn.innerHTML = '';
+      const wrap = document.createElement('span');
+      wrap.className = 'inline-flex items-center gap-1.5 max-w-[100px]';
+      const dot = document.createElement('span');
+      dot.style.cssText = `width:6px;height:6px;border-radius:9999px;background:${dotColor};flex-shrink:0;`;
+      const label = document.createElement('span');
+      label.className = 'truncate';
+      label.textContent = firstName;
+      wrap.appendChild(dot);
+      wrap.appendChild(label);
+      mobileAuthBtn.appendChild(wrap);
+    } else {
+      mobileAuthBtn.textContent = 'Sign In';
+    }
     mobileAuthBtn.setAttribute(
       'title',
       signedIn ? `Signed in as ${user?.email || ''}` : 'Sign in with Google'
@@ -1024,6 +1040,18 @@ function formatGoogleAuthError(err: any): { silent?: boolean; message: string } 
   };
 }
 
+function isMobileOrStandaloneBrowser(): boolean {
+  try {
+    const standalone =
+      window.matchMedia?.('(display-mode: standalone)')?.matches ||
+      Boolean((window.navigator as any)?.standalone);
+    const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+    return Boolean(standalone || mobileUa);
+  } catch {
+    return false;
+  }
+}
+
 async function signInWithGoogle(): Promise<void> {
   if (window.location.hostname === '127.0.0.1' || window.location.hostname === '0.0.0.0') {
     try {
@@ -1040,15 +1068,30 @@ async function signInWithGoogle(): Promise<void> {
   state.authError = null;
   updateAuthUI();
 
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+
   try {
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
     const result = await signInWithPopup(auth, provider);
     if (result.user) {
       state.authError = null;
       notifyToast(`Welcome back, ${result.user.displayName || result.user.email}!`, 'success');
     }
   } catch (err: any) {
+    const code = String(err?.code || '');
+    const canFallbackToRedirect =
+      isMobileOrStandaloneBrowser() &&
+      [
+        'auth/popup-blocked',
+        'auth/operation-not-supported-in-this-environment',
+        'auth/internal-error',
+        'auth/cancelled-popup-request',
+      ].includes(code);
+    if (canFallbackToRedirect) {
+      notifyToast('Redirecting to Google Sign-In...', 'info');
+      await signInWithRedirect(auth, provider);
+      return;
+    }
     const formatted = formatGoogleAuthError(err);
     if (!formatted.silent) {
       state.authError = formatted.message;
@@ -1287,6 +1330,22 @@ window.addEventListener('km:page-loaded', () => {
 
 document.addEventListener('DOMContentLoaded', () => {
   updateAuthUI();
+  // Complete mobile redirect sign-in seamlessly when returning from Google OAuth
+  void getRedirectResult(auth)
+    .then((result) => {
+      if (result?.user) {
+        state.authError = null;
+        notifyToast(`Welcome back, ${result.user.displayName || result.user.email}!`, 'success');
+      }
+    })
+    .catch((err) => {
+      const formatted = formatGoogleAuthError(err);
+      if (!formatted.silent) {
+        state.authError = formatted.message;
+        notifyToast(formatted.message, 'error');
+        updateAuthUI();
+      }
+    });
   let autoSignInFromLocalhostSwitch = false;
   try {
     const curUrl = new URL(window.location.href);
