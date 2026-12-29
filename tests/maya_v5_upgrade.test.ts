@@ -14,7 +14,8 @@ const { detectLanguage, normalizeMultilingualItemName, parseServingCount, extrac
 const { convertTamilToNaturalThanglish, convertThanglishToTamilScript, normalizeForDisplayAndSpeech } = await import('../src/voice/mayaSpeechNormalizer.js');
 const { transcribeMayaAudio } = await import('../src/voice/mayaSuperEngine.js');
 const { clearTtsAudioCache, getTtsProviderStatus, resetTtsCircuitBreakers, synthesizeWithAdapter, synthesizeStreamWithAdapter } = await import('../src/voice/mayaTtsAdapter.js');
-const { notificationHistoryService } = await import('../src/notifications/NotificationHistoryService.js');
+const { expiryReminderService } = await import('../src/services/expiryReminderService.js');
+const { inventoryService } = await import('../src/services/inventoryService.js');
 
 let server: http.Server;
 let baseUrl = '';
@@ -174,24 +175,30 @@ test('V5-04. Real app control: cart add/update/remove, notifications read/mark-r
   assert.equal(rmCart.status, 200);
   assert.equal(rmCart.json.intent, 'CART_REMOVE');
 
-  // Seed a real notification and read + mark-read via Maya voice
-  notificationHistoryService.createNotification({
+  // Seed a real expiry reminder and verify Maya reads it back via LIST_REMINDERS
+  const milk = inventoryService.addItem({
     sessionId: sid,
-    category: 'expiry',
-    eventType: 'expiring_soon',
-    priority: 'high',
-    title: 'Milk expiring today',
-    message: 'Use Fresh Dairy Milk today for tea or rasam.',
+    name: 'Fresh Dairy Milk',
+    category: 'Dairy',
+    quantity: 1,
+    unit: 'L',
+    expiryDate: '2026-12-31',
   });
-  const readN = await reqJson('/api/voice/interact', 'POST', { query: 'read my notifications' }, cookie);
+  expiryReminderService.createReminder(sid, {
+    product_id: milk.id,
+    product_name: milk.name,
+    local_date: '2026-12-30',
+    local_time: '09:00',
+    timezone: 'Asia/Kolkata',
+  });
+  const readN = await reqJson('/api/voice/interact', 'POST', { query: 'show my reminders' }, cookie);
   assert.equal(readN.status, 200);
-  assert.equal(readN.json.intent, 'READ_NOTIFICATIONS');
-  assert.ok(readN.json.response.includes('Milk expiring today'));
+  assert.equal(readN.json.intent, 'LIST_REMINDERS');
+  assert.ok(readN.json.response.includes('Fresh Dairy Milk'));
 
   const markN = await reqJson('/api/voice/interact', 'POST', { query: 'mark all notifications read' }, cookie);
   assert.equal(markN.status, 200);
-  assert.equal(markN.json.intent, 'MARK_NOTIFICATIONS_READ');
-  assert.equal(notificationHistoryService.getUnreadCount(sid), 0);
+  assert.equal(markN.json.intent, 'BROWSER_POPUP_ONLY_NOTICE');
 });
 
 test('V5-05. Voice settings v5 persistence, provider safety (zero key leaks), and pure Tamil flow', async () => {

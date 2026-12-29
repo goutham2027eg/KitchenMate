@@ -902,22 +902,45 @@ async function trySingleDeterministicClause(
       ui_event: { action: 'search_query', query: q },
     };
   }
-  if (/^(?:read|show|check|list|get)\s+(?:my\s+)?(?:unread\s+)?(?:notifications?|alerts?)$|^(?:any|do\s+i\s+have\s+any)\s+(?:unread\s+)?(?:notifications?|alerts?)$|^(?:notifications?|alerts?)\s+(?:enna\s+irukku|kaattu|sollu|padi)$|^அறிவிப்புகளை\s+(?:படி|காட்டு|சொல்லு)$/i.test(cleanLower)) {
-    const unreadOnly = /unread|புதிய/i.test(cleanLower);
-    const out = await executeMayaTool('read_notifications', { unread_only: unreadOnly, limit: 5 }, sessionId);
+  if (/^(?:read|show|check|list|get)\s+(?:my\s+)?(?:unread\s+)?(?:notifications?|alerts?|reminders?)$|^(?:any|do\s+i\s+have\s+any)\s+(?:unread\s+)?(?:notifications?|alerts?|reminders?)$|^(?:notifications?|alerts?|reminders?)\s+(?:enna\s+irukku|kaattu|sollu|padi)$|^அறிவிப்புகளை\s+(?:படி|காட்டு|சொல்லு)$/i.test(cleanLower)) {
+    const out = await executeMayaTool('list_expiry_reminders', { scope: 'upcoming' }, sessionId);
     return {
-      intent: 'READ_NOTIFICATIONS',
+      intent: 'LIST_REMINDERS',
       response: out.message,
       rich_card: out.rich_card || null,
-      live_actions: [{ title: 'Read Notifications', detail: `${out.data?.unread_count ?? 0} unread`, status: 'completed', time: nowTimeBadge() }],
+      live_actions: [{ title: 'Expiry Reminders', detail: `${out.data?.reminders?.length ?? 0} upcoming`, status: 'completed', time: nowTimeBadge() }],
     };
   }
   if (/^(?:mark\s+all\s+(?:notifications?\s+)?read|clear\s+notifications?|அறிவிப்புகளை\s+படித்ததாக\s+குறி)$/i.test(cleanLower)) {
-    const out = await executeMayaTool('mark_notifications_read', {}, sessionId);
     return {
-      intent: 'MARK_NOTIFICATIONS_READ',
+      intent: 'BROWSER_POPUP_ONLY_NOTICE',
+      response: 'Only browser popup expiry reminders are enabled. Ask me to list, schedule, change, or cancel a product reminder.',
+    };
+  }
+  if (/\b(?:remind\s+me|set\s+(?:a\s+)?reminder|reminder\s+kudu|notify\s+pannu|notify\s+me|change\s+(?:my\s+)?.+\s+reminder|cancel\s+(?:the\s+)?reminder|reminder\s+ah.+change|நினைவூட்ட|reminder)\b/i.test(text)) {
+    const isCancel = /\b(cancel|delete|remove|stop|ரத்து|நீக்கு)\b/i.test(text);
+    if (isCancel) {
+      const m = text.match(/(?:for|cancel|remove|delete)\s+(?:the\s+)?(?:reminder\s+for\s+)?([a-z\s]{2,24})/i);
+      const out = await executeMayaTool(
+        'cancel_expiry_reminder',
+        { product_name: (m?.[1] || '').trim(), confirmed: false },
+        sessionId
+      );
+      return {
+        intent: 'REMINDER_CANCEL_PROPOSED',
+        response: out.message,
+        live_actions: [{ title: 'Cancel Reminder', detail: out.message.slice(0, 60), status: out.success ? 'pending' : 'completed', time: nowTimeBadge() }],
+      };
+    }
+    const out = await executeMayaTool(
+      'schedule_expiry_reminder',
+      { request_text: text, confirmed: false },
+      sessionId
+    );
+    return {
+      intent: 'REMINDER_PROPOSED',
       response: out.message,
-      ui_event: out.ui_event || { action: 'mark_notifications_read' },
+      live_actions: [{ title: 'Expiry Reminder', detail: out.message.slice(0, 60), status: out.success ? 'pending' : 'completed', time: nowTimeBadge() }],
     };
   }
 

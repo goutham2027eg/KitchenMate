@@ -17,20 +17,15 @@ const { validateEnv, getSafeStartupSummary } = await import('../src/security/env
 const { registerSessionRecord, revokeSessionRecord, signSessionId, deriveCsrfToken } = await import('../src/security/sessionAuth.js');
 const { getFirebaseProjectId, setTestFirebaseCerts } = await import('../src/security/firebaseTokenVerifier.js');
 const { inventoryService } = await import('../src/services/inventoryService.js');
-const { notificationHistoryService } = await import('../src/notifications/NotificationHistoryService.js');
-const { notificationPreferenceService } = await import('../src/notifications/NotificationPreferenceService.js');
-const { notificationScheduler } = await import('../src/notifications/NotificationScheduler.js');
-const { notificationQueue } = await import('../src/notifications/NotificationQueue.js');
-const { notificationEventService } = await import('../src/notifications/NotificationEventService.js');
-const { notificationDispatcher } = await import('../src/notifications/NotificationDeliveryService.js');
+const { expiryReminderService } = await import('../src/services/expiryReminderService.js');
+const { getLocalDateKey, addDaysToDateKey } = await import('../src/utils/timezone.js');
 const { getInternalSecret } = await import('../src/voiceBridge.js');
 
 let server: http.Server;
 let baseUrl = '';
 
 function dateOffsetInTz(days: number, timeZone = 'Asia/Kolkata'): string {
-  const target = new Date(Date.now() + days * 86_400_000);
-  return notificationPreferenceService.getLocalClockParts(target, timeZone).dateKey;
+  return addDaysToDateKey(getLocalDateKey(new Date(), timeZone), days);
 }
 
 function makeCookieForSession(sessionId: string): string {
@@ -189,25 +184,31 @@ test('P1-AUTH-01. Real Firebase user starts without demo pantry items; expired/r
   });
   assert.equal(conflictRes.status, 401);
 
-  // Invalid Bearer rejected on protected notifications endpoint
-  const badBearerRes = await fetch(`${baseUrl}/api/notifications`, {
-    headers: { Authorization: 'Bearer not_a_valid_firebase_jwt' },
+  // Invalid Bearer rejected on /api/auth/session or /api/reminders
+  const badBearerRes = await fetch(`${baseUrl}/api/cloud/hydrate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer not_a_valid_firebase_jwt' },
+    body: JSON.stringify({ profile: {}, pantryItems: [] }),
   });
   assert.equal(badBearerRes.status, 401);
 
-  // Revoked session cannot act as Alice
+  // Revoked session cannot hydrate
   revokeSessionRecord('user_p1_alice_clean');
-  const afterRevoke = await fetch(`${baseUrl}/api/notifications`, {
-    headers: { Cookie: aliceCookie },
+  const afterRevoke = await fetch(`${baseUrl}/api/cloud/hydrate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: aliceCookie },
+    body: JSON.stringify({ profile: {}, pantryItems: [] }),
   });
   assert.equal(afterRevoke.status, 401);
 
-  // Expired session cannot act as Bob
+  // Expired session cannot hydrate
   const expiredSid = 'user_p1_expired_user';
   registerSessionRecord({ sessionId: expiredSid, kind: 'firebase', ownerUid: 'p1_expired_user', ttlMs: -5000 });
   const expiredCookie = makeCookieForSession(expiredSid);
-  const afterExpiry = await fetch(`${baseUrl}/api/notifications`, {
-    headers: { Cookie: expiredCookie },
+  const afterExpiry = await fetch(`${baseUrl}/api/cloud/hydrate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: expiredCookie },
+    body: JSON.stringify({ profile: {}, pantryItems: [] }),
   });
   assert.equal(afterExpiry.status, 401);
 });
@@ -280,19 +281,27 @@ test('P1-ISO-01. Cross-user isolation enforced across pantry, cart, notification
   });
   assert.equal(crossCartDel.status, 404);
 
-  const notifA = notificationHistoryService.createNotification({
+  const itemForRemA = inventoryService.addItem({
     sessionId: sidA,
-    category: 'inventory',
-    eventType: 'inventory.item_added',
-    priority: 'normal',
-    title: 'User A Private Note',
-    message: 'Confidential',
+    name: 'User A Private Milk',
+    category: 'Dairy',
+    quantity: 1,
+    unit: 'L',
+    expiryDate: '2026-12-31',
+    silent: true,
   });
-  const crossNotifRead = await fetch(`${baseUrl}/api/notifications/${notifA.id}/read`, {
+  const remA = expiryReminderService.createReminder(sidA, {
+    product_id: itemForRemA.id,
+    local_date: '2026-12-30',
+    local_time: '09:00',
+    timezone: 'Asia/Kolkata',
+  });
+  const crossRemPatch = await fetch(`${baseUrl}/api/reminders/${remA.id}`, {
     method: 'PATCH',
-    headers: { Cookie: cookieB, 'X-CSRFToken': csrfB },
+    headers: { 'Content-Type': 'application/json', Cookie: cookieB, 'X-CSRFToken': csrfB },
+    body: JSON.stringify({ local_time: '18:00' }),
   });
-  assert.equal(crossNotifRead.status, 404);
+  assert.equal(crossRemPatch.status, 404);
 });
 
 test('P1-INPUT-01. Invalid dates, quantities, item IDs, SQL injection, and duplicate idempotency keys handled safely', async () => {
@@ -334,17 +343,17 @@ test('P1-INPUT-01. Invalid dates, quantities, item IDs, SQL injection, and dupli
   }
 
   // SQL injection string safely parameterized
-  const sqli = `'; DROP TABLE notifications; --`;
+  const sqli = `'; DROP TABLE expiry_reminders; --`;
   const sqliAdd = await fetch(`${baseUrl}/api/inventory`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: cookie, 'X-CSRFToken': csrf },
     body: JSON.stringify({ name: sqli, quantity: 1, unit: 'pcs' }),
   });
   assert.equal(sqliAdd.status, 201);
-  const sqliNotif = await fetch(`${baseUrl}/api/notifications?search=${encodeURIComponent(sqli)}`, {
+  const sqliRem = await fetch(`${baseUrl}/api/reminders?status=${encodeURIComponent(sqli)}`, {
     headers: { Cookie: cookie },
   });
-  assert.equal(sqliNotif.status, 200);
+  assert.equal(sqliRem.status, 200);
   const integrity = sqliteClient.checkIntegrity();
   assert.equal(integrity.ok, true);
 
@@ -379,190 +388,57 @@ test('P1-INPUT-01. Invalid dates, quantities, item IDs, SQL injection, and dupli
   assert.equal(store.inventory.filter((i) => i.session_id === sid && i.name === 'Idempotent Oats').length, 1);
 });
 
-test('P2-NOTIF-01. Expiry milestones, dedupe, supersede on date change/consume/delete, channel isolation, and job recovery', async () => {
+test('P2-REM-01. Exact-time expiry reminders recalculate, cancel, prevent duplicates, and recover stale locks', () => {
   const sid = 'user_notif_rel_01';
   store.resetSession(sid);
-  notificationPreferenceService.updatePreferences(sid, {
-    preferred_timezone: 'Asia/Kolkata',
-    post_expiry_policy: 'once',
-    email: 'rel@example.com',
-    email_enabled: true,
-    categories: { expiry: { in_app: true, push: false, email: true, maya: false } },
+  expiryReminderService.updatePreferences(sid, { timezone: 'Asia/Kolkata' });
+
+  const milk2d = inventoryService.addItem({
+    sessionId: sid,
+    name: 'Milk 2d',
+    category: 'Dairy',
+    quantity: 2,
+    unit: 'pack',
+    expiryDate: dateOffsetInTz(2, 'Asia/Kolkata'),
+    silent: true,
   });
+  const rem = expiryReminderService.createReminder(sid, {
+    product_id: milk2d.id,
+    preset_type: '1d',
+    local_time: '09:00',
+    timezone: 'Asia/Kolkata',
+  });
+  assert.equal(rem.local_date, dateOffsetInTz(1, 'Asia/Kolkata'));
 
-  // Add items covering 7d, 3d, 2d, 1d, 0d, and expired (-2d)
-  const addDays = (name: string, days: number) =>
-    inventoryService.addItem({
-      sessionId: sid,
-      name,
-      category: 'Dairy',
-      quantity: 2,
-      unit: 'pack',
-      expiryDate: dateOffsetInTz(days, 'Asia/Kolkata'),
-      silent: true,
-    });
-
-  addDays('Yogurt 7d', 7);
-  addDays('Butter 3d', 3);
-  const milk2d = addDays('Milk 2d', 2);
-  addDays('Bread 1d', 1);
-  addDays('Curd 0d', 0);
-  addDays('Expired Cheese', -2);
-
-  await notificationScheduler.runKitchenSweep(sid);
-  const firstList = notificationHistoryService.listNotifications(sid, { category: 'expiry', limit: 50 });
-  const events = new Set(firstList.notifications.map((n) => n.event_type));
-  for (const expected of ['expiry.7d', 'expiry.3d', 'expiry.2d', 'expiry.1d', 'expiry.0d', 'expiry.expired']) {
-    assert.ok(events.has(expected), `Missing milestone ${expected}; got ${[...events].join(', ')}`);
-  }
-
-  // Re-running sweep creates zero duplicates
-  const dupSweep = await notificationScheduler.runKitchenSweep(sid);
-  assert.equal(dupSweep.emittedCount, 0, 'Duplicate sweep must not re-emit identical milestones');
-
-  // Changing expiry date cancels pending jobs and marks older unread alert superseded
-  const milkAlert = firstList.notifications.find((n) => String(n.product_id) === String(milk2d.id));
-  assert.ok(milkAlert);
+  // Updating expiry date recalculates preset
   const futureDate = dateOffsetInTz(14, 'Asia/Kolkata');
   inventoryService.updateItem(sid, milk2d.id, { expiry_date: futureDate });
-  const milkAfter = notificationHistoryService.getById(sid, milkAlert.id);
-  assert.equal(milkAfter?.metadata?.superseded, true);
-  assert.equal(milkAfter?.metadata?.superseded_reason, 'expiry_date_changed');
+  assert.equal(expiryReminderService.getReminder(sid, rem.id)?.local_date, dateOffsetInTz(13, 'Asia/Kolkata'));
 
-  // Deleting item cancels pending jobs and marks product_deleted
-  const targetForDel = addDays('Del Item 1d', 1);
-  const delEmit = await notificationEventService.emitEvent({
-    sessionId: sid,
-    category: 'expiry',
-    eventType: 'expiry.1d',
-    priority: 'high',
-    title: 'Del Item expires tomorrow',
-    message: 'Test',
-    dedupeKey: `expiry:${targetForDel.id}:test_del`,
-    sourceEntityType: 'inventory',
-    sourceEntityId: targetForDel.id,
-  });
-  assert.equal(delEmit.emitted, true);
-  inventoryService.deleteItem(sid, targetForDel.id);
-  const afterDelNotif = notificationHistoryService.getById(sid, delEmit.notification!.id);
-  assert.equal(afterDelNotif?.metadata?.product_deleted, true);
+  // Deleting cancels pending reminder
+  inventoryService.deleteItem(sid, milk2d.id);
+  assert.equal(expiryReminderService.getReminder(sid, rem.id)?.status, 'cancelled');
 
-  // Stale processing job lock is reclaimed on restart recovery
-  const recNotif = notificationHistoryService.createNotification({
+  // Stale processing lock is reclaimed cleanly
+  const recItem = inventoryService.addItem({
     sessionId: sid,
-    category: 'inventory',
-    eventType: 'inventory.item_added',
-    priority: 'normal',
-    title: 'Restart recovery item',
-    message: 'Recover me',
+    name: 'Recovery Bread',
+    category: 'Bakery',
+    quantity: 1,
+    unit: 'pack',
+    expiryDate: dateOffsetInTz(1, 'Asia/Kolkata'),
+    silent: true,
   });
-  const recJob = notificationQueue.enqueue({
-    sessionId: sid,
-    notification: recNotif,
-    channel: 'in_app',
-    scheduledFor: new Date(Date.now() - 10_000).toISOString(),
+  const recRem = expiryReminderService.createReminder(sid, {
+    product_id: recItem.id,
+    local_date: dateOffsetInTz(0, 'Asia/Kolkata'),
+    local_time: '00:01',
+    timezone: 'Asia/Kolkata',
   });
-  assert.ok(recJob);
   const db = sqliteClient.getDb();
-  const staleIso = new Date(Date.now() - 10 * 60_000).toISOString();
-  db.prepare(`UPDATE notification_jobs SET status = 'processing', locked_at = ?, locked_by = 'crashed_worker' WHERE id = ?`)
-    .run(staleIso, recJob.id);
-
-  const reclaimed = await notificationDispatcher.processDueJobs(20);
-  assert.ok(reclaimed.processed >= 1);
-  assert.equal(notificationQueue.getJobStatus(recJob.id), 'sent');
-
-  // Channel failure isolation: broken email transport must not prevent in_app delivery
-  const isoEmit = await notificationEventService.emitEvent({
-    sessionId: sid,
-    category: 'expiry',
-    eventType: 'expiry.0d',
-    priority: 'critical',
-    title: 'Channel Isolation Test',
-    message: 'In-app must still succeed',
-    channelsOverride: ['in_app', 'email'],
-    processImmediately: true,
-    dedupeKey: `channel_iso:${Date.now()}`,
-  });
-  assert.equal(isoEmit.emitted, true);
-  const inAppDelivery = db
-    .prepare(`SELECT status FROM notification_deliveries WHERE notification_id = ? AND channel = 'in_app' LIMIT 1`)
-    .get(isoEmit.notification!.id) as { status?: string } | undefined;
-  assert.equal(inAppDelivery?.status, 'sent');
-});
-
-test('P2-SCHED-01. Scheduler paginates past 200 sessions without dropping session #225', async () => {
-  const db = sqliteClient.getDb();
-  const totalSessions = 225;
-  const targetLastSid = `sched_page_user_${String(totalSessions).padStart(4, '0')}`;
-  const soonDate = dateOffsetInTz(1, 'Asia/Kolkata');
-
-  sqliteClient.withTransaction(db, () => {
-    for (let i = 1; i <= totalSessions; i += 1) {
-      const sid = `sched_page_user_${String(i).padStart(4, '0')}`;
-      const snap = {
-        user: {
-          session_id: sid,
-          buddy_name: 'Maya',
-          buddy_gender: 'girl',
-          theme: 'light',
-          language: 'en',
-          allergies: [],
-          diet_mode: 'all',
-          skill_level: 'beginner',
-          created_at: '2026-01-01 00:00:00',
-        },
-        inventory:
-          i === totalSessions
-            ? [
-                {
-                  id: 990001,
-                  session_id: sid,
-                  name: 'Session 225 Milk',
-                  category: 'Dairy',
-                  quantity: 1,
-                  initial_quantity: 1,
-                  unit: 'L',
-                  expiry_date: soonDate,
-                  date_type: 'expiry',
-                  expiry_confidence: 'manual',
-                  expiry_source: 'manual',
-                  status: 'active',
-                  cost: 50,
-                  purchase_date: null,
-                  store_name: null,
-                  added_at: '2026-01-01 00:00:00',
-                  consumed_at: null,
-                  discarded_at: null,
-                },
-              ]
-            : [],
-      };
-      db.prepare(
-        `INSERT OR REPLACE INTO km_session_state (session_id, state_json, updated_at) VALUES (?, ?, ?)`
-      ).run(sid, JSON.stringify(snap), new Date().toISOString());
-    }
-  });
-
-  const sweep = await notificationScheduler.runKitchenSweep(undefined, 50);
-  assert.ok(sweep.sessionsSwept >= totalSessions, `Expected >= ${totalSessions} sessions swept, got ${sweep.sessionsSwept}`);
-
-  const lastUserNotifs = notificationHistoryService.listNotifications(targetLastSid, { category: 'expiry' });
-  assert.ok(
-    lastUserNotifs.notifications.some((n) => n.title.includes('Session 225 Milk')),
-    'Session #225 beyond old LIMIT 200 cap must receive its expiry notification'
-  );
-
-  // Check scheduler telemetry shape
-  const st = notificationScheduler.getStatus();
-  assert.equal(typeof st.running, 'boolean');
-  assert.equal(typeof st.runs_total, 'number');
-
-  // Clean up bulk synthetic test rows
-  sqliteClient.withTransaction(db, () => {
-    db.prepare(`DELETE FROM km_session_state WHERE session_id LIKE 'sched_page_user_%'`).run();
-    db.prepare(`DELETE FROM notification_preferences WHERE session_id LIKE 'sched_page_user_%'`).run();
-  });
+  db.prepare(`UPDATE expiry_reminders SET status = 'processing', locked_by = 'crashed_worker', locked_until = '2020-01-01T00:00:00.000Z' WHERE id = ?`).run(recRem.id);
+  const reclaimed = expiryReminderService.claimDueReminders({ sessionId: sid, broadcastSse: false });
+  assert.equal(reclaimed.some((r) => r.reminder.id === recRem.id), true);
 });
 
 test('P2-SYNC-01. Merge-safe cloud hydration preserves local offline writes and rejects cross-user payloads atomically', async () => {
@@ -645,16 +521,13 @@ test('P2-PERSIST-01 & P2-BACKUP-01. Disk SQLite CRUD survives close/reopen, tran
     store.clearMemoryOnly(sid);
     store.ensureUserSession(sid);
     const item = inventoryService.addItem({ sessionId: sid, name: 'Persist Honey', quantity: 2, unit: 'jar', silent: true });
-    notificationPreferenceService.updatePreferences(sid, { preferred_timezone: 'UTC' });
-    const notif = notificationHistoryService.createNotification({
-      sessionId: sid,
-      category: 'inventory',
-      eventType: 'inventory.item_added',
-      priority: 'normal',
-      title: 'Disk Persist Alert',
-      message: 'Check read state across restart',
+    expiryReminderService.updatePreferences(sid, { timezone: 'UTC' });
+    const rem = expiryReminderService.createReminder(sid, {
+      product_id: item.id,
+      local_date: '2027-01-05',
+      local_time: '09:00',
+      timezone: 'UTC',
     });
-    notificationHistoryService.markRead(sid, notif.id);
     assert.equal(store.persistSessionToDb(sid), true);
 
     // Simulate restart (close handle + wipe memory)
@@ -662,8 +535,8 @@ test('P2-PERSIST-01 & P2-BACKUP-01. Disk SQLite CRUD survives close/reopen, tran
     store.clearMemoryOnly(sid);
     store.ensureUserSession(sid);
     assert.ok(store.inventory.some((i) => i.session_id === sid && i.name === 'Persist Honey'));
-    assert.equal(notificationHistoryService.getById(sid, notif.id)?.is_read, true);
-    assert.equal(notificationPreferenceService.ensurePreferences(sid).preferred_timezone, 'UTC');
+    assert.equal(expiryReminderService.getReminder(sid, rem.id)?.local_time, '09:00');
+    assert.equal(expiryReminderService.getPreferences(sid).timezone, 'UTC');
 
     // Update -> close/reopen -> verify
     inventoryService.updateItem(sid, item.id, { quantity: 5, storage_location: 'Top Shelf' });

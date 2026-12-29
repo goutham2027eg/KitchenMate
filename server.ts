@@ -1400,19 +1400,6 @@ app.get('/api/price-intelligence/spending', (req, res) => {
   res.json(priceService.getSpendingAnalytics(req.kmSessionId));
 });
 
-app.get(/^\/api\/price-intelligence\/benchmark\/(.+)$/, (req, res) => {
-  const productName = decodeURIComponent(String(req.params[0] || ''));
-  const qty = Number(req.query.quantity || 1.0) || 1.0;
-  const unit = String(req.query.unit || 'pcs').trim();
-  const [price, priceType, meta] = priceService.getBenchmarkForProduct(
-    req.kmSessionId,
-    productName,
-    qty,
-    unit
-  );
-  res.json({ product_name: productName, quantity: qty, unit, price, price_type: priceType, meta });
-});
-
 app.post('/api/price-intelligence/purchases', (req, res) => {
   const data = req.body || {};
   const productName = String(data.product_name || data.name || '').trim();
