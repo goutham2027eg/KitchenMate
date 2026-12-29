@@ -69,8 +69,8 @@
     {
       "area": "BROWSER",
       "name": "Notification UNSUPPORTED UI state",
-      "status": "FAIL",
-      "detail": "Checking browser popup permission..."
+      "status": "PASS",
+      "detail": "Your browser does not support native popup notifications."
     },
     {
       "area": "SEC",
@@ -109,6 +109,6 @@
       "detail": "reminders=4 deliveries=1"
     }
   ],
-  "pass": 17,
-  "fail": 1
+  "pass": 18,
+  "fail": 0
 }

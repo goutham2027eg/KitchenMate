@@ -38,7 +38,7 @@
     {
       "name": "NOTIF Short-Future Browser Popup Delivery + Ack",
       "status": "PASS",
-      "detail": "{\"ok\":true,\"remId\":\"rem_62dcb2005c25a457\",\"status\":\"completed\",\"deliveries\":[{\"status\":\"delivered\",\"channel\":\"browser_popup\",\"err\":null}]}"
+      "detail": "{\"ok\":true,\"remId\":\"rem_261f2626b917c696\",\"status\":\"completed\",\"deliveries\":[{\"status\":\"delivered\",\"channel\":\"browser_popup\",\"err\":null}]}"
     },
     {
       "name": "WF-D Maya Tanglish NL Reminder Proposal",
@@ -4651,12 +4651,12 @@
     },
     {
       "page": "http://127.0.0.1:5056/assistant",
-      "url": "http://127.0.0.1:5056/api/chat/history",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
       "status": 429
     },
     {
       "page": "http://127.0.0.1:5056/assistant",
-      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "url": "http://127.0.0.1:5056/api/chat/history",
       "status": 429
     },
     {
@@ -4693,7 +4693,7 @@
     "remindersCount": 3,
     "deliveriesCount": 1,
     "prefsCount": 1,
-    "sessionsCount": 3,
+    "sessionsCount": 2,
     "deliveryStatuses": [
       {
         "status": "delivered",
