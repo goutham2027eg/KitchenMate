@@ -1,0 +1,114 @@
+{
+  "results": [
+    {
+      "area": "MAYA",
+      "name": "EN expiry query (deterministic fallback)",
+      "status": "PASS",
+      "detail": "HTTP 200 intent=QUERY_EXPIRY"
+    },
+    {
+      "area": "MAYA",
+      "name": "Tanglish recipe suggestion",
+      "status": "PASS",
+      "detail": "HTTP 200 intent=RECIPE_ASK_SERVINGS"
+    },
+    {
+      "area": "MAYA",
+      "name": "EN reminder proposal requires confirmation (no silent DB write)",
+      "status": "PASS",
+      "detail": "before=0 after=0 intent=REMINDER_PROPOSED"
+    },
+    {
+      "area": "MAYA",
+      "name": "Tanglish reminder proposal",
+      "status": "PASS",
+      "detail": "intent=REMINDER_PROPOSED"
+    },
+    {
+      "area": "MAYA",
+      "name": "Tamil script reminder proposal",
+      "status": "PASS",
+      "detail": "intent=REMINDER_PROPOSED"
+    },
+    {
+      "area": "MAYA",
+      "name": "Missing product honest failure (never claims success)",
+      "status": "PASS",
+      "detail": "resp=I could not find \"unicorn cheese\" in your active My Kitchen inventory."
+    },
+    {
+      "area": "NOTIF",
+      "name": "Multiple reminders created (Asia/Kolkata)",
+      "status": "PASS",
+      "detail": "count=3"
+    },
+    {
+      "area": "NOTIF",
+      "name": "Concurrent duplicate claim prevented (only 1 delivered)",
+      "status": "PASS",
+      "detail": "claimA=1 claimB=0"
+    },
+    {
+      "area": "NOTIF",
+      "name": "Delivery ACK transitions reminder to completed",
+      "status": "PASS",
+      "detail": "status=completed"
+    },
+    {
+      "area": "NOTIF",
+      "name": "Expiry update recalculates 1d preset",
+      "status": "PASS",
+      "detail": "date=2027-01-04"
+    },
+    {
+      "area": "BROWSER",
+      "name": "Permission DENIED UI state",
+      "status": "PASS",
+      "detail": "Blocked in browser settings. Enable Notifications for this site in your browser "
+    },
+    {
+      "area": "BROWSER",
+      "name": "Notification UNSUPPORTED UI state",
+      "status": "FAIL",
+      "detail": "Checking browser popup permission..."
+    },
+    {
+      "area": "SEC",
+      "name": "XSS payload does NOT execute in real Chrome DOM",
+      "status": "PASS",
+      "detail": "alertFired=false"
+    },
+    {
+      "area": "PERF/UI",
+      "name": "Paced desktop /kitchen hydrated real count",
+      "status": "PASS",
+      "detail": "totalItems=4"
+    },
+    {
+      "area": "PACED",
+      "name": "40 page x viewport checks (zero 429 rate limits)",
+      "status": "PASS",
+      "detail": "429_count=0"
+    },
+    {
+      "area": "PACED",
+      "name": "40 page x viewport checks (zero 4xx/5xx app errors)",
+      "status": "PASS",
+      "detail": "err_count=0 []"
+    },
+    {
+      "area": "PACED",
+      "name": "40 page x viewport checks (zero horizontal overflow)",
+      "status": "PASS",
+      "detail": "overflows=0"
+    },
+    {
+      "area": "DB",
+      "name": "Direct SQLite persistence verified",
+      "status": "PASS",
+      "detail": "reminders=4 deliveries=1"
+    }
+  ],
+  "pass": 17,
+  "fail": 1
+}

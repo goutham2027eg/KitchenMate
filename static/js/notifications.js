@@ -14,7 +14,7 @@
   let lastPopupInfo = '';
 
   function isSupported() {
-    return typeof window !== 'undefined' && 'Notification' in window;
+    return typeof window !== 'undefined' && typeof window.Notification === 'function';
   }
 
   function getPermission() {
