@@ -428,6 +428,13 @@ body:has([role="dialog"][aria-modal="true"]:not(.hidden)) #kmScrollToTopBtn {
   pointer-events: none !important;
 }
 
+/* Keep toasts from covering open modal header / Close button on mobile */
+body:has([role="dialog"][aria-modal="true"]:not(.hidden)) #toastContainer {
+  z-index: 10045 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 @media (max-width: 640px) {
   [role="dialog"][aria-modal="true"] {
     padding: 10px 10px max(10px, env(safe-area-inset-bottom)) 10px !important;

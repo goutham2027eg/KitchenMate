@@ -1,0 +1,4715 @@
+{
+  "workflows": [
+    {
+      "name": "SW + Notification Permission",
+      "status": "PASS",
+      "detail": "{\"supported\":true,\"count\":1,\"states\":[\"activated\"],\"perm\":\"granted\"}"
+    },
+    {
+      "name": "WF-B Add Modal Submit Hit-Test (360x800)",
+      "status": "PASS",
+      "detail": "{\"isSubmit\":true,\"hitTag\":\"BUTTON\",\"mainZ\":\"10040\",\"orbOpacity\":\"0\"}"
+    },
+    {
+      "name": "WF-B Add Product Appears in Grid",
+      "status": "PASS",
+      "detail": "found=true"
+    },
+    {
+      "name": "WF-B Product Persists Across Reload",
+      "status": "PASS",
+      "detail": "found=true"
+    },
+    {
+      "name": "WF-C Edit Modal Loads Both Reminders + Next",
+      "status": "PASS",
+      "detail": "Exact-Time Reminders Next: 2026-12-30 at 09:00 (Asia/Kolkata) Enable All Pause All 2026-12-30 09:00 · 1 day before SCHEDULED Once Pause Dele"
+    },
+    {
+      "name": "WF-C Settings Upcoming Tab Lists Reminders",
+      "status": "PASS",
+      "detail": "QA Browser Milk 2026-12-30 at 09:00 (Asia/Kolkata) · Once SCHEDULED Delete QA Browser Milk 2026-12-31 at 18:00 (Asia/Kol"
+    },
+    {
+      "name": "WF-A Settings Defaults Persist Across Reload",
+      "status": "PASS",
+      "detail": "time=08:30 quiet=true"
+    },
+    {
+      "name": "NOTIF Short-Future Browser Popup Delivery + Ack",
+      "status": "PASS",
+      "detail": "{\"ok\":true,\"remId\":\"rem_62dcb2005c25a457\",\"status\":\"completed\",\"deliveries\":[{\"status\":\"delivered\",\"channel\":\"browser_popup\",\"err\":null}]}"
+    },
+    {
+      "name": "WF-D Maya Tanglish NL Reminder Proposal",
+      "status": "PASS",
+      "detail": "intent=REMINDER_PROPOSED resp=Should I schedule a browser popup reminder for Fresh Dairy Milk on 2026-12-30 at 09:00 (As"
+    },
+    {
+      "name": "WF-E Food Rescue Page Render",
+      "status": "PASS",
+      "detail": "title=Food Rescue Recipes — Kitchen Mate"
+    },
+    {
+      "name": "WF-F Meal Planner Page Render",
+      "status": "PASS",
+      "detail": "title=Meal Planner — Kitchen Mate"
+    },
+    {
+      "name": "WF-G Cart Page Render",
+      "status": "PASS",
+      "detail": "title=Smart Replenishment Cart — Kitchen Mate"
+    },
+    {
+      "name": "WF-G Price Intelligence Page Render",
+      "status": "PASS",
+      "detail": "title=Price Intelligence — Kitchen Mate"
+    }
+  ],
+  "viewports": [],
+  "consoleErrors": [
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "[Dashboard] Waste intelligence error: Error: Waste intelligence fetch failed\n    at window.loadWasteIntelligence (http://127.0.0.1:5056/dashboard:1023:26)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "[SmartCart] Error loading cart: Error: Failed to load cart\n    at loadCartData (http://127.0.0.1:5056/static/js/cart.js?v=3.0:40:24)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "[SmartCart] Error loading cart: Error: Failed to load cart\n    at loadCartData (http://127.0.0.1:5056/static/js/cart.js?v=3.0:40:24)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Error loading kitchen insights: Error: Failed to fetch insights data\n    at loadInsightsData (http://127.0.0.1:5056/insights:829:26)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "[Dashboard] Waste intelligence error: Error: Waste intelligence fetch failed\n    at window.loadWasteIntelligence (http://127.0.0.1:5056/dashboard:1023:26)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "[SmartCart] Error loading cart: Error: Failed to load cart\n    at loadCartData (http://127.0.0.1:5056/static/js/cart.js?v=3.0:40:24)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "[SmartCart] Error loading cart: Error: Failed to load cart\n    at loadCartData (http://127.0.0.1:5056/static/js/cart.js?v=3.0:40:24)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Error loading kitchen insights: Error: Failed to fetch insights data\n    at loadInsightsData (http://127.0.0.1:5056/insights:829:26)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "[Dashboard] Waste intelligence error: Error: Waste intelligence fetch failed\n    at window.loadWasteIntelligence (http://127.0.0.1:5056/dashboard:1023:26)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "[SmartCart] Error loading cart: Error: Failed to load cart\n    at loadCartData (http://127.0.0.1:5056/static/js/cart.js?v=3.0:40:24)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "[SmartCart] Error loading cart: Error: Failed to load cart\n    at loadCartData (http://127.0.0.1:5056/static/js/cart.js?v=3.0:40:24)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Error loading kitchen insights: Error: Failed to fetch insights data\n    at loadInsightsData (http://127.0.0.1:5056/insights:829:26)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "[Dashboard] Waste intelligence error: Error: Waste intelligence fetch failed\n    at window.loadWasteIntelligence (http://127.0.0.1:5056/dashboard:1023:26)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "[SmartCart] Error loading cart: Error: Failed to load cart\n    at loadCartData (http://127.0.0.1:5056/static/js/cart.js?v=3.0:40:24)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "[SmartCart] Error loading cart: Error: Failed to load cart\n    at loadCartData (http://127.0.0.1:5056/static/js/cart.js?v=3.0:40:24)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Error loading kitchen insights: Error: Failed to fetch insights data\n    at loadInsightsData (http://127.0.0.1:5056/insights:829:26)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/kitchen",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/dashboard",
+      "text": "[Dashboard] Waste intelligence error: Error: Waste intelligence fetch failed\n    at window.loadWasteIntelligence (http://127.0.0.1:5056/dashboard:1023:26)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/use-first",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/food-rescue",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/meal-planner",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "[SmartCart] Error loading cart: Error: Failed to load cart\n    at loadCartData (http://127.0.0.1:5056/static/js/cart.js?v=3.0:40:24)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "[SmartCart] Error loading cart: Error: Failed to load cart\n    at loadCartData (http://127.0.0.1:5056/static/js/cart.js?v=3.0:40:24)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/cart",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/price-intelligence",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Error loading kitchen insights: Error: Failed to fetch insights data\n    at loadInsightsData (http://127.0.0.1:5056/insights:829:26)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/insights",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/settings",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5056/assistant",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    }
+  ],
+  "pageErrors": [],
+  "failedRequests": [
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/health-profile",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/reminders/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/food-rescue",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/complaints",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/chat/history",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/stats",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/cart",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/food-rescue",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/meal-planner",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/stats/waste-intelligence?months=6",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/use-first",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/food-rescue",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/stats",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/stats/waste",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/meal-planner",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/cart",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/cart",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/price-intelligence/spending",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/price-intelligence/history?product=Basmati%20Rice",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/insights/data?range=all&category=all",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/insights/coach",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/health-profile",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/reminders/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/food-rescue",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/complaints",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/chat/history",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/stats",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/cart",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/food-rescue",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/meal-planner",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/stats/waste-intelligence?months=6",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/use-first",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/food-rescue",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/stats",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/stats/waste",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/meal-planner",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/cart",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/cart",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/price-intelligence/spending",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/price-intelligence/history?product=Basmati%20Rice",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/insights/data?range=all&category=all",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/insights/coach",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/health-profile",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/reminders/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/food-rescue",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/complaints",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/chat/history",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/stats",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/cart",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/food-rescue",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/meal-planner",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/stats/waste-intelligence?months=6",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/use-first",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/food-rescue",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/stats",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/stats/waste",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/meal-planner",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/cart",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/cart",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/price-intelligence/spending",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/price-intelligence/history?product=Basmati%20Rice",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/insights/data?range=all&category=all",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/insights/coach",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/health-profile",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/reminders/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/food-rescue",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/complaints",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/chat/history",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/stats",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/cart",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/food-rescue",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/meal-planner",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/stats/waste-intelligence?months=6",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/use-first",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/food-rescue",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/stats",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/stats/waste",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/meal-planner",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/cart",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/cart",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/price-intelligence/spending",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/price-intelligence/history?product=Basmati%20Rice",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/insights/data?range=all&category=all",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/insights/coach",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/health-profile",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/reminders/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/food-rescue",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/complaints",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/chat/history",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/kitchen",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/stats",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/cart",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/food-rescue",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/meal-planner",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/dashboard",
+      "url": "http://127.0.0.1:5056/api/stats/waste-intelligence?months=6",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/use-first",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/use-first",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/food-rescue",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/stats",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/stats/waste",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/food-rescue",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/meal-planner",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/meal-planner",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/cart",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/cart",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/cart",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/price-intelligence/spending",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/price-intelligence/history?product=Basmati%20Rice",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/price-intelligence",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/insights/data?range=all&category=all",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/insights/coach",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/insights",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/health-profile",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/reminders/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/settings",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/voice/providers",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/voice/settings",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/inventory",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/food-rescue",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/complaints",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/cart/count",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/expiry/alerts",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/chat/history",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/jarvis/page-context",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/jarvis/preferences",
+      "status": 429
+    },
+    {
+      "page": "http://127.0.0.1:5056/assistant",
+      "url": "http://127.0.0.1:5056/api/events",
+      "status": 429
+    }
+  ],
+  "brokenImages": [
+    {
+      "vp": "360x800",
+      "page": "/food-rescue",
+      "imgs": [
+        "/static/img/atelier_rescue_dish.jpg",
+        "/static/img/atelier_rescue_dish.jpg"
+      ]
+    },
+    {
+      "vp": "390x844",
+      "page": "/food-rescue",
+      "imgs": [
+        "/static/img/atelier_rescue_dish.jpg",
+        "/static/img/atelier_rescue_dish.jpg"
+      ]
+    }
+  ],
+  "a11yIssues": [],
+  "dbChecks": {
+    "remindersCount": 3,
+    "deliveriesCount": 1,
+    "prefsCount": 1,
+    "sessionsCount": 3,
+    "deliveryStatuses": [
+      {
+        "status": "delivered",
+        "c": 1
+      }
+    ]
+  },
+  "screenshots": [
+    "01_kitchen_add_modal_360.png",
+    "02_add_modal_reminders_360.png",
+    "03_edit_modal_reminders_360.png",
+    "04_settings_reminders_360.png",
+    "05_assistant_maya_360.png",
+    "06_food_rescue_360.png",
+    "07_kitchen_1366.png",
+    "08_dashboard_1366.png",
+    "09_settings_1366.png"
+  ]
+}
