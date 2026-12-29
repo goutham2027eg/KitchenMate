@@ -22,6 +22,7 @@ import {
   toggleCartItem,
   updateCartItem,
 } from './src/services/replenishmentService.js';
+import { expiryReminderService } from './src/services/expiryReminderService.js';
 import { insightsService } from './src/services/insightsService.js';
 import {
   checkUserMatch,
@@ -2894,6 +2895,178 @@ app.post('/api/ai/feedback', (req, res) => {
   res.status(201).json({ success: true, feedback: fb });
 });
 
+// ───────────────────────────────────────────────────────────────────────────
+// EXACT-TIME EXPIRY REMINDERS API (Browser-Popup-Only, Session-Isolated)
+// ───────────────────────────────────────────────────────────────────────────
+
+const VALID_REMINDER_ID_RX = /^rem_[a-f0-9]{16}$/;
+
+function isValidReminderId(raw: unknown): string | null {
+  const s = String(raw || '').trim();
+  return VALID_REMINDER_ID_RX.test(s) ? s : null;
+}
+
+app.get('/api/reminders/preferences', (req, res) => {
+  try {
+    res.json(expiryReminderService.getPreferences(req.kmSessionId));
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Failed to load reminder preferences.' });
+  }
+});
+
+app.put('/api/reminders/preferences', (req, res) => {
+  try {
+    const prefs = expiryReminderService.updatePreferences(req.kmSessionId, req.body || {});
+    res.json({ success: true, preferences: prefs });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Failed to update reminder preferences.' });
+  }
+});
+
+app.get('/api/reminders/deliveries', (req, res) => {
+  const reminderId = req.query.reminder_id ? String(req.query.reminder_id) : undefined;
+  const productId = req.query.product_id ? Number(req.query.product_id) : undefined;
+  const limit = req.query.limit ? Number(req.query.limit) : 50;
+  const deliveries = expiryReminderService.getDeliveryHistory(req.kmSessionId, {
+    reminderId,
+    productId: Number.isFinite(productId) ? productId : undefined,
+    limit,
+  });
+  res.json({ deliveries });
+});
+
+app.get('/api/reminders/due', (req, res) => {
+  try {
+    const due = expiryReminderService.claimDueReminders({
+      sessionId: req.kmSessionId,
+      broadcastSse: false,
+    });
+    res.json({ due });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Failed to fetch due reminders.' });
+  }
+});
+
+app.get('/api/reminders', (req, res) => {
+  const productId = req.query.product_id !== undefined ? Number(req.query.product_id) : undefined;
+  const status = req.query.status ? String(req.query.status) : undefined;
+  const rawScope = String(req.query.scope || 'all');
+  const scope = (['upcoming', 'today', 'failed', 'completed', 'all'].includes(rawScope)
+    ? rawScope
+    : 'all') as 'upcoming' | 'today' | 'failed' | 'completed' | 'all';
+  const reminders = expiryReminderService.listReminders(req.kmSessionId, {
+    productId: Number.isFinite(productId) ? productId : undefined,
+    status,
+    scope,
+  });
+  const prefs = expiryReminderService.getPreferences(req.kmSessionId);
+  res.json({ reminders, preferences: prefs });
+});
+
+app.get('/api/reminders/:id', (req, res) => {
+  const remId = isValidReminderId(req.params.id);
+  if (!remId) {
+    res.status(400).json({ error: 'Invalid reminder ID format.' });
+    return;
+  }
+  const reminder = expiryReminderService.getReminder(req.kmSessionId, remId);
+  if (!reminder) {
+    res.status(404).json({ error: 'Reminder not found.' });
+    return;
+  }
+  const deliveries = expiryReminderService.getDeliveryHistory(req.kmSessionId, {
+    reminderId: remId,
+  });
+  res.json({ reminder, deliveries });
+});
+
+app.post('/api/reminders', (req, res) => {
+  try {
+    const body = req.body || {};
+    if (Array.isArray(body.reminders)) {
+      const productId = Number(body.product_id);
+      if (!Number.isFinite(productId) || productId <= 0) {
+        res.status(400).json({ error: 'Valid product_id is required.' });
+        return;
+      }
+      const created = expiryReminderService.createMultipleReminders(
+        req.kmSessionId,
+        productId,
+        body.reminders
+      );
+      res.status(201).json({ success: true, reminders: created, count: created.length });
+      return;
+    }
+    const created = expiryReminderService.createReminder(req.kmSessionId, body);
+    res.status(201).json({ success: true, reminder: created });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Could not create reminder.' });
+  }
+});
+
+const handleUpdateReminder = (req: Request, res: Response) => {
+  const remId = isValidReminderId(req.params.id);
+  if (!remId) {
+    res.status(400).json({ error: 'Invalid reminder ID format.' });
+    return;
+  }
+  try {
+    const updated = expiryReminderService.updateReminder(req.kmSessionId, remId, req.body || {});
+    if (!updated) {
+      res.status(404).json({ error: 'Reminder not found.' });
+      return;
+    }
+    res.json({ success: true, reminder: updated });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Could not update reminder.' });
+  }
+};
+app.put('/api/reminders/:id', handleUpdateReminder);
+app.patch('/api/reminders/:id', handleUpdateReminder);
+
+app.post('/api/reminders/:id/ack', (req, res) => {
+  const remId = isValidReminderId(req.params.id);
+  if (!remId) {
+    res.status(400).json({ error: 'Invalid reminder ID format.' });
+    return;
+  }
+  const status = req.body?.status === 'failed' ? 'failed' : 'delivered';
+  const updated = expiryReminderService.acknowledgeDelivery(req.kmSessionId, remId, {
+    status,
+    error: req.body?.error ? String(req.body.error) : undefined,
+  });
+  if (!updated) {
+    res.status(404).json({ error: 'Reminder not found.' });
+    return;
+  }
+  res.json({ success: true, reminder: updated });
+});
+
+app.delete('/api/reminders/:id', (req, res) => {
+  const remId = isValidReminderId(req.params.id);
+  if (!remId) {
+    res.status(400).json({ error: 'Invalid reminder ID format.' });
+    return;
+  }
+  const deleted = expiryReminderService.deleteReminder(req.kmSessionId, remId);
+  if (!deleted) {
+    res.status(404).json({ error: 'Reminder not found.' });
+    return;
+  }
+  res.json({ success: true, id: remId });
+});
+
+app.post('/api/products/:productId/reminders/toggle', (req, res) => {
+  const productId = Number(req.params.productId);
+  if (!Number.isFinite(productId) || productId <= 0) {
+    res.status(400).json({ error: 'Valid productId is required.' });
+    return;
+  }
+  const enabled = Boolean(req.body?.enabled);
+  const affected = expiryReminderService.toggleProductReminders(req.kmSessionId, productId, enabled);
+  res.json({ success: true, product_id: productId, enabled, affected });
+});
+
 // 404 fallback renders Kitchen page
 app.use((req, res) => {
   if (req.path.startsWith('/api/')) {
@@ -2948,6 +3121,11 @@ if (process.env.KM_NO_LISTEN !== '1' && !process.env.VERCEL) {
   });
   attachVoiceWebSocketProxy(httpServer);
   httpServer.listen(PORT, '0.0.0.0', () => {
+    try {
+      expiryReminderService.start();
+    } catch (err: any) {
+      console.warn('[ExpiryReminderService] startup failed:', err?.message || err);
+    }
     startVoiceBackendProcess(PORT).catch((err) => {
       console.warn('[MayaVoice] Voice backend startup skipped:', err?.message || err);
     });
@@ -2970,6 +3148,9 @@ if (process.env.KM_NO_LISTEN !== '1' && !process.env.VERCEL) {
     }, 8000);
     forceExitTimer.unref?.();
 
+    try {
+      expiryReminderService.stop();
+    } catch {}
     try {
       stopVoiceBackendProcess();
     } catch {}

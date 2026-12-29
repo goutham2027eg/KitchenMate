@@ -9,6 +9,7 @@ import { migration006MayaVoiceV5 } from './migrations/006_maya_voice_v5.js';
 import { migration007UnifiedNotificationsGmail } from './migrations/007_unified_notifications_gmail.js';
 import { migration008PersonalizedNotificationInbox } from './migrations/008_personalized_notification_inbox.js';
 import { migration009GmailApiOauth } from './migrations/009_gmail_api_oauth.js';
+import { migration010ExpiryReminders } from './migrations/010_expiry_reminders.js';
 
 const ALL_MIGRATIONS: Migration[] = [
   migration001AiTables,
@@ -20,6 +21,7 @@ const ALL_MIGRATIONS: Migration[] = [
   migration007UnifiedNotificationsGmail,
   migration008PersonalizedNotificationInbox,
   migration009GmailApiOauth,
+  migration010ExpiryReminders,
 ];
 
 class SQLiteManager {

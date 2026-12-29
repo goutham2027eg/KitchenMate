@@ -133,6 +133,13 @@ class SSEClient {
         window.jarvisOrb?.showContextAlert?.(beaconMsg, data.action_label || 'View', data.action_url || '/use-first');
       });
 
+      this.eventSource.addEventListener('expiry.reminder_due', (e) => {
+        try {
+          const payload = JSON.parse(e.data);
+          window.kmReminders?.handleSseDue?.(payload.data || payload);
+        } catch {}
+      });
+
       this.eventSource.addEventListener('settings.updated', (e) => {
         const payload = JSON.parse(e.data);
         window.dispatchEvent(new CustomEvent('kitchen:settings_updated', { detail: payload.data }));

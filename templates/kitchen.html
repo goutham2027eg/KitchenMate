@@ -187,6 +187,37 @@
           <input id="quickAddCost" type="number" min="0" step="0.5" placeholder="0.00" class="w-full px-3.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-base sm:text-xs font-mono tabular-nums text-[var(--km-text)] outline-none focus:border-emerald-500">
         </div>
       </div>
+
+      <!-- Exact-Time Browser Popup Expiry Reminders -->
+      <div id="quickAddRemindersSection" class="p-3 rounded-xl bg-[var(--km-surface-2)]/60 border border-[var(--km-border)] space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-xs font-bold text-[var(--km-text)]">Expiry Reminders (Browser Popup)</div>
+          <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--km-text-muted)] cursor-pointer">
+            <input id="quickAddRemEnabled" type="checkbox" checked class="w-4 h-4 accent-[var(--km-primary)]">
+            <span>Enable</span>
+          </label>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" data-preset="7d" onclick="window.kmReminders?.toggleAddDraftPreset('7d')" class="km-add-preset-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-[var(--km-border)] bg-[var(--km-surface-2)] text-[var(--km-text-muted)]">7d before</button>
+          <button type="button" data-preset="3d" onclick="window.kmReminders?.toggleAddDraftPreset('3d')" class="km-add-preset-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-[var(--km-border)] bg-[var(--km-surface-2)] text-[var(--km-text-muted)]">3d before</button>
+          <button type="button" data-preset="1d" onclick="window.kmReminders?.toggleAddDraftPreset('1d')" class="km-add-preset-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-[var(--km-border)] bg-[var(--km-surface-2)] text-[var(--km-text-muted)]">1d before</button>
+          <button type="button" data-preset="0d" onclick="window.kmReminders?.toggleAddDraftPreset('0d')" class="km-add-preset-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-[var(--km-border)] bg-[var(--km-surface-2)] text-[var(--km-text-muted)]">Expiry day</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input id="quickAddRemDate" type="date" aria-label="Custom reminder date" class="w-full px-2.5 py-2 rounded-lg bg-[var(--km-surface)] border border-[var(--km-border)] text-base sm:text-xs font-mono text-[var(--km-text)]">
+          <input id="quickAddRemTime" type="time" value="09:00" aria-label="Reminder time" class="w-full px-2.5 py-2 rounded-lg bg-[var(--km-surface)] border border-[var(--km-border)] text-base sm:text-xs font-mono text-[var(--km-text)]">
+          <select id="quickAddRemRepeat" aria-label="Repeat frequency" class="w-full px-2.5 py-2 rounded-lg bg-[var(--km-surface)] border border-[var(--km-border)] text-base sm:text-xs font-semibold text-[var(--km-text)]">
+            <option value="once">Once</option>
+            <option value="daily_until_expiry">Daily until expiry</option>
+            <option value="daily">Daily</option>
+          </select>
+        </div>
+        <button type="button" onclick="window.kmReminders?.addCustomDraftReminder()" class="w-full py-1.5 px-3 rounded-lg border border-dashed border-[var(--km-primary)] text-[11px] font-bold text-[var(--km-primary)] hover:bg-[var(--km-primary)]/10 transition-colors">
+          + Add Custom Date &amp; Time Reminder
+        </button>
+        <div id="quickAddRemList" class="space-y-1.5"></div>
+      </div>
+
       <button type="submit" class="lak-btn-primary w-full justify-center py-3">
         Add to My Kitchen
       </button>
@@ -646,6 +677,44 @@
           <input id="editFoodStore" type="text" class="w-full px-2.5 py-2.5 rounded-xl bg-[var(--km-surface-2)] border border-[var(--km-border)] text-xs text-[var(--km-text)] outline-none focus:border-emerald-500">
         </div>
       </div>
+
+      <!-- Per-Product Exact-Time Reminders & History -->
+      <div id="editFoodRemindersSection" class="p-3 rounded-xl bg-[var(--km-surface-2)]/60 border border-[var(--km-border)] space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="text-xs font-bold text-[var(--km-text)]">Exact-Time Reminders</div>
+            <div id="editRemNext" class="text-[10.5px] text-[var(--km-text-muted)]">Next: None scheduled</div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="window.kmReminders?.toggleAllForEditProduct(true)" class="px-2 py-1 rounded-lg border border-[var(--km-border)] text-[10px] font-semibold text-[var(--km-text)]">Enable All</button>
+            <button type="button" onclick="window.kmReminders?.toggleAllForEditProduct(false)" class="px-2 py-1 rounded-lg border border-[var(--km-border)] text-[10px] font-semibold text-[var(--km-text-muted)]">Pause All</button>
+          </div>
+        </div>
+        <div id="editRemList" class="space-y-1.5 max-h-40 overflow-y-auto"></div>
+        <div class="pt-2 border-t border-[var(--km-border-light)] space-y-2">
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="window.kmReminders?.addEditReminder('7d')" class="px-2 py-1 rounded-lg text-[10.5px] font-semibold border border-[var(--km-border)] bg-[var(--km-surface)] text-[var(--km-text)]">+7d</button>
+            <button type="button" onclick="window.kmReminders?.addEditReminder('3d')" class="px-2 py-1 rounded-lg text-[10.5px] font-semibold border border-[var(--km-border)] bg-[var(--km-surface)] text-[var(--km-text)]">+3d</button>
+            <button type="button" onclick="window.kmReminders?.addEditReminder('1d')" class="px-2 py-1 rounded-lg text-[10.5px] font-semibold border border-[var(--km-border)] bg-[var(--km-surface)] text-[var(--km-text)]">+1d</button>
+            <button type="button" onclick="window.kmReminders?.addEditReminder('0d')" class="px-2 py-1 rounded-lg text-[10.5px] font-semibold border border-[var(--km-border)] bg-[var(--km-surface)] text-[var(--km-text)]">+Expiry day</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input id="editRemNewDate" type="date" aria-label="New reminder date" class="w-full px-2 py-1.5 rounded-lg bg-[var(--km-surface)] border border-[var(--km-border)] text-base sm:text-xs font-mono text-[var(--km-text)]">
+            <input id="editRemNewTime" type="time" value="09:00" aria-label="New reminder time" class="w-full px-2 py-1.5 rounded-lg bg-[var(--km-surface)] border border-[var(--km-border)] text-base sm:text-xs font-mono text-[var(--km-text)]">
+            <select id="editRemNewRepeat" aria-label="New reminder repeat" class="w-full px-2 py-1.5 rounded-lg bg-[var(--km-surface)] border border-[var(--km-border)] text-base sm:text-xs font-semibold text-[var(--km-text)]">
+              <option value="once">Once</option>
+              <option value="daily_until_expiry">Daily until expiry</option>
+              <option value="daily">Daily</option>
+            </select>
+          </div>
+          <button type="button" onclick="window.kmReminders?.addEditReminder('custom')" class="w-full py-1.5 rounded-lg border border-dashed border-[var(--km-primary)] text-[11px] font-bold text-[var(--km-primary)]">+ Add Custom Reminder</button>
+        </div>
+        <details class="pt-1">
+          <summary class="text-[11px] font-semibold text-[var(--km-text-muted)] cursor-pointer">Reminder Delivery History</summary>
+          <div id="editRemHistory" class="mt-1.5 max-h-28 overflow-y-auto"></div>
+        </details>
+      </div>
+
       <div class="flex items-center justify-end gap-2 pt-2">
         <button type="button" onclick="closeModal('editFoodModal')" class="lak-btn-secondary text-xs">Cancel</button>
         <button type="submit" class="lak-btn-primary text-xs">Save Changes</button>
@@ -932,6 +1001,10 @@
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not add item');
+      const createdId = data.item?.id || data.id;
+      if (createdId && window.kmReminders?.saveDraftRemindersForProduct) {
+        await window.kmReminders.saveDraftRemindersForProduct(createdId, name, payload.expiry_date);
+      }
       document.getElementById('pane-manual')?.reset();
       window.closeModal('addFoodModal');
       window.showToast?.(`Added ${name} to My Kitchen`, 'success');
@@ -974,6 +1047,7 @@
     document.getElementById('editFoodCost').value = item.cost || 0;
     document.getElementById('editFoodStore').value = item.store_name || '';
     window.openModal('editFoodModal');
+    window.kmReminders?.loadEditProductReminders?.(item.id);
   };
 
   window.submitEditFoodForm = async function (e) {

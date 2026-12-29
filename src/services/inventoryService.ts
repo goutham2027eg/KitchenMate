@@ -1,5 +1,6 @@
 import { eventManager } from '../eventManager.js';
 import { getLocalDateKey } from '../utils/timezone.js';
+import { expiryReminderService } from './expiryReminderService.js';
 import { InventoryItem, nowTimestamp, store, todayDateStr } from '../store.js';
 import { round2 } from '../utils/common.js';
 import { priceService } from './priceService.js';
@@ -677,6 +678,17 @@ class InventoryService {
       if (patch.expiry_date !== undefined) {
         this.scheduleIdempotentReminders(sessionId, item.id, item.expiry_date);
       }
+      try {
+        expiryReminderService.onProductUpdated(sessionId, item.id, item.name, item.expiry_date || null);
+      } catch {
+        // Non-fatal in-memory/test guard
+      }
+    } else if (patch.name !== undefined) {
+      try {
+        expiryReminderService.onProductUpdated(sessionId, item.id, item.name, item.expiry_date || null);
+      } catch {
+        // Non-fatal
+      }
     }
 
     const userTz = this.getUserTimezone(sessionId);
@@ -748,6 +760,9 @@ class InventoryService {
     store.reminders = store.reminders.filter(
       (r) => !(r.session_id === sessionId && r.item_id === itemId)
     );
+    try {
+      expiryReminderService.onProductClosed(sessionId, itemId, 'consumed');
+    } catch {}
     eventManager.broadcastToSession(sessionId, 'inventory.consumed', { id: itemId, name: item.name });
     return {
       success: true,
@@ -832,6 +847,9 @@ class InventoryService {
     store.reminders = store.reminders.filter(
       (r) => !(r.session_id === sessionId && r.item_id === itemId)
     );
+    try {
+      expiryReminderService.onProductClosed(sessionId, itemId, 'discarded');
+    } catch {}
     eventManager.broadcastToSession(sessionId, 'inventory.discarded', { id: itemId, reason });
     return true;
   }
@@ -844,6 +862,9 @@ class InventoryService {
     store.reminders = store.reminders.filter(
       (r) => !(r.session_id === sessionId && r.item_id === itemId)
     );
+    try {
+      expiryReminderService.onProductClosed(sessionId, itemId, 'deleted');
+    } catch {}
     eventManager.broadcastToSession(sessionId, 'inventory.removed', { id: itemId });
     return true;
   }

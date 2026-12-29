@@ -2,6 +2,8 @@ import { sqliteClient } from '../db/sqliteClient.js';
 import { eventManager } from '../eventManager.js';
 import { store, todayDateStr, nowTimestamp } from '../store.js';
 import { inventoryService } from '../services/inventoryService.js';
+import { expiryReminderService } from '../services/expiryReminderService.js';
+import { parseReminderNaturalLanguage } from './expiryReminderParser.js';
 import { recipeService } from '../services/recipeService.js';
 import { checkUserMatch, productLookupService } from '../services/productLookupService.js';
 import {
@@ -57,6 +59,9 @@ export const MAYA_TOOL_GROUPS: Record<string, string[]> = {
     'consume_inventory_item',
     'check_pantry_expiry',
     'get_kitchen_insights',
+    'list_expiry_reminders',
+    'schedule_expiry_reminder',
+    'cancel_expiry_reminder',
   ],
   recipes: [
     'find_recipes_by_ingredients',
@@ -925,6 +930,57 @@ export const MAYA_TOOLS_REGISTRY: MayaToolDeclaration[] = [
         mode: { type: 'string', description: 'price, safety, nutrition, recipe, or general.' },
       },
       required: ['query'],
+    },
+  },
+  {
+    name: 'list_expiry_reminders',
+    group: 'pantry',
+    side_effects: 'read',
+    requires_confirmation: false,
+    description: 'Lists scheduled, upcoming, today, failed, or completed exact-time expiry reminders for the user.',
+    parameters: {
+      type: 'object',
+      properties: {
+        product_name: { type: 'string', description: 'Optional product filter.' },
+        scope: { type: 'string', description: 'upcoming, today, failed, completed, or all.' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'schedule_expiry_reminder',
+    group: 'pantry',
+    side_effects: 'write',
+    requires_confirmation: true,
+    description: 'Proposes and creates/updates an exact-time browser popup expiry reminder from natural language (English, Tamil, or Tanglish). Always asks for confirmation before executing unless confirmed=true.',
+    parameters: {
+      type: 'object',
+      properties: {
+        request_text: { type: 'string', description: 'Natural language reminder request.' },
+        product_name: { type: 'string', description: 'Optional explicit product name.' },
+        local_date: { type: 'string', description: 'Optional YYYY-MM-DD.' },
+        local_time: { type: 'string', description: 'Optional HH:mm (24h).' },
+        preset_type: { type: 'string', description: 'Optional: 7d, 3d, 1d, 0d, or custom.' },
+        repeat_frequency: { type: 'string', description: 'Optional: once, daily_until_expiry, or daily.' },
+        confirmed: { type: 'boolean', description: 'Set true only after user explicitly confirms the proposed exact date and time.' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'cancel_expiry_reminder',
+    group: 'pantry',
+    side_effects: 'write',
+    requires_confirmation: true,
+    description: 'Cancels pending exact-time browser popup reminders for a product. Always confirms before cancelling unless confirmed=true.',
+    parameters: {
+      type: 'object',
+      properties: {
+        product_name: { type: 'string', description: 'Product name whose reminder should be cancelled.' },
+        reminder_id: { type: 'string', description: 'Optional exact reminder ID.' },
+        confirmed: { type: 'boolean', description: 'Set true only after user explicitly confirms.' },
+      },
+      required: [],
     },
   },
 ];
@@ -2632,6 +2688,228 @@ export async function executeMayaTool(
             : `Web search unavailable right now: ${err?.message || 'error'}`,
         };
       }
+    }
+
+    case 'list_expiry_reminders': {
+      const productQuery = String(args.product_name || '').trim().toLowerCase();
+      const rawScope = String(args.scope || 'upcoming');
+      const scope = (['upcoming', 'today', 'failed', 'completed', 'all'].includes(rawScope)
+        ? rawScope
+        : 'upcoming') as 'upcoming' | 'today' | 'failed' | 'completed' | 'all';
+      const all = expiryReminderService.listReminders(sessionId, { scope });
+      const filtered = productQuery
+        ? all.filter((r) => r.product_name.toLowerCase().includes(productQuery))
+        : all;
+      if (!filtered.length) {
+        return {
+          success: true,
+          message: productQuery
+            ? `No ${scope} reminders found for ${args.product_name}.`
+            : `You have no ${scope} expiry reminders right now.`,
+          data: { reminders: [] },
+        };
+      }
+      const summary = filtered
+        .slice(0, 4)
+        .map((r) => `${r.product_name} on ${r.local_date} at ${r.local_time} (${r.timezone})`)
+        .join('; ');
+      return {
+        success: true,
+        message: `Found ${filtered.length} reminder(s): ${summary}.`,
+        data: { reminders: filtered },
+        rich_card: {
+          type: 'expiry_reminders',
+          title: `Expiry Reminders (${filtered.length})`,
+          items: filtered.slice(0, 5).map((r) => ({
+            title: r.product_name,
+            meta: `${r.local_date} at ${r.local_time} · ${r.repeat_frequency}`,
+            badge: r.status.toUpperCase(),
+          })),
+        },
+      };
+    }
+
+    case 'schedule_expiry_reminder': {
+      const prefs = expiryReminderService.getPreferences(sessionId);
+      const activeItems = inventoryService.getInventory(sessionId, null, 'active');
+      const rawText = String(args.request_text || '').trim();
+      const parsed = rawText
+        ? parseReminderNaturalLanguage(rawText, {
+            timeZone: prefs.timezone,
+            defaultTime: prefs.default_time,
+            inventoryNames: activeItems.map((i) => i.name),
+          })
+        : null;
+
+      const productQuery = String(args.product_name || parsed?.productQuery || '').trim();
+      if (!productQuery) {
+        return {
+          success: false,
+          message: parsed?.reason || 'Which product should I set a reminder for?',
+          data: { needs_clarification: true },
+        };
+      }
+
+      const matches = activeItems.filter((it) => {
+        const low = it.name.toLowerCase();
+        const q = productQuery.toLowerCase();
+        return low === q || low.includes(q) || q.includes(low);
+      });
+      if (matches.length === 0) {
+        return {
+          success: false,
+          message: `I could not find "${productQuery}" in your active My Kitchen inventory.`,
+        };
+      }
+      const exactMatch = matches.find((it) => it.name.toLowerCase() === productQuery.toLowerCase());
+      const product = exactMatch || (matches.length === 1 ? matches[0] : null);
+      if (!product) {
+        return {
+          success: false,
+          message: `Multiple items match "${productQuery}": ${matches.map((m) => m.name).join(', ')}. Which one should I use?`,
+          data: { needs_clarification: true, candidates: matches.map((m) => ({ id: m.id, name: m.name })) },
+        };
+      }
+
+      const presetType = (args.preset_type || parsed?.presetType || 'custom') as any;
+      const localTime = String(args.local_time || parsed?.localTime || prefs.default_time).trim();
+      const repeatFrequency = (args.repeat_frequency || parsed?.repeatFrequency || 'once') as any;
+      let localDate = String(args.local_date || parsed?.localDate || '').trim();
+
+      if (presetType !== 'custom' && !product.expiry_date) {
+        return {
+          success: false,
+          message: `${product.name} does not have an expiry date yet. Please add an expiry date or give me an exact reminder date.`,
+        };
+      }
+      if (!localDate && presetType === 'custom') {
+        if (parsed?.action === 'update') {
+          const existing = expiryReminderService.getNextScheduledForProduct(sessionId, product.id);
+          if (existing) {
+            localDate = existing.local_date;
+          }
+        }
+        if (!localDate) {
+          return {
+            success: false,
+            message: parsed?.reason || `Please tell me the exact date or expiry preset for ${product.name}.`,
+            data: { needs_clarification: true },
+          };
+        }
+      }
+
+      const isUpdate = parsed?.action === 'update';
+      const existingNext = isUpdate
+        ? expiryReminderService.getNextScheduledForProduct(sessionId, product.id)
+        : null;
+
+      const proposedSummary =
+        presetType !== 'custom'
+          ? `${presetType} before expiry (${product.expiry_date}) at ${localTime} (${prefs.timezone})`
+          : `${localDate} at ${localTime} (${prefs.timezone})`;
+
+      // Always require explicit confirmation before creating/updating reminder
+      if (args.confirmed !== true) {
+        return {
+          success: true,
+          requires_confirmation: true,
+          message: existingNext
+            ? `Should I change your ${product.name} reminder to ${proposedSummary} (${repeatFrequency})?`
+            : `Should I schedule a browser popup reminder for ${product.name} on ${proposedSummary} (${repeatFrequency})?`,
+          data: {
+            proposed: {
+              action: existingNext ? 'update' : 'create',
+              reminder_id: existingNext?.id || null,
+              product_id: product.id,
+              product_name: product.name,
+              expiry_date: product.expiry_date || null,
+              preset_type: presetType,
+              local_date: localDate || null,
+              local_time: localTime,
+              timezone: prefs.timezone,
+              repeat_frequency: repeatFrequency,
+            },
+          },
+        };
+      }
+
+      try {
+        const saved = existingNext
+          ? expiryReminderService.updateReminder(sessionId, existingNext.id, {
+              preset_type: presetType,
+              local_date: presetType === 'custom' ? localDate : undefined,
+              local_time: localTime,
+              timezone: prefs.timezone,
+              repeat_frequency: repeatFrequency,
+              enabled: true,
+            })!
+          : expiryReminderService.createReminder(sessionId, {
+              product_id: product.id,
+              product_name: product.name,
+              expiry_date: product.expiry_date || null,
+              preset_type: presetType,
+              local_date: presetType === 'custom' ? localDate : undefined,
+              local_time: localTime,
+              timezone: prefs.timezone,
+              repeat_frequency: repeatFrequency,
+              enabled: true,
+            });
+        return {
+          success: true,
+          message: `Reminder scheduled for ${saved.product_name} on ${saved.local_date} at ${saved.local_time} (${saved.timezone}). Browser popups fire while Kitchen Mate is open.`,
+          data: { reminder: saved },
+          ui_event: { action: 'reminder_scheduled', toast: `Reminder set: ${saved.product_name}` },
+        };
+      } catch (err: any) {
+        return {
+          success: false,
+          message: `Could not schedule reminder: ${err?.message || 'invalid schedule'}`,
+        };
+      }
+    }
+
+    case 'cancel_expiry_reminder': {
+      const reminderId = args.reminder_id ? String(args.reminder_id).trim() : '';
+      const productQuery = String(args.product_name || '').trim().toLowerCase();
+      if (!reminderId && !productQuery) {
+        return {
+          success: false,
+          message: 'Which product reminder should I cancel?',
+          data: { needs_clarification: true },
+        };
+      }
+
+      if (args.confirmed !== true) {
+        return {
+          success: true,
+          requires_confirmation: true,
+          message: reminderId
+            ? `Should I cancel reminder ${reminderId}?`
+            : `Should I cancel all pending expiry reminders for ${args.product_name}?`,
+          data: { proposed: { action: 'cancel', reminder_id: reminderId || null, product_name: args.product_name || null } },
+        };
+      }
+
+      if (reminderId) {
+        const updated = expiryReminderService.updateReminder(sessionId, reminderId, { enabled: false });
+        return updated
+          ? { success: true, message: `Cancelled reminder for ${updated.product_name}.`, data: { reminder: updated } }
+          : { success: false, message: 'Reminder not found.' };
+      }
+
+      const activeItems = inventoryService.getInventory(sessionId, null, 'active');
+      const product = activeItems.find((i) => i.name.toLowerCase().includes(productQuery));
+      if (!product) {
+        return { success: false, message: `Could not find "${args.product_name}" in your kitchen.` };
+      }
+      const affected = expiryReminderService.toggleProductReminders(sessionId, product.id, false);
+      return {
+        success: true,
+        message: affected > 0
+          ? `Cancelled ${affected} reminder(s) for ${product.name}.`
+          : `No active reminders were scheduled for ${product.name}.`,
+        data: { product_id: product.id, affected },
+      };
     }
 
     default:
