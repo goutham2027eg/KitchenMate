@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { sqliteClient } from '../db/sqliteClient.js';
 import { eventManager } from '../eventManager.js';
 import { store } from '../store.js';
+import { webPushService } from './webPushService.js';
 import {
   addDaysToDateKey,
   compareDateKeys,
@@ -433,6 +434,9 @@ export class ExpiryReminderService {
     );
 
     const record = this.getReminder(sessionId, id)!;
+    try {
+      webPushService.syncReminderPushJob(record);
+    } catch {}
     eventManager.broadcastToSession(sessionId, 'reminder.updated', {
       action: 'created',
       reminder: record,
@@ -625,6 +629,11 @@ export class ExpiryReminderService {
     );
 
     const updated = this.getReminder(sessionId, reminderId);
+    if (updated) {
+      try {
+        webPushService.syncReminderPushJob(updated);
+      } catch {}
+    }
     eventManager.broadcastToSession(sessionId, 'reminder.updated', {
       action: 'updated',
       reminder: updated,
@@ -639,6 +648,9 @@ export class ExpiryReminderService {
       .run(reminderId, sessionId);
     const deleted = Number(res.changes || 0) > 0;
     if (deleted) {
+      try {
+        webPushService.cancelReminderPushJobs(sessionId, reminderId, undefined, 'reminder_deleted');
+      } catch {}
       eventManager.broadcastToSession(sessionId, 'reminder.updated', {
         action: 'deleted',
         id: reminderId,
@@ -672,6 +684,15 @@ export class ExpiryReminderService {
 
     const changes = Number(res.changes || 0);
     if (changes > 0) {
+      try {
+        if (enabled) {
+          for (const rem of this.listReminders(sessionId, { productId, limit: 100 })) {
+            webPushService.syncReminderPushJob(rem);
+          }
+        } else {
+          webPushService.cancelReminderPushJobs(sessionId, undefined, productId, 'product_reminders_paused');
+        }
+      } catch {}
       eventManager.broadcastToSession(sessionId, 'reminder.updated', {
         action: 'toggled',
         product_id: productId,
@@ -738,6 +759,9 @@ export class ExpiryReminderService {
       .run(`cancelled:product_${reason}`, now, sessionId, productId);
     const changes = Number(res.changes || 0);
     if (changes > 0) {
+      try {
+        webPushService.cancelReminderPushJobs(sessionId, undefined, productId, `product_${reason}`);
+      } catch {}
       eventManager.broadcastToSession(sessionId, 'reminder.updated', {
         action: 'cancelled_by_product',
         product_id: productId,
@@ -1079,7 +1103,11 @@ export class ExpiryReminderService {
          WHERE id = ? AND session_id = ?`
       ).run(nowIso, nowIso, rem.id, rem.session_id);
     }
-    return this.getReminder(rem.session_id, rem.id)!;
+    const updated = this.getReminder(rem.session_id, rem.id)!;
+    try {
+      webPushService.syncReminderPushJob(updated);
+    } catch {}
+    return updated;
   }
 
   /**

@@ -115,3 +115,15 @@
 3. **Physical mobile OS banner test:** Open the app on a real Android phone (once deployed after your approval) and verify `Test Popup` / `Check Expiry Now` display in the OS shade with Do Not Disturb off.
 4. **Minor visual polish (non-blocking):** On `1366x768` `/kitchen`, the initial expiry toast briefly overlaps the top-right `Add Food` / `Scan Photo` buttons until dismissed or auto-faded (`p3_kitchen_1366.png`).
 5. **Pre-existing local diff:** `scripts/launcher.py` remains untouched and unstaged.
+
+---
+
+## 6. Phase 4 & Phase 5 Update (2026-12-29)
+
+- **Phase 4 (`09a83a9`):** Added production readiness guards (`database_mode`, `persistent_db_configured`, `groq_key_present_unwired`), aligned `SECRET_KEY >= 32` check in `sessionAuth.ts`, enriched `/health`, verified `10/10` DB restart/cold-start/fail-closed checks, and authored [PHASE_4_PRODUCTION_READINESS_REPORT.md](file:///d:/Final%20Year%20project%201/food%20project/PHASE_4_PRODUCTION_READINESS_REPORT.md), [PRODUCTION_ENVIRONMENT_CHECKLIST.md](file:///d:/Final%20Year%20project%201/food%20project/PRODUCTION_ENVIRONMENT_CHECKLIST.md), [DATABASE_MIGRATION_PLAN.md](file:///d:/Final%20Year%20project%201/food%20project/DATABASE_MIGRATION_PLAN.md), and [DEPLOYMENT_AND_ROLLBACK_PLAN.md](file:///d:/Final%20Year%20project%201/food%20project/DEPLOYMENT_AND_ROLLBACK_PLAN.md).
+- **Phase 5 (Web Push Infrastructure):**
+  - Implemented migration `011_web_push_production.ts` (reusing `push_subscriptions`, `notification_jobs`, `notification_preferences`, adding `notification_delivery_attempts` for 4-stage tracking) + production PostgreSQL DDL [001_web_push_schema.sql](file:///d:/Final%20Year%20project%201/food%20project/src/db/postgres/001_web_push_schema.sql).
+  - Implemented [src/services/webPushService.ts](file:///d:/Final%20Year%20project%201/food%20project/src/services/webPushService.ts), `/api/push/*` & `CRON_SECRET`-protected `POST /api/internal/push-dispatch`, Hobby-safe `vercel.json` schedule (`*/15 * * * *`), lifecycle sync in `expiryReminderService.ts`, upgraded `static/sw.js` (`push` + HMAC ACK + deep-link sanitization), and Settings UI (`static/js/web_push.js`, `templates/settings.html`).
+  - **Verification:** `npm run build` **PASS**, `74/74` automated unit/integration tests **PASS** (`66` existing + `8` new Web Push tests with `KM_NO_LISTEN=1`), `14/14` Phase 5 real Chrome SW/UI/malformed-payload checks **PASS**.
+  - **Remaining Cloud Blockers:** Live VAPID keys (`VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`), `CRON_SECRET`, Managed PostgreSQL adapter (`DATABASE_URL`), physical Android PWA closed-tab banner test, and approved Vercel deployment.
+  - Reports: [WEB_PUSH_ARCHITECTURE.md](file:///d:/Final%20Year%20project%201/food%20project/WEB_PUSH_ARCHITECTURE.md), [WEB_PUSH_TEST_REPORT.md](file:///d:/Final%20Year%20project%201/food%20project/WEB_PUSH_TEST_REPORT.md), [WEB_PUSH_DEPLOYMENT_CHECKLIST.md](file:///d:/Final%20Year%20project%201/food%20project/WEB_PUSH_DEPLOYMENT_CHECKLIST.md).

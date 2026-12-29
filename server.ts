@@ -23,6 +23,7 @@ import {
   updateCartItem,
 } from './src/services/replenishmentService.js';
 import { expiryReminderService } from './src/services/expiryReminderService.js';
+import { webPushService } from './src/services/webPushService.js';
 import { insightsService } from './src/services/insightsService.js';
 import {
   checkUserMatch,
@@ -165,6 +166,7 @@ const authRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 25, p
 const apiRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 300, prefix: 'api' });
 const aiRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 120, prefix: 'ai' });
 const scanRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 60, prefix: 'scan' });
+const pushRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 30, prefix: 'push' });
 
 // Baseline Security Headers (CSP, X-Content-Type-Options, Frame Guard, Referrer, HSTS)
 app.use((req: Request, res: Response, next: NextFunction) => {
@@ -341,6 +343,7 @@ app.use('/api', apiRateLimiter);
 app.use('/api/auth', authRateLimiter);
 app.use('/api/ai', aiRateLimiter);
 app.use('/api/scan', scanRateLimiter);
+app.use('/api/push', pushRateLimiter);
 
 // Proxy Maya Voice, JARVIS Actions, Chat, Complaints, and Local AI status to preserved Python backend
 mountVoiceProxyRoutes(app);
@@ -351,6 +354,7 @@ mountVoiceProxyRoutes(app);
 
 app.get('/health', (_req, res) => {
   const safeCfg = getSafeStartupSummary();
+  const webPushReady = webPushService.isConfigured();
   res.json({
     status: 'ok',
     app: 'Kitchen Mate v2',
@@ -360,7 +364,8 @@ app.get('/health', (_req, res) => {
     db_foreign_keys: sqliteClient.verifyForeignKeysEnabled(),
     db_mode: safeCfg.database_mode,
     persistent_db_configured: safeCfg.persistent_db_configured,
-    notification_mode: safeCfg.notification_mode,
+    notification_mode: webPushReady ? 'web_push_and_browser_popup' : safeCfg.notification_mode,
+    web_push_configured: webPushReady,
     ai_provider_configured: safeCfg.gemini_configured || safeCfg.local_llm_enabled,
   });
 });
@@ -3058,6 +3063,180 @@ app.post('/api/products/:productId/reminders/toggle', (req, res) => {
   res.json({ success: true, product_id: productId, enabled, affected });
 });
 
+// ───────────────────────────────────────────────────────────────────────────
+// WEB PUSH SUBSCRIPTIONS, PREFERENCES, ACK & SCHEDULED DISPATCH APIs
+// ───────────────────────────────────────────────────────────────────────────
+
+const VALID_PUSH_SUB_ID_RX = /^psub_[a-f0-9]{16}$/;
+const VALID_PUSH_JOB_ID_RX = /^pjob_[a-f0-9]{16}$/;
+
+function requirePushSession(req: Request, res: Response): boolean {
+  if (!req.kmSessionId || req.kmSessionId === 'pending_auth_exchange' || req.kmInvalidBearer) {
+    res.status(401).json({ error: 'Valid session required for Web Push management.' });
+    return false;
+  }
+  return true;
+}
+
+app.get('/api/push/config', (_req, res) => {
+  res.json(webPushService.getPublicConfig());
+});
+
+app.get('/api/push/status', (req, res) => {
+  if (!requirePushSession(req, res)) return;
+  try {
+    res.json(webPushService.getStatus(req.kmSessionId));
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Could not load Web Push status.' });
+  }
+});
+
+app.get('/api/push/preferences', (req, res) => {
+  if (!requirePushSession(req, res)) return;
+  res.json(webPushService.getPreferences(req.kmSessionId));
+});
+
+app.put('/api/push/preferences', (req, res) => {
+  if (!requirePushSession(req, res)) return;
+  try {
+    const prefs = webPushService.updatePreferences(req.kmSessionId, req.body || {});
+    res.json({ success: true, preferences: prefs });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Could not update Web Push preferences.' });
+  }
+});
+
+app.post('/api/push/subscribe', (req, res) => {
+  if (!requirePushSession(req, res)) return;
+  if (!webPushService.isConfigured()) {
+    res.status(503).json({
+      error:
+        'Server VAPID keys are not configured yet. Set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY (generate with `npx web-push generate-vapid-keys`).',
+    });
+    return;
+  }
+  try {
+    const ownerUid = req.kmSessionId.startsWith('user_') ? req.kmSessionId.slice(5) : null;
+    const sub = webPushService.subscribe(
+      req.kmSessionId,
+      ownerUid,
+      req.body?.subscription || req.body,
+      req.headers['user-agent']
+    );
+    res.status(201).json({ success: true, subscription: sub });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Invalid push subscription.' });
+  }
+});
+
+app.post('/api/push/unsubscribe', (req, res) => {
+  if (!requirePushSession(req, res)) return;
+  const endpoint = req.body?.endpoint ? String(req.body.endpoint) : undefined;
+  const subscriptionId = req.body?.subscription_id ? String(req.body.subscription_id) : undefined;
+  const removed = webPushService.unsubscribe(req.kmSessionId, { endpoint, subscriptionId });
+  res.json({ success: true, removed });
+});
+
+app.delete('/api/push/subscriptions/:id', (req, res) => {
+  if (!requirePushSession(req, res)) return;
+  const subId = String(req.params.id || '').trim();
+  if (!VALID_PUSH_SUB_ID_RX.test(subId)) {
+    res.status(400).json({ error: 'Invalid subscription ID format.' });
+    return;
+  }
+  const removed = webPushService.unsubscribe(req.kmSessionId, { subscriptionId: subId });
+  if (removed === 0) {
+    res.status(404).json({ error: 'Subscription not found.' });
+    return;
+  }
+  res.json({ success: true, id: subId });
+});
+
+app.get('/api/push/attempts', (req, res) => {
+  if (!requirePushSession(req, res)) return;
+  const limit = Number(req.query.limit || 25);
+  res.json({ attempts: webPushService.listDeliveryAttempts(req.kmSessionId, limit) });
+});
+
+app.post('/api/push/test', async (req, res) => {
+  if (!requirePushSession(req, res)) return;
+  try {
+    const out = await webPushService.sendTestPush(req.kmSessionId);
+    if (!out.ok) {
+      res.status(webPushService.isConfigured() ? 400 : 503).json({
+        success: false,
+        error: out.error || 'Could not send test push notification.',
+        summary: out.summary,
+      });
+      return;
+    }
+    res.json({
+      success: true,
+      stage: 'provider_accepted',
+      job_id: out.jobId,
+      summary: out.summary,
+      note: 'Push provider accepted the message. Device display depends on browser reception & OS notification settings.',
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Test push failed.' });
+  }
+});
+
+// Service Worker delivery stage ACK (authenticated via HMAC ack_token embedded in push payload)
+app.post('/api/push/ack', (req, res) => {
+  const jobId = String(req.body?.job_id || '').trim();
+  const subId = String(req.body?.subscription_id || '').trim();
+  const ackToken = String(req.body?.ack_token || '').trim();
+  const rawStage = String(req.body?.stage || '').trim();
+  if (!VALID_PUSH_JOB_ID_RX.test(jobId) || !VALID_PUSH_SUB_ID_RX.test(subId)) {
+    res.status(400).json({ error: 'Invalid job or subscription identifier.' });
+    return;
+  }
+  if (rawStage !== 'browser_received' && rawStage !== 'notification_displayed') {
+    res.status(400).json({ error: 'Invalid delivery stage.' });
+    return;
+  }
+  const out = webPushService.acknowledgeClientStage({
+    jobId,
+    subscriptionId: subId,
+    stage: rawStage,
+    ackToken,
+    errorMessage: req.body?.error ? String(req.body.error).slice(0, 200) : null,
+  });
+  if (!out.ok) {
+    res.status(403).json({ error: out.error || 'Forbidden acknowledgement.' });
+    return;
+  }
+  res.json({ success: true, stage: rawStage });
+});
+
+// Protected scheduled dispatch endpoint invoked by Vercel Schedules (CRON_SECRET Bearer required)
+app.post('/api/internal/push-dispatch', async (req, res) => {
+  const cronSecret = String(process.env.CRON_SECRET || '').trim();
+  if (!cronSecret || cronSecret.length < 16) {
+    res.status(503).json({ error: 'CRON_SECRET is not configured on the server.' });
+    return;
+  }
+  const authHeader = String(req.headers.authorization || '').trim();
+  const expected = `Bearer ${cronSecret}`;
+  const a = Buffer.from(authHeader);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    res.status(401).json({ error: 'Unauthorized scheduler invocation.' });
+    return;
+  }
+  if (!webPushService.isConfigured()) {
+    res.status(503).json({ error: 'VAPID keys are not configured.' });
+    return;
+  }
+  try {
+    const summary = await webPushService.dispatchDueJobs({ limit: 50 });
+    res.json({ success: true, summary, executed_at: new Date().toISOString() });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Push dispatch failed.' });
+  }
+});
+
 // 404 fallback renders Kitchen page
 app.use((req, res) => {
   if (req.path.startsWith('/api/')) {
@@ -3117,6 +3296,11 @@ if (process.env.KM_NO_LISTEN !== '1' && !process.env.VERCEL) {
     } catch (err: any) {
       console.warn('[ExpiryReminderService] startup failed:', err?.message || err);
     }
+    try {
+      webPushService.start();
+    } catch (err: any) {
+      console.warn('[WebPushService] startup failed:', err?.message || err);
+    }
     startVoiceBackendProcess(PORT).catch((err) => {
       console.warn('[MayaVoice] Voice backend startup skipped:', err?.message || err);
     });
@@ -3141,6 +3325,9 @@ if (process.env.KM_NO_LISTEN !== '1' && !process.env.VERCEL) {
 
     try {
       expiryReminderService.stop();
+    } catch {}
+    try {
+      webPushService.stop();
     } catch {}
     try {
       stopVoiceBackendProcess();
